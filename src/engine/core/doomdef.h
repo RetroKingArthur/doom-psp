@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//-----------------------------------------------------------------------------
+//
+// Copyright (C) 1993-1996 by id Software, Inc.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or (at
+// your option) any later version. (id Software's 1999 GPL release names
+// no version; see LICENSE and github.com/id-Software/DOOM.)
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+//
+// DESCRIPTION:
+//  Internally used data structures for virtually everything,
+//   key definitions, lots of other stuff.
+//
+//-----------------------------------------------------------------------------
+
+#pragma once
+#include <stdio.h>
+#include <string.h>
+
+namespace engine {
+
+
+//
+// Global parameters/defines.
+//
+// DOOM version
+enum
+{
+    VERSION = 110
+};
+
+
+// Game mode handling - identify IWAD version
+//  to handle IWAD dependend animations etc.
+enum GameMode_t
+{
+    shareware,  // DOOM 1 shareware, E1, M9
+    registered, // DOOM 1 registered, E3, M27
+    commercial, // DOOM 2 retail, E1 M34
+    // DOOM 2 german edition not handled
+    retail,      // DOOM 1 retail, E4, M36
+    indetermined // Well, no IWAD found.
+};
+
+
+// Mission packs - might be useful for TC stuff?
+enum GameMission_t
+{
+    doom,      // DOOM 1
+    doom2,     // DOOM 2
+    pack_tnt,  // TNT mission pack
+    pack_plut, // Plutonia pack
+    none
+};
+
+
+// Identify language to use, software localization.
+enum Language_t
+{
+    english,
+    french,
+    german,
+    unknown
+};
+
+
+// If rangecheck is undefined,
+// most parameter validation debugging code will not be compiled
+#define RANGECHECK
+
+// Do or do not use external soundserver.
+// The sndserver binary to be run separately
+//  has been introduced by Dave Taylor.
+// The integrated sound support is experimental,
+//  and unfinished. Default is synchronous.
+// Experimental asynchronous timer based is
+//  handled by SNDINTR.
+constexpr auto SNDSERV = 1;
+//#define SNDINTR  1
+
+
+// This one switches between MIT SHM (no proper mouse)
+// and XFree86 DGA (mickey sampling). The original
+// linuxdoom used SHM, which is default.
+//#define X11_DGA		1
+
+
+//
+// For resize of screen, at start of game.
+// It will not work dynamically, see visplanes.
+//
+constexpr auto BASE_WIDTH = 320;
+
+// It is educational but futile to change this
+//  scaling e.g. to 2. Drawing of status bar,
+//  menues etc. is tied to the scale implied
+//  by the graphics.
+constexpr auto SCREEN_MUL = 1;
+constexpr auto INV_ASPECT_RATIO = 0.625; // 0.75, ideally
+
+// Defines suck. C sucks.
+// C++ might sucks for OOP, but it sure is a better C.
+// So there.
+// The classic screen's width. The 2D graphics (status bar, menus,
+// intermissions, HUD) are placed in its coordinates; in widescreen they
+// keep that frame, centred (WIDESCREENDELTA).
+constexpr int ORIGWIDTH = 320;
+// Widescreen: the PSP's 480x272 at Doom's pixel shape (320x200 shown at
+// 4:3) is 424 columns; 432 is the nearest a texture row allows (16s).
+constexpr int WIDESCREENWIDTH = 432;
+constexpr int MAXSCREENWIDTH = WIDESCREENWIDTH;
+// The frame's width now (ORIGWIDTH or WIDESCREENWIDTH: I_ApplyVideoOptions).
+inline int SCREENWIDTH = ORIGWIDTH;
+// Where the classic screen's column 0 is in the frame.
+inline int WIDESCREENDELTA = 0;
+constexpr auto SCREENHEIGHT = 200;
+//(int)(SCREEN_MUL*BASE_WIDTH*INV_ASPECT_RATIO) //200
+
+
+// The maximum number of players, multiplayer/networking.
+constexpr auto MAXPLAYERS = 4;
+
+// State updates, number of tics / second.
+constexpr auto TICRATE = 35;
+
+// The current state of the game: whether we are
+// playing, gazing at the intermission screen,
+// the game final animation, or a demo.
+enum gamestate_t
+{
+    GS_LEVEL,
+    GS_INTERMISSION,
+    GS_FINALE,
+    GS_DEMOSCREEN
+};
+
+//
+// Difficulty/skill settings/filters.
+//
+
+// Skill flags.
+constexpr auto MTF_EASY = 1;
+constexpr auto MTF_NORMAL = 2;
+constexpr auto MTF_HARD = 4;
+
+// Deaf monsters/do not react to sound.
+constexpr auto MTF_AMBUSH = 8;
+
+enum skill_t
+{
+    sk_baby,
+    sk_easy,
+    sk_medium,
+    sk_hard,
+    sk_nightmare
+};
+
+
+//
+// Key cards.
+//
+enum card_t
+{
+    it_bluecard,
+    it_yellowcard,
+    it_redcard,
+    it_blueskull,
+    it_yellowskull,
+    it_redskull,
+
+    NUMCARDS
+};
+
+
+// The defined weapons,
+//  including a marker indicating
+//  user has not changed weapon.
+enum weapontype_t
+{
+    wp_fist,
+    wp_pistol,
+    wp_shotgun,
+    wp_chaingun,
+    wp_missile,
+    wp_plasma,
+    wp_bfg,
+    wp_chainsaw,
+    wp_supershotgun,
+
+    NUMWEAPONS,
+
+    // No pending weapon change.
+    wp_nochange
+};
+
+
+// Ammunition types defined.
+enum ammotype_t
+{
+    am_clip,  // Pistol / chaingun ammo.
+    am_shell, // Shotgun / double barreled shotgun.
+    am_cell,  // Plasma rifle, BFG.
+    am_misl,  // Missile launcher.
+    NUMAMMO,
+    am_noammo // Unlimited for chainsaw / fist.
+};
+
+
+// Power up artifacts.
+enum powertype_t
+{
+    pw_invulnerability,
+    pw_strength,
+    pw_invisibility,
+    pw_ironfeet,
+    pw_allmap,
+    pw_infrared,
+    NUMPOWERS
+};
+
+
+//
+// Power up durations,
+//  how many seconds till expiration,
+//  assuming TICRATE is 35 ticks/second.
+//
+enum powerduration_t
+{
+    INVULNTICS = (30 * TICRATE),
+    INVISTICS = (60 * TICRATE),
+    INFRATICS = (120 * TICRATE),
+    IRONTICS = (60 * TICRATE)
+};
+
+
+//
+// DOOM keyboard definition.
+// This is the stuff configured by Setup.Exe.
+// Most key data are simple ascii (uppercased).
+//
+constexpr auto KEY_RIGHTARROW = 0xae;
+constexpr auto KEY_LEFTARROW = 0xac;
+constexpr auto KEY_UPARROW = 0xad;
+constexpr auto KEY_DOWNARROW = 0xaf;
+constexpr auto KEY_ESCAPE = 27;
+constexpr auto KEY_ENTER = 13;
+constexpr auto KEY_TAB = 9;
+constexpr auto KEY_F1 = (0x80 + 0x3b);
+constexpr auto KEY_F2 = (0x80 + 0x3c);
+constexpr auto KEY_F3 = (0x80 + 0x3d);
+constexpr auto KEY_F4 = (0x80 + 0x3e);
+constexpr auto KEY_F5 = (0x80 + 0x3f);
+constexpr auto KEY_F6 = (0x80 + 0x40);
+constexpr auto KEY_F7 = (0x80 + 0x41);
+constexpr auto KEY_F8 = (0x80 + 0x42);
+constexpr auto KEY_F9 = (0x80 + 0x43);
+constexpr auto KEY_F10 = (0x80 + 0x44);
+constexpr auto KEY_F11 = (0x80 + 0x57);
+constexpr auto KEY_F12 = (0x80 + 0x58);
+
+constexpr auto KEY_BACKSPACE = 127;
+constexpr auto KEY_PAUSE = 0xff;
+
+constexpr auto KEY_EQUALS = 0x3d;
+constexpr auto KEY_MINUS = 0x2d;
+
+constexpr auto KEY_RSHIFT = (0x80 + 0x36);
+constexpr auto KEY_RCTRL = (0x80 + 0x1d);
+constexpr auto KEY_RALT = (0x80 + 0x38);
+
+constexpr auto KEY_LALT = KEY_RALT;
+
+// Virtual keys with no keyboard equivalent, produced by the pad mapper.
+// They live in the unused 0xe0.. range below KEY_PAUSE.
+constexpr auto KEY_WEAPNEXT = 0xe0;
+constexpr auto KEY_WEAPPREV = 0xe1;
+// In a network game, SELECT held: the quick chat list (hu_stuff).
+constexpr auto KEY_QUICKCHAT = 0xe2;
+
+
+// DOOM basic types (boolean),
+//  and max/min values.
+//#include "core/doomtype.h"
+
+// Fixed point.
+//#include "core/m_fixed.h"
+
+// Endianess handling.
+//#include "core/m_swap.h"
+
+
+// Binary Angles, sine/cosine/atan lookups.
+//#include "core/tables.h"
+
+// Event type.
+//#include "core/d_event.h"
+
+// Game function, skills.
+//#include "game/g_game.h"
+
+// All external data is defined here.
+//#include "core/doomdata.h"
+
+// All important printed strings.
+// Language selection (message strings).
+//#include "core/dstrings.h"
+
+// Player is a special actor.
+//struct player_t;
+
+
+//#include "core/d_items.h"
+//#include "play/d_player.h"
+//#include "play/p_mobj.h"
+//#include "game/d_net.h"
+
+// PLAY
+//#include "play/p_tick.h"
+
+
+// Header, generated by sound utility.
+// The utility was written by Dave Taylor.
+//#include "core/sounds.h"
+
+
+// __DOOMDEF__
+
+} // namespace engine

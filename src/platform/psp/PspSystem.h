@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Kernel services: timing, memory, power and lifecycle (HOME-button exit).
+//
+#pragma once
+
+#include "../Platform.h"
+
+#include <pspthreadman.h>
+
+#include <atomic>
+#include <memory>
+#include <string>
+
+namespace psp {
+
+class PspSystem final : public platform::System
+{
+public:
+    PspSystem();
+
+    // Raises the CPU/bus clock and installs the HOME-button exit callback.
+    void boot();
+
+    // Mirrors debug output into `folder` + doom.log (in addition to
+    // stdout), opened at the first write with logging on (SETTINGS:
+    // LOGGING; off, nothing is made there): the folder made, the last two
+    // runs' logs kept (doom.1.log, doom.2.log).
+    void setLogFolder(platform::FileSystem* files, std::string folder)
+    {
+        logFiles_ = files;
+        logFolder_ = std::move(folder);
+        logPath_ = logFolder_ + "doom.log";
+    }
+
+    std::uint64_t microseconds() const override;
+    void sleepMicroseconds(std::uint32_t us) override;
+    void* allocateZone(std::size_t& size) override;
+    std::size_t largestHeapBlock() override;
+    bool quitRequested() const override { return quitRequested_.load(); }
+    bool hardwareAddress(std::uint8_t (&address)[6]) override;
+    std::string ownerName() override;
+    void setLogging(bool on) override { logging_ = on; }
+    [[noreturn]] void fatalError(const char* message) override;
+    [[noreturn]] void exit() override;
+    [[noreturn]] void restart() override;
+
+    // Path of the running EBOOT (argv[0]), for restart().
+    void setExecutablePath(const char* path) { executablePath_ = path ? path : ""; }
+    void log(const char* message) override;
+    void flushLog() override;
+
+    // Incremented every time the console resumes from sleep. Memory Stick
+    // file handles opened before a sleep are invalid afterwards, so open
+    // files compare this to reopen themselves (see PspFileSystem).
+    static unsigned resumeGeneration() { return resumeGeneration_.load(); }
+
+private:
+    static int exitCallback(int arg1, int arg2, void* common);
+    static int powerCallback(int unknown, int powerInfo, void* common);
+    static int callbackThread(unsigned int args, void* argp);
+
+    static std::atomic<bool> quitRequested_;
+    static std::atomic<unsigned> resumeGeneration_;
+    void openLog();
+    std::unique_ptr<platform::File> logFile_;
+    platform::FileSystem* logFiles_ = nullptr;
+    std::string logFolder_;
+    std::string logPath_;    // (restart writes there after the file is closed)
+    bool logOpened_ = false; // (tried: once a run)
+    bool logging_ = true;    // doom.log written (SETTINGS: LOGGING)
+    // Messages not yet written to logFile_ (see flushLog); logged from
+    // several threads, hence the lock.
+    std::string logPending_;
+    SceLwMutexWorkarea logMutex_{};
+    bool logMutexCreated_ = false;
+    std::string executablePath_;
+};
+
+} // namespace psp

@@ -1,0 +1,542 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "PspNetwork.h"
+
+#include "GuContext.h"
+#include "PspDialogs.h"
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <pspkernel.h>
+#include <pspnet.h>
+#include <pspnet_adhoc.h>
+#include <pspnet_adhocctl.h>
+#include <pspnet_apctl.h>
+#include <psputility_netparam.h>
+#include <pspnet_inet.h>
+#include <pspnet_resolver.h>
+#include <psputility.h>
+#include <sys/socket.h>
+
+#include <cstdio>
+#include <cstring>
+
+namespace psp {
+
+namespace {
+
+constexpr unsigned int kSocketBuffer = 0x4000;
+constexpr int kAdhocctlConnected = 1; // sceNetAdhocctlGetState
+
+// Ad-hoc products are identified by a 9-character id; consoles only meet
+// others running the same id.
+constexpr char kProductId[] = "DOOMPSP00";
+// Every console of this game meets in this group (up to 8 characters).
+constexpr char kGroup[] = "DOOMPSP";
+
+// How long a Wi-Fi connection may take without the system's dialog.
+constexpr int kConnectTimeoutMs = 30000;
+
+// Logs a failed step with its SCE error code; returns whether it succeeded.
+bool check(const char* step, int result)
+{
+    if (result >= 0)
+        return true;
+    char line[96];
+    std::snprintf(line, sizeof(line), "PspNetwork: %s failed (0x%08x)\n", step,
+                  static_cast<unsigned>(result));
+    platform::system().log(line);
+    return false;
+}
+
+void log(const char* message)
+{
+    platform::system().log(message);
+}
+
+class LocalSocket final : public platform::DatagramSocket
+{
+public:
+    LocalSocket(PspNetwork& network, int socket) : network_(network), socket_(socket) {}
+    ~LocalSocket() override
+    {
+        sceNetAdhocPdpDelete(socket_, 0);
+        network_.closeStack();
+    }
+    LocalSocket(const LocalSocket&) = delete;
+    LocalSocket& operator=(const LocalSocket&) = delete;
+
+    void send(const platform::NetAddress& to, const void* data, std::size_t size) override
+    {
+        sceNetAdhocPdpSend(socket_, const_cast<unsigned char*>(to.bytes), to.port,
+                           const_cast<void*>(data), static_cast<unsigned>(size), 0, 1);
+    }
+
+    int receive(void* data, std::size_t capacity, platform::NetAddress& from) override
+    {
+        unsigned char mac[6] = {};
+        unsigned short port = 0;
+        int length = static_cast<int>(capacity);
+        if (sceNetAdhocPdpRecv(socket_, mac, &port, data, &length, 0, 1) < 0 || length <= 0)
+            return -1;
+        from = platform::NetAddress();
+        std::memcpy(from.bytes, mac, 6);
+        from.port = port;
+        return length;
+    }
+
+private:
+    PspNetwork& network_;
+    int socket_;
+};
+
+class UdpSocket final : public platform::DatagramSocket
+{
+public:
+    explicit UdpSocket(int socket) : socket_(socket) {}
+    ~UdpSocket() override { sceNetInetClose(socket_); }
+    UdpSocket(const UdpSocket&) = delete;
+    UdpSocket& operator=(const UdpSocket&) = delete;
+
+    void send(const platform::NetAddress& to, const void* data, std::size_t size) override
+    {
+        sockaddr_in addr{};
+        addr.sin_len = sizeof(addr);
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons(to.port);
+        std::memcpy(&addr.sin_addr, to.bytes, 4);
+        sceNetInetSendto(socket_, data, size, 0, reinterpret_cast<const sockaddr*>(&addr),
+                         sizeof(addr));
+    }
+
+    int receive(void* data, std::size_t capacity, platform::NetAddress& from) override
+    {
+        sockaddr_in addr{};
+        socklen_t length = sizeof(addr);
+        // (MSG_DONTWAIT as well as the socket's non-blocking mode.)
+        const int got = static_cast<int>(sceNetInetRecvfrom(
+            socket_, data, capacity, MSG_DONTWAIT, reinterpret_cast<sockaddr*>(&addr), &length));
+        if (got <= 0)
+            return -1;
+        from = platform::NetAddress();
+        std::memcpy(from.bytes, &addr.sin_addr, 4);
+        from.port = ntohs(addr.sin_port);
+        return got;
+    }
+
+private:
+    int socket_;
+};
+
+// The C library's socket support (read, write and close on a socket) asks
+// for these calls too, after everything else is linked: their stubs then
+// land after other modules' and split sceNetInet's imports, which the
+// import table cannot hold (calls went to the wrong functions). Named here,
+// they link with the rest of sceNetInet.
+__attribute__((used)) const void* const kSceNetInetLinkedTogether[] = {
+    reinterpret_cast<const void*>(&sceNetInetRecv),
+    reinterpret_cast<const void*>(&sceNetInetSend),
+    reinterpret_cast<const void*>(&sceNetInetGetErrno),
+};
+
+int apctlState()
+{
+    int state = PSP_NET_APCTL_STATE_DISCONNECTED;
+    sceNetApctlGetState(&state);
+    return state;
+}
+
+} // namespace
+
+PspNetwork::~PspNetwork()
+{
+    closeStack();
+}
+
+// --- Local wireless --------------------------------------------------------
+
+bool PspNetwork::startLocal()
+{
+    if (!check("load net common module", sceUtilityLoadNetModule(PSP_NET_MODULE_COMMON)))
+        return false;
+    commonLoaded_ = true;
+    if (!check("load net adhoc module", sceUtilityLoadNetModule(PSP_NET_MODULE_ADHOC)))
+        return false;
+    adhocLoaded_ = true;
+
+    if (!check("sceNetInit", sceNetInit(128 * 1024, 42, 4 * 1024, 42, 4 * 1024)))
+        return false;
+    netInit_ = true;
+
+    if (!check("sceNetAdhocInit", sceNetAdhocInit()))
+        return false;
+    adhocInit_ = true;
+
+    productStruct product{};
+    product.unknown = 0;
+    std::memcpy(product.product, kProductId, sizeof(product.product));
+    if (!check("sceNetAdhocctlInit", sceNetAdhocctlInit(32 * 1024, 0x20, &product)))
+        return false;
+    ctlInit_ = true;
+    return true;
+}
+
+std::unique_ptr<platform::DatagramSocket> PspNetwork::openLocal(std::uint16_t port,
+                                                                const Progress& progress)
+{
+    closeStack();
+    if (!startLocal()) {
+        closeStack();
+        return nullptr;
+    }
+    // (BUSY: the library not ready yet, just started or just left a group;
+    // asked again, as games do, for up to kBusyTries tenths of a second.)
+    constexpr int kAdhocctlBusy = static_cast<int>(0x80410b10u);
+    constexpr int kBusyTries = 100;
+    int connected = sceNetAdhocctlConnect(kGroup);
+    for (int tries = 0; connected == kAdhocctlBusy && tries < kBusyTries; ++tries) {
+        if (tries == 0)
+            platform::system().log("PspNetwork: ad hoc busy, asking again\n");
+        if (!progress()) {
+            closeStack();
+            return nullptr;
+        }
+        sceKernelDelayThread(100 * 1000);
+        connected = sceNetAdhocctlConnect(kGroup);
+    }
+    if (!check("sceNetAdhocctlConnect", connected)) {
+        closeStack();
+        return nullptr;
+    }
+    adhocConnected_ = true;
+    // Wait for the group to come up.
+    for (;;) {
+        int state = 0;
+        sceNetAdhocctlGetState(&state);
+        if (state == kAdhocctlConnected)
+            break;
+        if (!progress()) {
+            closeStack();
+            return nullptr;
+        }
+        sceKernelDelayThread(100 * 1000);
+    }
+    unsigned char self[6] = {};
+    sceNetGetLocalEtherAddr(self);
+    const int socket = sceNetAdhocPdpCreate(self, port, kSocketBuffer, 0);
+    if (!check("sceNetAdhocPdpCreate", socket)) {
+        closeStack();
+        return nullptr;
+    }
+    return std::make_unique<LocalSocket>(*this, socket);
+}
+
+// --- Wi-Fi -----------------------------------------------------------------
+
+bool PspNetwork::startInternet()
+{
+    if (!check("load net common module", sceUtilityLoadNetModule(PSP_NET_MODULE_COMMON)))
+        return false;
+    commonLoaded_ = true;
+    if (!check("load net inet module", sceUtilityLoadNetModule(PSP_NET_MODULE_INET)))
+        return false;
+    inetLoaded_ = true;
+
+    if (!check("sceNetInit", sceNetInit(128 * 1024, 42, 4 * 1024, 42, 4 * 1024)))
+        return false;
+    netInit_ = true;
+    if (!check("sceNetInetInit", sceNetInetInit()))
+        return false;
+    inetInit_ = true;
+    if (!check("sceNetApctlInit", sceNetApctlInit(0x8000, 48)))
+        return false;
+    apctlInit_ = true;
+    return true;
+}
+
+// The saved connection in use: its name in Network Settings.
+std::string PspNetwork::connectionName()
+{
+    if (!inetInit_ || apctlState() != PSP_NET_APCTL_STATE_GOT_IP)
+        return {};
+    SceNetApctlInfo info{};
+    if (sceNetApctlGetInfo(PSP_NET_APCTL_INFO_PROFILE_NAME, &info) < 0)
+        return {};
+    info.name[sizeof(info.name) - 1] = 0;
+    return info.name;
+}
+
+// The saved connections are numbered 1 to 10 in Network Settings (as
+// sceNetApctlConnect takes them); a gap is a connection deleted.
+std::vector<std::string> PspNetwork::connectionNames()
+{
+    std::vector<std::string> names;
+    for (int number = 1; number <= 10; ++number) {
+        netData data{};
+        if (sceUtilityCheckNetParam(number) != 0 ||
+            sceUtilityGetNetParam(number, PSP_NETPARAM_NAME, &data) < 0) {
+            names.emplace_back();
+            continue;
+        }
+        data.asString[sizeof(data.asString) - 1] = 0;
+        names.emplace_back(data.asString);
+    }
+    while (!names.empty() && names.back().empty())
+        names.pop_back();
+    return names;
+}
+
+int PspNetwork::connectionNumber(const std::string& name)
+{
+    if (name.empty())
+        return 0;
+    const std::vector<std::string> names = connectionNames();
+    for (std::size_t i = 0; i < names.size(); ++i)
+        if (names[i] == name)
+            return static_cast<int>(i) + 1;
+    return 0;
+}
+
+namespace {
+unsigned nowMs()
+{
+    return static_cast<unsigned>(sceKernelGetSystemTimeWide() / 1000);
+}
+} // namespace
+
+bool PspNetwork::beginInternet(int connection)
+{
+    if (pending_ || (inetInit_ && apctlState() == PSP_NET_APCTL_STATE_GOT_IP))
+        return true;
+    closeStack();
+    if (connection <= 0 || !startInternet()) {
+        closeStack();
+        return false;
+    }
+    char line[80];
+    std::snprintf(line, sizeof(line),
+                  "PspNetwork: connecting with connection %d (in the background)\n", connection);
+    log(line);
+    if (!check("sceNetApctlConnect", sceNetApctlConnect(connection))) {
+        closeStack();
+        return false;
+    }
+    apctlConnected_ = true;
+    pending_ = true;
+    pendingSince_ = nowMs();
+    return true;
+}
+
+platform::Network::Connecting PspNetwork::connecting()
+{
+    if (!pending_)
+        return inetInit_ && apctlState() == PSP_NET_APCTL_STATE_GOT_IP ? Connecting::Up
+                                                                       : Connecting::No;
+    if (apctlState() == PSP_NET_APCTL_STATE_GOT_IP) {
+        pending_ = false;
+        SceNetApctlInfo info{};
+        if (sceNetApctlGetInfo(PSP_NET_APCTL_INFO_IP, &info) >= 0) {
+            char line[64];
+            std::snprintf(line, sizeof(line), "PspNetwork: Wi-Fi connected, %s\n", info.ip);
+            log(line);
+        }
+        return Connecting::Up;
+    }
+    if (static_cast<int>(nowMs() - pendingSince_) > kConnectTimeoutMs) {
+        log("PspNetwork: Wi-Fi not connected (in the background)\n");
+        closeStack(); // (pending_ too)
+        return Connecting::Failed;
+    }
+    return Connecting::Yes;
+}
+
+bool PspNetwork::connectInternet(const Progress& progress, int connection)
+{
+    // A connection begun in the background: what is left of it.
+    if (pending_) {
+        Connecting state = connecting();
+        while (state == Connecting::Yes) {
+            if (!progress()) {
+                closeStack();
+                return false;
+            }
+            sceKernelDelayThread(100 * 1000);
+            state = connecting();
+        }
+        if (state == Connecting::Up)
+            return true;
+    }
+    if (inetInit_ && apctlState() == PSP_NET_APCTL_STATE_GOT_IP)
+        return true;
+    closeStack();
+    if (!startInternet()) {
+        closeStack();
+        return false;
+    }
+
+    // The system's own dialog: the player picks a connection (or the last
+    // one is used) and it connects, showing how it goes. With a connection
+    // given (-wifi <n>), that one directly.
+    pspUtilityNetconfData data{};
+    initDialogCommon(data.base, sizeof(data));
+    data.action = PSP_NETCONF_ACTION_CONNECTAP;
+    if (connection <= 0 && sceUtilityNetconfInitStart(&data) >= 0) {
+        GuContext::instance().runModal([] {
+            switch (sceUtilityNetconfGetStatus()) {
+            case PSP_UTILITY_DIALOG_VISIBLE:
+                sceUtilityNetconfUpdate(1);
+                break;
+            case PSP_UTILITY_DIALOG_QUIT:
+                sceUtilityNetconfShutdownStart();
+                break;
+            case PSP_UTILITY_DIALOG_NONE:
+                return false;
+            default:
+                break;
+            }
+            return true;
+        });
+    } else {
+        // Without the dialog: that connection (else the first) in the
+        // system's settings.
+        if (connection <= 0)
+            connection = 1;
+        char line[64];
+        std::snprintf(line, sizeof(line), "PspNetwork: connecting with connection %d\n",
+                      connection);
+        log(line);
+        if (!check("sceNetApctlConnect", sceNetApctlConnect(connection))) {
+            closeStack();
+            return false;
+        }
+        for (int waited = 0; waited < kConnectTimeoutMs; waited += 100) {
+            if (apctlState() == PSP_NET_APCTL_STATE_GOT_IP || !progress())
+                break;
+            sceKernelDelayThread(100 * 1000);
+        }
+    }
+    apctlConnected_ = true;
+    if (apctlState() != PSP_NET_APCTL_STATE_GOT_IP) {
+        log("PspNetwork: Wi-Fi not connected\n");
+        closeStack();
+        return false;
+    }
+    SceNetApctlInfo info{};
+    if (sceNetApctlGetInfo(PSP_NET_APCTL_INFO_IP, &info) >= 0) {
+        char line[64];
+        std::snprintf(line, sizeof(line), "PspNetwork: Wi-Fi connected, %s\n", info.ip);
+        log(line);
+    }
+    return true;
+}
+
+std::unique_ptr<platform::DatagramSocket> PspNetwork::openUdp(std::uint16_t port)
+{
+    if (!inetInit_)
+        return nullptr;
+    // The system's calls themselves (sceNetInet*), not the C library's
+    // socket(): its stubs, linked in late, scrambled the module's imports.
+    const int s = sceNetInetSocket(AF_INET, SOCK_DGRAM, 0);
+    if (!check("socket", s))
+        return nullptr;
+    const int on = 1;
+    sceNetInetSetsockopt(s, SOL_SOCKET, SO_NONBLOCK, &on, sizeof(on));
+    sceNetInetSetsockopt(s, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on)); // finding a game nearby
+    sockaddr_in addr{};
+    addr.sin_len = sizeof(addr);
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (!check("bind", sceNetInetBind(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)))) {
+        sceNetInetClose(s);
+        return nullptr;
+    }
+    return std::make_unique<UdpSocket>(s);
+}
+
+bool PspNetwork::resolve(const std::string& host, platform::NetAddress& address)
+{
+    in_addr addr{};
+    if (inet_aton(host.c_str(), &addr) == 0) {
+        // A name: the resolver (DNS).
+        int resolver = -1;
+        char buffer[1024];
+        if (!check("sceNetResolverCreate", sceNetResolverCreate(&resolver, buffer, sizeof(buffer))))
+            return false;
+        const int found = sceNetResolverStartNtoA(resolver, host.c_str(), &addr, 2, 3);
+        sceNetResolverDelete(resolver);
+        if (!check("resolve", found))
+            return false;
+    }
+    std::memcpy(address.bytes, &addr, 4);
+    return true;
+}
+
+bool PspNetwork::localAddress(platform::NetAddress& address)
+{
+    SceNetApctlInfo info{};
+    if (!inetInit_ || sceNetApctlGetInfo(PSP_NET_APCTL_INFO_IP, &info) < 0)
+        return false;
+    in_addr addr{};
+    if (inet_aton(info.ip, &addr) == 0)
+        return false;
+    std::memcpy(address.bytes, &addr, 4);
+    return true;
+}
+
+platform::NetAddress PspNetwork::broadcast(bool local, std::uint16_t port)
+{
+    platform::NetAddress address;
+    // Local wireless: every console of the group; Wi-Fi: the network's.
+    std::memset(address.bytes, 0xff, local ? 6 : 4);
+    address.port = port;
+    return address;
+}
+
+// --- Both ------------------------------------------------------------------
+
+void PspNetwork::closeStack()
+{
+    pending_ = false;
+    if (apctlConnected_) {
+        sceNetApctlDisconnect();
+        apctlConnected_ = false;
+    }
+    if (apctlInit_) {
+        sceNetApctlTerm();
+        apctlInit_ = false;
+    }
+    if (inetInit_) {
+        sceNetInetTerm();
+        inetInit_ = false;
+    }
+    if (adhocConnected_) {
+        sceNetAdhocctlDisconnect();
+        adhocConnected_ = false;
+    }
+    if (ctlInit_) {
+        sceNetAdhocctlTerm();
+        ctlInit_ = false;
+    }
+    if (adhocInit_) {
+        sceNetAdhocTerm();
+        adhocInit_ = false;
+    }
+    if (netInit_) {
+        sceNetTerm();
+        netInit_ = false;
+    }
+    if (inetLoaded_) {
+        sceUtilityUnloadNetModule(PSP_NET_MODULE_INET);
+        inetLoaded_ = false;
+    }
+    if (adhocLoaded_) {
+        sceUtilityUnloadNetModule(PSP_NET_MODULE_ADHOC);
+        adhocLoaded_ = false;
+    }
+    if (commonLoaded_) {
+        sceUtilityUnloadNetModule(PSP_NET_MODULE_COMMON);
+        commonLoaded_ = false;
+    }
+}
+
+} // namespace psp

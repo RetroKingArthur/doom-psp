@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "PspAudio.h"
+
+#include "PspMediaEngine.h"
+
+#include <psputils.h>
+
+#include <pspaudio.h>
+#include <pspkernel.h>
+
+#include <cstdio>
+#include <cstring>
+
+namespace psp {
+
+namespace {
+
+alignas(64) std::int16_t g_blocks[2][PspAudio::kBlockFrames * 2];
+
+// Higher priority (lower number) than the main thread (0x20) so mixing is
+// never starved by the renderer.
+constexpr int kThreadPriority = 0x12;
+constexpr int kThreadStack = 16 * 1024;
+
+static_assert(PspAudio::kBlockFrames == mediaengine::kBlockFrames, "block sizes must match");
+
+// The audio is the Media Engine's, or there is none: the main CPU never
+// mixes (it has the game to run), except with -nomediaengine, for emulators
+// that cannot run the Media Engine.
+//
+// A block takes ~11.6 ms to play. One the Media Engine has not finished by
+// then is late: silence plays in its place and it is waited for again (it
+// may be waiting for the audio lock, which the game holds now and then).
+constexpr std::uint32_t kMediaEngineBlockWaitMicros = 15000;
+constexpr std::uint32_t kLongHoldMicros = 2000;
+// The game cannot wait forever for the shared state: a Media Engine that
+// holds it this long is taken for dead, and the audio stays off.
+constexpr std::uint64_t kMediaEngineLockTimeoutMicros = 2000000;
+
+alignas(64) std::int16_t g_silence[PspAudio::kBlockFrames * 2];
+
+void log(const char* message)
+{
+    platform::system().log(message);
+}
+
+} // namespace
+
+PspAudio::PspAudio()
+{
+    mutexCreated_ =
+        sceKernelCreateLwMutex(&mutex_, "doom_audio", PSP_LW_MUTEX_ATTR_RECURSIVE, 0, nullptr) == 0;
+}
+
+PspAudio::~PspAudio()
+{
+    stop();
+    if (mutexCreated_)
+        sceKernelDeleteLwMutex(&mutex_);
+}
+
+bool PspAudio::start(platform::AudioSource& source, int sampleRate)
+{
+    // Plain PCM channels run at the hardware rate; resampling is the
+    // mixer's job, which keeps per-voice pitch control in one place.
+    if (sampleRate != 44100 || running_)
+        return false;
+
+    channel_ = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, PSP_AUDIO_SAMPLE_ALIGN(kBlockFrames),
+                                 PSP_AUDIO_FORMAT_STEREO);
+    if (channel_ < 0)
+        return false;
+
+    source_ = &source;
+    startedAt_ = sceKernelGetSystemTimeWide();
+    mainThread_ = sceKernelGetThreadId();
+    sampleRate_ = sampleRate;
+
+    if (useMediaEngine_) {
+        const char* error = nullptr;
+        if (!mediaengine::start(source, error)) {
+            char line[160];
+            std::snprintf(line, sizeof(line), "audio: Media Engine unavailable (%s): no audio\n",
+                          error);
+            log(line);
+            sceAudioChRelease(channel_);
+            channel_ = -1;
+            return false;
+        }
+        mediaEngineActive_ = true;
+        log("audio: mixing on the Media Engine\n");
+    } else {
+        mainCpuMixing_ = true;
+        log("audio: mixing on the main CPU (-nomediaengine)\n");
+    }
+
+    running_ = true;
+
+    thread_ = sceKernelCreateThread("doom_audio", &PspAudio::threadEntry, kThreadPriority,
+                                    kThreadStack, PSP_THREAD_ATTR_USER, nullptr);
+    if (thread_ < 0) {
+        running_ = false;
+        sceAudioChRelease(channel_);
+        channel_ = -1;
+        return false;
+    }
+    PspAudio* self = this;
+    sceKernelStartThread(thread_, sizeof(self), &self);
+    return true;
+}
+
+void PspAudio::stop()
+{
+    if (!running_)
+        return;
+    running_ = false;
+    sceKernelWaitThreadEnd(thread_, nullptr);
+    sceKernelDeleteThread(thread_);
+    thread_ = -1;
+    sceAudioChRelease(channel_);
+    channel_ = -1;
+}
+
+void PspAudio::lock()
+{
+    if (mutexCreated_)
+        sceKernelLockLwMutex(&mutex_, 1, nullptr);
+    if (lockDepth_++ > 0 || !mediaEngineActive_)
+        return;
+    // Outermost lock while the Media Engine renders: take the lock shared
+    // with it, then drop our cached copies so we read what it wrote.
+    const std::uint64_t start = sceKernelGetSystemTimeWide();
+    while (!mediaengine::tryLock()) {
+        if (sceKernelGetSystemTimeWide() - start > kMediaEngineLockTimeoutMicros) {
+            stopMediaEngine("held the audio state for 2 s");
+            return;
+        }
+        sceKernelDelayThread(20);
+    }
+    holdsMeLock_ = true;
+    holder_ = reinterpret_cast<std::uint32_t>(__builtin_return_address(0));
+    heldSince_ = sceKernelGetSystemTimeLow() | 1; // never 0 while held
+    sceKernelDcacheWritebackInvalidateAll();
+}
+
+void PspAudio::unlock()
+{
+    if (--lockDepth_ == 0 && holdsMeLock_) {
+        // Publish our changes before the Media Engine reads them.
+        const std::uint32_t releaseStart = sceKernelGetSystemTimeLow();
+        releasing_ = true;
+        sceKernelDcacheWritebackInvalidateAll();
+        mediaengine::unlock();
+        releasing_ = false;
+        holdsMeLock_ = false;
+        const std::uint32_t now = sceKernelGetSystemTimeLow();
+        const std::uint32_t held = now - heldSince_;
+        heldSince_ = 0;
+        if (held > longestHold_) {
+            longestHold_ = held;
+            longestHolder_ = holder_;
+            longestRelease_ = now - releaseStart;
+        }
+        if (held > kLongHoldMicros)
+            reportLongHold(held, now - releaseStart);
+    }
+    if (mutexCreated_)
+        sceKernelUnlockLwMutex(&mutex_, 1);
+}
+
+void PspAudio::stopMediaEngine(const char* reason)
+{
+    if (!mediaEngineActive_.exchange(false))
+        return;
+    char state[384];
+    mediaengine::describe(state, sizeof(state));
+    char line[512];
+    std::snprintf(line, sizeof(line), "audio: the Media Engine %s (%s; %u blocks late): no audio\n",
+                  reason, state, static_cast<unsigned>(lateBlocks_));
+    log(line);
+}
+
+// A hold this long can make the Media Engine late (it waits for the lock;
+// a block is due every 11.6 ms): say how long and from where.
+void PspAudio::reportLongHold(std::uint32_t held, std::uint32_t releasing)
+{
+    if (++longHolds_ > 8)
+        return; // the first few say enough
+    char line[160];
+    std::snprintf(line, sizeof(line),
+                  "audio: main CPU held the lock %u us (%u releasing) from %08x at %.2f s\n",
+                  static_cast<unsigned>(held), static_cast<unsigned>(releasing),
+                  static_cast<unsigned>(holder_),
+                  static_cast<double>(sceKernelGetSystemTimeWide() - startedAt_) / 1e6);
+    log(line);
+}
+
+void PspAudio::reportLate()
+{
+    if (lateBlocks_ > 8)
+        return; // the first few say enough
+    char state[384];
+    mediaengine::describe(state, sizeof(state));
+    const std::uint32_t since = heldSince_;
+    const std::uint32_t holder = holder_;
+    // The game thread now: running, ready (preempted) or waiting, and for
+    // what (wait type and object), with its preemption counts.
+    SceKernelThreadInfo info{};
+    info.size = sizeof(info);
+    char thread[160] = "game thread: unknown";
+    if (sceKernelReferThreadStatus(mainThread_, &info) >= 0)
+        std::snprintf(thread, sizeof(thread),
+                      "game thread: status %d, priority %d, wait type %d on %08x, preempted %u "
+                      "by threads, %u by interrupts",
+                      info.status, info.currentPriority, info.waitType,
+                      static_cast<unsigned>(info.waitId),
+                      static_cast<unsigned>(info.threadPreemptCount),
+                      static_cast<unsigned>(info.intrPreemptCount));
+    char mainCpu[448];
+    if (since)
+        std::snprintf(mainCpu, sizeof(mainCpu),
+                      "main CPU holds the lock, for %u us, from %08x%s; %s",
+                      static_cast<unsigned>(sceKernelGetSystemTimeLow() - since),
+                      static_cast<unsigned>(holder), releasing_ ? ", releasing it" : "", thread);
+    else
+        std::snprintf(mainCpu, sizeof(mainCpu), "main CPU not holding the lock; %s", thread);
+    char line[1152];
+    std::snprintf(line, sizeof(line),
+                  "audio: block late at %.2f s: %s; %s; longest main-CPU hold so far %u us "
+                  "(%u releasing), from %08x\n",
+                  static_cast<double>(sceKernelGetSystemTimeWide() - startedAt_) / 1e6, state,
+                  mainCpu, static_cast<unsigned>(longestHold_),
+                  static_cast<unsigned>(longestRelease_), static_cast<unsigned>(longestHolder_));
+    log(line);
+}
+
+void PspAudio::renderLocally(std::int16_t* block)
+{
+    platform::AudioLock guard(*this);
+    const std::uint64_t start = sceKernelGetSystemTimeWide();
+    source_->render(block, kBlockFrames);
+    busyMicros_ += static_cast<std::uint32_t>(sceKernelGetSystemTimeWide() - start);
+}
+
+int PspAudio::threadEntry(SceSize /*args*/, void* argp)
+{
+    (*static_cast<PspAudio**>(argp))->threadLoop();
+    sceKernelExitThread(0);
+    return 0;
+}
+
+void PspAudio::threadLoop()
+{
+    // The hardware plays straight from our buffer, and the output call
+    // returns once the block before has finished: only then may that
+    // buffer be rewritten. The Media Engine renders the next block into
+    // the other buffer while the current one plays.
+    int current = 0;
+    bool pending = false;
+    int blocks = 0;
+    if (mediaEngineActive_) {
+        mediaengine::request(0);
+        pending = true;
+    }
+    while (running_) {
+        if (mainCpuMixing_) {
+            renderLocally(g_blocks[current]);
+            sceAudioOutputPannedBlocking(channel_, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX,
+                                         g_blocks[current]);
+            current ^= 1;
+            continue;
+        }
+        const bool delivered =
+            pending && mediaEngineActive_ && mediaengine::waitDone(kMediaEngineBlockWaitMicros);
+        if (pending && mediaEngineActive_ && !delivered) {
+            ++lateBlocks_; // silence now; the same block is waited for again
+            reportLate();
+        }
+        sceAudioOutputPannedBlocking(channel_, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX,
+                                     delivered ? mediaengine::buffer(current) : g_silence);
+        if (!delivered)
+            continue;
+        // The other buffer has now finished playing.
+        mediaengine::request(current ^ 1);
+        current ^= 1;
+        // Once, ~12 s in: how the Media Engine idles (its timer wakes it
+        // about once a millisecond) and how often it was late.
+        if (++blocks == 1000) {
+            char state[384];
+            mediaengine::describe(state, sizeof(state));
+            char line[640];
+            std::snprintf(
+                line, sizeof(line),
+                "audio: Media Engine after 1000 blocks: %s; %u late; longest main-CPU "
+                "hold %u us (%u releasing), from %08x\n",
+                state, static_cast<unsigned>(lateBlocks_), static_cast<unsigned>(longestHold_),
+                static_cast<unsigned>(longestRelease_), static_cast<unsigned>(longestHolder_));
+            log(line);
+        }
+    }
+}
+
+} // namespace psp

@@ -1,0 +1,157 @@
+cmake_minimum_required(VERSION 3.16)
+
+# PSP build (EBOOT.PBP), with the PSP toolchain wrapper:
+#   psp-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+#   cmake --build build -j
+# The version: the VERSION file's (X.Y.Z; a release is tagged with it).
+file(STRINGS ${CMAKE_SOURCE_DIR}/VERSION DOOM_PSP_VERSION LIMIT_COUNT 1)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/VERSION)
+project(doom_psp VERSION ${DOOM_PSP_VERSION} LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# ---------------------------------------------------------------------------
+# Engine: portable game code. Knows nothing about the platform.
+# ---------------------------------------------------------------------------
+# Subsystems (see README): core, wad, render, play, game, ui, sound, sys.
+file(GLOB_RECURSE DOOM_ENGINE_SOURCES CONFIGURE_DEPENDS
+    ${CMAKE_SOURCE_DIR}/src/engine/*.cpp
+)
+add_library(doom_engine STATIC
+    ${DOOM_ENGINE_SOURCES}
+    src/platform/Platform.cpp
+)
+target_include_directories(doom_engine PUBLIC
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/engine
+)
+target_compile_options(doom_engine PRIVATE
+    -Wall -Wextra
+    # The 1993 code base relies on these idioms pervasively; they are
+    # reviewed and harmless, so keep the build output focused.
+    -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers
+    -Wno-implicit-fallthrough -Wno-unused-but-set-variable
+    # GCC-only diagnostics.
+    $<$<CXX_COMPILER_ID:GNU>:-Wno-unused-but-set-parameter -Wno-maybe-uninitialized>
+    # Intentional: snprintf truncation is the point of using it.
+    $<$<CXX_COMPILER_ID:GNU>:-Wno-format-truncation>
+)
+# Doom relies on signed 32-bit wraparound in fixed point and angle maths.
+target_compile_options(doom_engine PUBLIC -fwrapv -fno-strict-aliasing)
+# sqrt as the FPU's own instruction: with errno set on a negative argument
+# (C's default) GCC calls the library, which on the PSP is newlib's bit-by-
+# bit software square root. Nothing reads errno after maths calls.
+target_compile_options(doom_engine PUBLIC -fno-math-errno)
+# Expose POSIX extensions (strdup, strcasecmp, alloca...) from newlib in
+# strict ISO C++ mode.
+target_compile_definitions(doom_engine PUBLIC _DEFAULT_SOURCE)
+target_compile_definitions(doom_engine PRIVATE DOOM_PSP_VERSION="${PROJECT_VERSION}")
+# zlib: PNG pictures (core/m_png: players' icons). The PSP toolchain's
+# libz, else the system's.
+if(PLATFORM_PSP)
+    target_link_libraries(doom_engine PUBLIC z)
+else()
+    find_package(ZLIB REQUIRED)
+    target_link_libraries(doom_engine PUBLIC ZLIB::ZLIB)
+endif()
+
+
+if(NOT PLATFORM_PSP)
+    message(FATAL_ERROR "DOOM for PSP is built with the PSP toolchain: psp-cmake -S . -B build")
+endif()
+
+# ---------------------------------------------------------------------------
+# Media Engine support (third_party/psp-me-core, MIT): runs audio mixing on
+# the PSP's second CPU. Its kernel calls go through the custom firmware's
+# kernel bridge (src/platform/psp/KernelCall.c: ARK-4, ARK-5, PRO), not a
+# kernel module of its own (no kcall.prx).
+# ---------------------------------------------------------------------------
+enable_language(ASM)
+set(ME_CORE_DIR ${CMAKE_SOURCE_DIR}/third_party/psp-me-core)
+add_library(psp_me_core STATIC
+    ${ME_CORE_DIR}/me-lib.c
+    ${ME_CORE_DIR}/me-core-custom.c
+    ${ME_CORE_DIR}/me-core-mapping.c
+    ${ME_CORE_DIR}/context.S
+)
+# Third-party code: built as upstream does, warnings off (verify.sh rejects
+# warnings in our own code).
+target_compile_options(psp_me_core PRIVATE -Os -G0 -fno-pic -w)
+# SYSTEM: its headers define functions; their warnings are not ours.
+target_include_directories(psp_me_core SYSTEM PUBLIC ${ME_CORE_DIR})
+
+# ---------------------------------------------------------------------------
+# PSP backend + executable
+# ---------------------------------------------------------------------------
+add_executable(doom
+    src/platform/psp/main.cpp
+    src/platform/psp/GuContext.cpp
+    src/platform/psp/PspAudio.cpp
+    src/platform/psp/PspDialogs.cpp
+    src/platform/psp/PspFileSystem.cpp
+    src/platform/psp/PspInput.cpp
+    src/platform/psp/KernelCall.c
+    src/platform/psp/KUBridge.S
+    src/platform/psp/PspMediaEngine.cpp
+    src/platform/psp/PspNetwork.cpp
+    src/platform/psp/PspPng.cpp
+    src/platform/psp/PspRenderer3D.cpp
+    src/platform/psp/PspSaveStorage.cpp
+    src/platform/psp/PspSystem.cpp
+    src/platform/psp/PspVideo.cpp
+    src/platform/psp/SystemCtrlForUser.S
+)
+target_compile_options(doom PRIVATE -Wall -Wextra)
+# A link map, to turn an address from the log (a Media Engine fault, say)
+# into a function: the EBOOT's ELF is stripped.
+target_link_options(doom PRIVATE -Wl,-Map=${CMAKE_BINARY_DIR}/doom.map)
+target_link_libraries(doom PRIVATE
+    doom_engine
+    psp_me_core
+    pspgu pspdisplay pspge
+    pspaudio
+    pspctrl
+    pspnet_adhocctl pspnet_adhoc pspnet_apctl pspnet_resolver pspnet_inet pspnet
+    psppower
+    psputility
+    pspwlan
+    psprtc
+    z
+)
+
+# The XMB's icon and background: the project's own pictures (no game's
+# artwork).
+set(XMB_ICON ${CMAKE_SOURCE_DIR}/src/platform/psp/xmb/ICON0.PNG)
+set(XMB_BACKGROUND ${CMAKE_SOURCE_DIR}/src/platform/psp/xmb/PIC1.PNG)
+
+# MEMSIZE 1: the PSP-2000 and later give the game their 52 MB (the
+# toolchain's default, 2, keeps it to the PSP-1000's 24 MB, for the Vita).
+# Big maps need it: Legacy of Rust's MAP13.
+# The EBOOT is packed after linking: new pictures relink it.
+set_property(TARGET doom APPEND PROPERTY LINK_DEPENDS ${XMB_ICON} ${XMB_BACKGROUND})
+
+# The XMB's version (APP_VER: "01.00", the major and minor version).
+math(EXPR _major "${PROJECT_VERSION_MAJOR}")
+math(EXPR _minor "${PROJECT_VERSION_MINOR}")
+string(LENGTH "${_major}" _l)
+if(_l LESS 2)
+    set(_major "0${_major}")
+endif()
+string(LENGTH "${_minor}" _l)
+if(_l LESS 2)
+    set(_minor "0${_minor}")
+endif()
+set(DOOM_PSP_APP_VER "${_major}.${_minor}")
+
+create_pbp_file(
+    TARGET doom
+    TITLE "DOOM"
+    ICON_PATH ${XMB_ICON}
+    BACKGROUND_PATH ${XMB_BACKGROUND}
+    PREVIEW_PATH NULL
+    VERSION ${DOOM_PSP_APP_VER}
+    MEMSIZE 1
+)

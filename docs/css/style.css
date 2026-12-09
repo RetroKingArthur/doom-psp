@@ -1,0 +1,672 @@
+/* DOOM for PSP: the launcher's look. Its colours are the ones it makes from
+   the game's palette (here Freedoom's): the font's own red for rows, gold
+   for headings, grey for notes and hints, white for the row chosen. */
+
+:root {
+  --red: #ef0000;
+  --red-dim: #8f1010;
+  --gold: #ffe74b;
+  --grey: #979797;
+  --white: #ffffff;
+  --text: #d6d6d6;
+  --muted: #a3a3a3;
+  --bg: #000000;
+  --panel: rgba(0, 0, 0, 0.62);
+  --panel-solid: #0b0b0b;
+  --line: rgba(255, 255, 255, 0.22);
+  --line-strong: rgba(255, 255, 255, 0.75);
+  --link: #ffe74b;
+  --gutter: 16px;
+  --max: 1100px;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 64px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-x: hidden;
+}
+
+/* The selected game's title picture, dimmed, behind everything (as the
+   launcher's drawBackground: COLORMAP row 25). */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: #000 url("../img/bg-phase2.png") center / cover no-repeat;
+  image-rendering: pixelated;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+a {
+  color: var(--link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  color: var(--white);
+}
+
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--white);
+  outline-offset: 3px;
+}
+
+code,
+pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+code {
+  color: var(--white);
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0.05em 0.35em;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+
+.skip:focus {
+  left: var(--gutter);
+  top: 8px;
+  z-index: 10;
+  background: var(--panel-solid);
+  padding: 8px 12px;
+}
+
+/* ---- The Doom font (js/pxfont.js draws it; this is the plain fallback) ---- */
+
+.px {
+  font-size: 16px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--red);
+  line-height: 1.25;
+}
+
+.px-gold { color: var(--gold); }
+.px-grey { color: var(--grey); }
+.px-white { color: var(--white); }
+
+.px-on {
+  position: relative;
+  line-height: 0;
+}
+
+.px-on > .px-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.px-art {
+  display: inline;
+}
+
+.px-art canvas {
+  display: inline-block;
+  vertical-align: middle;
+  margin-bottom: 0.25em;
+}
+
+.px-art canvas:last-child {
+  margin-right: 0 !important;
+}
+
+/* ---- Tabs (the launcher's: L and R at the ends, the current underlined) ---- */
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: rgba(0, 0, 0, 0.82);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.tabs {
+  max-width: var(--max);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 var(--gutter);
+  height: 52px;
+}
+
+.shoulder {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  text-decoration: none;
+}
+
+.shoulder:hover .px-art,
+.tab-strip a:hover .px-art {
+  filter: brightness(1.4);
+}
+
+.tab-strip {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.tab-strip a {
+  flex: none;
+  padding: 12px 8px 10px;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.tab-strip a.current {
+  border-bottom-color: var(--white);
+}
+
+.tab-strip a.current .px-art {
+  filter: brightness(1.7);
+}
+
+.tab-strip a.current .px:not(.px-on) {
+  color: var(--white);
+}
+
+/* ---- Page ---- */
+
+main {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+section {
+  padding: 56px 0 8px;
+}
+
+h1,
+h2 {
+  margin: 0;
+  font-weight: 400;
+}
+
+h2 {
+  margin-bottom: 20px;
+}
+
+h2 .px {
+  font-size: 32px;
+}
+
+p {
+  margin: 0 0 1em;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 0.94em;
+}
+
+/* Hero */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 40px;
+  align-items: center;
+  padding-top: 48px;
+}
+
+.kicker {
+  margin: 0 0 14px;
+}
+
+.title .px {
+  font-size: 56px;
+}
+
+.lead {
+  margin: 22px 0 26px;
+  font-size: 1.12em;
+  color: var(--white);
+  max-width: 34em;
+}
+
+/* The bottom row of every launcher screen: a button, what it does. */
+.hints {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+}
+
+.hint {
+  text-decoration: none;
+  padding: 6px 0;
+}
+
+.hint:hover .px-art {
+  filter: brightness(1.45);
+}
+
+.hero-hints .hint-go {
+  border: 1px solid var(--line-strong);
+  background: rgba(0, 0, 0, 0.6);
+  padding: 10px 14px;
+}
+
+.hero-hints .hint-go:hover {
+  border-color: var(--gold);
+}
+
+/* A PSP around a screenshot. */
+.psp {
+  margin: 0;
+}
+
+.psp-body {
+  background: linear-gradient(180deg, #2a2a2a, #121212);
+  border: 1px solid #3a3a3a;
+  border-radius: 9999px;
+  padding: 16px 13%;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.psp-screen {
+  background: #000;
+  border: 2px solid #050505;
+  box-shadow: 0 0 0 1px #444;
+}
+
+.psp-screen img {
+  width: 100%;
+  aspect-ratio: 480 / 272;
+}
+
+figcaption {
+  color: var(--muted);
+  font-size: 0.86em;
+  margin-top: 8px;
+}
+
+.psp figcaption {
+  text-align: center;
+}
+
+/* GAME DETAILS: red labels, white values, in a panel. */
+.details {
+  max-width: 760px;
+  margin: 48px auto 0;
+  padding: 22px 26px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+}
+
+.panel-title {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.panel-title .px {
+  font-size: 16px;
+}
+
+.spec {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.spec div {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+
+.spec dt,
+.spec dd {
+  margin: 0;
+}
+
+/* Feature sections */
+
+.feature h2 {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 36px;
+  align-items: start;
+}
+
+.split > .copy:only-child {
+  grid-column: 1 / -1;
+  max-width: 46em;
+}
+
+.copy.wide {
+  max-width: 46em;
+}
+
+.shots {
+  display: grid;
+  gap: 22px;
+}
+
+.shots figure {
+  margin: 0;
+}
+
+.shots img {
+  border: 1px solid var(--line);
+  image-rendering: pixelated;
+  width: 100%;
+  aspect-ratio: 480 / 272;
+  background: #000;
+}
+
+/* A list as the launcher's rows: the red pointer. */
+.rows {
+  list-style: none;
+  margin: 0 0 1em;
+  padding: 0;
+}
+
+.rows li {
+  position: relative;
+  padding-left: 26px;
+  margin-bottom: 0.65em;
+}
+
+.rows li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.42em;
+  width: 12px;
+  height: 18px;
+  background: url("../img/font.png") -374px -2px / 1256px 120px no-repeat;
+  image-rendering: pixelated;
+}
+
+.rows li:hover::before {
+  background-position: -374px -74px;
+}
+
+.rows b {
+  color: var(--white);
+  font-weight: 600;
+}
+
+/* Controls */
+
+.pad {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 18px;
+  font-size: 0.95em;
+}
+
+.pad caption {
+  text-align: left;
+  padding-bottom: 10px;
+}
+
+.pad thead th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 0.85em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.pad tbody th,
+.pad td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.pad tbody th {
+  white-space: nowrap;
+  width: 6.5em;
+}
+
+.pad td:last-child {
+  color: var(--muted);
+}
+
+/* Install */
+
+.steps {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+  counter-reset: none;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  margin-bottom: 12px;
+}
+
+.steps .step-n {
+  font-size: 24px;
+}
+
+.steps b {
+  color: var(--white);
+}
+
+.tree {
+  margin: 0 0 18px;
+  padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  color: var(--white);
+  overflow-x: auto;
+  line-height: 1.5;
+}
+
+/* FAQ: rows that open */
+
+.faq {
+  max-width: 50em;
+}
+
+.faq details {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0;
+}
+
+.faq summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 12px 0 12px 26px;
+  position: relative;
+}
+
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq summary::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  margin-top: -9px;
+  width: 12px;
+  height: 18px;
+  background: url("../img/font.png") -374px -2px / 1256px 120px no-repeat;
+  image-rendering: pixelated;
+  transition: transform 0.15s;
+}
+
+/* An open question: gold, as the page's headings (js/pxfont.js redraws it
+   from the font's gold row). */
+.faq details[open] summary::before {
+  background-position: -374px -26px;
+  transform: rotate(90deg);
+}
+
+.faq details[open] summary .px:not(.px-on) {
+  color: var(--gold);
+}
+
+.faq summary:hover .px-art {
+  filter: brightness(1.35);
+}
+
+.faq details p {
+  margin: 0 0 14px 26px;
+}
+
+/* Credits */
+
+.credits .rows li {
+  font-size: 0.96em;
+}
+
+/* The bottom hint row */
+
+.bottom {
+  margin-top: 64px;
+  background: rgba(0, 0, 0, 0.82);
+  border-top: 1px solid var(--line);
+}
+
+.bottom .hints {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 14px var(--gutter) 18px;
+}
+
+.hint-right {
+  margin-left: auto;
+}
+
+/* ---- Narrower screens ---- */
+
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+}
+
+@media (max-width: 600px) {
+  body {
+    font-size: 16px;
+  }
+
+  .tabs {
+    height: 48px;
+    gap: 4px;
+  }
+
+  .title .px {
+    font-size: 32px;
+  }
+
+  h2 .px {
+    font-size: 24px;
+  }
+
+  section {
+    padding-top: 44px;
+  }
+
+  .hero {
+    padding-top: 28px;
+  }
+
+  .psp-body {
+    padding: 10px 11%;
+  }
+
+  .details {
+    padding: 18px 14px 14px;
+  }
+
+  .spec div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .pad tbody th {
+    width: auto;
+  }
+
+  .hint-right {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .faq summary::before {
+    transition: none;
+  }
+}

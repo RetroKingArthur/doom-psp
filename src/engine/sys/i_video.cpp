@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Video interface implemented over platform::Video.
+//
+// The renderer writes an 8-bit indexed image into screens[0]; presenting it
+// (palette expansion, scaling) is entirely the backend's business.
+//
+#include "sys/i_video.h"
+
+#include "core/doomdef.h"
+#include "core/doomstat.h"
+#include "sys/i_system.h"
+#include "render/r_main.h"
+#include "render/v_video.h"
+
+#include "platform/Platform.h"
+#include "game/d_perf.h"
+#include "game/m_settings.h"
+
+#include <cstring>
+
+namespace engine {
+
+
+namespace {
+
+bool g_graphicsUp = false;
+
+// The frame's width: widescreen fills the display at Doom's pixel shape.
+void setFrameWidth(int width)
+{
+    if (width == SCREENWIDTH)
+        return;
+    SCREENWIDTH = width;
+    WIDESCREENDELTA = (width - ORIGWIDTH) / 2;
+    // The rows have a new length: what was drawn is gone.
+    for (int i = 0; i < 4; ++i)
+        if (screens[i])
+            std::memset(screens[i], 0, MAXSCREENWIDTH * SCREENHEIGHT);
+    if (g_graphicsUp && !platform::video().resize(SCREENWIDTH, SCREENHEIGHT))
+        I_Error("I_ApplyVideoOptions: cannot show a %dx%d frame", SCREENWIDTH, SCREENHEIGHT);
+    // The view window, the border and the status bar follow on the next
+    // frame.
+    R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
+}
+
+} // namespace
+
+void I_ApplyVideoOptions()
+{
+    const int mode = M_Settings().video_keep_aspect;
+    platform::VideoOptions options;
+    // 4:3 is shown pillarboxed; FULL stretches the classic frame and WIDE
+    // fills the display with a wider one.
+    options.keepAspect = mode == 1;
+    options.smooth = M_Settings().video_smooth != 0;
+    // (Frames come with the tics, 35 a second: not paced by the display.)
+    options.vsync = false;
+    platform::video().configure(options);
+    setFrameWidth(mode == 2 ? WIDESCREENWIDTH : ORIGWIDTH);
+}
+
+void I_InitGraphics()
+{
+    if (g_graphicsUp)
+        return;
+
+    I_ApplyVideoOptions();
+    if (!platform::video().init(SCREENWIDTH, SCREENHEIGHT))
+        I_Error("I_InitGraphics: video initialisation failed");
+    g_graphicsUp = true;
+}
+
+void I_ShutdownGraphics()
+{
+    platform::video().shutdown();
+}
+
+void I_SetPalette(const byte* palette)
+{
+    // Gamma correction is engine policy and applied here, so every backend
+    // receives final display colours.
+    platform::Rgb colors[256];
+    const byte* gamma = gammatable[M_Settings().usegamma];
+    for (auto& c : colors) {
+        c.r = gamma[*palette++];
+        c.g = gamma[*palette++];
+        c.b = gamma[*palette++];
+    }
+    platform::video().setPalette(colors);
+}
+
+void I_UpdateNoBlit() {}
+
+void I_FinishUpdate()
+{
+    {
+        PerfScope perf(PerfSection::Present);
+        platform::video().present(screens[0]);
+    }
+    PERF_FrameDone();
+}
+
+void I_ReadScreen(byte* scr)
+{
+    std::memcpy(scr, screens[0], SCREENWIDTH * SCREENHEIGHT);
+}
+
+} // namespace engine

@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//-----------------------------------------------------------------------------
+//
+// Copyright (C) 1993-1996 by id Software, Inc.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or (at
+// your option) any later version. (id Software's 1999 GPL release names
+// no version; see LICENSE and github.com/id-Software/DOOM.)
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+//
+//
+// DESCRIPTION:
+//	System interface, sound.
+//
+//-----------------------------------------------------------------------------
+
+#pragma once
+#include "core/doomdef.h"
+#include "core/doomstat.h"
+#include "core/sounds.h"
+
+#include <cstddef>
+#include <cstdint>
+
+namespace engine {
+
+
+// Init at program start...
+// Mix audio on a coprocessor where available (applies at start-up).
+
+void I_InitSound();
+
+// ... update sound buffer and audio device at runtime...
+
+
+// ... shut down and relase at program termination.
+void I_ShutdownSound();
+
+//
+//  SFX I/O
+//
+
+// Initialize channels?
+void I_SetChannels();
+
+// Get raw data lump index for sound descriptor.
+int I_GetSfxLumpNum(sfxinfo_t* sfxinfo);
+
+// Starts a sound in a particular sound channel.
+int I_StartSound(int id, int vol, int sep, int pitch, int priority);
+
+// Stops a sound channel.
+void I_StopSound(int handle);
+
+// Called by S_*() functions
+//  to see if a channel is still playing.
+// Returns 0 if no longer playing, 1 if playing.
+int I_SoundIsPlaying(int handle);
+
+// Updates the volume, separation,
+//  and pitch of a sound channel.
+void I_UpdateSoundParams(int handle, int vol, int sep, int pitch);
+
+//
+//  MUSIC I/O
+//
+
+void I_ShutdownMusic();
+// Volume.
+void I_SetMusicVolume(int volume);
+// PAUSE game handling.
+void I_PauseSong(int handle);
+void I_ResumeSong(int handle);
+// Registers a song handle to song data.
+int I_RegisterSong(void* data, int length);
+// Called by anything that wishes to start music.
+//  plays a song, and when the song is done,
+//  starts playing it again in an endless loop.
+// Horrible thing to do, considering.
+void I_PlaySong(int handle, int looping);
+// Stops a song over 3 seconds.
+void I_StopSong(int handle);
+// See above (register), then think backwards
+void I_UnRegisterSong(int handle);
+
+// The launcher's sound, before any game is loaded: the audio started early
+// and left running for the game (I_InitSound keeps it). Songs and sounds
+// come as bytes the launcher read from a WAD; a sound's must stay alive
+// while it plays. -nosound: none.
+bool I_StartLauncherAudio();
+// A MUS or MIDI song, voiced with that GENMIDI bank, looping; null song (or
+// bank): silence.
+void I_PlayLauncherSong(const std::uint8_t* genmidi, std::size_t genmidiLength,
+                        const std::uint8_t* song, std::size_t songLength);
+// A DMX sound lump, at the effects volume, centred.
+void I_PlayLauncherSound(const std::uint8_t* dmx, std::size_t length);
+// Silence before the game (its music and sounds take over).
+void I_StopLauncherAudio();
+
+} // namespace engine

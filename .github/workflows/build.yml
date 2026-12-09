@@ -1,0 +1,36 @@
+# Build the download on every push and pull request: the EBOOT, with the PSP toolchain in
+# pspdev's container, kept as a build artifact. Releases are made by hand (release.yml).
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # The one check the protection of main would ask for.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      # (The toolchain's container runs only the build: GitHub's own steps run beside it.)
+      - name: Build
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src pspdev/pspdev:latest sh -c '
+            set -e
+            if command -v apk > /dev/null; then apk add --no-cache cmake make > /dev/null; fi
+            psp-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+            cmake --build build -j"$(nproc)"'
+          ls -l build/EBOOT.PBP
+      - uses: actions/upload-artifact@v7
+        with:
+          name: doom-psp-${{ github.sha }}
+          path: build/EBOOT.PBP
+          retention-days: 14
+          if-no-files-found: error

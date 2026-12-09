@@ -1,0 +1,697 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Platform abstraction layer.
+//
+// The engine never talks to hardware or OS APIs directly. Everything it needs
+// from the outside world goes through the small set of interfaces declared
+// here. A backend (src/platform/psp) implements them using native services
+// and installs itself with platform::install() before the engine starts.
+//
+// Design rules:
+//  * Interfaces describe *capabilities*, not engine concepts. The video device
+//    knows about indexed framebuffers and palettes, not about Doom's status
+//    bar; the input device reports pad state, not Doom key codes.
+//  * Policy (key bindings, sound mixing, gamma) lives in portable engine code
+//    so it is identical on every backend.
+//
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace platform {
+
+// ---------------------------------------------------------------------------
+// Files
+// ---------------------------------------------------------------------------
+
+class File
+{
+public:
+    enum class Mode
+    {
+        Read,
+        Write
+    };
+    enum class Origin
+    {
+        Begin,
+        Current,
+        End
+    };
+
+    virtual ~File() = default;
+
+    virtual std::size_t read(void* dst, std::size_t bytes) = 0;
+    virtual std::size_t write(const void* src, std::size_t bytes) = 0;
+    virtual bool seek(std::int64_t offset, Origin origin = Origin::Begin) = 0;
+    virtual std::int64_t tell() const = 0;
+    virtual std::int64_t size() const = 0;
+
+    // Convenience: read exactly `bytes` or report failure.
+    bool readExact(void* dst, std::size_t bytes) { return read(dst, bytes) == bytes; }
+};
+
+class FileSystem
+{
+public:
+    virtual ~FileSystem() = default;
+
+    // Returns nullptr when the file cannot be opened.
+    virtual std::unique_ptr<File> open(const std::string& path, File::Mode mode) = 0;
+    virtual bool exists(const std::string& path) = 0;
+    virtual bool makeDirectory(const std::string& path) = 0;
+    // A file, or an empty folder.
+    virtual bool remove(const std::string& path) = 0;
+    // When a file was last changed, as a number that grows with the time (0:
+    // unknown, or no such file). Caches tell an updated file by it.
+    virtual std::int64_t modifiedTime(const std::string& /*path*/) { return 0; }
+
+    // The entries of a directory (`path` ends with '/'), without "." and
+    // "..": file names as they are, directory names with a '/' appended.
+    // Empty when the directory cannot be read.
+    virtual std::vector<std::string> list(const std::string& path) = 0;
+
+    // Directory holding the game data: the WADs (and mods), in any folders
+    // under it (the PSP: WADS/ in the EBOOT's folder). May be read-only.
+    // Always ends with '/'.
+    virtual const std::string& dataDirectory() const = 0;
+
+    // The program's own folder: doomargs.txt, test scripts (the PSP: the
+    // EBOOT's). Always ends with '/'.
+    virtual const std::string& programDirectory() const { return dataDirectory(); }
+
+    // Writable directory for configuration, saved games, screenshots and
+    // logs. Always ends with '/'.
+    virtual const std::string& saveDirectory() const = 0;
+};
+
+// ---------------------------------------------------------------------------
+// Video
+// ---------------------------------------------------------------------------
+
+struct Rgb
+{
+    std::uint8_t r, g, b;
+};
+
+struct VideoOptions
+{
+    bool keepAspect = true; // 4:3 pillarbox instead of stretching to fill
+    bool smooth = true;     // bilinear filtering when scaling
+    bool vsync = false;     // each frame shown at a display refresh, waited for
+};
+
+class Video
+{
+public:
+    virtual ~Video() = default;
+
+    virtual void configure(const VideoOptions& options) = 0;
+
+    // Creates a presentation surface for an 8-bit indexed framebuffer of the
+    // given size. The backend decides how to scale it to the physical display.
+    virtual bool init(int width, int height) = 0;
+    // A new size for the framebuffer after init (widescreen switched).
+    virtual bool resize(int width, int height) = 0;
+    virtual void shutdown() = 0;
+
+    // 256 entries. Takes effect from the next present().
+    virtual void setPalette(const Rgb* colors) = 0;
+
+    // Displays an indexed frame (width*height bytes, row-major, no padding).
+    virtual void present(const std::uint8_t* pixels) = 0;
+
+    // Asks a debugging host (an emulator) to capture what is on the
+    // display, for automated tests. Does nothing elsewhere.
+    virtual void captureDisplay() {}
+
+    // Where the last present() spent its time waiting for the graphics
+    // hardware to finish (for performance readouts).
+    struct PresentStats
+    {
+        std::uint32_t gpuWaitMicros = 0;
+    };
+    virtual PresentStats lastPresentStats() const { return {}; }
+};
+
+// ---------------------------------------------------------------------------
+// 3D rendering (optional)
+// ---------------------------------------------------------------------------
+//
+// Draws the 3D view with the graphics hardware. The engine decides what is
+// visible, lights it and submits convex polygons in world space; the backend
+// projects, clips and rasterises them with a depth buffer. The indexed frame
+// passed to the next Video::present() is then drawn over the scene, with
+// the scene showing through wherever that frame holds the transparent index
+// (the HUD, menus and status bar stay software-drawn).
+
+// An 8-bit indexed image, row-major (or in blocks: see textureBlocks()).
+// Width and height are powers of two and width is at least 16. The memory is owned by the engine; it must be
+// 16-byte aligned, hold at least kTextureMinRows rows, and stay valid and
+// unchanged until endScene() returns. Once passed to textureWritten() the
+// pixels are the backend's: it may rearrange them in place (into the
+// layout its hardware reads fastest), so the engine must not read them.
+constexpr int kTextureMinRows = 8;
+
+// Where texel (x, y) of an image `width` wide is in the block layout: blocks
+// of 16 bytes by 8 rows, each block's rows stored together, blocks left to
+// right then top to bottom.
+constexpr std::size_t textureBlockOffset(int x, int y, int width)
+{
+    return (static_cast<std::size_t>(y >> 3) * static_cast<std::size_t>(width >> 4) +
+            static_cast<std::size_t>(x >> 4)) *
+               128 +
+           static_cast<std::size_t>((y & 7) * 16 + (x & 15));
+}
+
+struct Texture3D
+{
+    const std::uint8_t* pixels = nullptr;
+    int width = 0;
+    int height = 0;
+};
+
+// Layout matches what graphics hardware commonly consumes directly.
+struct Vertex3D
+{
+    float u, v;          // texture coordinates; 1.0 = texture size, repeats
+    std::uint32_t color; // 0xAABBGGRR multiplied with the texel
+    float x, y, z;       // world position, z up
+};
+
+struct Camera3D
+{
+    float x = 0, y = 0, z = 0; // eye position
+    float angle = 0;           // yaw in radians; 0 looks along +x
+    // A point at view depth d, offset s to the right and h up projects to
+    // normalised view-window coordinates (s * scaleX / d, h * scaleY / d).
+    float scaleX = 1, scaleY = 1;
+    float nearZ = 4, farZ = 32768;
+    // View window inside the indexed frame, in frame pixels; the scene is
+    // scaled to the display exactly like the frame.
+    int windowX = 0, windowY = 0, windowWidth = 0, windowHeight = 0;
+    // Diagnostic: the hardware starts drawing only once the scene is
+    // complete, instead of while it is recorded (memory traffic shared by
+    // the CPU and the graphics hardware then cannot slow the recording).
+    bool drawAfterRecording = false;
+    // Diagnostic: time drawPolygon's stages (Stats::*Micros).
+    bool profile = false;
+};
+
+enum class Blend3D
+{
+    Opaque,
+    Masked,      // texels with the transparent index are not drawn
+    Translucent, // masked, then blended using the vertex alpha; no depth write
+    DepthOnly,   // writes depth but no colour (hides what lies behind)
+    Fog,         // adds the vertex colour where the (masked) texture is, over
+                 // the polygon just drawn at the same place; once a pixel
+                 // (no depth write)
+};
+
+// An axis-aligned box in Vertex3D coordinates (Renderer3D::setBounds).
+struct Bounds3D
+{
+    float minX, minY, minZ;
+    float maxX, maxY, maxZ;
+};
+
+class Renderer3D
+{
+public:
+    virtual ~Renderer3D() = default;
+
+    // Starts a scene: clears the view window. `transparentIndex` is the
+    // palette index that is transparent in masked textures and in the
+    // indexed frame drawn over the scene.
+    virtual void beginScene(const Camera3D& camera, int transparentIndex) = 0;
+
+    // Palette index remap applied to the following draws (256 entries,
+    // nullptr for none); used for colour translations. Must stay valid
+    // until endScene().
+    virtual void setRemap(const std::uint8_t* remap) = 0;
+
+    // Fills the view window with a texture region behind everything (the
+    // sky). u/v are as in Vertex3D; the region repeats. masked: the
+    // transparent texels show what was drawn before (a sky's foreground).
+    // mark (1 to 15): only where depth-only polygons drawn with that mark
+    // (setSkyMark) are still showing, drawn after the scene's polygons
+    // (another sky in the same view).
+    virtual void drawBackground(const Texture3D& texture, float u0, float v0, float u1, float v1,
+                                bool masked = false, int mark = 0) = 0;
+
+    // Draws a convex polygon (`count` >= 3 vertices, in order). It may
+    // extend beyond the view; the backend clips it.
+    virtual void drawPolygon(const Texture3D& texture, Blend3D blend, const Vertex3D* vertices,
+                             int count) = 0;
+
+    // A promise about the following polygons, until the next call: all
+    // their vertices lie inside this box (nullptr: no promise). The backend
+    // can test the view once for the box instead of for every polygon.
+    virtual void setBounds(const Bounds3D* /*bounds*/) {}
+
+    // The following depth-only polygons (sky surfaces) mark the pixels they
+    // cover with `mark` (1 to 15; 0: none), for drawBackground.
+    virtual void setSkyMark(int /*mark*/) {}
+
+    // Ends the scene; the next Video::present() composites over it.
+    virtual void endScene() = 0;
+
+    // The indexed frame drawn over this scene darkens it where it holds
+    // `index` (see-through black: the partial-invisibility weapon). For the
+    // next Video::present() only.
+    virtual void setShadeIndex(int /*index*/) {}
+
+    // The engine wrote a texture's pixels; makes them ready for (and visible
+    // to) the hardware. Called once per texture, after which the engine
+    // leaves the pixels alone (see Texture3D). `inBlocks`: written in the
+    // block layout (textureBlockOffset), as textureBlocks() asks.
+    virtual void textureWritten(const Texture3D& texture, bool inBlocks) = 0;
+
+    // True: the hardware reads textures in the block layout, and the engine
+    // writes them that way where it can (else the backend rearranges them).
+    virtual bool textureBlocks() const { return false; }
+
+    // What drawPolygon did since the last call (performance readouts).
+    struct Stats
+    {
+        int polygons = 0; // drawPolygon calls
+        int dropped = 0;  // entirely outside the view
+        int clipped = 0;  // crossing its edge or the near plane
+        int vertices = 0; // sent to the hardware
+        // With Camera3D::profile: time spent testing polygons against the
+        // view, clipping them and writing them for the hardware, less the
+        // cost of the clock itself. Zero otherwise.
+        std::uint32_t testMicros = 0;
+        std::uint32_t clipMicros = 0;
+        std::uint32_t emitMicros = 0;
+    };
+    virtual Stats takeStats() { return {}; }
+};
+
+// ---------------------------------------------------------------------------
+// Audio
+// ---------------------------------------------------------------------------
+
+// Diagnostics: where audio rendering is, for a coprocessor that stops
+// mid-block (PspMediaEngine points it at memory both CPUs see directly).
+// Null when unused. Slots: see AudioTrace.
+inline volatile std::uint32_t* audioTrace = nullptr;
+enum AudioTrace : int
+{
+    kTraceStep,   // which part of the render (below)
+    kTraceCursor, // music: next event
+    kTraceClock,  // music: synth sample clock
+    kTraceEvents, // music: events in the score
+    kTraceLoops,  // music: generate() iterations this block
+    kTraceSlots = 8,
+};
+enum AudioTraceStep : std::uint32_t
+{
+    kStepMixStart = 1,
+    kStepMusicStart,
+    kStepDispatch,
+    kStepSynth,
+    kStepUpsample,
+    kStepMusicDone,
+    kStepVoices,
+    kStepMixDone,
+};
+inline void traceAudio(int slot, std::uint32_t value)
+{
+    if (audioTrace)
+        audioTrace[slot] = value;
+}
+
+// Pulled from the audio thread. Must fill `frames` interleaved stereo frames.
+class AudioSource
+{
+public:
+    virtual ~AudioSource() = default;
+    virtual void render(std::int16_t* stereoOut, std::size_t frames) = 0;
+};
+
+class Audio
+{
+public:
+    virtual ~Audio() = default;
+
+    // Before start(): let a coprocessor, where the hardware has one, run
+    // AudioSource::render() (the PSP's Media Engine). The backend falls back
+    // to its own thread if the coprocessor cannot be used.
+    virtual void setUseCoprocessor(bool use) { (void)use; }
+    // Whether audio is being produced on the coprocessor right now.
+    virtual bool usesCoprocessor() const { return false; }
+
+    // Starts streaming from `source` on a backend-owned real-time thread.
+    virtual bool start(AudioSource& source, int sampleRate) = 0;
+    virtual void stop() = 0;
+    virtual int sampleRate() const = 0;
+
+    // Mutual exclusion with the audio thread, used by the engine when it
+    // mutates state that render() reads. Keep critical sections tiny.
+    virtual void lock() = 0;
+    virtual void unlock() = 0;
+
+    // Total time the audio thread has spent producing audio (rendering the
+    // source), for performance readouts; wraps around, so use differences.
+    // 0 if not measured.
+    virtual std::uint32_t busyMicros() const { return 0; }
+};
+
+// RAII helper for Audio::lock()/unlock().
+class AudioLock
+{
+public:
+    explicit AudioLock(Audio& a) : audio_(a) { audio_.lock(); }
+    ~AudioLock() { audio_.unlock(); }
+    AudioLock(const AudioLock&) = delete;
+    AudioLock& operator=(const AudioLock&) = delete;
+
+private:
+    Audio& audio_;
+};
+
+// ---------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------
+
+// Abstract gamepad buttons. Backends map their native buttons onto these.
+enum class PadButton : std::uint32_t
+{
+    Up = 1u << 0,
+    Down = 1u << 1,
+    Left = 1u << 2,
+    Right = 1u << 3,
+    South = 1u << 4, // PSP Cross
+    East = 1u << 5,  // PSP Circle
+    West = 1u << 6,  // PSP Square
+    North = 1u << 7, // PSP Triangle
+    LShoulder = 1u << 8,
+    RShoulder = 1u << 9,
+    Start = 1u << 10,
+    Select = 1u << 11,
+};
+constexpr int kPadButtonCount = 12;
+
+constexpr std::uint32_t operator|(PadButton a, PadButton b)
+{
+    return static_cast<std::uint32_t>(a) | static_cast<std::uint32_t>(b);
+}
+constexpr bool hasButton(std::uint32_t mask, PadButton b)
+{
+    return (mask & static_cast<std::uint32_t>(b)) != 0;
+}
+
+struct PadState
+{
+    std::uint32_t buttons = 0; // PadButton bit mask
+    float stickX = 0.0f;       // -1 (left) .. +1 (right), dead zone applied
+    float stickY = 0.0f;       // -1 (up)   .. +1 (down),  dead zone applied
+};
+
+// Which face button confirms in menus. A system-wide user setting on the
+// PSP: Cross in most regions, Circle on Japanese units.
+enum class ConfirmButton
+{
+    South,
+    East
+};
+
+class Input
+{
+public:
+    virtual ~Input() = default;
+    virtual void init() = 0;
+    virtual PadState poll() = 0;
+    virtual ConfirmButton confirmButton() const = 0;
+
+    // What a line of text is, for the keyboard shown: anything, or a
+    // network address (digits, '.' and ':': the PSP's number and symbol
+    // keys only).
+    enum class TextKind
+    {
+        Any,
+        Address,
+    };
+    // Asks the user for a line of text (e.g. a save-game name) using the
+    // platform's native facility. Blocks. Returns false if cancelled or
+    // unsupported; `text` holds the initial value on entry.
+    virtual bool editText(std::string_view title, std::string& text, std::size_t maxLength,
+                          TextKind kind = TextKind::Any) = 0;
+};
+
+// ---------------------------------------------------------------------------
+// Saved games
+// ---------------------------------------------------------------------------
+
+// Stores saved games by slot the platform's way (on the PSP: the system
+// Savedata utility, so saves appear in the XMB's Saved Data list). The
+// contents are opaque to the backend.
+class SaveStorage
+{
+public:
+    // Shown by the system's save data browser, where it has one.
+    struct Labels
+    {
+        std::string title;  // the save's title, e.g. "E1M3: Hangar"
+        std::string detail; // longer description
+        // The game's picture (its title screen), for the save's icon and
+        // background where the browser shows them: RGB, 3 bytes a pixel
+        // (empty: none).
+        const std::vector<std::uint8_t>* picture = nullptr;
+        int pictureWidth = 0;
+        int pictureHeight = 0;
+    };
+
+    virtual ~SaveStorage() = default;
+
+    // Keeps each game's saves apart. `id` (letters and digits, at most 12)
+    // tells this game's slots from other games' and may be empty; `title`
+    // names the game in the system's save data browser. Called once at
+    // start-up, before any read or write.
+    virtual void setGame(const std::string& id, const std::string& title) = 0;
+
+    virtual bool write(int slot, const std::vector<std::uint8_t>& data, const Labels& labels) = 0;
+    // Returns false if the slot is empty or unreadable.
+    virtual bool read(int slot, std::vector<std::uint8_t>& data) = 0;
+};
+
+// ---------------------------------------------------------------------------
+// Network: local wireless sessions, and UDP over IP (Wi-Fi, a LAN)
+// ---------------------------------------------------------------------------
+
+// Where a datagram goes or came from, with its port: an IPv4 address (in
+// bytes[0..3]), or on local wireless a console's hardware address.
+struct NetAddress
+{
+    std::uint8_t bytes[6] = {};
+    std::uint16_t port = 0;
+
+    bool operator==(const NetAddress& other) const
+    {
+        if (port != other.port)
+            return false;
+        for (int i = 0; i < 6; ++i)
+            if (bytes[i] != other.bytes[i])
+                return false;
+        return true;
+    }
+    bool operator!=(const NetAddress& other) const { return !(*this == other); }
+};
+
+// Unreliable datagrams to and from any address.
+class DatagramSocket
+{
+public:
+    virtual ~DatagramSocket() = default;
+    virtual void send(const NetAddress& to, const void* data, std::size_t size) = 0;
+    // Non-blocking. Returns the number of bytes received, or -1 if none.
+    virtual int receive(void* data, std::size_t capacity, NetAddress& from) = 0;
+};
+
+class Network
+{
+public:
+    // Called while waiting (for the network to come up); false gives up.
+    using Progress = std::function<bool()>;
+
+    virtual ~Network() = default;
+
+    // Local wireless (ad hoc): joins the group every console of this game
+    // meets in and opens a socket on `port`; addresses are hardware
+    // addresses. Null when there is none or `progress` gave up.
+    virtual std::unique_ptr<DatagramSocket> openLocal(std::uint16_t port,
+                                                      const Progress& progress) = 0;
+
+    // UDP over IP. Brings the connection up if it needs it (the PSP's
+    // Wi-Fi: the system's dialog, or with `connection` > 0 that saved
+    // connection directly); false when there is none or `progress` gave up.
+    virtual bool connectInternet(const Progress& progress, int connection) = 0;
+    // A socket on `port` (0: any). Null on failure.
+    virtual std::unique_ptr<DatagramSocket> openUdp(std::uint16_t port) = 0;
+    // A host name or a dotted IPv4 address; the port is left as it is.
+    virtual bool resolve(const std::string& host, NetAddress& address) = 0;
+    // This device's own address on the network (for the host to tell the
+    // others), or false if unknown.
+    virtual bool localAddress(NetAddress& address) = 0;
+
+    // The address that reaches every console nearby on `port`: local
+    // wireless's broadcast, or (UDP) the network's.
+    virtual NetAddress broadcast(bool local, std::uint16_t port) = 0;
+
+    // The connection in use (its name in the system's settings: the PSP's
+    // Network Settings), or "" (none, or no such thing here).
+    virtual std::string connectionName() { return {}; }
+    // Starts bringing saved connection `connection` up without waiting:
+    // the system connects meanwhile, and connectInternet with it then only
+    // waits for what is left. False if it cannot start (or there is no
+    // such thing here).
+    virtual bool beginInternet(int connection)
+    {
+        (void)connection;
+        return false;
+    }
+    // How a connection begun is going.
+    enum class Connecting
+    {
+        No,     // none begun (nor up)
+        Yes,    // under way
+        Up,     // connected
+        Failed, // gave up (and was taken down)
+    };
+    virtual Connecting connecting() { return Connecting::No; }
+
+    // The saved connections' names, by number (the first is connection 1;
+    // "" a number with none); empty if there are no such things here.
+    virtual std::vector<std::string> connectionNames() { return {}; }
+    // The saved connection of that name (its number for connectInternet,
+    // 1 on), or 0 if there is none.
+    virtual int connectionNumber(const std::string& name)
+    {
+        (void)name;
+        return 0;
+    }
+
+    // Takes the connection down and unloads what bringing it up loaded,
+    // before the program starts again (the PSP's system cannot start one
+    // with the network up). Its sockets are closed first.
+    virtual void disconnect() {}
+};
+
+// ---------------------------------------------------------------------------
+// System
+// ---------------------------------------------------------------------------
+
+class System
+{
+public:
+    virtual ~System() = default;
+
+    // Monotonic time in microseconds.
+    virtual std::uint64_t microseconds() const = 0;
+    virtual void sleepMicroseconds(std::uint32_t us) = 0;
+
+    // Main heap block for the zone allocator. Returns the size obtained.
+    virtual void* allocateZone(std::size_t& size) = 0;
+
+    // The largest block the heap could give now (0: not known). For the
+    // log, where something big does not fit.
+    virtual std::size_t largestHeapBlock() { return 0; }
+
+    // Set when the OS asks the application to close (e.g. PSP HOME -> Exit).
+    virtual bool quitRequested() const = 0;
+
+    // This device's hardware address (the PSP's Wi-Fi), the same every
+    // time: a player's ID is made from it (one way: it cannot be read back
+    // from the ID). False if there is none.
+    virtual bool hardwareAddress(std::uint8_t (&address)[6])
+    {
+        (void)address;
+        return false;
+    }
+    // The owner's name as the system has it (the PSP's nickname); "" none.
+    virtual std::string ownerName() { return {}; }
+
+    // Whether log() also keeps its messages in a file (the PSP's doom.log;
+    // SETTINGS: LOGGING); they go to the console either way.
+    virtual void setLogging(bool on) { (void)on; }
+
+    // Shows a fatal error to the user in the most native way available and
+    // terminates. Never returns.
+    [[noreturn]] virtual void fatalError(const char* message) = 0;
+
+    // Normal termination. Never returns.
+    [[noreturn]] virtual void exit() = 0;
+
+    // Starts the game again from scratch (used to enter a network game,
+    // which the engine sets up at startup). Never returns.
+    [[noreturn]] virtual void restart() = 0;
+
+    // Debug log sink. A backend may hold messages in memory (a log file on
+    // flash memory is not written line by line during play)...
+    virtual void log(const char* message) = 0;
+    // ...until this, which the engine calls at quiet moments (a level has
+    // loaded). Fatal errors and exits write the log out themselves.
+    virtual void flushLog() {}
+};
+
+// ---------------------------------------------------------------------------
+// Registry
+// ---------------------------------------------------------------------------
+
+struct Services
+{
+    System* system = nullptr;
+    FileSystem* fileSystem = nullptr;
+    Video* video = nullptr;
+    Audio* audio = nullptr;
+    Input* input = nullptr;
+    SaveStorage* saveStorage = nullptr;
+    Network* network = nullptr;       // optional
+    Renderer3D* renderer3d = nullptr; // optional
+};
+
+void install(const Services& services);
+const Services& services();
+
+inline System& system()
+{
+    return *services().system;
+}
+inline FileSystem& fileSystem()
+{
+    return *services().fileSystem;
+}
+inline Video& video()
+{
+    return *services().video;
+}
+inline Audio& audio()
+{
+    return *services().audio;
+}
+inline Input& input()
+{
+    return *services().input;
+}
+inline SaveStorage& saveStorage()
+{
+    return *services().saveStorage;
+}
+inline Network* network()
+{
+    return services().network;
+}
+inline Renderer3D* renderer3d()
+{
+    return services().renderer3d;
+}
+
+} // namespace platform

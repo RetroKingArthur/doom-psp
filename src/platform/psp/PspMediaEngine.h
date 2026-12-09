@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Producing audio blocks on the Media Engine, the PSP's second CPU.
+//
+// Started through third_party/psp-me-core, its kernel calls through the
+// custom firmware's kernel bridge (KernelCall.c: ARK-4, ARK-5, PRO). The Media Engine then runs a loop that waits for a
+// block request, calls AudioSource::render() -- the engine's own mixer and
+// synthesizer code, executing on the second CPU -- and copies the result
+// to a shared buffer. Requests, completion and buffers live in uncached
+// memory; the source's state is guarded by a lock between the two CPUs (in
+// that memory too), with each side flushing its data cache around it.
+//
+#pragma once
+
+#include "../Platform.h"
+
+#include <cstddef>
+#include <cstdint>
+
+namespace psp::mediaengine {
+
+constexpr int kBlockFrames = 512;
+
+// Starts the Media Engine rendering `source`. Returns false (with a reason
+// in `error`) if it cannot be started or does not come up.
+bool start(platform::AudioSource& source, const char*& error);
+
+// Asks for the next block, rendered into buffer `index` (0 or 1).
+void request(int index);
+
+// Waits up to `timeoutMicros` for the last request; false on time-out.
+bool waitDone(std::uint32_t timeoutMicros);
+
+// The shared output buffer `index` (uncached, kBlockFrames stereo frames).
+std::int16_t* buffer(int index);
+
+// The lock guarding the source's state, from the main CPU. tryLock()
+// returns false while the Media Engine holds it (or is waiting its turn).
+bool tryLock();
+void unlock();
+
+// Where the Media Engine is (for the log).
+void describe(char* text, std::size_t size);
+
+} // namespace psp::mediaengine

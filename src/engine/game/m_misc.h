@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//-----------------------------------------------------------------------------
+//
+// Copyright (C) 1993-1996 by id Software, Inc.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or (at
+// your option) any later version. (id Software's 1999 GPL release names
+// no version; see LICENSE and github.com/id-Software/DOOM.)
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+//
+// DESCRIPTION:
+//
+//
+//-----------------------------------------------------------------------------
+
+
+#pragma once
+#include "core/doomtype.h"
+
+namespace engine {
+
+//
+// MISC
+//
+
+
+boolean M_WriteFile(char const* name, const void* source, int length);
+
+
+int M_ReadFile(char const* name, byte** buffer);
+
+void M_ScreenShot();
+
+// True for paths that must not be prefixed with a directory: PSP device
+// paths ("ms0:/...", "host0:/...") and host absolute paths ("/...").
+inline bool M_IsAbsolutePath(const char* path)
+{
+    if (path[0] == '/' || path[0] == '\\')
+        return true;
+    for (const char* p = path; *p && *p != '/'; ++p)
+        if (*p == ':')
+            return true;
+    return false;
+}
+void M_ScreenShotTo(const char* filename);
+
+void M_LoadDefaults();
+
+void M_SaveDefaults();
+
+} // namespace engine

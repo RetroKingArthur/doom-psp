@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Owns the PSP Graphics Engine: VRAM layout, the display list and buffer
+// swapping. Shared by the game renderer (PspVideo) and the native system
+// dialogs (OSK, message box), which need a running GU frame loop to draw on.
+//
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+
+namespace psp {
+
+class GuContext
+{
+public:
+    static constexpr int kScreenWidth = 480;
+    static constexpr int kScreenHeight = 272;
+    static constexpr int kBufferWidth = 512; // VRAM stride in pixels
+
+    static GuContext& instance();
+
+    void init();
+    void shutdown();
+    bool initialized() const { return initialized_; }
+
+    // Opens a display list for the back buffer. Optionally clears it.
+    void beginFrame(bool clear, std::uint32_t clearColor = 0xff000000);
+    // Closes the list and waits for the GE to finish executing it.
+    void endFrame();
+    // True between beginFrame() and endFrame().
+    bool frameOpen() const { return frameOpen_; }
+
+    // Records the 3D scene (no frame open) in chunks queued to the GE as
+    // they fill, so it draws while the rest is recorded. The next frame's
+    // list runs after it.
+    // `hold`: chunks are sent only when the scene ends (a diagnostic).
+    void beginSceneList(bool hold = false);
+    void endSceneList();
+    bool scenePending() const { return scenePending_; }
+    // Makes room for `bytes` in the scene being recorded (starting a new
+    // chunk if needed); false when the scene buffer is full.
+    bool ensureSceneSpace(std::size_t bytes);
+
+    // Bytes still free in the list being recorded.
+    std::size_t listRemaining() const;
+
+    // Memory inside the list being recorded, 16-byte aligned, valid until
+    // the frame has been executed (vertices, CLUTs). nullptr when the list is
+    // full. The CPU writes it through the data cache: write it back before
+    // the GE reads it (the scene list is written back as a whole).
+    void* allocate(std::size_t bytes);
+    // Presents the back buffer.
+    void swap(bool vsync);
+
+    // Runs a frame loop until `step` returns false. Each iteration clears
+    // the screen, then calls `step` (where utility dialogs update/draw),
+    // then swaps with vsync. Used for blocking native dialogs.
+    void runModal(const std::function<bool()>& step);
+
+private:
+    GuContext() = default;
+
+    void submitSceneChunk();
+
+    bool initialized_ = false;
+    bool frameOpen_ = false;
+    bool recordingScene_ = false;
+    int sceneChunk_ = 0;
+    bool holdScene_ = false;
+    void* drawBuffer_ = nullptr; // VRAM offset of the back buffer
+    bool scenePending_ = false;
+};
+
+} // namespace psp

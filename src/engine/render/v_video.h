@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//-----------------------------------------------------------------------------
+//
+// Copyright (C) 1993-1996 by id Software, Inc.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or (at
+// your option) any later version. (id Software's 1999 GPL release names
+// no version; see LICENSE and github.com/id-Software/DOOM.)
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+//
+// DESCRIPTION:
+//	Gamma correction LUT.
+//	Functions to draw patches (by post) directly to screen.
+//	Functions to blit a block to the screen.
+//
+//-----------------------------------------------------------------------------
+
+
+#pragma once
+#include "core/doomtype.h"
+
+#include "core/doomdef.h"
+
+// Needed because we are refering to patches.
+#include "render/r_data.h"
+
+namespace engine {
+
+
+//
+// VIDEO
+//
+
+constexpr auto CENTERY = (SCREENHEIGHT / 2);
+
+
+// Screen 0 is the screen updated by I_Update screen.
+// Screen 1 is an extra buffer.
+
+
+// The indexed screens (V_Init sets 0-3; the status bar its background, 4).
+extern byte* const (&screens)[5];
+void V_SetScreen(int index, byte* pixels);
+
+
+extern const byte gammatable[5][256];
+
+
+// Allocates buffer screens, call before R_Init.
+void V_Init();
+
+
+void V_CopyRect(int srcx, int srcy, int srcscrn, int width, int height, int destx, int desty,
+                int destscrn);
+
+void V_DrawPatch(int x, int y, int scrn, patch_t* patch);
+
+// Palette remap applied to the pixels V_DrawPatch/V_DrawPatchFlipped write
+// (nullptr: none). The hardware renderer uses it to keep its transparent
+// index out of the HUD.
+void V_SetPatchRemap(const byte* remap);
+// The remap patches are drawn through now (the identity by default).
+const byte* V_PatchRemap();
+
+void V_DrawPatchDirect(int x, int y, int scrn, patch_t* patch);
+
+// V_DrawPatch with each pixel drawn `scale` times as wide and tall (its
+// offsets too), clipped to the frame: the small font at the size of the
+// menus' pictures.
+void V_DrawPatchScaled(int x, int y, int scrn, patch_t* patch, int scale);
+
+
+// Draw a linear block of pixels into the view buffer.
+void V_DrawBlock(int x, int y, int scrn, int width, int height, byte* src);
+
+// Reads a linear block of pixels into the view buffer.
+
+
+void V_MarkRect(int x, int y, int width, int height);
+
+} // namespace engine

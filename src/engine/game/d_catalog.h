@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The games and mods in the data directory, for the launcher.
+//
+// Every .wad file there and in its subfolders is identified by its contents
+// (its lumps), not its name: the same game ships under different names and
+// in different versions (original, Steam/GOG, BFG Edition, Unity port, the
+// 2024 re-release), and players copy them where they like. Official games
+// and add-ons are recognised and named; any other WAD with maps is a mod,
+// placed under the game it was made for. A folder holding mods is one mod:
+// all its WADs load together, in name order. The same file copied twice
+// (from two releases) is listed once.
+//
+// Something this engine cannot play yet (it needs DEHACKED, UMAPINFO,
+// Boom's map features, or is made for ZDoom-family ports) is still listed,
+// with the reason, so players see what they have.
+//
+#pragma once
+
+#include "core/doomdef.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace engine {
+
+// What a WAD needs beyond the original engine (bit mask).
+enum WadNeeds : unsigned
+{
+    kNeedsNothing = 0,
+    kNeedsDehacked = 1u << 0, // (DEHACKED is supported: no longer set)
+    kNeedsUmapinfo = 1u << 1, // (UMAPINFO is supported: no longer set)
+    kNeedsBoom = 1u << 2,     // (Boom's map features are supported: no longer set)
+    kNeedsZdoom = 1u << 3,    // made for ZDoom-family ports (Hexen-format or UDMF maps, scripts)
+    kNeedsEpisode5 = 1u << 4, // (episodes past 4 are supported: no longer set)
+    kNeedsId24 = 1u << 5,     // the 2024 re-release's engine (Legacy of Rust)
+    kNeedsFullGame = 1u << 6, // a mod on the shareware game
+    kNeedsBaseGame = 1u << 7, // the game it was made for is not installed
+};
+
+// A short reason for the launcher ("NEEDS DEHACKED"), "" for none.
+std::string D_DescribeNeeds(unsigned needs);
+
+// One thing the launcher can start.
+struct CatalogEntry
+{
+    std::string title;                 // "THE ULTIMATE DOOM", "NO REST FOR THE LIVING"
+    std::string version;               // "ORIGINAL", "2024"...: when installed from several
+                                       // releases (its versions are listed together)
+    std::string detail;                // version or what it runs on (GAME DETAILS' ABOUT)
+    std::string iwad;                  // full path of the game it runs on
+    std::vector<std::string> files;    // full paths of the WADs loaded over it, in order
+    std::vector<std::string> dehFiles; // full paths of .deh/.bex patches applied after
+    GameMode_t mode = indetermined;
+    GameMission_t mission = none;
+    bool french = false;
+    // Its IWAD is Freedoom's (FreeDM, Phase 1 or 2), not one of id's.
+    bool freedoom = false;
+    std::string saveId;   // keeps its saves apart from other entries'
+    int firstEpisode = 1; // where a new game starts (the Master Levels'
+    int firstMap = 1;     // maps are spread over the slots)
+    unsigned needs = 0;   // WadNeeds: playable when 0
+    std::string key;      // identifies it across runs (remembered choice)
+    // Its levels, in order (E1M1..., MAP01...): its add-on's own, else its
+    // game's (GAME DETAILS' LEVELS FINISHED).
+    std::vector<std::string> maps;
+};
+
+struct CatalogGroup
+{
+    std::string title; // "DOOM II", "MODS"
+    std::vector<CatalogEntry> entries;
+};
+
+// Scans the data directory (and four levels of subfolders). Groups
+// with no entries are left out.
+std::vector<CatalogGroup> D_BuildCatalog();
+
+// What a game is made of, as one number: the WADs in load order (each
+// one's lump directory: names and sizes; a file that is no WAD, its name
+// and size) and the patches' text. Consoles play together only when it
+// matches; the launcher finds the entry for a game a host announces by it.
+// Files already read are remembered (by path).
+std::uint32_t D_FilesFingerprint(const std::vector<std::string>& wads,
+                                 const std::vector<std::string>& patches);
+// An entry's (its IWAD, its WADs, its patches).
+std::uint32_t D_EntryFingerprint(const CatalogEntry& entry);
+// One WAD's part of a fingerprint (read once, then remembered), and one
+// known already (the launcher's scan.cache: no file read again).
+std::uint32_t D_WadFingerprint(const std::string& path);
+void D_KnowWadFingerprint(const std::string& path, std::uint32_t fingerprint);
+
+// What one WAD file contains, as far as the catalogue cares (exposed for
+// tests).
+struct WadScan
+{
+    std::string path;
+    bool valid = false;
+    bool iwad = false;
+    std::vector<std::string> maps; // map marker lumps: E1M1 / MAP01 forms
+    bool doomData = false;         // has STBAR and PLAYPAL (a Doom game, not Heretic/Hexen/...)
+    bool freedoom = false, freedm = false;
+    bool bfg = false;       // DMENUPIC: the BFG Edition's (and later) IWADs
+    bool rerelease = false; // GAMECONF: the 2024 re-release's
+    std::uint32_t directoryOffset = 0, lumpCount = 0; // with the name: the same file
+    bool tnt = false, plutonia = false;
+    bool dehacked = false, umapinfo = false, zdoom = false;
+};
+WadScan D_ScanWad(const std::string& path);
+
+} // namespace engine

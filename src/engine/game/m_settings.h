@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The player's settings: everything default.cfg keeps (volumes, display
+// and PSP options, key, mouse, joystick and gamepad bindings, chat
+// macros). The names are the variables the original code used.
+//
+// The engine reads them through M_Settings(). Only the code whose job is
+// to change a setting writes through M_EditSettings(): the config file
+// (m_misc.cpp), the menus, and the few game keys that adjust one (volume,
+// gamma, screen size, messages).
+//
+#pragma once
+
+#include "core/doomdef.h"
+#include "core/dstrings.h"
+#include "platform/Platform.h"
+
+namespace engine {
+
+struct Settings
+{
+    // Sound
+    int snd_SfxVolume = 15;   // 0-15
+    int snd_MusicVolume = 15; // 0-15
+    int numChannels = 0;      // sound effects playing at once
+
+    // Display
+    int screenblocks = 0; // view size, 3-11
+    int detailLevel = 0;  // 0 high, 1 low (software renderer)
+    int usegamma = 0;     // 0-4
+    int showMessages = 0;
+    int video_keep_aspect = 0; // SCREEN: 0 FULL (4:3 stretched to the screen), 1 4:3, 2 WIDE
+    int video_smooth = 1;
+    int video_hardware = 1; // 3D view on the graphics hardware
+    int video_show_fps = 0;
+    int video_hw_test = 0; // hardware renderer test modes (r_hw.cpp)
+    // The debug options (FPS COUNTER, HW TEST) in the game's Controls &
+    // Display menu; off, they are hidden and have no effect (the launcher's
+    // SETTINGS). Read through M_ShowFps() and M_HwTest(). Off unless set.
+    int debug_options = 0;
+    // doom.log on the Memory Stick (SETTINGS: LOGGING; PSP/PSPDOOM/DEBUG/):
+    // what happened, for finding problems; off (unless set), nothing is
+    // written there.
+    int debug_logging = 0;
+    // The launcher's CACHE: how much of the Memory Stick the cache may take
+    // (MB; 0: no limit), the files used longest ago let go past it.
+    int cache_limit_mb = 256;
+
+    // The launcher's SETTINGS: music from a WAD you have (its path under
+    // the data directory; "" none) and which of its songs (the lump's
+    // name), and Doom's menu sounds as you move and choose.
+    int launcher_music = 1; // (off: silent, the WAD and song kept)
+    const char* launcher_music_wad = "";
+    const char* launcher_music_song = "";
+    int launcher_sounds = 1;
+    // Its font: "" the first game's, "*" each game's own, else a WAD's.
+    const char* launcher_font_wad = "";
+    // SETTINGS: MULTIPLAYER: this player's icon in network games (a PNG
+    // under the data directory, icons/...; "" none: the colour's).
+    const char* player_icon = "";
+    // SETTINGS: MULTIPLAYER: the name others see ("" the system's nickname).
+    const char* player_name = "";
+    // ONLINE: the tab it opens on, the last used (0 AD-HOC, 1 NETWORK,
+    // 2 LIST, 3 INTERNET, 4 MANUAL), and MANUAL's address (join_address).
+    int join_tab = 0;
+    // A network game started from ONLINE: back there when it ends (the
+    // program restarts), 1 searching again (joined), 2 not (hosted); 0 the
+    // game list. Used once.
+    int online_return = 0;
+    // GAMES FOUND on the internet, its FILTER: PLAYERS (0 ALL, 1 EMPTY, 2 WITH
+    // PLAYERS), GAMES (0 ALL, 1 PLAYABLE, 2 OTHER RULES, 3 MISSING MODS,
+    // 4 LEGACY) and MOST LAG (0 ANY PING, else under 50, 100, 150, 250 ms).
+    int found_players = 0;
+    int found_games = 1;
+    int found_ping = 0;
+    // Network games: ping and packets a second at the top right (OPTIONS:
+    // MULTIPLAYER: NET STATS).
+    int net_stats = 0;
+    const char* join_address = "";
+    // Wi-Fi (OPTIONS: MULTIPLAYER: WI-FI): 0 AUTO, the connection last used
+    // (wifi_name, its name in the system's Network Settings) without the
+    // system's dialog, the dialog if it is not reachable; 1 ASK, the
+    // dialog every time.
+    int wifi_ask = 0;
+    const char* wifi_name = "";
+
+    // Keyboard, mouse and joystick (the original controls)
+    int key_right = 0;
+    int key_left = 0;
+    int key_up = 0;
+    int key_down = 0;
+    int key_strafeleft = 0;
+    int key_straferight = 0;
+    int key_fire = 0;
+    int key_use = 0;
+    int key_strafe = 0;
+    int key_speed = 0;
+    int mousebfire = 0;
+    int mousebstrafe = 0;
+    int mousebforward = 0;
+    int mouseSensitivity = 0;
+    int joybfire = 0;
+    int joybstrafe = 0;
+    int joybuse = 0;
+    int joybspeed = 0;
+
+    // Gamepad: the key each button sends in play, and the analog stick.
+    int pad_bindings[platform::kPadButtonCount] = {
+        KEY_UPARROW,    // Up
+        KEY_DOWNARROW,  // Down
+        KEY_LEFTARROW,  // Left
+        KEY_RIGHTARROW, // Right
+        ' ',            // South (Cross): use
+        KEY_WEAPPREV,   // East (Circle)
+        KEY_RCTRL,      // West (Square): fire
+        KEY_WEAPNEXT,   // North (Triangle)
+        ',',            // L: strafe left
+        '.',            // R: strafe right
+        KEY_ESCAPE,     // Start: menu
+        KEY_TAB,        // Select: automap
+    };
+    int joy_turn_sensitivity = 100; // percent
+    int joy_move_sensitivity = 100; // percent
+    int always_run = 1;
+
+    // Chat macros (multiplayer)
+    const char* chat_macros[10] = {
+        HUSTR_CHATMACRO0, HUSTR_CHATMACRO1, HUSTR_CHATMACRO2, HUSTR_CHATMACRO3, HUSTR_CHATMACRO4,
+        HUSTR_CHATMACRO5, HUSTR_CHATMACRO6, HUSTR_CHATMACRO7, HUSTR_CHATMACRO8, HUSTR_CHATMACRO9};
+};
+
+namespace settings_internal {
+// Read it through M_Settings(), change it through M_EditSettings().
+extern Settings g_settings;
+} // namespace settings_internal
+
+inline const Settings& M_Settings()
+{
+    return settings_internal::g_settings;
+}
+
+inline Settings& M_EditSettings()
+{
+    return settings_internal::g_settings;
+}
+
+// The frame rate and timing readout: on, and the debug options allowed.
+inline bool M_ShowFps()
+{
+    return M_Settings().debug_options && M_Settings().video_show_fps;
+}
+
+// The hardware renderer's test mode (0: off, as when the debug options are
+// not allowed).
+inline int M_HwTest()
+{
+    return M_Settings().debug_options ? M_Settings().video_hw_test : 0;
+}
+
+} // namespace engine

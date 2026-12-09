@@ -1,0 +1,126 @@
+# DOOM for PSP
+
+DOOM for the Sony PSP with custom firmware. It plays DOOM, DOOM II, Final DOOM, Freedoom and
+the 2024 re-release with Legacy of Rust, along with many community mods. The PSP's graphics
+hardware draws the 3D view. Up to four players can play online, with other PSPs or with PC
+players on Chocolate Doom.
+
+This repository contains no game files. Use the WADs from your own copy of DOOM, or
+[Freedoom](https://freedoom.github.io/), a complete game that's free.
+
+## What it does
+
+- **Every release works as copied:** the original and Ultimate DOOM, DOOM II, Final DOOM, the
+  Steam and GOG versions, the BFG Edition, the Unity port and the 2024 re-release. The add-ons
+  are listed under their game: No Rest for the Living, the Master Levels, SIGIL and SIGIL II,
+  and Legacy of Rust.
+- **A launcher:** it finds your WADs, works out which game each one is, and lists them with
+  their title pictures. A game's details page picks the level and skill, and shows the levels
+  you have finished.
+- **Smooth 3D:** the world is drawn at the PSP's full resolution, with lighting that fades
+  smoothly with distance. Choose 4:3, WIDE or FULL. The original 1993 renderer is one switch
+  away.
+- **Music and sound:** every soundtrack plays through an FM synthesizer with the game's own
+  instruments, and sound effects are in stereo.
+- **Online, 2 to 4 players:** co-op, deathmatch or altdeath, over ad-hoc, Wi-Fi or the
+  internet. Chocolate Doom and Crispy Doom players can join your games, and you can join
+  theirs. The INTERNET tab lists public servers. Press Circle on a game in the launcher to
+  open ONLINE.
+- **Deathmatch bots:** up to three, from EASY to NIGHTMARE, offline or in online games.
+- **Modern mods:** maps made for Boom and MBF21, with their patches, episodes, music and
+  endings. Mods made only for GZDoom or ZDoom are listed greyed.
+- **Saves the PSP way:** each game keeps its own slots in the XMB's Saved Data, with its title
+  screen as the icon.
+
+## Screenshots
+
+| | | |
+|---|---|---|
+| ![The game list](docs/img/shots/launcher-list.png) | ![A game's details](docs/img/shots/launcher-details.png) | ![Each skill's finished levels](docs/img/shots/launcher-levels.png) |
+| ![Freedoom: Phase 2, MAP01](docs/img/shots/game-phase2.png) | ![Freedoom: Phase 1 in WIDE](docs/img/shots/game-outdoors.png) | ![Freedoom: Phase 1, E2M1](docs/img/shots/game-e2m1.png) |
+| ![Setting up an offline game with bots](docs/img/shots/host-bots.png) | ![A bot opens fire in FreeDM](docs/img/shots/bots-deathmatch.png) | ![Key bindings](docs/img/shots/key-bindings.png) |
+
+All screenshots are of Freedoom.
+
+## How to install
+
+You need a PSP with **ARK-4, ARK-5 or PRO** custom firmware: the game's sound uses its kernel
+bridge. On other custom firmware the game plays without sound.
+
+1. Download `EBOOT.PBP` from the [Releases page](../../releases/latest).
+2. Copy it to your Memory Stick, or a PSP Go's internal storage, as `PSP/GAME/DOOM/EBOOT.PBP`.
+3. Put your WADs in `PSP/GAME/DOOM/WADS/`, in any folders. The first start creates `WADS/`
+   if it isn't there. No DOOM? [Freedoom](https://freedoom.github.io/) is a complete game
+   that's free: put its `freedoom1.wad`, `freedoom2.wad` or `freedm.wad` there.
+4. Start DOOM from the PSP's Game menu and choose a game in the launcher.
+
+To update, copy the new `EBOOT.PBP` over the old one: your WADs, settings and saves stay.
+
+```
+PSP/GAME/DOOM/
+├── EBOOT.PBP
+└── WADS/
+    ├── freedoom1.wad
+    ├── freedoom2.wad
+    ├── steam/DOOM2.WAD
+    └── mods/mymod.wad
+```
+
+The game keeps its settings, cache and icons in `PSP/PSPDOOM/`. Saves are in the XMB's Saved
+Data.
+
+**PSP-2000 and later:** if your custom firmware has an option for extra RAM for homebrew, turn
+it on. Without it, some firmware gives the game only a PSP-1000's memory.
+
+## Controls
+
+| Button | In game | In menus |
+|---|---|---|
+| Analog stick | Move and turn | Navigate |
+| D-pad | Move and turn | Navigate |
+| Cross | Use, open doors | Confirm |
+| Square | Fire | |
+| Triangle | Next weapon | Back |
+| Circle | Previous weapon | Back |
+| L and R | Strafe | |
+| Start | Menu | Close menu |
+| Select | Automap; hold it online for quick chat | |
+
+On PSPs set to confirm with Circle (Japanese consoles), Circle confirms and Cross goes back.
+OPTIONS → KEY BINDINGS changes every button but Start, or picks the SHOOTER preset (R fires,
+L uses).
+
+## Known issues
+
+- **Big maps can be slow.** Classic maps run at 35 frames a second. Busy views in Legacy of
+  Rust run at about 24 to 28. The biggest map there, MAP13, drops to a few frames a second in
+  its huge open views, which are more than the PSP can draw at once.
+- **A PSP-1000's memory** (or a later PSP without extra RAM) plays every map we tried except
+  Legacy of Rust's MAP13. Big levels can stutter at first while their textures load, and the
+  title screens play no demos.
+- **Online play** has been tried on a real PSP over Wi-Fi, but not yet between two PSPs over
+  ad-hoc.
+- **Mods made for GZDoom or ZDoom** (ZScript, DECORATE, ACS) don't run.
+
+## Reporting a problem
+
+Open an issue on the [Issues page](../../issues) and say which game, which level and what
+happened. If it crashes or slows down, turn on **LOGGING** in the launcher's SETTINGS → DEBUG,
+play until it happens again, and attach `PSP/PSPDOOM/DEBUG/doom.log`.
+
+## Licence
+
+DOOM for PSP is free software under the GNU General Public License, version 2 or later (see
+`LICENSE`). It is based on id Software's 1999 GPL release of the
+[DOOM source](https://github.com/id-Software/DOOM).
+
+- Online play speaks Chocolate Doom's network protocol, ported from Chocolate Doom 3.1.
+- Bot skills follow ZDoom's "Cajun" bots.
+- Sound uses [psp-media-engine-custom-core](https://github.com/mcidclan/psp-media-engine-custom-core)
+  by mcidclan, under the MIT license (`third_party/psp-me-core/LICENSE.md`).
+- The screenshots and the website's artwork are from Freedoom 0.13.0 and FreeDM, © 2001–2024
+  Contributors to the Freedoom project, under the BSD license (`docs/FREEDOOM-LICENSE.txt`).
+
+This repository contains no game data. DOOM for PSP is not affiliated with id Software,
+Bethesda or Sony. DOOM is a trademark of id Software; PSP and PlayStation are trademarks of
+Sony Interactive Entertainment.

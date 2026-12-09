@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "game/d_perf.h"
+
+#include "platform/Platform.h"
+#include "sys/i_system.h"
+#include "sys/i_video.h"
+#include "game/m_settings.h"
+#include "wad/w_wad.h"
+
+
+namespace engine {
+
+namespace {
+
+constexpr int kSections = static_cast<int>(PerfSection::Count);
+constexpr std::uint64_t kSecond = 1000000;
+constexpr int kLogEverySeconds = 5;
+
+std::uint64_t g_sectionMicros[kSections] = {};
+std::uint64_t g_gpuMicros = 0;
+int g_frames = 0;
+int g_tics = 0;
+// Sight checks since the last log line, and the tics they span.
+std::uint64_t g_sightMicros = 0;
+std::uint32_t g_sightChecks = 0;
+std::uint32_t g_sightTraced = 0;
+int g_sightTics = 0;
+// The game tic's parts since the last log line.
+constexpr int kGameParts = static_cast<int>(PerfGamePart::Count);
+std::uint64_t g_partMicros[kGameParts] = {};
+std::uint64_t g_partCount[kGameParts] = {};
+std::uint64_t g_windowStart = 0;
+int g_secondsSinceLog = 0;
+std::uint32_t g_audioBusyAtStart = 0;
+std::uint64_t g_displayMicros = 0;
+
+PerfReport g_report;
+
+std::uint64_t now()
+{
+    return platform::system().microseconds();
+}
+
+} // namespace
+
+PerfScope::PerfScope(PerfSection section) : section_(section), start_(now()) {}
+
+PerfScope::~PerfScope()
+{
+    g_sectionMicros[static_cast<int>(section_)] += now() - start_;
+}
+
+bool PERF_Measuring()
+{
+    return M_ShowFps();
+}
+
+void PERF_AddSight(std::uint32_t micros, bool traced)
+{
+    g_sightMicros += micros;
+    ++g_sightChecks;
+    g_sightTraced += traced ? 1 : 0;
+}
+
+void PERF_AddGamePart(PerfGamePart part, std::uint32_t micros, int count)
+{
+    g_partMicros[static_cast<int>(part)] += micros;
+    g_partCount[static_cast<int>(part)] += static_cast<std::uint64_t>(count);
+}
+
+void PERF_Tic()
+{
+    ++g_tics;
+}
+
+void PERF_AddDisplayMicros(std::uint64_t micros)
+{
+    g_displayMicros += micros;
+}
+
+namespace {
+WadReadStats g_diskLogged; // at the last report
+HwFrameStats g_hwTotal;
+int g_hwFrames = 0;
+} // namespace
+
+void PERF_AddHwFrame(const HwFrameStats& frame)
+{
+    g_hwTotal.setupMicros += frame.setupMicros;
+    g_hwTotal.walkMicros += frame.walkMicros;
+    g_hwTotal.spritesMicros += frame.spritesMicros;
+    g_hwTotal.submitMicros += frame.submitMicros;
+    g_hwTotal.subsectors += frame.subsectors;
+    g_hwTotal.polygons += frame.polygons;
+    g_hwTotal.dropped += frame.dropped;
+    g_hwTotal.clipped += frame.clipped;
+    g_hwTotal.vertices += frame.vertices;
+    g_hwTotal.testMicros += frame.testMicros;
+    g_hwTotal.clipMicros += frame.clipMicros;
+    g_hwTotal.emitMicros += frame.emitMicros;
+    for (int i = 0; i < 6; ++i)
+        g_hwTotal.walkPartMicros[i] += frame.walkPartMicros[i];
+    g_hwTotal.walkSwitches += frame.walkSwitches;
+    ++g_hwFrames;
+}
+
+void PERF_FrameDone()
+{
+    const platform::Video::PresentStats stats = platform::video().lastPresentStats();
+    g_gpuMicros += stats.gpuWaitMicros;
+    ++g_frames;
+
+    const std::uint64_t t = now();
+    const std::uint32_t audioBusy = platform::audio().busyMicros();
+    if (g_windowStart == 0) {
+        g_windowStart = t;
+        g_audioBusyAtStart = audioBusy;
+        return;
+    }
+    const std::uint64_t elapsed = t - g_windowStart;
+    if (elapsed < kSecond)
+        return;
+
+    const auto frames = static_cast<float>(g_frames);
+    PerfReport r;
+    // Rounded: the window closes at the first frame past a second, so it
+    // always runs a little long, and truncating showed a steady 35 as 34.
+    r.framesPerSecond = static_cast<int>((g_frames * kSecond + elapsed / 2) / elapsed);
+    r.ticsPerSecond = static_cast<int>((g_tics * kSecond + elapsed / 2) / elapsed);
+    const int view = static_cast<int>(PerfSection::View);
+    const int present = static_cast<int>(PerfSection::Present);
+    const std::uint64_t measured = g_sectionMicros[view] + g_sectionMicros[present];
+    g_sectionMicros[static_cast<int>(PerfSection::Draw2D)] =
+        g_displayMicros > measured ? g_displayMicros - measured : 0;
+    for (int i = 0; i < kSections; ++i)
+        r.msPerFrame[i] = static_cast<float>(g_sectionMicros[i]) / 1000.0f / frames;
+    const int game = static_cast<int>(PerfSection::Game);
+    r.msPerTic = g_tics ? static_cast<float>(g_sectionMicros[game]) / 1000.0f / g_tics : 0;
+    r.gpuWaitMs = static_cast<float>(g_gpuMicros) / 1000.0f / frames;
+    const std::uint32_t audioMicros = audioBusy - g_audioBusyAtStart; // wraps safely
+    r.audioPercent = static_cast<int>(std::uint64_t{audioMicros} * 100 / elapsed);
+    g_audioBusyAtStart = audioBusy;
+    r.audioOnCoprocessor = platform::audio().usesCoprocessor();
+    g_report = r;
+
+    for (std::uint64_t& s : g_sectionMicros)
+        s = 0;
+    g_gpuMicros = g_displayMicros = 0;
+    g_sightTics += g_tics;
+    g_frames = g_tics = 0;
+    g_windowStart = t;
+
+    if (M_ShowFps() && ++g_secondsSinceLog >= kLogEverySeconds) {
+        g_secondsSinceLog = 0;
+        // Disk reads (lumps loaded or reloaded) since the last report:
+        // during play each one holds the game up.
+        const WadReadStats& disk = W_ReadStats();
+        if (disk.reads != g_diskLogged.reads)
+            I_Printf("perf disk: %u lump reads, %u KiB, %.1f ms since the last report\n",
+                     static_cast<unsigned>(disk.reads - g_diskLogged.reads),
+                     static_cast<unsigned>((disk.bytes - g_diskLogged.bytes) / 1024),
+                     static_cast<float>(disk.micros - g_diskLogged.micros) / 1000.0f);
+        g_diskLogged = disk;
+        I_Printf("perf: %d fps, %d tics/s | game %.1f ms/tic | view %.1f, 2d %.1f, "
+                 "show %.1f (gpu %.1f) ms/frame | audio %d%%%s\n",
+                 r.framesPerSecond, r.ticsPerSecond, r.msPerTic,
+                 r.msPerFrame[static_cast<int>(PerfSection::View)],
+                 r.msPerFrame[static_cast<int>(PerfSection::Draw2D)],
+                 r.msPerFrame[static_cast<int>(PerfSection::Present)], r.gpuWaitMs, r.audioPercent,
+                 r.audioOnCoprocessor ? " (on the Media Engine)" : "");
+        if (g_sightTics > 0)
+            I_Printf("perf sight: %.1f checks a tic (%.1f traced, the rest settled by REJECT), "
+                     "%.2f ms/tic\n",
+                     static_cast<float>(g_sightChecks) / static_cast<float>(g_sightTics),
+                     static_cast<float>(g_sightTraced) / static_cast<float>(g_sightTics),
+                     static_cast<float>(g_sightMicros) / 1000.0f / static_cast<float>(g_sightTics));
+        if (g_sightTics > 0) {
+            const auto t = static_cast<float>(g_sightTics);
+            auto ms = [t](int part) {
+                return static_cast<float>(g_partMicros[part]) / 1000.0f / t;
+            };
+            auto n = [](int part) { return static_cast<int>(g_partCount[part] / g_sightTics); };
+            I_Printf("perf game: players %.2f | monsters %.2f (%d) | things %.2f (%d) | "
+                     "sectors %.2f (%d) | specials %.2f ms/tic\n",
+                     ms(0), ms(1), n(1), ms(2), n(2), ms(3), n(3), ms(4));
+        }
+        for (int i = 0; i < kGameParts; ++i)
+            g_partMicros[i] = g_partCount[i] = 0;
+        g_sightMicros = 0;
+        g_sightChecks = g_sightTraced = 0;
+        g_sightTics = 0;
+        if (g_hwFrames > 0) {
+            const auto n = static_cast<float>(g_hwFrames);
+            auto ms = [n](std::uint32_t micros) {
+                return static_cast<float>(micros) / 1000.0f / n;
+            };
+            I_Printf("perf hw: setup %.2f, walk %.2f, sprites %.2f, submit %.2f ms/frame | "
+                     "%d subsectors, %d polygons (%d dropped, %d clipped), %d vertices\n",
+                     ms(g_hwTotal.setupMicros), ms(g_hwTotal.walkMicros),
+                     ms(g_hwTotal.spritesMicros), ms(g_hwTotal.submitMicros),
+                     g_hwTotal.subsectors / g_hwFrames, g_hwTotal.polygons / g_hwFrames,
+                     g_hwTotal.dropped / g_hwFrames, g_hwTotal.clipped / g_hwFrames,
+                     g_hwTotal.vertices / g_hwFrames);
+            if (g_hwTotal.testMicros + g_hwTotal.clipMicros + g_hwTotal.emitMicros > 0)
+                I_Printf("perf hw renderer: test %.2f, clip %.2f, emit %.2f ms/frame\n",
+                         ms(g_hwTotal.testMicros), ms(g_hwTotal.clipMicros),
+                         ms(g_hwTotal.emitMicros));
+            if (g_hwTotal.walkSwitches > 0) {
+                const std::uint32_t* p = g_hwTotal.walkPartMicros;
+                I_Printf("perf hw walk: tree %.2f, rooms %.2f, floors %.2f, walls %.2f, things "
+                         "%.2f, sky %.2f ms/frame (%d clock readings)\n",
+                         ms(p[0]), ms(p[1]), ms(p[2]), ms(p[3]), ms(p[4]), ms(p[5]),
+                         g_hwTotal.walkSwitches / g_hwFrames);
+            }
+        }
+    }
+    g_hwTotal = {};
+    g_hwFrames = 0;
+}
+
+const PerfReport& PERF_Report()
+{
+    return g_report;
+}
+
+} // namespace engine

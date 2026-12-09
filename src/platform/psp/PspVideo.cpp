@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "PspVideo.h"
+
+#include "GuContext.h"
+
+#include <pspgu.h>
+#include <pspiofilemgr.h>
+#include <pspkernel.h>
+#include <psputils.h>
+
+#include <algorithm>
+#include <iterator>
+
+namespace psp {
+
+namespace {
+
+// 2D vertex with 16-bit texel coordinates (GU_TRANSFORM_2D: u/v are texels).
+struct SpriteVertex
+{
+    std::uint16_t u, v;
+    std::int16_t x, y, z;
+};
+
+constexpr int kVertexFormat = GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D;
+
+// The GE texture cache works best with narrow slices; wide sprites thrash
+// it. 32 texels per slice keeps a slice inside the 8 KiB cache.
+constexpr int kSliceWidth = 32;
+// The overlay's shade (ABGR): black, as the hardware renderer's spectres.
+constexpr std::uint32_t kShadeColor = 0x60000000u;
+
+int nextPowerOfTwo(int v)
+{
+    int p = 1;
+    while (p < v)
+        p <<= 1;
+    return p;
+}
+
+} // namespace
+
+void PspVideo::configure(const platform::VideoOptions& options)
+{
+    options_ = options;
+    if (srcWidth_ > 0)
+        computeLayout();
+}
+
+bool PspVideo::init(int width, int height)
+{
+    if (!resize(width, height))
+        return false;
+    GuContext::instance().init();
+    return true;
+}
+
+bool PspVideo::resize(int width, int height)
+{
+    // T8 textures need a buffer width that is a multiple of 16 texels.
+    if (width % 16 != 0)
+        return false;
+
+    srcWidth_ = width;
+    srcHeight_ = height;
+    texWidth_ = nextPowerOfTwo(width);
+    texHeight_ = nextPowerOfTwo(height);
+    computeLayout();
+    return true;
+}
+
+void PspVideo::computeLayout()
+{
+    constexpr int sw = GuContext::kScreenWidth;
+    constexpr int sh = GuContext::kScreenHeight;
+
+    if (options_.keepAspect) {
+        // Doom's 320x200 is displayed at 4:3 (non-square pixels).
+        dstH_ = sh;
+        dstW_ = (sh * 4 + 1) / 3;
+        if (dstW_ > sw) {
+            dstW_ = sw;
+            dstH_ = (sw * 3) / 4;
+        }
+    } else {
+        dstW_ = sw;
+        dstH_ = sh;
+    }
+    dstX_ = (sw - dstW_) / 2;
+    dstY_ = (sh - dstH_) / 2;
+}
+
+void PspVideo::shutdown()
+{
+    GuContext::instance().shutdown();
+}
+
+void PspVideo::setPalette(const platform::Rgb* colors)
+{
+    for (int i = 0; i < 256; ++i) {
+        clut_[i] = 0xff000000u | (static_cast<std::uint32_t>(colors[i].b) << 16) |
+                   (static_cast<std::uint32_t>(colors[i].g) << 8) |
+                   static_cast<std::uint32_t>(colors[i].r);
+    }
+    paletteDirty_ = true;
+}
+
+void PspVideo::present(const std::uint8_t* pixels)
+{
+    auto& gu = GuContext::instance();
+
+    // The CPU wrote the frame through the data cache; the GE reads memory
+    // directly, so push the dirty lines out first.
+    sceKernelDcacheWritebackRange(pixels, static_cast<unsigned>(srcWidth_ * srcHeight_));
+    if (paletteDirty_)
+        sceKernelDcacheWritebackRange(clut_, sizeof(clut_));
+
+    // Over a 3D scene (recorded by PspRenderer3D, which also clears the
+    // screen) the frame is drawn with the transparent index letting the
+    // scene through.
+    const bool overlay = gu.scenePending() && overlayKey_ >= 0;
+    // A shade in the frame: blended (only then: the GE's blending reads the
+    // screen back).
+    const bool shade = overlay && overlayShade_ >= 0 && overlayShade_ != overlayKey_;
+    const std::uint32_t* clut = clut_;
+    if (overlay) {
+        std::copy(std::begin(clut_), std::end(clut_), std::begin(keyedClut_));
+        keyedClut_[overlayKey_] &= 0x00ffffffu;
+        if (shade)
+            keyedClut_[overlayShade_] = kShadeColor;
+        sceKernelDcacheWritebackRange(keyedClut_, sizeof(keyedClut_));
+        clut = keyedClut_;
+    }
+    // Only clear when there are borders to blank (a scene clears itself).
+    const bool needsClear =
+        !overlay && (dstW_ != GuContext::kScreenWidth || dstH_ != GuContext::kScreenHeight);
+    gu.beginFrame(needsClear);
+    overlayKey_ = -1;
+    overlayShade_ = -1;
+
+    sceGuClutMode(GU_PSM_8888, 0, 0xff, 0);
+    sceGuClutLoad(256 / 8, clut); // loads in blocks of 8 entries
+    paletteDirty_ = false;
+
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexMode(GU_PSM_T8, 0, 0, GU_FALSE);
+    sceGuTexImage(0, texWidth_, texHeight_, srcWidth_, pixels);
+    if (overlay) {
+        sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+        sceGuAlphaFunc(GU_GREATER, 0, 0xff);
+        sceGuEnable(GU_ALPHA_TEST);
+        if (shade) {
+            sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+            sceGuEnable(GU_BLEND);
+        }
+    } else
+        sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+    const int filter = options_.smooth ? GU_LINEAR : GU_NEAREST;
+    sceGuTexFilter(filter, filter);
+    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+    sceGuTexFlush();
+
+    // Draw the image as vertical slices, each a 2-vertex GU_SPRITES quad.
+    const int slices = (srcWidth_ + kSliceWidth - 1) / kSliceWidth;
+    auto* verts = static_cast<SpriteVertex*>(sceGuGetMemory(slices * 2 * sizeof(SpriteVertex)));
+    for (int i = 0; i < slices; ++i) {
+        const int u0 = i * kSliceWidth;
+        const int u1 = std::min(u0 + kSliceWidth, srcWidth_);
+        const int x0 = dstX_ + (u0 * dstW_) / srcWidth_;
+        const int x1 = dstX_ + (u1 * dstW_) / srcWidth_;
+
+        SpriteVertex& a = verts[i * 2];
+        SpriteVertex& b = verts[i * 2 + 1];
+        a = {static_cast<std::uint16_t>(u0), 0, static_cast<std::int16_t>(x0),
+             static_cast<std::int16_t>(dstY_), 0};
+        b = {static_cast<std::uint16_t>(u1), static_cast<std::uint16_t>(srcHeight_),
+             static_cast<std::int16_t>(x1), static_cast<std::int16_t>(dstY_ + dstH_), 0};
+    }
+    sceKernelDcacheWritebackRange(verts, static_cast<unsigned>(slices * 2 * sizeof(SpriteVertex)));
+    sceGuDrawArray(GU_SPRITES, kVertexFormat, slices * 2, nullptr, verts);
+    sceGuDisable(GU_TEXTURE_2D);
+    sceGuDisable(GU_ALPHA_TEST);
+    sceGuDisable(GU_BLEND);
+
+    // The GE runs the list while we wait here. The frame is shown at the
+    // next display refresh; with vsync the loop waits for it (frames between
+    // tics, paced by the display), otherwise it goes on to the next frame.
+    const std::uint64_t t0 = sceKernelGetSystemTimeWide();
+    gu.endFrame();
+    presentStats_ = {static_cast<std::uint32_t>(sceKernelGetSystemTimeWide() - t0)};
+    gu.swap(options_.vsync);
+}
+
+void PspVideo::captureDisplay()
+{
+    // PPSSPP's test device: writes the display to the screenshot comparison
+    // (PPSSPPHeadless --screenshot). The device does not exist on hardware.
+    constexpr unsigned int kEmitScreenshot = 0x20;
+    sceIoDevctl("kemulator:", kEmitScreenshot, nullptr, 0, nullptr, 0);
+}
+
+} // namespace psp

@@ -1,0 +1,10 @@
+build/
+build-*/
+autotest-out/
+compile_commands.json
+.DS_Store
+*.wad
+*.WAD
+.cache/
+.idea/
+wads/

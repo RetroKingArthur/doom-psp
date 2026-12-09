@@ -1,0 +1,843 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The games and mods in the data directory: see d_catalog.h.
+//
+#include "game/d_catalog.h"
+
+#include "platform/Platform.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <cstdlib>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <set>
+#include <strings.h>
+
+namespace engine {
+
+namespace {
+
+std::uint32_t readLE32(const unsigned char* p)
+{
+    return p[0] | p[1] << 8 | p[2] << 16 | static_cast<std::uint32_t>(p[3]) << 24;
+}
+
+std::string upper(std::string s)
+{
+    for (char& c : s)
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// A game's levels in their order (E1M1... by episode, MAP01... by number),
+// each once.
+std::vector<std::string> levelsInOrder(std::vector<std::string> maps)
+{
+    auto order = [](const std::string& m) {
+        if (m.size() >= 4 && (m[0] == 'E' || m[0] == 'e') && (m[2] == 'M' || m[2] == 'm'))
+            return std::make_pair(m[1] - '0', std::strtol(m.c_str() + 3, nullptr, 10));
+        return std::make_pair(0, std::strtol(m.c_str() + 3, nullptr, 10));
+    };
+    for (std::string& m : maps)
+        for (char& c : m)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    std::sort(maps.begin(), maps.end(),
+              [&order](const std::string& a, const std::string& b) { return order(a) < order(b); });
+    maps.erase(std::unique(maps.begin(), maps.end()), maps.end());
+    return maps;
+}
+
+std::string lower(std::string s)
+{
+    for (char& c : s)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+bool endsWith(const std::string& s, const char* suffix)
+{
+    const std::size_t n = std::strlen(suffix);
+    return s.size() >= n && strcasecmp(s.c_str() + s.size() - n, suffix) == 0;
+}
+
+std::string baseName(const std::string& path)
+{
+    const std::size_t slash = path.find_last_of('/');
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+std::string stem(const std::string& path)
+{
+    std::string name = baseName(path);
+    const std::size_t dot = name.find_last_of('.');
+    return dot == std::string::npos ? name : name.substr(0, dot);
+}
+
+// E1M1..E9M9 and MAP01..MAP99 marker names.
+bool isMapName(const char* n)
+{
+    if (n[0] == 'E' && std::isdigit(static_cast<unsigned char>(n[1])) && n[2] == 'M' &&
+        std::isdigit(static_cast<unsigned char>(n[3])) && n[4] == '\0')
+        return true;
+    return std::strncmp(n, "MAP", 3) == 0 && std::isdigit(static_cast<unsigned char>(n[3])) &&
+           std::isdigit(static_cast<unsigned char>(n[4])) && n[5] == '\0';
+}
+
+bool hasMap(const WadScan& w, const char* name)
+{
+    return std::find(w.maps.begin(), w.maps.end(), name) != w.maps.end();
+}
+
+bool hasEpisodeMaps(const WadScan& w, char episode)
+{
+    return std::any_of(w.maps.begin(), w.maps.end(), [episode](const std::string& m) {
+        return m.size() == 4 && m[0] == 'E' && m[1] == episode;
+    });
+}
+
+bool doom2Maps(const WadScan& w)
+{
+    return std::any_of(w.maps.begin(), w.maps.end(),
+                       [](const std::string& m) { return m.size() == 5; });
+}
+
+// For the save directory names (at most 12 characters, letters and digits):
+// the name's first letters and a hash of the whole key.
+std::string saveIdFor(const std::string& name, const std::string& key)
+{
+    std::string id;
+    for (char c : upper(name))
+        if (std::isalnum(static_cast<unsigned char>(c)) && id.size() < 8)
+            id.push_back(c);
+    std::uint32_t h = 2166136261u; // FNV-1a
+    for (char c : key)
+        h = (h ^ static_cast<unsigned char>(c)) * 16777619u;
+    char hex[8];
+    std::snprintf(hex, sizeof(hex), "%04X", static_cast<unsigned>(h & 0xffff));
+    return id + hex;
+}
+
+// ---------------------------------------------------------------------------
+// Official add-ons, by file name (their lumps are ordinary maps)
+// ---------------------------------------------------------------------------
+
+struct MasterLevel
+{
+    const char* file;
+    const char* title;
+};
+
+// Master Levels for DOOM II (1995): one map each, in various slots.
+constexpr MasterLevel kMasterLevels[] = {
+    {"attack.wad", "ATTACK"},
+    {"blacktwr.wad", "BLACK TOWER"},
+    {"bloodsea.wad", "BLOODSEA KEEP"},
+    {"canyon.wad", "CANYON"},
+    {"catwalk.wad", "THE CATWALK"},
+    {"combine.wad", "THE COMBINE"},
+    {"fistula.wad", "THE FISTULA"},
+    {"garrison.wad", "THE GARRISON"},
+    {"geryon.wad", "GERYON"},
+    {"manor.wad", "TITAN MANOR"},
+    {"mephisto.wad", "MEPHISTO'S MAUSOLEUM"},
+    {"minos.wad", "MINOS' JUDGEMENT"},
+    {"nessus.wad", "NESSUS"},
+    {"paradox.wad", "PARADOX"},
+    {"subspace.wad", "SUBSPACE"},
+    {"subterra.wad", "SUBTERRA"},
+    {"teeth.wad", "THE EXPRESS ELEVATOR TO HELL"},
+    {"ttrap.wad", "TRAPPED ON TITAN"},
+    {"vesperas.wad", "VESPERAS"},
+    {"virgil.wad", "VIRGIL'S LEAD"},
+};
+
+const MasterLevel* masterLevel(const std::string& file)
+{
+    for (const MasterLevel& m : kMasterLevels)
+        if (strcasecmp(m.file, file.c_str()) == 0)
+            return &m;
+    return nullptr;
+}
+
+// Files that come with official releases but are not games or add-ons on
+// their own: the 2024 re-release's extras and Legacy of Rust's resources,
+// Sigil's MP3 soundtrack.
+bool isSupportFile(const std::string& file)
+{
+    const std::string f = lower(file);
+    return f == "extras.wad" || f == "id24res.wad" || f.rfind("id1-", 0) == 0 ||
+           f.find("shreds") != std::string::npos;
+}
+
+// Official add-ons recognised by name (addAddOn).
+bool isOfficialAddOn(const std::string& file)
+{
+    return masterLevel(file) || file == "nerve.wad" || file == "masterlevels.wad" ||
+           file == "id1.wad" || file == "iddm1.wad" || file.rfind("sigil", 0) == 0;
+}
+
+// ---------------------------------------------------------------------------
+// Building the catalogue
+// ---------------------------------------------------------------------------
+
+enum class Family
+{
+    None,
+    Doom,
+    Doom2
+};
+
+struct Found
+{
+    WadScan scan;
+    std::string rel;    // path relative to the data directory
+    std::string folder; // first-level subfolder ("" at the top)
+};
+
+struct Game
+{
+    CatalogEntry entry;
+    Family family = Family::None;
+    int preference = 0; // higher: chosen first as the base of add-ons
+    bool freedoom = false;
+};
+
+const char* familyName(Family f)
+{
+    return f == Family::Doom ? "DOOM" : f == Family::Doom2 ? "DOOM II" : "";
+}
+
+class Builder
+{
+public:
+    std::vector<CatalogGroup> build()
+    {
+        collect();
+        for (const Found& f : found_)
+            if (f.scan.iwad && f.scan.doomData && !f.scan.maps.empty())
+                addGame(f);
+        // Other IWADs (Heretic, Hexen, Strife...) are not Doom games.
+        for (const Found& f : found_)
+            if (!f.scan.iwad && !f.scan.maps.empty())
+                addAddOn(f);
+        addFolderMods();
+        nameVersions();
+
+        std::vector<CatalogGroup> groups;
+        for (const char* title :
+             {"DOOM", "DOOM II", "FINAL DOOM", "MASTER LEVELS", "FREEDOOM", "MODS"}) {
+            auto it = groups_.find(title);
+            if (it != groups_.end() && !it->second.empty())
+                groups.push_back({title, it->second});
+        }
+        return groups;
+    }
+
+private:
+    // The same game from several releases (the 2024 re-release ships the
+    // DOS versions too): its versions are named and listed together, the
+    // original first.
+    void nameVersions()
+    {
+        static const char* const kVersion[] = {"ORIGINAL", "BFG EDITION", "2024"};
+        for (auto& [group, entries] : groups_) {
+            // The games (not add-ons): each title's versions together, where
+            // its first one was, the original first.
+            std::vector<std::size_t> slots;
+            std::map<std::string, std::size_t> firstOf;
+            std::map<std::string, int> copies;
+            for (std::size_t i = 0; i < entries.size(); ++i)
+                if (versions_.count(entries[i].key)) {
+                    slots.push_back(i);
+                    firstOf.emplace(entries[i].title, i);
+                    ++copies[entries[i].title];
+                }
+            std::vector<CatalogEntry> games;
+            games.reserve(slots.size());
+            for (std::size_t i : slots)
+                games.push_back(entries[i]);
+            std::stable_sort(games.begin(), games.end(),
+                             [&](const CatalogEntry& a, const CatalogEntry& b) {
+                                 if (a.title != b.title)
+                                     return firstOf[a.title] < firstOf[b.title];
+                                 return versions_[a.key] < versions_[b.key];
+                             });
+            for (std::size_t k = 0; k < slots.size(); ++k) {
+                if (copies[games[k].title] > 1)
+                    games[k].version = kVersion[versions_[games[k].key]];
+                entries[slots[k]] = std::move(games[k]);
+            }
+        }
+    }
+
+
+    // The data directory and four levels of folders below it (as releases
+    // unpack: rerelease/dosdoom/base/doom2/DOOM2.WAD).
+    void collect()
+    {
+        walk("", 0);
+        std::sort(found_.begin(), found_.end(),
+                  [](const Found& a, const Found& b) { return lower(a.rel) < lower(b.rel); });
+    }
+
+    void walk(const std::string& folder, int depth)
+    {
+        auto& fs = platform::fileSystem();
+        for (const std::string& name : fs.list(fs.dataDirectory() + folder)) {
+            std::string rel = folder;
+            rel += name;
+            if (name.back() != '/')
+                consider(rel, folder);
+            else if (depth < 4)
+                walk(rel, depth + 1);
+        }
+    }
+
+    void consider(const std::string& rel, const std::string& folder)
+    {
+        if (rel.back() == '/')
+            return;
+        if (endsWith(rel, ".deh") || endsWith(rel, ".bex")) {
+            dehFiles_[folder].push_back(platform::fileSystem().dataDirectory() + rel);
+            return;
+        }
+        if (lower(baseName(rel)) == "id24res.wad") {
+            // ID24's shared resources (Legacy of Rust's weapon and fuel
+            // pickups, the incinerator's sound), loaded with id1.wad.
+            id24res_[rel.substr(0, rel.rfind('/') + 1)] =
+                platform::fileSystem().dataDirectory() + rel;
+            return;
+        }
+        if (!endsWith(rel, ".wad") || isSupportFile(baseName(rel)))
+            return;
+        WadScan scan = D_ScanWad(platform::fileSystem().dataDirectory() + rel);
+        if (!scan.valid)
+            return;
+        // The same file from another release (the 2024 re-release ships the
+        // DOS versions too): once is enough.
+        for (const Found& f : found_)
+            if (strcasecmp(baseName(f.rel).c_str(), baseName(rel).c_str()) == 0 &&
+                f.scan.directoryOffset == scan.directoryOffset &&
+                f.scan.lumpCount == scan.lumpCount)
+                return;
+        found_.push_back({std::move(scan), rel, folder});
+    }
+
+    // A game's release and what it holds, in a line ("2024 RE-RELEASE: 4
+    // EPISODES, 36 MAPS"): GAME DETAILS' ABOUT.
+    static std::string describeGame(const WadScan& w, const CatalogEntry& e)
+    {
+        std::string text = w.rerelease ? "2024 RE-RELEASE: " : w.bfg ? "BFG EDITION: " : "";
+        const auto maps = static_cast<int>(w.maps.size());
+        const std::string mapCount = std::to_string(maps) + (maps == 1 ? " MAP" : " MAPS");
+        if (e.mode == shareware)
+            return text + "SHAREWARE, " + mapCount;
+        if (e.mode == commercial)
+            return text + (w.freedm ? std::to_string(maps) + " DEATHMATCH MAPS" : mapCount);
+        int episodes = 0;
+        for (char episode = '1'; episode <= '9'; ++episode)
+            episodes += hasEpisodeMaps(w, episode) ? 1 : 0;
+        return text + std::to_string(episodes) + (episodes == 1 ? " EPISODE, " : " EPISODES, ") +
+               mapCount;
+    }
+
+    void addGame(const Found& f)
+    {
+        const WadScan& w = f.scan;
+        Game g;
+        CatalogEntry& e = g.entry;
+        e.iwad = w.path;
+        e.maps = levelsInOrder(w.maps);
+        e.key = "game:" + lower(f.rel);
+        const std::string file = lower(baseName(f.rel));
+        std::string group;
+        e.freedoom = w.freedoom || w.freedm;
+        if (w.freedm) {
+            e.title = "FREEDM";
+            e.mode = commercial;
+            e.mission = doom2;
+            e.saveId = "FREEDM";
+            group = "FREEDOOM";
+        } else if (w.freedoom && doom2Maps(w)) {
+            // Saves keep the names they had before games were kept apart.
+            e.title = "FREEDOOM: PHASE 2";
+            e.mode = commercial;
+            e.mission = doom2;
+            e.saveId = "";
+            g.family = Family::Doom2;
+            g.preference = 1;
+            g.freedoom = true;
+            group = "FREEDOOM";
+        } else if (w.freedoom) {
+            e.title = "FREEDOOM: PHASE 1";
+            e.mode = retail;
+            e.mission = doom;
+            e.saveId = "FREEDOOM1";
+            g.family = Family::Doom;
+            g.preference = 1;
+            g.freedoom = true;
+            group = "FREEDOOM";
+        } else if (doom2Maps(w)) {
+            e.mode = commercial;
+            if (w.tnt || file == "tnt.wad") {
+                e.title = "TNT: EVILUTION";
+                e.mission = pack_tnt;
+                e.saveId = "TNT";
+                group = "FINAL DOOM";
+            } else if (w.plutonia || file == "plutonia.wad") {
+                e.title = "THE PLUTONIA EXPERIMENT";
+                e.mission = pack_plut;
+                e.saveId = "PLUTONIA";
+                group = "FINAL DOOM";
+            } else if (file == "doom2f.wad") {
+                e.title = "DOOM II (FRENCH)";
+                e.mission = doom2;
+                e.french = true;
+                e.saveId = "DOOM2F";
+                group = "DOOM II";
+                g.family = Family::Doom2;
+                g.preference = 2;
+            } else {
+                e.title = "DOOM II: HELL ON EARTH";
+                e.mission = doom2;
+                e.saveId = "DOOM2";
+                group = "DOOM II";
+                g.family = Family::Doom2;
+                g.preference = 3;
+            }
+        } else {
+            e.mission = doom;
+            e.saveId = "DOOM";
+            group = "DOOM";
+            if (hasMap(w, "E4M1")) {
+                e.title = "THE ULTIMATE DOOM";
+                e.mode = retail;
+                g.family = Family::Doom;
+                g.preference = 4;
+            } else if (hasMap(w, "E2M1")) {
+                e.title = "DOOM";
+                e.mode = registered;
+                g.family = Family::Doom;
+                g.preference = 3;
+            } else {
+                e.title = "DOOM SHAREWARE";
+                e.mode = shareware;
+                e.saveId = "DOOM1";
+                g.family = Family::Doom;
+                g.preference = 0; // mods need the full game
+            }
+        }
+        e.detail = describeGame(w, e);
+        versions_[e.key] = w.rerelease ? 2 : w.bfg ? 1 : 0;
+        // Each release's saves apart from the others' (their WADs differ);
+        // the original keeps the plain id.
+        if (!e.saveId.empty() && (w.rerelease || w.bfg))
+            e.saveId += w.rerelease ? "KEX" : "BFG";
+        games_.push_back(g);
+        groups_[group].push_back(e);
+    }
+
+    // The installed game add-ons for `family` run on: the real game before
+    // Freedoom, the fullest version first. Null if there is none.
+    const Game* baseFor(Family family, bool needsEpisode4) const
+    {
+        const Game* best = nullptr;
+        for (const Game& g : games_) {
+            if (g.family != family)
+                continue;
+            if (needsEpisode4 && g.entry.mode == registered)
+                continue;
+            if (!best || g.preference > best->preference)
+                best = &g;
+        }
+        return best;
+    }
+
+    // An add-on entry on the best base for `family`.
+    CatalogEntry onBase(Family family, bool needsEpisode4, std::vector<std::string> files,
+                        std::string title, std::string key, const std::vector<std::string>& maps)
+    {
+        CatalogEntry e;
+        e.maps = levelsInOrder(maps);
+        e.title = std::move(title);
+        e.files = std::move(files);
+        e.key = std::move(key);
+        const Game* base = baseFor(family, needsEpisode4);
+        if (!base) {
+            e.needs |= kNeedsBaseGame;
+            e.detail = std::string("NEEDS ") + familyName(family);
+            return e;
+        }
+        e.iwad = base->entry.iwad;
+        e.mode = base->entry.mode;
+        e.mission = base->entry.mission;
+        e.french = base->entry.french;
+        e.freedoom = base->entry.freedoom;
+        if (base->entry.mode == shareware)
+            e.needs |= kNeedsFullGame;
+        e.detail = (base->freedoom ? "ON " : "FOR ") + base->entry.title;
+        return e;
+    }
+
+    static unsigned needsOf(const WadScan& w)
+    {
+        // DEHACKED, UMAPINFO (d_deh, g_mapinfo) and Boom's map features
+        // (p_boom, p_genlin, p_scroll, r_boom) are supported.
+        unsigned needs = 0;
+        if (w.zdoom)
+            needs |= kNeedsZdoom;
+        return needs;
+    }
+
+    static Family familyOf(const WadScan& w) { return doom2Maps(w) ? Family::Doom2 : Family::Doom; }
+
+    void addAddOn(const Found& f)
+    {
+        const WadScan& w = f.scan;
+        const std::string file = lower(baseName(f.rel));
+        const std::string key = "addon:" + lower(f.rel);
+
+        if (const MasterLevel* ml = masterLevel(file)) {
+            CatalogEntry e = onBase(Family::Doom2, false, {w.path}, ml->title, key, w.maps);
+            e.firstMap = static_cast<int>(std::strtol(w.maps.front().c_str() + 3, nullptr, 10));
+            e.saveId = saveIdFor("ML" + stem(file), key);
+            e.needs |= needsOf(w);
+            groups_["MASTER LEVELS"].push_back(e);
+            return;
+        }
+        if (file == "nerve.wad") {
+            CatalogEntry e =
+                onBase(Family::Doom2, false, {w.path}, "NO REST FOR THE LIVING", key, w.maps);
+            e.saveId = "NERVE";
+            e.needs |= needsOf(w);
+            groups_["DOOM II"].push_back(e);
+            return;
+        }
+        if (file == "masterlevels.wad") {
+            CatalogEntry e =
+                onBase(Family::Doom2, false, {w.path}, "MASTER LEVELS (ALL)", key, w.maps);
+            e.saveId = "MASTERLVL";
+            e.needs |= needsOf(w);
+            groups_["MASTER LEVELS"].push_back(e);
+            return;
+        }
+        if (file == "iddm1.wad") {
+            // MBF21 maps with its own things (one map's missing flat is
+            // drawn with another).
+            CatalogEntry e =
+                onBase(Family::Doom2, false, {w.path}, "ID DEATHMATCH PACK", key, w.maps);
+            e.saveId = "IDDM1";
+            e.needs |= needsOf(w);
+            groups_["DOOM II"].push_back(e);
+            return;
+        }
+        if (file == "id1.wad") {
+            // With ID24's resources from its folder, loaded first (id1.wad's
+            // own lumps take precedence).
+            std::vector<std::string> files{w.path};
+            const auto res = id24res_.find(f.rel.substr(0, f.rel.rfind('/') + 1));
+            if (res != id24res_.end())
+                files.insert(files.begin(), res->second);
+            CatalogEntry e = onBase(Family::Doom2, false, files, "LEGACY OF RUST", key, w.maps);
+            e.saveId = "ID1";
+            e.needs |= needsOf(w);
+            groups_["DOOM II"].push_back(e);
+            return;
+        }
+        if (file.rfind("sigil", 0) == 0) {
+            const bool second = file.find("ii") != std::string::npos || file.find("sigil2") == 0;
+            const bool compat =
+                hasEpisodeMaps(w, '3') && !hasEpisodeMaps(w, '5') && !hasEpisodeMaps(w, '6');
+            std::string title = second ? "SIGIL II" : "SIGIL";
+            if (compat)
+                title += " (AS EPISODE 3)";
+            CatalogEntry e = onBase(Family::Doom, false, {w.path}, title, key, w.maps);
+            e.saveId = saveIdFor(second ? "SIGIL2" : "SIGIL", key);
+            e.needs |= needsOf(w);
+            if (compat)
+                e.firstEpisode = 3;
+            groups_["DOOM"].push_back(e);
+            return;
+        }
+        if (!f.folder.empty())
+            return; // part of a folder mod (addFolderMods)
+        addMod({&f}, upper(stem(file)), key);
+    }
+
+    // A subfolder's mods load together as one.
+    void addFolderMods()
+    {
+        std::map<std::string, std::vector<const Found*>> folders;
+        for (const Found& f : found_) {
+            if (f.folder.empty() || f.scan.iwad)
+                continue;
+            if (isOfficialAddOn(lower(baseName(f.rel))))
+                continue;
+            folders[f.folder].push_back(&f);
+        }
+        for (auto& [folder, files] : folders) {
+            const bool anyMaps = std::any_of(files.begin(), files.end(),
+                                             [](const Found* f) { return !f->scan.maps.empty(); });
+            if (!anyMaps)
+                continue;
+            // Named after the folder holding it (its last part).
+            std::string title = upper(baseName(folder.substr(0, folder.size() - 1)));
+            addMod(files, title, "mod:" + lower(folder));
+        }
+    }
+
+    void addMod(const std::vector<const Found*>& files, std::string title, const std::string& key)
+    {
+        Family family = Family::Doom;
+        bool episode4 = false;
+        unsigned needs = 0;
+        std::vector<std::string> paths;
+        for (const Found* f : files) {
+            if (!f->scan.maps.empty())
+                family = familyOf(f->scan);
+            episode4 = episode4 || hasEpisodeMaps(f->scan, '4');
+            needs |= needsOf(f->scan);
+            paths.push_back(f->scan.path);
+        }
+        std::vector<std::string> maps;
+        for (const Found* f : files)
+            maps.insert(maps.end(), f->scan.maps.begin(), f->scan.maps.end());
+        CatalogEntry e = onBase(family, episode4, paths, std::move(title), key, maps);
+        // A folder mod's .deh/.bex files, in name order.
+        if (!files.empty() && !files.front()->folder.empty()) {
+            auto deh = dehFiles_.find(files.front()->folder);
+            if (deh != dehFiles_.end()) {
+                e.dehFiles = deh->second;
+                std::sort(e.dehFiles.begin(), e.dehFiles.end());
+            }
+        }
+        e.saveId = saveIdFor(e.title, key);
+        e.needs |= needs;
+        groups_["MODS"].push_back(e);
+    }
+
+    std::vector<Found> found_;
+    std::map<std::string, std::string> id24res_; // folder (relative) -> id24res.wad path
+    std::map<std::string, std::vector<std::string>> dehFiles_; // by folder
+    std::vector<Game> games_;
+    std::map<std::string, std::vector<CatalogEntry>> groups_;
+    std::map<std::string, int> versions_; // a game's (by key): 0 original, 1 BFG, 2 2024
+};
+
+} // namespace
+
+WadScan D_ScanWad(const std::string& path)
+{
+    WadScan w;
+    w.path = path;
+    auto file = platform::fileSystem().open(path, platform::File::Mode::Read);
+    unsigned char header[12];
+    if (!file || !file->readExact(header, sizeof(header)))
+        return w;
+    if (std::memcmp(header, "IWAD", 4) != 0 && std::memcmp(header, "PWAD", 4) != 0)
+        return w;
+    w.iwad = header[0] == 'I';
+    const std::uint32_t count = readLE32(header + 4);
+    w.lumpCount = count;
+    w.directoryOffset = readLE32(header + 8);
+    if (count > 65536 || !file->seek(readLE32(header + 8)))
+        return w;
+    std::vector<unsigned char> directory(static_cast<std::size_t>(count) * 16);
+    if (!file->readExact(directory.data(), directory.size()))
+        return w;
+    w.valid = true;
+    bool stbar = false, playpal = false;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        char name[9] = {};
+        std::memcpy(name, &directory[i * 16 + 8], 8);
+        for (char& c : name)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        if (isMapName(name))
+            w.maps.emplace_back(name);
+        else if (!std::strcmp(name, "STBAR"))
+            stbar = true;
+        else if (!std::strcmp(name, "PLAYPAL"))
+            playpal = true;
+        else if (!std::strcmp(name, "FREEDOOM"))
+            w.freedoom = true;
+        else if (!std::strcmp(name, "FREEDM"))
+            w.freedm = true;
+        else if (!std::strcmp(name, "DMENUPIC"))
+            w.bfg = true;
+        else if (!std::strcmp(name, "REDTNT2"))
+            w.tnt = true;
+        else if (!std::strcmp(name, "CAMO1"))
+            w.plutonia = true;
+        else if (!std::strcmp(name, "DEHACKED"))
+            w.dehacked = true;
+        else if (!std::strcmp(name, "UMAPINFO"))
+            w.umapinfo = true;
+        else if (!std::strcmp(name, "GAMECONF"))
+            w.rerelease = true;
+        // Hexen-format or UDMF maps, new actors: only ZDoom-family ports.
+        // (A MAPINFO or ZMAPINFO alone is an extra for those ports.)
+        else if (!std::strcmp(name, "BEHAVIOR") || !std::strcmp(name, "TEXTMAP") ||
+                 !std::strcmp(name, "DECORATE") || !std::strcmp(name, "ZSCRIPT"))
+            w.zdoom = true;
+    }
+    w.doomData = stbar && playpal;
+    return w;
+}
+
+std::vector<CatalogGroup> D_BuildCatalog()
+{
+    return Builder().build();
+}
+
+std::string D_DescribeNeeds(unsigned needs)
+{
+    if (needs & kNeedsBaseGame)
+        return "NEEDS ITS BASE GAME";
+    if (needs & kNeedsFullGame)
+        return "NEEDS THE FULL GAME, NOT SHAREWARE";
+    if (needs & kNeedsZdoom)
+        return "MADE FOR GZDOOM/ZDOOM";
+    if (needs & kNeedsId24)
+        return "NEEDS THE 2024 RE-RELEASE ENGINE";
+    if (needs & kNeedsEpisode5)
+        return "NEEDS EPISODE 5 SUPPORT (UMAPINFO)";
+    std::string what;
+    auto add = [&what](const char* s) {
+        what += what.empty() ? "NEEDS " : " + ";
+        what += s;
+    };
+    if (needs & kNeedsDehacked)
+        add("DEHACKED");
+    if (needs & kNeedsUmapinfo)
+        add("UMAPINFO");
+    if (needs & kNeedsBoom)
+        add("BOOM");
+    return what;
+}
+
+namespace {
+
+constexpr std::uint32_t kFnvBasis = 2166136261u;
+
+void fnv(std::uint32_t& h, const void* data, std::size_t size)
+{
+    const auto* p = static_cast<const unsigned char*>(data);
+    for (std::size_t i = 0; i < size; ++i)
+        h = (h ^ p[i]) * 16777619u;
+}
+
+void fnvU32(std::uint32_t& h, std::uint32_t v)
+{
+    const unsigned char b[4] = {static_cast<unsigned char>(v), static_cast<unsigned char>(v >> 8),
+                                static_cast<unsigned char>(v >> 16),
+                                static_cast<unsigned char>(v >> 24)};
+    fnv(h, b, sizeof(b));
+}
+
+std::uint32_t readLe32(const unsigned char* p)
+{
+    return p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<std::uint32_t>(p[3]) << 24);
+}
+
+// One WAD's part: its lump directory (names upper-cased, as the game
+// reads them, and sizes); a file that is no WAD, its name and size.
+std::uint32_t wadFingerprint(const std::string& path)
+{
+    std::uint32_t h = kFnvBasis;
+    auto file = platform::fileSystem().open(path, platform::File::Mode::Read);
+    if (!file)
+        return h;
+    unsigned char header[12];
+    const bool isWad = file->size() >= 12 && file->readExact(header, sizeof(header)) &&
+                       (std::memcmp(header, "IWAD", 4) == 0 || std::memcmp(header, "PWAD", 4) == 0);
+    if (!isWad) {
+        std::string name = path.substr(path.find_last_of("/\\") + 1);
+        for (char& c : name)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        fnv(h, name.data(), name.size());
+        fnvU32(h, static_cast<std::uint32_t>(file->size()));
+        return h;
+    }
+    const std::uint32_t count = readLe32(header + 4);
+    const std::uint32_t offset = readLe32(header + 8);
+    if (count > 65536 || !file->seek(offset))
+        return h;
+    std::vector<unsigned char> directory(static_cast<std::size_t>(count) * 16);
+    if (!file->readExact(directory.data(), directory.size()))
+        return h;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        const unsigned char* lump = &directory[static_cast<std::size_t>(i) * 16];
+        char name[8] = {};
+        for (int c = 0; c < 8 && lump[8 + c]; ++c)
+            name[c] = static_cast<char>(std::toupper(lump[8 + c]));
+        fnv(h, name, sizeof(name));
+        fnvU32(h, readLe32(lump + 4));
+    }
+    return h;
+}
+
+std::uint32_t patchFingerprint(const std::string& path)
+{
+    std::uint32_t h = kFnvBasis;
+    auto file = platform::fileSystem().open(path, platform::File::Mode::Read);
+    if (!file)
+        return h;
+    std::vector<char> text(static_cast<std::size_t>(file->size()));
+    if (file->readExact(text.data(), text.size()))
+        fnv(h, text.data(), text.size());
+    return h;
+}
+
+std::map<std::string, std::uint32_t>& rememberedFingerprints()
+{
+    static std::map<std::string, std::uint32_t> known;
+    return known;
+}
+
+std::uint32_t remembered(const std::string& path, bool patch)
+{
+    std::map<std::string, std::uint32_t>& known = rememberedFingerprints();
+    const std::string key = (patch ? "p:" : "w:") + path;
+    const auto found = known.find(key);
+    if (found != known.end())
+        return found->second;
+    const std::uint32_t h = patch ? patchFingerprint(path) : wadFingerprint(path);
+    known.emplace(key, h);
+    return h;
+}
+
+} // namespace
+
+std::uint32_t D_FilesFingerprint(const std::vector<std::string>& wads,
+                                 const std::vector<std::string>& patches)
+{
+    std::uint32_t h = kFnvBasis;
+    for (const std::string& wad : wads)
+        fnvU32(h, remembered(wad, false));
+    fnvU32(h, static_cast<std::uint32_t>(patches.size()));
+    for (const std::string& patch : patches)
+        fnvU32(h, remembered(patch, true));
+    return h;
+}
+
+std::uint32_t D_WadFingerprint(const std::string& path)
+{
+    return remembered(path, false);
+}
+
+void D_KnowWadFingerprint(const std::string& path, std::uint32_t fingerprint)
+{
+    rememberedFingerprints()["w:" + path] = fingerprint;
+}
+
+std::uint32_t D_EntryFingerprint(const CatalogEntry& entry)
+{
+    std::vector<std::string> wads{entry.iwad};
+    wads.insert(wads.end(), entry.files.begin(), entry.files.end());
+    return D_FilesFingerprint(wads, entry.dehFiles);
+}
+
+} // namespace engine

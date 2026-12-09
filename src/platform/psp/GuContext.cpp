@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "GuContext.h"
+
+#include <pspdisplay.h>
+#include <pspgu.h>
+#include <pspkernel.h>
+
+namespace psp {
+
+namespace {
+
+// The frame's display list (the 2D frame, and a call to the scene list),
+// and the 3D scene's list (commands plus its vertex data and CLUTs). Both
+// 64-byte aligned as the GE requires.
+constexpr std::size_t kDisplayListBytes = 256 * 1024;
+alignas(64) unsigned int g_displayList[kDisplayListBytes / sizeof(unsigned int)];
+// The scene is recorded in chunks; each goes to the GE as soon as it is
+// full, so the GE draws while the CPU records the next.
+constexpr std::size_t kSceneChunkBytes = 64 * 1024;
+constexpr int kSceneChunks = 16;
+alignas(64) unsigned int g_sceneList[kSceneChunks * kSceneChunkBytes / sizeof(unsigned int)];
+
+unsigned int* sceneChunk(int index)
+{
+    return g_sceneList + index * (kSceneChunkBytes / sizeof(unsigned int));
+}
+
+// Kept free at the end of the list for the commands that close a frame.
+constexpr std::size_t kListReserve = 16 * 1024;
+
+// VRAM layout (offsets relative to the start of VRAM):
+//   [0x000000) draw buffer    512*272*4 (32-bit colour)
+//   [0x088000) display buffer 512*272*4
+//   [0x110000) depth buffer   512*272*2 (used by the 3D renderer)
+constexpr unsigned kFrameBytes = GuContext::kBufferWidth * GuContext::kScreenHeight * 4;
+void* const kDrawBuffer = reinterpret_cast<void*>(0);
+void* const kDispBuffer = reinterpret_cast<void*>(kFrameBytes);
+void* const kDepthBuffer = reinterpret_cast<void*>(2 * kFrameBytes);
+
+} // namespace
+
+GuContext& GuContext::instance()
+{
+    static GuContext ctx;
+    return ctx;
+}
+
+void GuContext::init()
+{
+    if (initialized_)
+        return;
+
+    sceGuInit();
+    sceGuStart(GU_DIRECT, g_displayList);
+    sceGuDrawBuffer(GU_PSM_8888, kDrawBuffer, kBufferWidth);
+    drawBuffer_ = kDrawBuffer;
+    sceGuDispBuffer(kScreenWidth, kScreenHeight, kDispBuffer, kBufferWidth);
+    sceGuDepthBuffer(kDepthBuffer, kBufferWidth);
+    // Depth testing is enabled only while a 3D scene is drawn.
+    sceGuOffset(2048 - kScreenWidth / 2, 2048 - kScreenHeight / 2);
+    sceGuViewport(2048, 2048, kScreenWidth, kScreenHeight);
+    sceGuScissor(0, 0, kScreenWidth, kScreenHeight);
+    sceGuEnable(GU_SCISSOR_TEST);
+    sceGuDisable(GU_DEPTH_TEST);
+    sceGuDisable(GU_CULL_FACE);
+    sceGuDisable(GU_BLEND);
+    sceGuShadeModel(GU_FLAT);
+    sceGuFinish();
+    sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
+
+    sceDisplayWaitVblankStart();
+    sceGuDisplay(GU_TRUE);
+    initialized_ = true;
+}
+
+void GuContext::shutdown()
+{
+    if (!initialized_)
+        return;
+    sceGuTerm();
+    initialized_ = false;
+}
+
+void GuContext::beginFrame(bool clear, std::uint32_t clearColor)
+{
+    sceGuStart(GU_DIRECT, g_displayList);
+    frameOpen_ = true;
+    if (clear) {
+        sceGuClearColor(clearColor);
+        sceGuClear(GU_COLOR_BUFFER_BIT);
+    }
+    // The scene's chunks were queued before this list; it runs after them.
+    scenePending_ = false;
+}
+
+void GuContext::beginSceneList(bool hold)
+{
+    holdScene_ = hold;
+    // Send lists: drawing commands do not notify the GE one by one (no
+    // system call per draw, as a direct list makes); each chunk is queued
+    // whole.
+    sceneChunk_ = 0;
+    sceGuStart(GU_SEND, sceneChunk(sceneChunk_));
+    recordingScene_ = true;
+    // Only direct lists set the draw target when they start, and the scene
+    // runs before this frame's direct list: aim it at the back buffer, or it
+    // would draw into the buffer on screen.
+    sceGuDrawBufferList(GU_PSM_8888, drawBuffer_, kBufferWidth);
+}
+
+void GuContext::submitSceneChunk()
+{
+    const int size = sceGuFinish();
+    // The CPU wrote commands, vertices and CLUTs through the data cache;
+    // one writeback per chunk makes them visible to the GE.
+    sceKernelDcacheWritebackRange(sceneChunk(sceneChunk_), static_cast<unsigned>(size));
+    if (!holdScene_)
+        sceGuSendList(GU_TAIL, sceneChunk(sceneChunk_), nullptr);
+}
+
+bool GuContext::ensureSceneSpace(std::size_t bytes)
+{
+    if (!recordingScene_ || bytes <= listRemaining())
+        return true;
+    if (sceneChunk_ + 1 >= kSceneChunks)
+        return false;
+    submitSceneChunk();
+    ++sceneChunk_;
+    sceGuStart(GU_SEND, sceneChunk(sceneChunk_));
+    return bytes <= listRemaining();
+}
+
+void GuContext::endSceneList()
+{
+    submitSceneChunk();
+    if (holdScene_)
+        for (int i = 0; i <= sceneChunk_; ++i)
+            sceGuSendList(GU_TAIL, sceneChunk(i), nullptr);
+    recordingScene_ = false;
+    scenePending_ = true;
+}
+
+std::size_t GuContext::listRemaining() const
+{
+    const std::size_t capacity = recordingScene_ ? kSceneChunkBytes : kDisplayListBytes;
+    const auto used = static_cast<std::size_t>(sceGuCheckList());
+    return used + kListReserve < capacity ? capacity - used - kListReserve : 0;
+}
+
+void* GuContext::allocate(std::size_t bytes)
+{
+    // Round up and over-allocate so the block can be 16-byte aligned (CLUTs
+    // and textures need it; vertices only need 4).
+    const std::size_t padded = (bytes + 15) & ~std::size_t{15};
+    if (padded + 16 > listRemaining())
+        return nullptr;
+    auto* raw = static_cast<std::uint8_t*>(sceGuGetMemory(static_cast<int>(padded + 16)));
+    const auto address = reinterpret_cast<std::uintptr_t>(raw);
+    return raw + ((16 - (address & 15)) & 15);
+}
+
+void GuContext::endFrame()
+{
+    frameOpen_ = false;
+    sceGuFinish();
+    sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
+}
+
+void GuContext::swap(bool vsync)
+{
+    if (vsync)
+        sceDisplayWaitVblankStart();
+    drawBuffer_ = sceGuSwapBuffers();
+}
+
+void GuContext::runModal(const std::function<bool()>& step)
+{
+    init();
+    // A dialog can be opened while the engine has a frame open (a 3D scene
+    // waiting for its HUD): run that list to completion first, as lists
+    // cannot nest.
+    if (frameOpen_)
+        endFrame();
+    if (scenePending_) {
+        // A scene is queued without a frame to show it: let it finish.
+        sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
+        scenePending_ = false;
+    }
+    for (;;) {
+        beginFrame(true);
+        endFrame();
+        const bool keepGoing = step();
+        swap(true);
+        if (!keepGoing)
+            break;
+    }
+}
+
+} // namespace psp
