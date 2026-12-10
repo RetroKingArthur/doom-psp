@@ -912,9 +912,9 @@ void D_DoomMain()
         I_Printf("Z_Init: %d KiB of the heap reserved\n", reserve);
     }
 
-    // (The game's start, a big game slow: the busy wheel turns in a corner,
-    // over the launcher's last frame.)
-    I_BusyBegin();
+    // (The game's start, a big game slow: the launcher's last frame melts
+    // away, the loading wheel behind it.)
+    I_BusyBegin(BusyLook::Melt);
     I_Printf("W_Init: Init WADfiles.\n");
     W_InitMultipleFiles(wadfiles);
 
@@ -1018,14 +1018,15 @@ void D_DoomMain()
 
     I_Printf("\nP_Init: Init Playloop state.\n");
     P_Init();
-    I_BusyEnd();
 
     I_Printf("I_Init: Setting up machine state.\n");
-    I_Init();
+    I_Init();    // (every sound effect loaded)
+    I_BusyEnd(); // (before a network game's waiting room, which shows its own)
 
     I_Printf("D_CheckNetGame: Checking network game status.\n");
     D_CheckNetGame();
 
+    I_BusyBegin(); // (on at once: right after the start's)
     I_Printf("S_Init: Setting up sound.\n");
     S_Init(M_Settings().snd_SfxVolume /* *8 */, M_Settings().snd_MusicVolume /* *8*/);
 
@@ -1036,6 +1037,7 @@ void D_DoomMain()
     ST_Init();
     AM_Init();
     DC_FlushUsed(); // (the start's tables read from the cache: ORDER.TXT once)
+    I_BusyEnd();
 
     // The launcher's CACHE: its levels, then back to the launcher.
     if (M_CheckParm("-precache"))

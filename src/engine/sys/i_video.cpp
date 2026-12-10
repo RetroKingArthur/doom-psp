@@ -81,8 +81,20 @@ void I_ShutdownGraphics()
     platform::video().shutdown();
 }
 
+namespace {
+byte g_shownPalette[256 * 3];
+bool g_paletteShown = false;
+} // namespace
+
+const byte* I_ShownPalette()
+{
+    return g_paletteShown ? g_shownPalette : nullptr;
+}
+
 void I_SetPalette(const byte* palette)
 {
+    std::memcpy(g_shownPalette, palette, sizeof g_shownPalette);
+    g_paletteShown = true;
     // Gamma correction is engine policy and applied here, so every backend
     // receives final display colours.
     platform::Rgb colors[256];

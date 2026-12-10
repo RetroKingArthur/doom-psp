@@ -11,7 +11,7 @@ auto Launcher::cacheName(const CatalogEntry& e) -> std::string
     return e.saveId.empty() ? e.title : e.saveId;
 }
 
-auto Launcher::prepare(const CatalogEntry* chosen) -> const CatalogEntry&
+auto Launcher::prepare(const CatalogEntry* chosen, bool shown) -> const CatalogEntry&
 {
     // (Without sound: the levels' geometry needs none, and a big game's
     // sounds take long to load.)
@@ -20,8 +20,12 @@ auto Launcher::prepare(const CatalogEntry* chosen) -> const CatalogEntry&
     I_FlushLog(); // (on the Memory Stick before the game starts: if it stops, seen)
     sound("DSPISTOL");
     preparing_ = true;
-    draw(chosen);
-    platform::video().present(screens[0]);
+    // (CACHE ALL GAMES' next, the program started again for it: the wheel
+    // only, no list between its games.)
+    if (shown) {
+        draw();
+        platform::video().present(screens[0]);
+    }
     AT_Frame();
     return *chosen;
 }

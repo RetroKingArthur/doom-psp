@@ -37,6 +37,7 @@
 
 #include "game/d_main.h"
 
+#include "sys/i_busy.h"
 #include "sys/i_system.h"
 #include "sys/i_video.h"
 #include "core/z_zone.h"
@@ -361,9 +362,13 @@ static menu_t OptionsDef = {opt_end, &MainDef, OptionsMenu, M_DrawOptions, 60, 3
 //
 static void M_ToLauncher()
 {
+    // The game melts away onto black while this ends (the launcher, started
+    // again, shows the loading wheel).
+    I_BusyBegin(BusyLook::MeltAway);
     D_QuitNetGame(); // (the others see this player leave, not fall silent)
     I_ShutdownNetwork();
     M_SaveDefaults();
+    I_BusyWaitMelt();
     platform::system().restart();
 }
 

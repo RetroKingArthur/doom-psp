@@ -315,7 +315,7 @@ private:
     // as one closing.
     static int depth(Screen screen);
 
-    // The chosen game about to start: remembered, its loading notice shown.
+    // The chosen game about to start: remembered, the list shown as it loads.
     void showStarting(const CatalogEntry& chosen);
 
     // The chosen game's GAME DETAILS (its START rows kept while it stays
@@ -548,7 +548,8 @@ private:
 
     // CACHE (GAME DETAILS): the game started to make its cache (d_prepare.h),
     // and back here after.
-    const CatalogEntry& prepare(const CatalogEntry* chosen);
+    // (shown: the list drawn as it starts; not between CACHE ALL GAMES' games)
+    const CatalogEntry& prepare(const CatalogEntry* chosen, bool shown = true);
 
     // CACHE: LIMIT's choices (MB; 0: none).
     void turnCacheLimit(int turn);
@@ -575,8 +576,8 @@ private:
     // OPTIONS, or its KEY BINDINGS or SETTINGS.
     void drawSettings(const Look& look);
 
-    // The list; with `loading`, a notice over it that the game is loading.
-    void draw(const CatalogEntry* loading);
+    // The list.
+    void draw();
 
     NetSetup net_;
     int netRow_ = 0;

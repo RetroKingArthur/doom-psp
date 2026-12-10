@@ -165,6 +165,22 @@ public:
     // Displays an indexed frame (width*height bytes, row-major, no padding).
     virtual void present(const std::uint8_t* pixels) = 0;
 
+    // The screen's melt (Doom's wipe) over the picture as it is shown, a 3D
+    // view and all: keepShownFrame keeps what is on the screen now (false:
+    // the backend cannot; the caller melts its own frame); presentMelting
+    // presents `pixels`, then the kept picture over them in `columns`
+    // columns across the screen, each moved down by drops[i] of `height`
+    // (0: in place; height: gone).
+    virtual bool keepShownFrame() { return false; }
+    virtual void presentMelting(const std::uint8_t* pixels, const int* drops, int columns,
+                                int height)
+    {
+        (void)drops;
+        (void)columns;
+        (void)height;
+        present(pixels);
+    }
+
     // Asks a debugging host (an emulator) to capture what is on the
     // display, for automated tests. Does nothing elsewhere.
     virtual void captureDisplay() {}
@@ -680,6 +696,19 @@ public:
     // Waits for the job started (if any) to end. exit() and restart() wait
     // for it too.
     virtual void finishBackground() {}
+
+    // Calls `frame` every `periodMs` on a thread of its own, above the
+    // game's priority (a loading screen moving whatever the game is busy
+    // with), until stopAnimation, which waits for a frame being drawn to
+    // end. false: the backend has no such thread (the caller draws its
+    // frames itself).
+    virtual bool startAnimation(void (*frame)(), int periodMs)
+    {
+        (void)frame;
+        (void)periodMs;
+        return false;
+    }
+    virtual void stopAnimation() {}
 
     // Debug log sink. A backend may hold messages in memory (a log file on
     // flash memory is not written line by line during play)...

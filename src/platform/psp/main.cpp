@@ -14,7 +14,6 @@
 
 #include "game/doom_main.h"
 
-#include <pspiofilemgr.h>
 #include <pspkernel.h>
 
 #include <string>

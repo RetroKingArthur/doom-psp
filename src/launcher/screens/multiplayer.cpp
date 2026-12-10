@@ -553,16 +553,12 @@ auto Launcher::handleMultiplayer(const Input& in) -> const CatalogEntry*
         const CatalogEntry& chosen = entry();
         if (!setUpServer_.empty())
             I_BrowseStop(true); // (Wi-Fi stays up for the game)
-        M_WriteFile(choicePath().c_str(), chosen.key.data(), static_cast<int>(chosen.key.size()));
         netArgs_ = netArguments(chosen);
         // (When the game ends: hosted, back to the game's
         // DETAILS; a server set up, to ONLINE.)
         M_EditSettings().online_return = setUpServer_.empty() ? 3 : 2;
         M_SaveDefaults();
-        sound("DSPISTOL");
-        draw(&chosen);
-        platform::video().present(screens[0]);
-        AT_Frame();
+        showStarting(chosen);
         return &chosen;
     }
     return nullptr;

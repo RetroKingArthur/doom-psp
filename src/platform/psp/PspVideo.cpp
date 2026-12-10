@@ -4,6 +4,7 @@
 #include "GuContext.h"
 #include "SceIo.h"
 
+#include <pspge.h>
 #include <pspgu.h>
 #include <pspkernel.h>
 #include <psputils.h>
@@ -105,8 +106,97 @@ void PspVideo::setPalette(const platform::Rgb* colors)
     paletteDirty_ = true;
 }
 
+namespace {
+
+// One frame at a time on the GE: the game's thread and the loading wheel's
+// (System::startAnimation) both present.
+class PresentLock
+{
+public:
+    PresentLock() { sceKernelWaitSema(sema(), 1, nullptr); }
+    ~PresentLock() { sceKernelSignalSema(sema(), 1); }
+    PresentLock(const PresentLock&) = delete;
+    PresentLock& operator=(const PresentLock&) = delete;
+
+private:
+    static SceUID sema()
+    {
+        // (Made by the first frame, the game's thread's, before any other.)
+        static const SceUID id = sceKernelCreateSema("doom_present", 0, 1, 1, nullptr);
+        return id;
+    }
+};
+
+} // namespace
+
+namespace {
+
+// A place in VRAM as the GE takes it (an address, not an offset).
+void* vramAddress(void* offset)
+{
+    return static_cast<char*>(sceGeEdramGetAddr()) + reinterpret_cast<std::uintptr_t>(offset);
+}
+
+} // namespace
+
 void PspVideo::present(const std::uint8_t* pixels)
 {
+    presentFrame(pixels, nullptr, 0, 0);
+}
+
+void PspVideo::presentMelting(const std::uint8_t* pixels, const int* drops, int columns, int height)
+{
+    presentFrame(pixels, drops, columns, height);
+}
+
+bool PspVideo::keepShownFrame()
+{
+    const PresentLock lock;
+    auto& gu = GuContext::instance();
+    // (A scene waiting for its frame: what is shown is about to change.)
+    if (!gu.initialized() || gu.scenePending())
+        return false;
+    // The GE copies it, block by block: no CPU time, no RAM.
+    gu.beginFrame(false);
+    sceGuCopyImage(GU_PSM_8888, 0, 0, GuContext::kScreenWidth, GuContext::kScreenHeight,
+                   GuContext::kBufferWidth, vramAddress(gu.shownBuffer()), 0, 0,
+                   GuContext::kBufferWidth, vramAddress(GuContext::keptBuffer()));
+    sceGuTexSync();
+    gu.endFrame();
+    return true;
+}
+
+void PspVideo::drawMelt(const int* drops, int columns, int height)
+{
+    constexpr int kWidth = GuContext::kScreenWidth, kHeight = GuContext::kScreenHeight;
+    sceGuTexMode(GU_PSM_8888, 0, 0, GU_FALSE);
+    sceGuTexImage(0, 512, 512, GuContext::kBufferWidth, vramAddress(GuContext::keptBuffer()));
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+    sceGuTexFlush();
+    auto* verts = static_cast<SpriteVertex*>(sceGuGetMemory(columns * 2 * sizeof(SpriteVertex)));
+    int count = 0;
+    for (int i = 0; i < columns; ++i) {
+        const int drop = std::clamp(drops[i], 0, height) * kHeight / height;
+        if (drop >= kHeight)
+            continue;
+        const int x0 = i * kWidth / columns, x1 = (i + 1) * kWidth / columns;
+        verts[count * 2] = {static_cast<std::uint16_t>(x0), 0, static_cast<std::int16_t>(x0),
+                            static_cast<std::int16_t>(drop), 0};
+        verts[count * 2 + 1] = {static_cast<std::uint16_t>(x1),
+                                static_cast<std::uint16_t>(kHeight - drop),
+                                static_cast<std::int16_t>(x1), kHeight, 0};
+        ++count;
+    }
+    if (count == 0)
+        return;
+    sceKernelDcacheWritebackRange(verts, static_cast<unsigned>(count * 2 * sizeof(SpriteVertex)));
+    sceGuDrawArray(GU_SPRITES, kVertexFormat, count * 2, nullptr, verts);
+}
+
+void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int columns, int height)
+{
+    const PresentLock lock;
     auto& gu = GuContext::instance();
 
     // The CPU wrote the frame through the data cache; the GE reads memory
@@ -178,6 +268,8 @@ void PspVideo::present(const std::uint8_t* pixels)
     }
     sceKernelDcacheWritebackRange(verts, static_cast<unsigned>(slices * 2 * sizeof(SpriteVertex)));
     sceGuDrawArray(GU_SPRITES, kVertexFormat, slices * 2, nullptr, verts);
+    if (drops && columns > 0 && height > 0)
+        drawMelt(drops, columns, height);
     sceGuDisable(GU_TEXTURE_2D);
     sceGuDisable(GU_ALPHA_TEST);
     sceGuDisable(GU_BLEND);

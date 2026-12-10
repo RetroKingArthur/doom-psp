@@ -51,6 +51,10 @@ public:
     // full. The CPU writes it through the data cache: write it back before
     // the GE reads it (the scene list is written back as a whole).
     void* allocate(std::size_t bytes);
+    // The buffer on the screen (VRAM offset), and room past the depth
+    // buffer for a copy of it (keepShownFrame), both 512 x 272, 32-bit.
+    void* shownBuffer() const;
+    static void* keptBuffer();
     // Presents the back buffer.
     void swap(bool vsync);
 

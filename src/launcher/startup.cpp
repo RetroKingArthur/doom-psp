@@ -6,6 +6,7 @@
 #include "core/info.h"
 #include "core/m_argv.h"
 #include "game/d_autotest.h"
+#include "game/d_cache.h"
 #include "game/d_catalog.h"
 #include "game/d_iwad.h"
 #include "game/d_synclog.h"
@@ -27,12 +28,11 @@ using launcher::L_Loader;
 
 namespace {
 
-// A long read waiting on the Memory Stick: the screen showing the loading
-// (the start's loading screen, or the wheel) moves meanwhile.
+// A long read waiting on the Memory Stick: the loading wheel turns
+// meanwhile.
 void whileReading()
 {
     I_BusyTick();
-    L_Loader().keepMoving();
 }
 
 // The launcher's screens: what to play, unless -iwad says.
@@ -41,20 +41,24 @@ Launch choose()
     Launch launch;
     if (M_CheckParm("-iwad"))
         return launch;
-    // The loading screen, until the launcher's first frame.
-    using Stage = launcher::Loader::Stage;
-    L_Loader().show(Stage::FindingGames);
+    // The loading wheel, until the launcher's first frame; not when CACHE ALL
+    // GAMES goes on with its next game (its progress screen shows that).
+    if (DC_PrepareLeft() == 0)
+        L_Loader().begin();
     const std::uint64_t began = platform::system().microseconds();
-    const std::vector<CatalogGroup> catalog = D_BuildCatalog(
-        [](int done, int total) { L_Loader().show(Stage::FindingGames, done, total); });
+    const std::vector<CatalogGroup> catalog =
+        D_BuildCatalog([](int /*done*/, int /*total*/) { L_Loader().tick(); });
     const CatalogCacheUse use = D_CatalogCacheUse();
     I_Printf("catalog: %d WADs, %d read, %d unchanged (catalog.cache), in %d ms\n", use.wads,
              use.read, use.wads - use.read,
              static_cast<int>((platform::system().microseconds() - began) / 1000));
-    if (!D_CatalogPlayable(catalog))
+    if (!D_CatalogPlayable(catalog)) {
+        L_Loader().finish();
         return launch; // D_IdentifyGame says what is missing
+    }
     std::vector<std::string> netArgs;
     const CatalogEntry* entry = &D_RunLauncher(catalog, netArgs);
+    L_Loader().finish(); // (CACHE ALL GAMES' next: handed over at once)
     // ONLINE (joining, or HOST A GAME): the network game's arguments (sys/i_net).
     L_AddArguments(netArgs);
     D_SetLaunch(*entry);
@@ -73,6 +77,7 @@ Launch L_StartUp()
     // Long reads keep the screen moving (from the loading screen to the
     // last level's wheel).
     platform::fileSystem().setReadWait(&whileReading);
+    const std::uint64_t started = platform::system().microseconds();
     // 1. The installation's files first (doomargs.txt among them: its master
     // server is read with the other arguments).
     Installation installation;
@@ -97,6 +102,10 @@ Launch L_StartUp()
     installation.checkSettings();
     Validation().checkSettings();
     platform::system().setLogging(M_Settings().debug_logging != 0);
+
+    I_Printf("start: began at %llu ms, settings read %d ms later\n",
+             static_cast<unsigned long long>(started / 1000),
+             static_cast<int>((platform::system().microseconds() - started) / 1000));
 
     // 4. What to play.
     return choose();
