@@ -21,7 +21,7 @@ auto Launcher::handleOptions(const Input& in) -> const CatalogEntry*
                   : option_ == 4 ? Screen::Cache
                                  : Screen::Help;
         if (screen_ == Screen::Customize) {
-            bots_ = readBots();
+            bots_.load();
             botRow_ = 0;
             deleteArmed_ = -1;
         }

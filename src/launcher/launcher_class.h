@@ -5,6 +5,7 @@
 //
 #pragma once
 
+#include "launcher/model/bots.h"
 #include "launcher/model/servers.h"
 #include "launcher/model/text.h"
 #include "launcher/launcher.h"
@@ -81,14 +82,6 @@ class Launcher
     };
     static constexpr const char* kStartLabels[] = {"LEVEL",       "SKILL",         "GOD MODE",
                                                    "ALL WEAPONS", "INFINITE AMMO", "NO CLIPPING"};
-    // A bot made (CUSTOMIZATION: BOTS): what it is called, how well it
-    // plays, its picture.
-    struct BotProfile
-    {
-        std::string name;
-        int skill = 2;    // 0 EASY .. 4 NIGHTMARE
-        std::string icon; // a PNG under the data directory (icons/...); empty: its colour's head
-    };
     // A WAD you have with songs (the launcher's music).
     struct MusicWad
     {
@@ -359,18 +352,7 @@ private:
 
     // (The saved servers: servers_, a ServerList, model/servers.)
 
-    // CUSTOMIZATION: BOTS, kept in bots.txt: a line each, its NAME, SKILL
-    // (0-4) and ICON split by tabs. None saved yet: three to start with.
-    static constexpr std::size_t kMaxBots = 16;
-
-    static std::string botsPath();
-
-    static std::vector<BotProfile> readBots();
-
-    void writeBots() const;
-
-    // A new bot's name: the first of these not taken, else BOT n.
-    std::string newBotName() const;
+    // (The bots made: bots_, a BotList, model/bots.)
 
     // The bot edited kept (a name no other bot has), back to the list.
     void saveBot();
@@ -718,7 +700,7 @@ private:
     int player_ = 0;
     // CUSTOMIZATION: the bots made, the one chosen; a bot made or changed
     // (editingIndex_ -1: a new one), its row, what stopped its SAVE.
-    std::vector<BotProfile> bots_ = readBots();
+    BotList bots_ = BotList::read();
     int botRow_ = 0;
     BotProfile editing_;
     int editingIndex_ = -1;
