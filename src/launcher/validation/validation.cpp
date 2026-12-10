@@ -79,6 +79,7 @@ const std::vector<SettingRule>& settingRules()
         {"usegamma", 0, 4},
         {"video_keep_aspect", 0, 2},
         {"video_smooth", 0, 1},
+        {"video_crosshair", 0, 5},
         {"video_hardware", 0, 1},
         {"video_show_fps", 0, 1},
         {"video_hw_test", 0, 7},

@@ -69,3 +69,7 @@ Each section is a pull request; its lines are its commits.
 - QUIT GAME melts the game away onto the loading wheel
 - QUIT GAME melts onto black; the restart's timings in the log
 - No loading wheel while caching
+
+## Crosshair
+
+- CROSSHAIR: off, or a cross in a colour of your choice

@@ -175,6 +175,7 @@ const IntSetting intSettings[] = {
     // PSP display
     {"video_keep_aspect", &M_EditSettings().video_keep_aspect, 0},
     {"video_smooth", &M_EditSettings().video_smooth, 1},
+    {"video_crosshair", &M_EditSettings().video_crosshair, 0},
     {"video_hardware", &M_EditSettings().video_hardware, 1},
     {"video_show_fps", &M_EditSettings().video_show_fps, 0},
     {"video_hw_test", &M_EditSettings().video_hw_test, 0},
