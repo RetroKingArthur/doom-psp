@@ -2,9 +2,9 @@
 #include "PspVideo.h"
 
 #include "GuContext.h"
+#include "SceIo.h"
 
 #include <pspgu.h>
-#include <pspiofilemgr.h>
 #include <pspkernel.h>
 #include <psputils.h>
 
@@ -196,7 +196,7 @@ void PspVideo::captureDisplay()
     // PPSSPP's test device: writes the display to the screenshot comparison
     // (PPSSPPHeadless --screenshot). The device does not exist on hardware.
     constexpr unsigned int kEmitScreenshot = 0x20;
-    sceIoDevctl("kemulator:", kEmitScreenshot, nullptr, 0, nullptr, 0);
+    sceio::devctl("kemulator:", kEmitScreenshot);
 }
 
 } // namespace psp

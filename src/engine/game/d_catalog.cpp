@@ -213,6 +213,15 @@ const char* familyName(Family f)
 }
 
 CatalogCacheUse g_cacheUse; // the last build's
+// The last listing's files (whole paths): their identities.
+std::map<std::string, std::string> g_listed;
+
+std::string identityOf(std::int64_t size, std::int64_t time)
+{
+    if (size < 0 || time == 0)
+        return {};
+    return std::to_string(size) + ":" + std::to_string(time);
+}
 
 class Builder
 {
@@ -286,6 +295,7 @@ private:
     {
         // The files listed first (quick: no file read), then each read, so
         // progress can tell how many of how many.
+        g_listed.clear();
         walk("", 0);
         for (std::size_t i = 0; i < files_.size(); ++i) {
             consider(files_[i].first, files_[i].second);
@@ -303,13 +313,16 @@ private:
     void walk(const std::string& folder, int depth)
     {
         auto& fs = platform::fileSystem();
-        for (const std::string& name : fs.list(fs.dataDirectory() + folder)) {
+        for (const auto& entry : fs.listWithSizes(fs.dataDirectory() + folder)) {
+            const std::string& name = entry.name;
             std::string rel = folder;
             rel += name;
-            if (name.back() != '/')
+            if (name.back() != '/') {
+                g_listed[fs.dataDirectory() + rel] = identityOf(entry.size, entry.modified);
                 files_.emplace_back(rel, folder);
-            else if (depth < 4)
+            } else if (depth < 4) {
                 walk(rel, depth + 1);
+            }
         }
     }
 
@@ -743,7 +756,7 @@ private:
     {
         ++wads_;
         const std::string path = platform::fileSystem().dataDirectory() + rel;
-        const std::string identity = D_FileIdentity(path);
+        const std::string identity = D_ListedIdentity(path);
         auto found = kept_.find(rel);
         if (!identity.empty() && found != kept_.end() && found->second.identity == identity) {
             if (!found->second.used) {
@@ -843,11 +856,13 @@ CatalogCacheUse D_CatalogCacheUse()
 std::string D_FileIdentity(const std::string& path)
 {
     auto& files = platform::fileSystem();
-    const std::int64_t size = files.fileSize(path);
-    const std::int64_t time = files.modifiedTime(path);
-    if (size < 0 || time == 0)
-        return {};
-    return std::to_string(size) + ":" + std::to_string(time);
+    return identityOf(files.fileSize(path), files.modifiedTime(path));
+}
+
+std::string D_ListedIdentity(const std::string& path)
+{
+    const auto found = g_listed.find(path);
+    return found != g_listed.end() ? found->second : D_FileIdentity(path);
 }
 
 std::vector<CatalogGroup> D_BuildCatalog(const CatalogProgress& progress)

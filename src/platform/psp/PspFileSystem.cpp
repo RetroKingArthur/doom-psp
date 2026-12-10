@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The reads (and writes) the engine asks for, over the PSP's file API
+// (SceIo: the official calls, wrapped): what is read ahead and how far, a
+// file reopened after sleep, a long read in the background with the screen
+// kept moving. No sceIo call of its own.
+//
 #include "PspFileSystem.h"
 
 #include "PspSystem.h"
+#include "SceIo.h"
 
-#include <pspiofilemgr.h>
+#include <pspthreadman.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -15,6 +22,10 @@
 namespace psp {
 
 namespace {
+
+// setReadWait's: called while a long read waits, on its thread only.
+void (*g_readWait)() = nullptr;
+SceUID g_readWaitThread = -1;
 
 // A file that survives sleep/resume: after the console resumes, Memory
 // Stick handles opened before the sleep are dead, so the file reopens itself
@@ -28,21 +39,21 @@ namespace {
 // (texture patches, in texture order) blocks stay small, as a large one
 // would mostly be read for nothing (128 KB blocks throughout made start-up
 // take 8 s instead of 3.4).
-class SceFile final : public platform::File
+class PspFile final : public platform::File
 {
 public:
-    SceFile(SceUID fd, std::string path, Mode mode)
+    PspFile(sceio::Handle fd, std::string path, Mode mode)
         : fd_(fd), path_(std::move(path)), mode_(mode), generation_(PspSystem::resumeGeneration())
     {
         if (mode_ == Mode::Read) {
-            size_ = sceIoLseek(fd_, 0, PSP_SEEK_END);
-            sceIoLseek(fd_, 0, PSP_SEEK_SET);
+            size_ = sceio::seek(fd_, 0, sceio::From::End);
+            sceio::seek(fd_, 0);
         }
     }
-    ~SceFile() override { sceIoClose(fd_); }
+    ~PspFile() override { sceio::close(fd_); }
 
-    SceFile(const SceFile&) = delete;
-    SceFile& operator=(const SceFile&) = delete;
+    PspFile(const PspFile&) = delete;
+    PspFile& operator=(const PspFile&) = delete;
 
     std::size_t read(void* dst, std::size_t bytes) override
     {
@@ -53,17 +64,19 @@ public:
         std::size_t done = 0;
         while (done < bytes && pos_ < size_) {
             const std::size_t want = bytes - done;
-            if (pos_ >= bufferStart_ && pos_ < bufferStart_ + bufferLength_) {
+            if (pos_ >= bufferStart_ &&
+                pos_ < bufferStart_ + static_cast<std::int64_t>(bufferLength_)) {
                 const auto offset = static_cast<std::size_t>(pos_ - bufferStart_);
                 const std::size_t n = std::min(want, bufferLength_ - offset);
                 std::memcpy(out + done, buffer_.data() + offset, n);
                 done += n;
-                pos_ += static_cast<SceOff>(n);
+                pos_ += static_cast<std::int64_t>(n);
                 continue;
             }
             if (want >= kMaxBlock) {
-                // Large: straight into the destination.
-                const int n = readAt(pos_, out + done, want);
+                // Large: straight into the destination (in the background,
+                // the loading screen moving meanwhile).
+                const int n = readAt(pos_, out + done, want, true);
                 if (n <= 0)
                     break;
                 done += static_cast<std::size_t>(n);
@@ -72,9 +85,9 @@ public:
             }
             // Reading on (from the block's end or a little past it, skipping
             // lumps not wanted) or jumping elsewhere?
-            const SceOff end = bufferStart_ + static_cast<SceOff>(bufferLength_);
-            const bool sequential =
-                bufferLength_ > 0 && pos_ >= end && pos_ - end < static_cast<SceOff>(kMinBlock);
+            const std::int64_t end = bufferStart_ + static_cast<std::int64_t>(bufferLength_);
+            const bool sequential = bufferLength_ > 0 && pos_ >= end &&
+                                    pos_ - end < static_cast<std::int64_t>(kMinBlock);
             block_ = sequential ? std::min(block_ * 2, kMaxBlock) : kMinBlock;
             if (!fill(pos_, std::max(block_, want)))
                 break;
@@ -85,7 +98,7 @@ public:
     std::size_t write(const void* src, std::size_t bytes) override
     {
         revive();
-        const int n = sceIoWrite(fd_, src, static_cast<SceSize>(bytes));
+        const int n = sceio::write(fd_, src, bytes);
         if (n <= 0)
             return 0;
         pos_ += n;
@@ -97,7 +110,7 @@ public:
         revive();
         if (mode_ == Mode::Read) {
             // Only where the next read starts; no system call.
-            SceOff p = offset;
+            std::int64_t p = offset;
             if (origin == Origin::Current)
                 p += pos_;
             else if (origin == Origin::End)
@@ -107,12 +120,12 @@ public:
             pos_ = p;
             return true;
         }
-        int whence = PSP_SEEK_SET;
+        sceio::From from = sceio::From::Start;
         if (origin == Origin::Current)
-            whence = PSP_SEEK_CUR;
+            from = sceio::From::Current;
         else if (origin == Origin::End)
-            whence = PSP_SEEK_END;
-        const SceOff p = sceIoLseek(fd_, offset, whence);
+            from = sceio::From::End;
+        const std::int64_t p = sceio::seek(fd_, offset, from);
         if (p < 0)
             return false;
         pos_ = p;
@@ -125,9 +138,9 @@ public:
     {
         if (mode_ == Mode::Read)
             return size_;
-        const_cast<SceFile*>(this)->revive();
-        const SceOff end = sceIoLseek(fd_, 0, PSP_SEEK_END);
-        sceIoLseek(fd_, pos_, PSP_SEEK_SET);
+        const_cast<PspFile*>(this)->revive();
+        const std::int64_t end = sceio::seek(fd_, 0, sceio::From::End);
+        sceio::seek(fd_, pos_);
         return end;
     }
 
@@ -138,23 +151,37 @@ private:
     static constexpr std::size_t kMaxBlock = 64 * 1024;
 
     // Reads at `at` (the handle's own position is only tracked here).
-    int readAt(SceOff at, void* dst, std::size_t bytes)
+    // `waiting`: a long read, on setReadWait's thread, done in the background
+    // with its wait called until it is through.
+    int readAt(std::int64_t at, void* dst, std::size_t bytes, bool waiting = false)
     {
-        if (at != osPos_ && sceIoLseek(fd_, at, PSP_SEEK_SET) != at) {
+        if (at != osPos_ && sceio::seek(fd_, at) != at) {
             osPos_ = -1;
             return -1;
         }
-        const int n = sceIoRead(fd_, dst, static_cast<SceSize>(bytes));
+        int n = -1;
+        if (waiting && g_readWait && sceKernelGetThreadId() == g_readWaitThread &&
+            sceio::readAsync(fd_, dst, bytes)) {
+            std::int64_t got = -1;
+            sceio::Poll state = sceio::Poll::Busy;
+            while ((state = sceio::pollAsync(fd_, got)) == sceio::Poll::Busy) {
+                g_readWait();
+                sceKernelDelayThread(2000); // (the Memory Stick's thread runs)
+            }
+            n = state == sceio::Poll::Done ? static_cast<int>(got) : -1;
+        } else {
+            n = sceio::read(fd_, dst, bytes);
+        }
         osPos_ = n > 0 ? at + n : -1;
         return n;
     }
 
     // Loads `bytes` from `at` (rounded down to a sector).
-    bool fill(SceOff at, std::size_t bytes)
+    bool fill(std::int64_t at, std::size_t bytes)
     {
         if (buffer_.empty())
             buffer_.resize(kMaxBlock + 2048);
-        const SceOff start = at & ~SceOff{2047};
+        const std::int64_t start = at & ~std::int64_t{2047};
         bytes = std::min(bytes + static_cast<std::size_t>(at - start), buffer_.size());
         const int n = readAt(start, buffer_.data(), bytes);
         if (n <= 0 || start + n <= at) {
@@ -172,26 +199,25 @@ private:
         if (now == generation_)
             return;
         generation_ = now;
-        sceIoClose(fd_);
+        sceio::close(fd_);
         // Never truncate on reopen: the file already holds what we wrote.
-        const int flags = mode_ == Mode::Read ? PSP_O_RDONLY : PSP_O_WRONLY;
-        fd_ = sceIoOpen(path_.c_str(), flags, 0777);
+        fd_ = sceio::open(path_, mode_ == Mode::Read ? sceio::Open::Read : sceio::Open::Write);
         osPos_ = -1;
         if (fd_ >= 0 && mode_ != Mode::Read)
-            sceIoLseek(fd_, pos_, PSP_SEEK_SET);
+            sceio::seek(fd_, pos_);
     }
 
-    SceUID fd_;
+    sceio::Handle fd_;
     std::string path_;
     Mode mode_;
     unsigned generation_;
-    SceOff pos_ = 0; // where the next read or write goes
+    std::int64_t pos_ = 0; // where the next read or write goes
     // Reading: the file size, the handle's position (-1: unknown) and the
     // read-ahead block.
-    SceOff size_ = 0;
-    SceOff osPos_ = 0;
+    std::int64_t size_ = 0;
+    std::int64_t osPos_ = 0;
     std::vector<std::uint8_t> buffer_;
-    SceOff bufferStart_ = 0;
+    std::int64_t bufferStart_ = 0;
     std::size_t bufferLength_ = 0;
     std::size_t block_ = kMinBlock; // next block size
 };
@@ -240,20 +266,18 @@ std::vector<std::string> PspFileSystem::formerSaveDirectories() const
 std::unique_ptr<platform::File> PspFileSystem::open(const std::string& path,
                                                     platform::File::Mode mode)
 {
-    const int flags = mode == platform::File::Mode::Read
-                          ? PSP_O_RDONLY
-                          : (PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC);
-    const SceUID fd = sceIoOpen(path.c_str(), flags, 0777);
+    const sceio::Handle fd = sceio::open(
+        path, mode == platform::File::Mode::Read ? sceio::Open::Read : sceio::Open::Create);
     if (fd < 0)
         return nullptr;
-    return std::make_unique<SceFile>(fd, path, mode);
+    return std::make_unique<PspFile>(fd, path, mode);
 }
 
 namespace {
 
 // A folder named as the engine names them (".../CACHE/"), as the PSP takes
-// it: without the slash at the end (its sceIoMkdir, sceIoGetstat and
-// sceIoRmdir fail with it, where an emulator does not), a device's root
+// it: without the slash at the end (making, asking after and removing a
+// folder fail with it, where an emulator does not), a device's root
 // ("ms0:/") kept.
 std::string bare(const std::string& path)
 {
@@ -267,66 +291,70 @@ std::string bare(const std::string& path)
 
 bool PspFileSystem::exists(const std::string& path)
 {
-    SceIoStat st{};
-    return sceIoGetstat(bare(path).c_str(), &st) >= 0;
+    sceio::Stat st;
+    return sceio::stat(bare(path), st);
 }
 
 std::int64_t PspFileSystem::modifiedTime(const std::string& path)
 {
-    SceIoStat st{};
-    if (sceIoGetstat(path.c_str(), &st) < 0)
-        return 0;
-    const ScePspDateTime& t = st.sce_st_mtime;
-    // (Packed in order: year, month, day, hour, minute, second, microsecond.)
-    std::int64_t v = t.year;
-    v = v * 13 + t.month;
-    v = v * 32 + t.day;
-    v = v * 24 + t.hour;
-    v = v * 60 + t.minute;
-    v = v * 60 + t.second;
-    return v * 1000000 + t.microsecond;
+    sceio::Stat st;
+    return sceio::stat(path, st) ? st.modified : 0;
 }
 
 std::int64_t PspFileSystem::fileSize(const std::string& path)
 {
-    SceIoStat st{};
-    if (sceIoGetstat(path.c_str(), &st) < 0)
-        return -1;
-    return st.st_size;
+    sceio::Stat st;
+    return sceio::stat(path, st) ? st.size : -1;
 }
 
 bool PspFileSystem::remove(const std::string& path)
 {
-    // (A folder, empty: sceIoRemove takes files only; tried first, as an
-    // emulator's sceIoRemove may say a folder went when it did not.)
+    // (A folder, empty: removeFile takes files only; tried first, as an
+    // emulator's may say a folder went when it did not.)
     const std::string name = bare(path);
-    return sceIoRmdir(name.c_str()) >= 0 || sceIoRemove(name.c_str()) >= 0;
+    return sceio::removeDirectory(name) || sceio::removeFile(name);
 }
 
 bool PspFileSystem::makeDirectory(const std::string& path)
 {
     const std::string name = bare(path);
-    return sceIoMkdir(name.c_str(), 0777) >= 0 || exists(name);
+    return sceio::makeDirectory(name) || exists(name);
 }
 
 std::vector<std::string> PspFileSystem::list(const std::string& path)
 {
-    std::vector<std::string> entries;
-    const SceUID dir = sceIoDopen(path.c_str());
-    if (dir < 0)
-        return entries;
-    SceIoDirent entry{};
-    while (sceIoDread(dir, &entry) > 0) {
-        std::string name = entry.d_name;
-        if (name != "." && name != "..") {
-            if (FIO_S_ISDIR(entry.d_stat.st_mode))
-                name.push_back('/');
-            entries.push_back(std::move(name));
+    std::vector<std::string> names;
+    for (const Entry& e : listWithSizes(path))
+        names.push_back(e.name);
+    return names;
+}
+
+std::vector<platform::FileSystem::Entry> PspFileSystem::listWithSizes(const std::string& path)
+{
+    // (The listing carries each file's size and time: no stat a file, each
+    // a walk down its folders again.)
+    std::vector<sceio::Entry> found;
+    sceio::list(path, found);
+    std::vector<Entry> entries;
+    entries.reserve(found.size());
+    for (sceio::Entry& f : found) {
+        Entry e;
+        e.name = std::move(f.name);
+        if (f.stat.directory) {
+            e.name.push_back('/');
+        } else {
+            e.size = f.stat.size;
+            e.modified = f.stat.modified;
         }
-        entry = {};
+        entries.push_back(std::move(e));
     }
-    sceIoDclose(dir);
     return entries;
+}
+
+void PspFileSystem::setReadWait(void (*wait)())
+{
+    g_readWait = wait;
+    g_readWaitThread = sceKernelGetThreadId();
 }
 
 } // namespace psp
