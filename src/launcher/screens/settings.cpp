@@ -9,13 +9,13 @@ namespace engine::launcher {
 auto Launcher::musicWads() -> const std::vector<MusicWad>&
 {
     scanWads();
-    return musicWads_;
+    return wads_.musicWads();
 }
 
 auto Launcher::fontWads() -> const std::vector<std::string>&
 {
     scanWads();
-    return fontWads_;
+    return wads_.fontWads();
 }
 
 auto Launcher::fontMissing() -> bool
@@ -100,8 +100,7 @@ auto Launcher::musicIndex() -> int
 auto Launcher::scannedOf(const std::string& path) -> ScannedWad
 {
     scanWads();
-    const auto found = scanned_.find(path);
-    return found == scanned_.end() ? ScannedWad() : found->second;
+    return wads_.of(path);
 }
 
 auto Launcher::musicName() -> std::string

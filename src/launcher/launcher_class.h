@@ -7,6 +7,7 @@
 
 #include "launcher/model/bots.h"
 #include "launcher/model/servers.h"
+#include "launcher/model/wad_scan.h"
 #include "launcher/model/text.h"
 #include "launcher/launcher.h"
 #include "launcher/bindings.h"
@@ -82,12 +83,6 @@ class Launcher
     };
     static constexpr const char* kStartLabels[] = {"LEVEL",       "SKILL",         "GOD MODE",
                                                    "ALL WEAPONS", "INFINITE AMMO", "NO CLIPPING"};
-    // A WAD you have with songs (the launcher's music).
-    struct MusicWad
-    {
-        std::string path;               // under the data directory (the setting)
-        std::vector<std::string> songs; // lump names, D_...
-    };
 
 public:
     explicit Launcher(const std::vector<CatalogGroup>& catalog);
@@ -241,25 +236,7 @@ private:
     // a font (once: their directories are read).
     void scanWads();
 
-    // What scanWads learnt of a WAD, kept for the next start (scan.cache in
-    // the save directory: one line a WAD, its fields tab-separated).
-    struct ScannedWad
-    {
-        std::string identity; // WadReader::identity: unchanged since?
-        std::vector<std::string> songs;
-        std::uint32_t music = 0, font = 0;
-        std::uint32_t fingerprint = 0; // D_WadFingerprint (0: not yet)
-    };
-
-    static std::string scanCachePath();
-
-    static std::map<std::string, ScannedWad> readScanCache();
-
-    static void writeScanCache(const std::map<std::string, ScannedWad>& cache);
-
-    static std::string fullPath(const std::string& path);
-
-    static std::string upperName(const std::string& path);
+    // (What the scan learnt: wads_, a WadScan, model/wad_scan.)
 
     // FONT: "" AUTO (the first game's: ALL lists id's games first), "*"
     // each game's own, else a WAD's (one removed since: AUTO's).
@@ -726,13 +703,8 @@ private:
         kSettingRows
     };
     int setting_ = 0;
-    // The launcher's music: the WADs you have with songs (found once).
-    std::vector<MusicWad> musicWads_;
-    std::vector<std::string> fontWads_;         // (under the data directory)
-    std::map<std::string, ScannedWad> scanned_; // every WAD scanned, by path
     // YOUR ICON's previews, by file and look (empty: not a picture).
     std::map<std::string, std::vector<std::uint8_t>> iconPreviews_;
-    bool musicFound_ = false;
     std::vector<std::uint8_t> genmidi_; // a bank for WADs without one
     bool genmidiFound_ = false;
     // Doom's menu sounds, read once and kept (they play from these bytes).
@@ -749,6 +721,8 @@ private:
     const Look* shown_ = nullptr;
 
 private:
+    WadScan wads_; // the WADs scanned (their songs, fonts, fingerprints)
+
     // A frame's buttons, as run() reads them for the screens' handlers.
     struct Input
     {
