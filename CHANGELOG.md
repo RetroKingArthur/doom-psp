@@ -48,3 +48,8 @@ Each section is a pull request; its lines are its commits.
 
 - Catalogue: each WAD's scan kept (catalog.cache), read again only when changed
 - CACHE ALL GAMES: the queue first, cache runs without sound
+
+## Faster start-up and two-layer PSP file access
+
+- Start-up: WADs told unchanged from the listing; long reads keep the screen moving
+- PSP files: two layers, the reads over the official file API
