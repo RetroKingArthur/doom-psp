@@ -23,8 +23,10 @@ namespace {
 constexpr std::uint64_t kShowAfterUs = 333000; // a quick load shows nothing
 constexpr std::uint64_t kTurnEveryUs = 66000;
 constexpr int kSpokes = 12;
-constexpr int kRing = 12;  // the ring's radius, in pixels
-constexpr int kShade = 30; // the darkened round it reaches this far
+constexpr int kRing = 12;                // the ring's radius, in pixels
+constexpr int kShade = 30;               // the darkened round it reaches this far
+constexpr const char* kText = "LOADING"; // under the wheel
+constexpr int kTextGap = 8;              // between the ring and the text
 
 int g_depth = 0;              // Begin/End pairs open
 std::uint64_t g_since = 0;    // when the work began
@@ -142,6 +144,53 @@ void keepFrame()
     }
 }
 
+// The text's letters: 5 x 7 pixels.
+struct Glyph
+{
+    char c;
+    const char* rows[7];
+};
+constexpr Glyph kFont[] = {
+    {'A', {".XXX.", "X...X", "X...X", "XXXXX", "X...X", "X...X", "X...X"}},
+    {'D', {"XXXX.", "X...X", "X...X", "X...X", "X...X", "X...X", "XXXX."}},
+    {'G', {".XXX.", "X...X", "X....", "X.XXX", "X...X", "X...X", ".XXXX"}},
+    {'I', {".XXX.", "..X..", "..X..", "..X..", "..X..", "..X..", ".XXX."}},
+    {'L', {"X....", "X....", "X....", "X....", "X....", "X....", "XXXXX"}},
+    {'N', {"X...X", "X...X", "XX..X", "X.X.X", "X..XX", "X...X", "X...X"}},
+    {'O', {".XXX.", "X...X", "X...X", "X...X", "X...X", "X...X", ".XXX."}},
+};
+
+void plot(int x, int y, byte colour)
+{
+    if (x >= 0 && x < SCREENWIDTH && y >= 0 && y < SCREENHEIGHT)
+        screens[0][y * SCREENWIDTH + x] = colour;
+}
+
+// The text's pixels, one colour, from (x, y).
+void letters(const char* text, int x, int y, byte colour)
+{
+    for (; *text; ++text, x += 6)
+        for (const Glyph& g : kFont)
+            if (g.c == *text)
+                for (int row = 0; row < 7; ++row)
+                    for (int col = 0; col < 5; ++col)
+                        if (g.rows[row][col] == 'X')
+                            plot(x + col, y + row, colour);
+}
+
+// The text under the wheel, its middle at x: outlined in black, a shadow,
+// then fire's yellow.
+void drawText(int x, int y)
+{
+    const int width = static_cast<int>(std::strlen(kText)) * 6 - 1;
+    x -= width / 2;
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx)
+            letters(kText, x + dx, y + dy, g_black);
+    letters(kText, x + 2, y + 2, g_black);
+    letters(kText, x, y, g_fire[1]);
+}
+
 // A round spot of that radius (in pixels).
 void disc(int cx, int cy, int radius, byte colour)
 {
@@ -166,6 +215,7 @@ void drawWheel()
             disc(x, y, 3, g_glow);
         disc(x, y, behind < 4 ? 2 : 1, g_fire[behind]);
     }
+    drawText(cx, cy + kRing + kTextGap);
     platform::video().present(screens[0]);
     // -busyshot N: the emulator's display captured at the wheel's Nth frame
     // (a screenshot of it, for tests).
@@ -176,11 +226,11 @@ void drawWheel()
 
 } // namespace
 
-void I_BusyBegin()
+void I_BusyBegin(bool atOnce)
 {
     if (g_depth++ > 0)
         return;
-    g_since = now();
+    g_since = atOnce ? now() - kShowAfterUs : now();
     g_drawnAt = 0;
     g_turn = 0;
     takeColours();

@@ -18,9 +18,7 @@ auto Launcher::scanWads() -> void
             paths.push_back(e->iwad);
             paths.insert(paths.end(), e->files.begin(), e->files.end());
         }
-    wads_.scan(paths, [](int done, int total) {
-        L_Loader().show(Loader::Stage::ReadingSongs, done, total);
-    });
+    wads_.scan(paths, [](int /*done*/, int /*total*/) { L_Loader().tick(); });
 }
 
 } // namespace engine::launcher

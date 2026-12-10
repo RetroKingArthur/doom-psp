@@ -3,7 +3,6 @@
 // The launcher: CACHE: its size, its limit, every game's, preparing them.
 //
 #include "launcher/launcher_class.h"
-#include "launcher/loader.h"
 
 namespace engine::launcher {
 
@@ -12,7 +11,7 @@ auto Launcher::cacheName(const CatalogEntry& e) -> std::string
     return e.saveId.empty() ? e.title : e.saveId;
 }
 
-auto Launcher::prepare(const CatalogEntry* chosen) -> const CatalogEntry&
+auto Launcher::prepare(const CatalogEntry* chosen, bool shown) -> const CatalogEntry&
 {
     // (Without sound: the levels' geometry needs none, and a big game's
     // sounds take long to load.)
@@ -23,7 +22,7 @@ auto Launcher::prepare(const CatalogEntry* chosen) -> const CatalogEntry&
     preparing_ = true;
     // (CACHE ALL GAMES' next, the program started again for it: the wheel
     // only, no list between its games.)
-    if (!L_Loader().isWheelOnly()) {
+    if (shown) {
         draw();
         platform::video().present(screens[0]);
     }

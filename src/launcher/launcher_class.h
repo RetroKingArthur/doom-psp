@@ -548,7 +548,8 @@ private:
 
     // CACHE (GAME DETAILS): the game started to make its cache (d_prepare.h),
     // and back here after.
-    const CatalogEntry& prepare(const CatalogEntry* chosen);
+    // (shown: the list drawn as it starts; not between CACHE ALL GAMES' games)
+    const CatalogEntry& prepare(const CatalogEntry* chosen, bool shown = true);
 
     // CACHE: LIMIT's choices (MB; 0: none).
     void turnCacheLimit(int turn);

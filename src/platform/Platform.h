@@ -671,9 +671,6 @@ public:
     // Starts the game again from scratch (used to enter a network game,
     // which the engine sets up at startup). Never returns.
     [[noreturn]] virtual void restart() = 0;
-    // Whether this run was started by restart() (not by the player): the
-    // launcher then shows only the loading wheel, not its loading screen.
-    virtual bool restarted() const { return false; }
 
     // Runs `job` while the program goes on: on a thread of its own where
     // the backend has threads (the PSP: above the game's priority, as a job
