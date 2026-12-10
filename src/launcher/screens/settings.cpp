@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The launcher: SETTINGS: the launcher's music, sounds and font.
+//
+#include "launcher/launcher_class.h"
+
+namespace engine::launcher {
+
+auto Launcher::musicWads() -> const std::vector<MusicWad>&
+{
+    scanWads();
+    return musicWads_;
+}
+
+auto Launcher::fontWads() -> const std::vector<std::string>&
+{
+    scanWads();
+    return fontWads_;
+}
+
+auto Launcher::fontMissing() -> bool
+{
+    const std::string chosen = M_Settings().launcher_font_wad;
+    if (chosen.empty() || chosen == kEachGamesFont)
+        return false;
+    const std::string path = fullPath(chosen);
+    const Look& look = lookOf(path);
+    return std::none_of(std::begin(look.font), std::end(look.font),
+                        [](const std::vector<std::uint8_t>& g) { return g.size() >= 8; });
+}
+
+auto Launcher::autoFont() const -> std::string
+{
+    for (const Row& row : allRows_)
+        for (const CatalogEntry* e : row.versions)
+            if (!e->freedoom && !e->iwad.empty() && lookOf(e->iwad).ok)
+                return e->iwad;
+    return fallback_;
+}
+
+auto Launcher::applyFont() -> void
+{
+    const std::string chosen = M_Settings().launcher_font_wad;
+    const std::string automatic = autoFont();
+    g_fontLook = automatic.empty() ? nullptr : &lookOf(automatic);
+    if (chosen == kEachGamesFont) {
+        g_fontLook = nullptr;
+    } else if (!chosen.empty() && !fontMissing()) {
+        const std::string path = fullPath(chosen);
+        g_fontLook = &lookOf(path);
+    }
+}
+
+auto Launcher::fontName() -> std::string
+{
+    const std::string chosen = M_Settings().launcher_font_wad;
+    if (chosen == kEachGamesFont)
+        return "EACH GAME'S OWN";
+    if (chosen.empty()) {
+        const std::string automatic = autoFont();
+        return automatic.empty() ? "AUTO" : "AUTO (" + upperName(automatic) + ")";
+    }
+    return upperName(chosen) + (fontMissing() ? " (MISSING)" : "");
+}
+
+auto Launcher::changeFont(int turn) -> void
+{
+    std::vector<std::string> choices{"", kEachGamesFont};
+    const auto& wads = fontWads();
+    choices.insert(choices.end(), wads.begin(), wads.end());
+    const auto found =
+        std::find(choices.begin(), choices.end(), std::string(M_Settings().launcher_font_wad));
+    const int count = static_cast<int>(choices.size());
+    int at = found == choices.end() ? 0 : static_cast<int>(found - choices.begin());
+    // One not listed for having the same letters as one that is: there.
+    const std::uint32_t font = scannedOf(M_Settings().launcher_font_wad).font;
+    for (std::size_t i = 0; found == choices.end() && font && i < wads.size(); ++i)
+        if (scannedOf(wads[i]).font == font)
+            at = static_cast<int>(i) + 2;
+    setText(M_EditSettings().launcher_font_wad,
+            choices[static_cast<std::size_t>(((at + turn) % count + count) % count)]);
+    applyFont();
+}
+
+auto Launcher::musicIndex() -> int
+{
+    const std::string chosen = M_Settings().launcher_music_wad;
+    const auto& wads = musicWads();
+    for (int i = 0; i < static_cast<int>(wads.size()); ++i)
+        if (wads[static_cast<std::size_t>(i)].path == chosen)
+            return i;
+    // One not listed for having the same songs as one that is: that one.
+    const std::uint32_t music = scannedOf(chosen).music;
+    for (int i = 0; i < static_cast<int>(wads.size()) && music; ++i)
+        if (scannedOf(wads[static_cast<std::size_t>(i)].path).music == music)
+            return i;
+    return -1;
+}
+
+auto Launcher::scannedOf(const std::string& path) -> ScannedWad
+{
+    scanWads();
+    const auto found = scanned_.find(path);
+    return found == scanned_.end() ? ScannedWad() : found->second;
+}
+
+auto Launcher::musicName() -> std::string
+{
+    const std::string chosen = M_Settings().launcher_music_wad;
+    if (chosen.empty())
+        return "NONE";
+    return upperName(chosen) + (musicIndex() < 0 ? " (MISSING)" : "");
+}
+
+auto Launcher::songName() -> std::string
+{
+    const std::string song = M_Settings().launcher_music_song;
+    if (musicIndex() < 0 || song.size() < 3)
+        return "-";        // (none chosen, or its WAD is gone)
+    return song.substr(2); // D_RUNNIN: RUNNIN
+}
+
+auto Launcher::anyGenmidi() -> const std::vector<std::uint8_t>&
+{
+    if (!genmidiFound_) {
+        genmidiFound_ = true;
+        for (const Row& row : allRows_)
+            for (const CatalogEntry* e : row.versions)
+                if (genmidi_.empty() && !e->iwad.empty())
+                    genmidi_ = WadReader(e->iwad).read("GENMIDI");
+    }
+    return genmidi_;
+}
+
+auto Launcher::playMusic() -> void
+{
+    const std::string chosen = M_Settings().launcher_music_wad;
+    const std::string song = M_Settings().launcher_music_song;
+    if (!M_Settings().launcher_music || chosen.empty() || song.empty() || musicIndex() < 0) {
+        if (M_Settings().launcher_music && !chosen.empty())
+            I_Printf("launcher: music: %s is not there: none\n", chosen.c_str());
+        I_PlayLauncherSong(nullptr, 0, nullptr, 0);
+        return;
+    }
+    WadReader wad(fullPath(chosen));
+    const std::vector<std::uint8_t> data = wad.read(song.c_str());
+    std::vector<std::uint8_t> bank = wad.read("GENMIDI");
+    if (bank.empty())
+        bank = anyGenmidi();
+    I_Printf("launcher: music: %s from %s%s\n", song.c_str(), chosen.c_str(),
+             data.empty() ? " (not found: none)" : "");
+    I_PlayLauncherSong(bank.empty() ? nullptr : bank.data(), bank.size(),
+                       data.empty() ? nullptr : data.data(), data.size());
+}
+
+auto Launcher::changeMusic(int turn) -> void
+{
+    const auto& wads = musicWads();
+    const int count = static_cast<int>(wads.size()) + 1; // and NONE
+    const int at = musicIndex() + 1;                     // NONE (or missing): 0
+    const int next = ((at + turn) % count + count) % count;
+    if (next == 0) {
+        setText(M_EditSettings().launcher_music_wad, "");
+        setText(M_EditSettings().launcher_music_song, "");
+    } else {
+        const MusicWad& wad = wads[static_cast<std::size_t>(next - 1)];
+        std::string song = wad.songs.front();
+        // Its title song, else its first level's.
+        for (const char* title : {"D_INTRO", "D_DM2TTL", "D_INTROA", "D_E1M1", "D_RUNNIN"})
+            if (std::find(wad.songs.begin(), wad.songs.end(), title) != wad.songs.end()) {
+                song = title;
+                break;
+            }
+        setText(M_EditSettings().launcher_music_wad, wad.path);
+        setText(M_EditSettings().launcher_music_song, song);
+    }
+    playMusic();
+}
+
+auto Launcher::changeSong(int turn) -> void
+{
+    const int at = musicIndex();
+    if (at < 0)
+        return;
+    const auto& songs = musicWads()[static_cast<std::size_t>(at)].songs;
+    const auto found =
+        std::find(songs.begin(), songs.end(), std::string(M_Settings().launcher_music_song));
+    const int count = static_cast<int>(songs.size());
+    const int index = found == songs.end() ? 0 : static_cast<int>(found - songs.begin());
+    setText(M_EditSettings().launcher_music_song,
+            songs[static_cast<std::size_t>(((index + turn) % count + count) % count)]);
+    playMusic();
+}
+
+auto Launcher::drawSettings(const Look& look) -> void
+{
+    // Darker behind the text than the list's background.
+    const std::uint8_t* dark = &look.colormap[20 * 256];
+    for (int i = 0; i < SCREENWIDTH * SCREENHEIGHT; ++i)
+        screens[0][i] = dark[screens[0][i]];
+    const std::string ok = button(V_ConfirmButton());
+    const std::string backKey = button(V_BackButton());
+    const std::string change = button(PadGlyph::LeftRight);
+    if (screen_ == Screen::Multiplayer) {
+        drawMultiplayer(look, ok, backKey);
+        return;
+    }
+    if (screen_ == Screen::Found) {
+        drawFound(look, ok, backKey);
+        return;
+    }
+    if (screen_ == Screen::GameDetails) {
+        drawGameDetails(look, backKey);
+        return;
+    }
+    if (screen_ == Screen::Cache) {
+        drawCache(look);
+        return;
+    }
+    if (screen_ == Screen::Options) {
+        const std::string heading = "OPTIONS";
+        drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+        static const char* const kOptions[kOptionCount] = {
+            "KEY BINDINGS", "SETTINGS", "MULTIPLAYER", "CUSTOMIZATION", "CACHE", "HELP"};
+        for (int i = 0; i < kOptionCount; ++i) {
+            const int y = kListTop + i * kRowHeight;
+            if (i == option_)
+                drawText(look, 18, y, ">", look.white);
+            drawText(look, 28, y, kOptions[i], i == option_ ? look.white : nullptr);
+        }
+        drawFooter(look, {"", Tone::Grey, {{V_ConfirmButton(), "OPEN"}, {V_BackButton(), "BACK"}}});
+        return;
+    }
+    if (screen_ == Screen::Settings) {
+        const std::string heading = "SETTINGS";
+        drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+        static const char* const kScreens[] = {"FULL", "4:3", "WIDE"};
+        const std::string rows[kSettingRows][2] = {
+            {"SCREEN", kScreens[std::clamp(M_Settings().video_keep_aspect, 0, 2)]},
+            {"SMOOTHING", M_Settings().video_smooth ? "ON" : "OFF"},
+            {"MUSIC", M_Settings().launcher_music ? "ON" : "OFF"},
+            {"MUSIC FROM", musicName()},
+            {"SONG", songName()},
+            {"SOUNDS", M_Settings().launcher_sounds ? "ON" : "OFF"},
+            {"FONT", fontName()},
+            {"DEBUG OPTIONS", M_Settings().debug_options ? "ON" : "OFF"},
+            {"LOGGING", M_Settings().debug_logging ? "ON" : "OFF"},
+        };
+        // In sections, as the list's groups: a heading, its rows, a gap.
+        struct Section
+        {
+            const char* title;
+            int first, last;
+        };
+        static const Section kSections[] = {
+            {"GRAPHICS", kSettingScreen, kSettingSmooth},
+            {"LAUNCHER", kSettingMusicOn, kSettingFont},
+            {"DEBUG", kSettingDebug, kSettingLogging},
+        };
+        int y = kListTop;
+        for (const Section& section : kSections) {
+            drawText(look, 12, y, section.title, look.gold);
+            y += kRowHeight;
+            for (int i = section.first; i <= section.last; ++i) {
+                const bool selected = i == setting_;
+                if (selected)
+                    drawText(look, 18, y, ">", look.white);
+                drawText(look, 28, y, rows[i][0], selected ? look.white : nullptr);
+                const int right = SCREENWIDTH - 12;
+                const std::string value = fit(look, "< " + rows[i][1] + " >",
+                                              right - 28 - textWidth(look, rows[i][0]) - 12);
+                drawText(look, right - textWidth(look, value), y, value,
+                         selected ? look.white : look.grey);
+                y += kRowHeight;
+            }
+            y += kRowHeight / 2; // (between sections)
+        }
+        static const char* const kNotes[kSettingRows] = {
+            "WIDE FILLS THE SCREEN, 4:3 AS MADE, FULL STRETCHED",
+            "SOFTER PIXELS AS THE PICTURE IS SCALED UP",
+            "MUSIC IN THE LAUNCHER: ON OR OFF",
+            "A WAD YOU HAVE WITH SONGS (EACH SET ONCE)",
+            "THAT WAD'S SONGS: CHANGING ONE PLAYS IT",
+            "DOOM'S MENU SOUNDS AS YOU MOVE AND CHOOSE",
+            "THE LAUNCHER'S LETTERS (EACH FONT ONCE)",
+            "FPS COUNTER AND HW TEST IN GAME MENUS",
+            "WRITES DOOM.LOG, TO FIND PROBLEMS",
+        };
+        drawFooter(look, {kNotes[setting_],
+                          Tone::Grey,
+                          {{PadGlyph::LeftRight, "CHANGE"}, {V_BackButton(), "BACK"}}});
+        return;
+    }
+    if (screen_ == Screen::Player) {
+        drawPlayer(look, ok, backKey, change);
+        return;
+    }
+    if (screen_ == Screen::Servers) {
+        drawServers(look, ok, backKey);
+        return;
+    }
+    if (screen_ == Screen::Wifi) {
+        drawWifi(look, ok, backKey);
+        return;
+    }
+    if (screen_ == Screen::Customize) {
+        drawCustomize(look);
+        return;
+    }
+    if (screen_ == Screen::BotEdit) {
+        drawBotEdit(look);
+        return;
+    }
+    if (screen_ == Screen::QuickChat) {
+        drawQuickChat(look, ok, backKey);
+        return;
+    }
+    if (screen_ == Screen::Help) {
+        drawHelp(look);
+        return;
+    }
+    const std::string heading = "KEY BINDINGS";
+    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    constexpr int kTop = 20;
+    constexpr int kStep = 11;
+    // PRESET: the one the buttons are, else CUSTOM.
+    const int preset = presetOf(M_Settings().pad_bindings);
+    {
+        const bool selected = binding_ == 0;
+        if (selected)
+            drawText(look, 18, kTop, ">", look.white);
+        drawText(look, 28, kTop, "PRESET", selected ? look.white : nullptr);
+        const std::string shown =
+            std::string("< ") +
+            (preset < 0 ? "CUSTOM" : presets()[static_cast<std::size_t>(preset)].name) + " >";
+        drawText(look, SCREENWIDTH - 12 - textWidth(look, shown), kTop, shown,
+                 selected ? look.white : look.gold);
+    }
+    for (int b = 0; b < platform::kPadButtonCount; ++b) {
+        const int y = kTop + (b + 1) * kStep;
+        const bool selected = b + 1 == binding_;
+        if (selected)
+            drawText(look, 18, y, ">", look.white);
+        const bool fixed = b == kFixedButton;
+        // The button, then its name the same gap after it (START and
+        // SELECT are wider than the others).
+        const std::string glyph = button(V_PadButtonGlyph(b));
+        drawText(look, 28, y, glyph, nullptr);
+        drawText(look, 28 + textWidth(look, glyph) + 4, y, kButtonNames[b],
+                 fixed      ? look.grey
+                 : selected ? look.white
+                            : nullptr);
+        const std::string action = actionName(M_Settings().pad_bindings[b]);
+        const std::string shown = fixed ? action : "< " + action + " >";
+        drawText(look, SCREENWIDTH - 12 - textWidth(look, shown), y, shown,
+                 fixed      ? look.grey
+                 : selected ? look.white
+                            : look.grey);
+    }
+    const bool fixedRow = binding_ - 1 == kFixedButton;
+    drawFooter(look, {preset < 0 ? std::string("YOUR OWN: A PRESET REPLACES THEM ALL")
+                                 : presets()[static_cast<std::size_t>(preset)].about,
+                      Tone::Grey,
+                      {{PadGlyph::LeftRight, fixedRow ? "" : "CHANGE"}, {V_BackButton(), "BACK"}}});
+}
+
+} // namespace engine::launcher
