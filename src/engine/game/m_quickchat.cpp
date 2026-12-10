@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/m_quickchat.h"
 
+#include "install/installation.h"
 #include "game/d_player.h"
 #include "game/m_misc.h"
 #include "platform/Platform.h"
@@ -14,7 +15,7 @@ bool g_read = false;
 
 std::string path()
 {
-    return platform::fileSystem().saveDirectory() + "quickchat.txt";
+    return Installation::quickChatFile();
 }
 
 void read()
@@ -29,19 +30,8 @@ void read()
         if (!file->readExact(text.data(), text.size()))
             text.clear();
     }
-    if (text.empty()) {
-        // Doom's own: the friendly ones for co-op, the taunts for deathmatch.
-        g_lists[0] = {"I'M READY TO KICK BUTT!",
-                      "I'M OK.",
-                      "I'M NOT LOOKING TOO GOOD!",
-                      "HELP!",
-                      "COME HERE!",
-                      "I'LL TAKE CARE OF IT.",
-                      "YES",
-                      "NO"};
-        g_lists[1] = {"YOU SUCK!", "NEXT TIME, SCUMBAG...", "COME HERE!", "HELP!", "YES", "NO"};
-        return;
-    }
+    if (text.empty()) // (none, or empty: the installation's defaults)
+        text = Installation::defaultQuickChat();
     int list = 0;
     std::size_t start = 0;
     while (start < text.size()) {
@@ -67,7 +57,7 @@ std::vector<std::string>& M_QuickChat(bool deathmatch)
     return g_lists[deathmatch ? 1 : 0];
 }
 
-void M_SaveQuickChat()
+std::string M_QuickChatText()
 {
     read();
     std::string text;
@@ -76,6 +66,12 @@ void M_SaveQuickChat()
         for (const std::string& message : g_lists[list])
             text += message + "\n";
     }
+    return text;
+}
+
+void M_SaveQuickChat()
+{
+    const std::string text = M_QuickChatText();
     M_WriteFile(path().c_str(), text.data(), static_cast<int>(text.size()));
 }
 

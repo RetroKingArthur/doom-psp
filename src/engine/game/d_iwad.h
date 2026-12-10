@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Which game to play: the launcher's choice (d_launcher.h), or -iwad
+// Which game to play: the launcher's choice (launcher/launcher.h), or -iwad
 // (tests, the host build). Sets the game mode, mission and language and
 // keeps each game's saves apart. Switching game restarts the program: the
 // engine reads its WADs once, at start-up.

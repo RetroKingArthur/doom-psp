@@ -24,15 +24,13 @@ public:
     const std::string& dataDirectory() const override { return dataDir_; }
     const std::string& programDirectory() const override { return programDir_; }
     const std::string& saveDirectory() const override { return saveDir_; }
+    std::vector<std::string> formerSaveDirectories() const override;
 
 private:
-    // The files earlier versions kept in `from` moved here (once).
-    void moveOldFiles(const std::string& from);
-    bool moveFile(const std::string& from, const std::string& to);
-
-    std::string programDir_; // the EBOOT's folder
-    std::string dataDir_;    // its WADS/
-    std::string saveDir_;
+    std::string programDir_;    // the EBOOT's folder
+    std::string dataDir_;       // its WADS/
+    std::string saveDir_;       // PSP/PSPDOOM/
+    std::string formerSaveDir_; // where older versions kept saveDir_'s files
 };
 
 } // namespace psp

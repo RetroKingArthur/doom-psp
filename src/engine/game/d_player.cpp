@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/d_player.h"
 
+#include "install/installation.h"
 #include "game/m_misc.h"
 #include "game/m_settings.h"
 #include "platform/Platform.h"
@@ -15,7 +16,7 @@ namespace {
 
 std::string idPath()
 {
-    return platform::fileSystem().saveDirectory() + "player.id";
+    return Installation::playerIdFile();
 }
 
 std::string toHex(const std::uint8_t* bytes, std::size_t size)
@@ -75,7 +76,6 @@ public:
     void save(const NetPlayerInfo::Id& id, std::uint32_t hash,
               const std::vector<std::uint8_t>& icon) override
     {
-        platform::fileSystem().makeDirectory(platform::fileSystem().saveDirectory() + "players");
         M_WriteFile(path(id, hash).c_str(), icon.data(), static_cast<int>(icon.size()));
     }
 
@@ -84,8 +84,7 @@ private:
     {
         char text[16];
         std::snprintf(text, sizeof(text), "-%08x.icon", static_cast<unsigned>(hash));
-        return platform::fileSystem().saveDirectory() + "players/" + toHex(id.data(), id.size()) +
-               text;
+        return Installation::playersFolder() + toHex(id.data(), id.size()) + text;
     }
 };
 
@@ -117,9 +116,7 @@ NetPlayerInfo::Id D_PlayerId()
         for (auto& b : id)
             b = static_cast<std::uint8_t>(random());
     }
-    const std::string text = toHex(id.data(), id.size());
-    if (kept.compare(0, text.size(), text) != 0)
-        M_WriteFile(idPath().c_str(), text.data(), static_cast<int>(text.size()));
+    // (player.id: written by the installation, from D_PlayerIdText.)
     return id;
 }
 

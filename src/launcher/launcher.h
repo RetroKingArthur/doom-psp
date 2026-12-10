@@ -5,6 +5,10 @@
 // behind it, and returns what the player chose. The choice is remembered
 // and offered first next time.
 //
+// Not part of the engine (src/launcher, beside src/engine): D_DoomMain runs
+// it (ChooseGame) before any game is loaded, and the engine knows nothing
+// else of it.
+//
 #pragma once
 
 #include "game/d_catalog.h"

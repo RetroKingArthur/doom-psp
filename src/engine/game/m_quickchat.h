@@ -23,6 +23,8 @@ constexpr std::size_t kQuickChatLength = 30;   // a message's most
 
 // The list for that mode (read once; Doom's own messages until edited).
 std::vector<std::string>& M_QuickChat(bool deathmatch);
+// Both lists as quickchat.txt holds them (Doom's own when it has none).
+std::string M_QuickChatText();
 // Both lists written back.
 void M_SaveQuickChat();
 

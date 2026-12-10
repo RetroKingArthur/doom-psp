@@ -35,6 +35,7 @@
 
 #include "core/doomdef.h"
 
+#include "install/installation.h"
 #include "core/z_zone.h"
 
 #include "core/m_swap.h"
@@ -228,6 +229,9 @@ const StringSetting stringSettings[] = {
     {"wifi_name", &M_EditSettings().wifi_name, ""}};
 
 std::string defaultfile;
+// What M_LoadDefaults found: the file, and how many settings it lacked.
+bool defaultsFound = false;
+int defaultsMissing = 0;
 // The configuration as the file holds it (read, or last written): saving
 // the same again writes nothing. (Menus save as they close, changed or
 // not; on the PSP every write is the Memory Stick's.)
@@ -294,16 +298,14 @@ void M_LoadDefaults()
         defaultfile = myargv[i + 1];
         I_Printf("\tdefault file: %s\n", defaultfile.c_str());
     } else
-        defaultfile = platform::fileSystem().saveDirectory() + "default.cfg";
+        defaultfile = Installation::settingsFile();
 
     // read the file in, overriding any set defaults
     auto file = platform::fileSystem().open(defaultfile, platform::File::Mode::Read);
-    if (!file) {
-        // A first start: the file written now, every setting at the code's
-        // default, so each can be seen and edited before a menu saves them.
-        M_SaveDefaults();
-        return;
-    }
+    defaultsFound = file != nullptr;
+    defaultsMissing = 0;
+    if (!file)
+        return; // (Installation::checkSettings writes it)
 
     std::string text(static_cast<size_t>(file->size()), '\0');
     file->readExact(text.data(), text.size());
@@ -326,12 +328,62 @@ void M_LoadDefaults()
         size_t valueEnd = line.find_last_not_of(" \t\r");
         ApplySetting(line.substr(0, nameEnd), line.substr(valueStart, valueEnd - valueStart + 1));
     }
-    // What the menu can set, whatever the file says (edited by hand, or
-    // another port's): a view wider than the screen (screenblocks 12 and
-    // up) drew past its buffer, a level's first frame crashing.
-    auto& settings = M_EditSettings();
-    settings.screenblocks = std::clamp(settings.screenblocks, 3, 11);
-    settings.detailLevel = std::clamp(settings.detailLevel, 0, 1);
+    // The settings it lacks (a newer build's): Installation adds them.
+    auto has = [&text](const char* name) {
+        const std::string key = name;
+        for (size_t at = text.find(key); at != std::string::npos; at = text.find(key, at + 1))
+            if ((at == 0 || text[at - 1] == '\n') && at + key.size() < text.size() &&
+                (text[at + key.size()] == ' ' || text[at + key.size()] == '\t'))
+                return true;
+        return false;
+    };
+    for (const IntSetting& setting : intSettings)
+        defaultsMissing += has(setting.name) ? 0 : 1;
+    for (const StringSetting& setting : stringSettings)
+        defaultsMissing += has(setting.name) ? 0 : 1;
+    // (Each value's range: the validation's, which checks them next. A
+    // view wider than the screen, screenblocks 12 and up, once drew past
+    // its buffer, a level's first frame crashing.)
+}
+
+
+const std::string& M_DefaultsFile()
+{
+    return defaultfile;
+}
+
+int* M_SettingLocation(const char* name)
+{
+    for (const IntSetting& setting : intSettings)
+        if (std::strcmp(setting.name, name) == 0)
+            return setting.location;
+    return nullptr;
+}
+
+int M_SettingDefault(const char* name)
+{
+    for (const IntSetting& setting : intSettings)
+        if (std::strcmp(setting.name, name) == 0)
+            return setting.defaultvalue;
+    return 0;
+}
+
+std::vector<std::string> M_SettingNames()
+{
+    std::vector<std::string> names;
+    for (const IntSetting& setting : intSettings)
+        names.emplace_back(setting.name);
+    return names;
+}
+
+bool M_DefaultsFound()
+{
+    return defaultsFound;
+}
+
+int M_DefaultsMissing()
+{
+    return defaultsMissing;
 }
 
 

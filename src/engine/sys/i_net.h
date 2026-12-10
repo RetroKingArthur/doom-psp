@@ -162,9 +162,4 @@ std::vector<NetFound> I_BrowseGames();
 // (local wireless is always taken down: the game brings it up again).
 void I_BrowseStop(bool stayConnected);
 
-// The network part of the arguments file a first start writes
-// (doomargs.txt): its options, switched off ("#"), with the defaults in
-// use without them.
-std::string I_NetArgsTemplate();
-
 } // namespace engine

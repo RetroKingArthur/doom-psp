@@ -89,6 +89,10 @@ public:
     // Writable directory for configuration, saved games, screenshots and
     // logs. Always ends with '/'.
     virtual const std::string& saveDirectory() const = 0;
+
+    // Where older versions kept what saveDirectory() holds now (each ending
+    // with '/'): the installation moves their files from there, once.
+    virtual std::vector<std::string> formerSaveDirectories() const { return {}; }
 };
 
 // ---------------------------------------------------------------------------

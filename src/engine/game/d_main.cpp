@@ -60,7 +60,7 @@
 #include "game/m_misc.h"
 #include "ui/m_menu.h"
 
-#include "sys/i_net.h"
+#include "launcher/startup.h"
 #include "sys/i_system.h"
 #include "sys/i_sound.h"
 #include "sys/i_video.h"
@@ -83,7 +83,6 @@
 #include "game/d_perf.h"
 #include "game/d_iwad.h"
 #include "game/d_catalog.h"
-#include "game/d_launcher.h"
 #include "game/d_prepare.h"
 #include "game/d_deh.h"
 #include "play/p_mbf.h"
@@ -712,10 +711,6 @@ static void IdentifyVersion()
     D_AddFile(iwad.c_str());
 }
 
-// The launcher's add-on files and where a new game starts, applied once
-// the options are set up.
-static std::vector<std::string> g_launchFiles;
-static std::vector<std::string> g_launchDeh;
 // The .deh/.bex patches loaded, in order (D_GameFingerprint).
 static std::vector<std::string> g_loadedPatches;
 // -file's WADs (D_NetworkTitle).
@@ -744,157 +739,6 @@ std::uint32_t D_GameFingerprint()
         wads.emplace_back(wadfiles[i]);
     return D_FilesFingerprint(wads, g_loadedPatches);
 }
-
-static int g_launchFirstMap = 1;
-
-static void D_AddArgs(const std::vector<std::string>& args);
-
-//
-// The launcher: what to play, unless -iwad says (tests, the host build).
-//
-static void ChooseGame()
-{
-    if (M_CheckParm("-iwad"))
-        return;
-    const std::vector<CatalogGroup> catalog = D_BuildCatalog();
-    if (!D_CatalogPlayable(catalog))
-        return; // D_IdentifyGame says what is missing
-    std::vector<std::string> netArgs;
-    const CatalogEntry* entry = &D_RunLauncher(catalog, netArgs);
-    // ONLINE (joining, or HOST A GAME): the network game's arguments (sys/i_net).
-    D_AddArgs(netArgs);
-    D_SetLaunch(*entry);
-    g_launchFiles = entry->files;
-    g_launchDeh = entry->dehFiles;
-    g_launchFirstMap = entry->firstMap;
-    I_Printf("launcher: %s%s%s\n", entry->title.c_str(), entry->version.empty() ? "" : " ",
-             entry->version.c_str());
-}
-
-//
-// Arguments file
-//
-// The PSP cannot pass command-line arguments, so they are read from
-// "doomargs.txt" in the program's folder (whitespace separated, the same
-// syntax as a DOS response file; "#" begins a comment, to the end of its
-// line). "@file" arguments are also honoured.
-//
-static void D_AppendArgsFrom(const std::string& path, std::vector<std::string>& out)
-{
-    auto file = platform::fileSystem().open(path, platform::File::Mode::Read);
-    if (!file)
-        return;
-    std::string text(static_cast<size_t>(file->size()), '\0');
-    file->readExact(text.data(), text.size());
-
-    std::string token;
-    bool comment = false;
-    for (char c : text) {
-        if (comment) {
-            comment = c != '\n' && c != '\r';
-            continue;
-        }
-        if (c == '#') {
-            if (!token.empty())
-                out.push_back(token);
-            token.clear();
-            comment = true;
-        } else if (c <= ' ') {
-            if (!token.empty())
-                out.push_back(token);
-            token.clear();
-        } else
-            token.push_back(c);
-    }
-    if (!token.empty())
-        out.push_back(token);
-    I_Printf("Read arguments from %s\n", path.c_str());
-}
-
-// The arguments in use (myargv points into them).
-static std::vector<std::string> g_argStorage;
-static std::vector<char*> g_argv;
-
-static void ApplyArgs()
-{
-    g_argv.clear();
-    for (std::string& arg : g_argStorage)
-        g_argv.push_back(arg.data());
-    g_argv.push_back(nullptr);
-    M_SetArgs(static_cast<int>(g_argStorage.size()), g_argv.data());
-}
-
-std::string D_ArgsOption(const std::string& option, const char* does)
-{
-    std::string line = "# " + option;
-    line += line.size() < 31 ? std::string(31 - line.size(), ' ') : "\n#" + std::string(30, ' ');
-    return line + does + "\n";
-}
-
-// The arguments file a first start writes: every option a player may want,
-// switched off ("#"), with the defaults in use without them. Never written
-// over: the player's from then on.
-static std::string D_ArgsTemplate()
-{
-    return "# DOOM for PSP: the arguments read at every start (the PSP has no command\n"
-           "# line). To use an option, remove the # before it; the rest of a line\n"
-           "# after a # is ignored. Arguments are separated by spaces or new lines,\n"
-           "# so names cannot hold spaces. Delete this file for a fresh one.\n"
-           "\n"
-           "# The game, started without the launcher (files in WADS/):\n" +
-           D_ArgsOption("-iwad DOOM2.WAD", "the game") +
-           D_ArgsOption("-file MYMOD.WAD", "mods (one or more)") +
-           D_ArgsOption("-deh MYPATCH.DEH", "DEHACKED patches (one or more)") +
-           D_ArgsOption("-warp 1", "the level to start at (DOOM, episodes: -warp 1 1)") +
-           D_ArgsOption("-skill 3", "1 (easiest) to 5 (nightmare)") +
-           "\n"
-           "# Rules:\n" +
-           D_ArgsOption("-nomonsters", "no monsters") + D_ArgsOption("-fast", "fast monsters") +
-           D_ArgsOption("-respawn", "monsters come back") +
-           D_ArgsOption("-turbo 200", "run faster: 10 to 400 (percent)") +
-           D_ArgsOption("-deathmatch", "deathmatch (-altdeath: items come back)") +
-           D_ArgsOption("-timer 10", "levels end after so many minutes") + "\n" +
-           I_NetArgsTemplate() +
-           "\n"
-           "# Sound:\n" +
-           D_ArgsOption("-nosound", "no sound or music");
-}
-
-static void FindResponseFile()
-{
-    std::vector<std::string> storage;
-    storage.emplace_back(myargc > 0 ? myargv[0] : "doom");
-    const std::string argsFile = platform::fileSystem().programDirectory() + "doomargs.txt";
-    if (!platform::fileSystem().exists(argsFile)) {
-        // (Can't write it, as from a read-only folder? Nothing lost.)
-        const std::string text = D_ArgsTemplate();
-        if (M_WriteFile(argsFile.c_str(), text.data(), static_cast<int>(text.size())))
-            I_Printf("Wrote %s (every option, switched off)\n", argsFile.c_str());
-    }
-    D_AppendArgsFrom(argsFile, storage);
-    for (int i = 1; i < myargc; i++) {
-        if (myargv[i][0] == '@')
-            D_AppendArgsFrom(&myargv[i][1], storage);
-        else
-            storage.emplace_back(myargv[i]);
-    }
-    g_argStorage = std::move(storage);
-    ApplyArgs();
-}
-
-// Arguments added after start-up's own (the launcher's network game).
-static void D_AddArgs(const std::vector<std::string>& args)
-{
-    if (args.empty())
-        return;
-    g_argStorage.insert(g_argStorage.end(), args.begin(), args.end());
-    ApplyArgs();
-    std::string line;
-    for (const std::string& arg : args)
-        line += " " + arg;
-    I_Printf("launcher: arguments:%s\n", line.c_str());
-}
-
 
 // Name of the game being run, for the startup banner.
 static const char* D_StartupBanner()
@@ -925,24 +769,9 @@ void D_DoomMain()
     int p;
     char file[256];
 
-    FindResponseFile();
-    AT_Init();
-    SL_Init();
-
-    // Screens and the player's settings first: the launcher draws with them.
-    INFO_Init(); // the game tables, before any DEHACKED patch
-
-    // Which build wrote the log (logs from the Memory Stick, read later, are
-    // told apart by it).
-    I_Printf("PSP DOOM %s, built %s %s\n", DOOM_PSP_VERSION, __DATE__, __TIME__);
-    I_Printf("V_Init: allocate screens.\n");
-    V_Init();
-
-    I_Printf("M_LoadDefaults: Load system defaults.\n");
-    M_LoadDefaults(); // load before initing other systems
-    platform::system().setLogging(M_Settings().debug_logging != 0);
-
-    ChooseGame();
+    // The launcher's: the installation, the arguments and settings read and
+    // validated, then its screens (none with -iwad). What it chose: below.
+    const Launch launch = L_StartUp();
     IdentifyVersion();
 
     D_EditOptions().modifiedgame = false;
@@ -995,7 +824,7 @@ void D_DoomMain()
         }
     }
     // The launcher's add-on or mod.
-    for (const std::string& file : g_launchFiles) {
+    for (const std::string& file : launch.files) {
         D_EditOptions().modifiedgame = true;
         D_AddFile(file.c_str());
     }
@@ -1016,7 +845,7 @@ void D_DoomMain()
     D_EditOptions().startepisode = 1;
     D_EditOptions().startmap = 1;
     D_EditOptions().autostart = false;
-    D_EditOptions().firstmap = g_launchFirstMap;
+    D_EditOptions().firstmap = launch.firstMap;
 
 
     p = M_CheckParm("-skill");
@@ -1087,7 +916,7 @@ void D_DoomMain()
     // DEHACKED patches: the WADs' lumps in load order (the IWAD's first:
     // Freedoom has one), the launcher's mod's .deh files, then -deh files.
     DEH_LoadLumps();
-    for (const std::string& deh : g_launchDeh) {
+    for (const std::string& deh : launch.deh) {
         if (DEH_LoadFile(deh))
             g_loadedPatches.push_back(deh);
         else
