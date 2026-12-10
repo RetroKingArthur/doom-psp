@@ -264,7 +264,7 @@ auto Launcher::run() -> const CatalogEntry&
         else if (upDown || sideways)
             sound("DSPSTOP");
 
-        draw(nullptr);
+        draw();
         platform::video().present(screens[0]);
         AT_Frame();
         platform::system().sleepMicroseconds(15000);
@@ -278,7 +278,7 @@ auto Launcher::nowMs() -> std::uint64_t
 
 auto Launcher::showFrame() -> void
 {
-    draw(nullptr);
+    draw();
     platform::video().present(screens[0]);
     AT_Frame();
 }
@@ -319,8 +319,9 @@ auto Launcher::showStarting(const CatalogEntry& chosen) -> void
 {
     M_WriteFile(choicePath().c_str(), chosen.key.data(), static_cast<int>(chosen.key.size()));
     sound("DSPISTOL");
-    // Loading takes a few seconds with nothing else on screen.
-    draw(&chosen);
+    // The list stays on screen while the game loads (its wheel, I_Busy,
+    // over it).
+    draw();
     platform::video().present(screens[0]);
     AT_Frame();
 }
@@ -419,7 +420,7 @@ auto Launcher::drawPencil(const Look& look, int x, int y) -> int
     return width;
 }
 
-auto Launcher::draw(const CatalogEntry* loading) -> void
+auto Launcher::draw() -> void
 {
     const CatalogEntry& current = entry();
     const Look* look = &lookOf(current.iwad);
@@ -497,17 +498,6 @@ auto Launcher::draw(const CatalogEntry* loading) -> void
                         {PadGlyph::Start, plays ? "PLAY" : ""}},
                        plays ? "" : D_DescribeNeeds(current.needs),
                        {PadGlyph::Select, markedEntry() ? "PLAY MARKED" : ""}});
-
-    if (loading) {
-        // A dark band across the middle, the notice on it.
-        const std::uint8_t* dark = &look->colormap[30 * 256];
-        for (int y = 84; y < 116; ++y)
-            for (int x = 0; x < SCREENWIDTH; ++x)
-                screens[0][y * SCREENWIDTH + x] = dark[screens[0][y * SCREENWIDTH + x]];
-        const std::string version = loading->version.empty() ? "" : " (" + loading->version + ")";
-        const std::string text = fit(*look, "LOADING " + loading->title + version + "...", 300);
-        drawText(*look, (SCREENWIDTH - textWidth(*look, text)) / 2, 96, text, look->white);
-    }
 }
 
 } // namespace launcher

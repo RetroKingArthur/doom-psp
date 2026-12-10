@@ -20,7 +20,7 @@ auto Launcher::prepare(const CatalogEntry* chosen) -> const CatalogEntry&
     I_FlushLog(); // (on the Memory Stick before the game starts: if it stops, seen)
     sound("DSPISTOL");
     preparing_ = true;
-    draw(chosen);
+    draw();
     platform::video().present(screens[0]);
     AT_Frame();
     return *chosen;
