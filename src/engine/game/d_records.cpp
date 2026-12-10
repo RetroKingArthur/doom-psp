@@ -3,7 +3,7 @@
 // The levels finished at each skill (d_records.h).
 #include "game/d_records.h"
 
-#include "install/installation.h"
+#include "launcher/install/installation.h"
 #include "game/d_cache.h"
 #include "platform/Platform.h"
 #include "sys/i_system.h"

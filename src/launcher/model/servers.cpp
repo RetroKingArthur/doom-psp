@@ -3,7 +3,7 @@
 
 #include "game/d_player.h"
 #include "game/m_misc.h"
-#include "install/installation.h"
+#include "launcher/install/installation.h"
 #include "launcher/model/text.h"
 
 #include <algorithm>

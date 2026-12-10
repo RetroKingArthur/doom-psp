@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "install/installation.h"
+#include "launcher/install/installation.h"
 
 #include "game/d_player.h"
 #include "game/m_misc.h"
@@ -16,7 +16,7 @@ namespace {
 
 // kDefaultIcons: four marines (the players' colours) and the three default
 // bots' faces, PNG.
-#include "install/default_icons.inc"
+#include "launcher/install/default_icons.inc"
 
 platform::FileSystem& files()
 {
