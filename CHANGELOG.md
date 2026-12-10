@@ -59,3 +59,13 @@ Each section is a pull request; its lines are its commits.
 - A level's geometry kept in the background
 - Cache: ORDER.TXT updated once a load, not once a file read
 - A rebuilt blockmap kept in the background
+
+## Loading wheel everywhere, the melt, no wheel while caching
+
+- Launcher: no LOADING notice over the list as a game starts
+- Restarts show only the loading wheel; the loader draws at most every 33 ms
+- The loading wheel everywhere, LOADING under it; no loading screen
+- Launching a game melts the launcher away; the wheel turns on its own thread
+- QUIT GAME melts the game away onto the loading wheel
+- QUIT GAME melts onto black; the restart's timings in the log
+- No loading wheel while caching
