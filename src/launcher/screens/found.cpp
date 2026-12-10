@@ -548,9 +548,6 @@ auto Launcher::handleFound(const Input& in) -> const CatalogEntry*
     if (toJoin) {
         if (const CatalogEntry* chosen = entryForFound(*toJoin)) {
             I_BrowseStop(true); // (Wi-Fi stays up for the game)
-            sound("DSPISTOL");
-            M_WriteFile(choicePath().c_str(), chosen->key.data(),
-                        static_cast<int>(chosen->key.size()));
             if (net_.wifi)
                 netArgs_ = {"-connect", toJoin->address};
             else
@@ -558,9 +555,7 @@ auto Launcher::handleFound(const Input& in) -> const CatalogEntry*
             // (Back to ONLINE when the game ends, searching again.)
             M_EditSettings().online_return = 1;
             M_SaveDefaults();
-            draw(chosen);
-            platform::video().present(screens[0]);
-            AT_Frame();
+            showStarting(*chosen);
             return chosen;
         }
     }
