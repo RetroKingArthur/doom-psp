@@ -168,8 +168,49 @@ std::string PspSystem::ownerName()
     return name;
 }
 
+// Above the game's thread (0x20: started at once, and back to waiting on
+// the Memory Stick), below the audio's and the system callbacks'.
+constexpr int kBackgroundPriority = 0x18;
+constexpr int kBackgroundStack = 32 * 1024;
+
+int PspSystem::backgroundEntry(SceSize /*args*/, void* argp)
+{
+    (*static_cast<PspSystem**>(argp))->backgroundJob_();
+    sceKernelExitThread(0);
+    return 0;
+}
+
+void PspSystem::startBackground(const std::function<void()>& job)
+{
+    finishBackground();
+    backgroundJob_ = job;
+    backgroundThread_ =
+        sceKernelCreateThread("doom_background", &PspSystem::backgroundEntry, kBackgroundPriority,
+                              kBackgroundStack, PSP_THREAD_ATTR_USER, nullptr);
+    if (backgroundThread_ < 0) {
+        // (No thread: done here, now.)
+        backgroundThread_ = -1;
+        backgroundJob_();
+        backgroundJob_ = nullptr;
+        return;
+    }
+    PspSystem* self = this;
+    sceKernelStartThread(backgroundThread_, sizeof(self), &self);
+}
+
+void PspSystem::finishBackground()
+{
+    if (backgroundThread_ < 0)
+        return;
+    sceKernelWaitThreadEnd(backgroundThread_, nullptr);
+    sceKernelDeleteThread(backgroundThread_);
+    backgroundThread_ = -1;
+    backgroundJob_ = nullptr;
+}
+
 void PspSystem::exit()
 {
+    finishBackground(); // (a file half written: finished first)
     flushLog();
     logFile_.reset();
     sceKernelExitGame();
@@ -178,6 +219,7 @@ void PspSystem::exit()
 
 void PspSystem::restart()
 {
+    finishBackground(); // (a file half written: finished first)
     log(("restart: loading " + executablePath_ + "\n").c_str());
     flushLog();
     logFile_.reset();
