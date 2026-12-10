@@ -57,10 +57,10 @@
 #include "render/f_wipe.h"
 
 #include "core/m_argv.h"
+#include "game/d_install.h"
 #include "game/m_misc.h"
 #include "ui/m_menu.h"
 
-#include "sys/i_net.h"
 #include "sys/i_system.h"
 #include "sys/i_sound.h"
 #include "sys/i_video.h"
@@ -824,60 +824,21 @@ static void ApplyArgs()
     M_SetArgs(static_cast<int>(g_argStorage.size()), g_argv.data());
 }
 
-std::string D_ArgsOption(const std::string& option, const char* does)
-{
-    std::string line = "# " + option;
-    line += line.size() < 31 ? std::string(31 - line.size(), ' ') : "\n#" + std::string(30, ' ');
-    return line + does + "\n";
-}
-
-// The arguments file a first start writes: every option a player may want,
-// switched off ("#"), with the defaults in use without them. Never written
-// over: the player's from then on.
-static std::string D_ArgsTemplate()
-{
-    return "# DOOM for PSP: the arguments read at every start (the PSP has no command\n"
-           "# line). To use an option, remove the # before it; the rest of a line\n"
-           "# after a # is ignored. Arguments are separated by spaces or new lines,\n"
-           "# so names cannot hold spaces. Delete this file for a fresh one.\n"
-           "\n"
-           "# The game, started without the launcher (files in WADS/):\n" +
-           D_ArgsOption("-iwad DOOM2.WAD", "the game") +
-           D_ArgsOption("-file MYMOD.WAD", "mods (one or more)") +
-           D_ArgsOption("-deh MYPATCH.DEH", "DEHACKED patches (one or more)") +
-           D_ArgsOption("-warp 1", "the level to start at (DOOM, episodes: -warp 1 1)") +
-           D_ArgsOption("-skill 3", "1 (easiest) to 5 (nightmare)") +
-           "\n"
-           "# Rules:\n" +
-           D_ArgsOption("-nomonsters", "no monsters") + D_ArgsOption("-fast", "fast monsters") +
-           D_ArgsOption("-respawn", "monsters come back") +
-           D_ArgsOption("-turbo 200", "run faster: 10 to 400 (percent)") +
-           D_ArgsOption("-deathmatch", "deathmatch (-altdeath: items come back)") +
-           D_ArgsOption("-timer 10", "levels end after so many minutes") + "\n" +
-           I_NetArgsTemplate() +
-           "\n"
-           "# Sound:\n" +
-           D_ArgsOption("-nosound", "no sound or music");
-}
-
+// The command line's arguments (none on the PSP), then doomargs.txt's: an
+// option found first is the one used (M_CheckParm), so one given at the
+// command line overrides the file's (its -masterserver, which the file
+// always has), and the file's override the launcher's (D_AddArgs).
 static void FindResponseFile()
 {
     std::vector<std::string> storage;
     storage.emplace_back(myargc > 0 ? myargv[0] : "doom");
-    const std::string argsFile = platform::fileSystem().programDirectory() + "doomargs.txt";
-    if (!platform::fileSystem().exists(argsFile)) {
-        // (Can't write it, as from a read-only folder? Nothing lost.)
-        const std::string text = D_ArgsTemplate();
-        if (M_WriteFile(argsFile.c_str(), text.data(), static_cast<int>(text.size())))
-            I_Printf("Wrote %s (every option, switched off)\n", argsFile.c_str());
-    }
-    D_AppendArgsFrom(argsFile, storage);
     for (int i = 1; i < myargc; i++) {
         if (myargv[i][0] == '@')
             D_AppendArgsFrom(&myargv[i][1], storage);
         else
             storage.emplace_back(myargv[i]);
     }
+    D_AppendArgsFrom(platform::fileSystem().programDirectory() + "doomargs.txt", storage);
     g_argStorage = std::move(storage);
     ApplyArgs();
 }
@@ -925,6 +886,10 @@ void D_DoomMain()
     int p;
     char file[256];
 
+    // The installation's files first (doomargs.txt among them: its master
+    // server is read with the other arguments), then the arguments.
+    static Installation installation;
+    installation.checkFiles();
     FindResponseFile();
     AT_Init();
     SL_Init();
@@ -940,6 +905,7 @@ void D_DoomMain()
 
     I_Printf("M_LoadDefaults: Load system defaults.\n");
     M_LoadDefaults(); // load before initing other systems
+    installation.checkSettings();
     platform::system().setLogging(M_Settings().debug_logging != 0);
 
     ChooseGame();

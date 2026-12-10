@@ -7,6 +7,7 @@
 // picture and the menu font of the selected entry's game.
 //
 #include "game/d_launcher.h"
+#include "game/d_install.h"
 
 #include "core/doomdef.h"
 #include "core/m_argv.h"
@@ -44,10 +45,6 @@
 namespace engine {
 
 namespace {
-
-// kDefaultIcons: four marines (the players' colours) and the three
-// starting bots' (tools/icon_art.py), put in icons/ when not there.
-#include "game/d_default_icons.inc"
 
 constexpr char kChoiceFile[] = "launch.txt";
 // The game marked CURRENTLY PLAYING (Square in the list): the launcher
@@ -557,7 +554,6 @@ class Launcher
 public:
     explicit Launcher(const std::vector<CatalogGroup>& catalog)
     {
-        installDefaultIcons();
         Tab all{"ALL", {}};
         for (const CatalogGroup& g : catalog) {
             if (g.entries.empty())
@@ -2482,26 +2478,16 @@ private:
     // (0-4) and ICON split by tabs. None saved yet: three to start with.
     static constexpr std::size_t kMaxBots = 16;
 
-    // The default icons in icons/: each not there written (one deleted
-    // comes back).
-    static void installDefaultIcons()
-    {
-        const std::string dir = platform::fileSystem().saveDirectory() + "icons/";
-        platform::fileSystem().makeDirectory(dir);
-        for (const DefaultIcon& icon : kDefaultIcons)
-            if (!platform::fileSystem().exists(dir + icon.name))
-                M_WriteFile((dir + icon.name).c_str(), icon.data, static_cast<int>(icon.size));
-    }
     static std::string botsPath() { return platform::fileSystem().saveDirectory() + "bots.txt"; }
 
     static std::vector<BotProfile> readBots()
     {
-        if (!platform::fileSystem().exists(botsPath()))
-            return {{"BLAZE", 2, "icons/BLAZE.PNG"},
-                    {"HAWK", 2, "icons/HAWK.PNG"},
-                    {"VIPER", 2, "icons/VIPER.PNG"}};
+        // (None: the installation's three, as it writes them; a start writes
+        // bots.txt, but a read-only folder keeps none.)
         std::vector<BotProfile> list;
-        const std::string text = readSmallText(botsPath());
+        const std::string text = platform::fileSystem().exists(botsPath())
+                                     ? readSmallText(botsPath())
+                                     : std::string(Installation::defaultBots());
         std::size_t start = 0;
         while (start < text.size() && list.size() < kMaxBots) {
             std::size_t end = text.find('\n', start);
