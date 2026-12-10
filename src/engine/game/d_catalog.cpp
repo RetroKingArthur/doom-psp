@@ -4,9 +4,11 @@
 //
 #include "game/d_catalog.h"
 
+
 #include "platform/Platform.h"
 
 #include <algorithm>
+#include <iterator>
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
@@ -210,10 +212,12 @@ const char* familyName(Family f)
     return f == Family::Doom ? "DOOM" : f == Family::Doom2 ? "DOOM II" : "";
 }
 
+CatalogCacheUse g_cacheUse; // the last build's
+
 class Builder
 {
 public:
-    explicit Builder(CatalogProgress progress) : progress_(std::move(progress)) {}
+    explicit Builder(CatalogProgress progress) : progress_(std::move(progress)) { readKept(); }
 
     std::vector<CatalogGroup> build()
     {
@@ -288,6 +292,10 @@ private:
             if (progress_)
                 progress_(static_cast<int>(i + 1), static_cast<int>(files_.size()));
         }
+        g_cacheUse = {wads_, read_};
+        // The WADs' scans kept for the next start (those gone: forgotten).
+        if (keptChanged_ || kept_.size() != used_)
+            writeKept();
         std::sort(found_.begin(), found_.end(),
                   [](const Found& a, const Found& b) { return lower(a.rel) < lower(b.rel); });
     }
@@ -322,7 +330,7 @@ private:
         }
         if (!endsWith(rel, ".wad") || isSupportFile(baseName(rel)))
             return;
-        WadScan scan = D_ScanWad(platform::fileSystem().dataDirectory() + rel);
+        WadScan scan = scanOf(rel);
         if (!scan.valid)
             return;
         // The same file from another release (the 2024 re-release ships the
@@ -635,6 +643,134 @@ private:
     std::map<std::string, std::vector<CatalogEntry>> groups_;
     std::map<std::string, int> versions_; // a game's (by key): 0 original, 1 BFG, 2 2024
 
+    // --- The WADs' scans, kept (catalog.cache in the save directory) ----------
+    //
+    // Reading each WAD's directory is most of the catalogue's time (every
+    // start, the launcher's return too): a WAD unchanged since (its size and
+    // when it last changed the same) is taken as it was. One a line:
+    // path<TAB>identity<TAB>flags<TAB>lumps<TAB>directory<TAB>maps.
+
+    static std::string keptPath()
+    {
+        return platform::fileSystem().saveDirectory() + "catalog.cache";
+    }
+
+    struct Kept
+    {
+        std::string identity;
+        WadScan scan;
+        bool used = false; // found this time
+    };
+
+    static unsigned flagsOf(const WadScan& w)
+    {
+        const bool bits[] = {w.valid,     w.iwad, w.doomData, w.freedoom, w.freedm,   w.bfg,
+                             w.rerelease, w.tnt,  w.plutonia, w.dehacked, w.umapinfo, w.zdoom};
+        unsigned flags = 0;
+        for (std::size_t b = 0; b < std::size(bits); ++b)
+            flags |= bits[b] ? 1u << b : 0u;
+        return flags;
+    }
+
+    static void setFlags(WadScan& w, unsigned flags)
+    {
+        bool* bits[] = {&w.valid,     &w.iwad, &w.doomData, &w.freedoom, &w.freedm,   &w.bfg,
+                        &w.rerelease, &w.tnt,  &w.plutonia, &w.dehacked, &w.umapinfo, &w.zdoom};
+        for (std::size_t b = 0; b < std::size(bits); ++b)
+            *bits[b] = (flags >> b & 1u) != 0;
+    }
+
+    void readKept()
+    {
+        auto file = platform::fileSystem().open(keptPath(), platform::File::Mode::Read);
+        if (!file || file->size() > (4 << 20))
+            return;
+        std::string text(static_cast<std::size_t>(file->size()), '\0');
+        if (!file->readExact(text.data(), text.size()))
+            return;
+        std::size_t start = 0;
+        while (start < text.size()) {
+            std::size_t end = text.find('\n', start);
+            if (end == std::string::npos)
+                end = text.size();
+            std::vector<std::string> f;
+            std::size_t from = start;
+            for (std::size_t tab; (tab = text.find('\t', from)) < end; from = tab + 1)
+                f.push_back(text.substr(from, tab - from));
+            f.push_back(text.substr(from, end - from));
+            start = end + 1;
+            if (f.size() != 6 || f[1].empty())
+                continue;
+            Kept k;
+            k.identity = f[1];
+            setFlags(k.scan, static_cast<unsigned>(std::strtoul(f[2].c_str(), nullptr, 16)));
+            k.scan.lumpCount = static_cast<std::uint32_t>(std::strtoul(f[3].c_str(), nullptr, 10));
+            k.scan.directoryOffset =
+                static_cast<std::uint32_t>(std::strtoul(f[4].c_str(), nullptr, 10));
+            for (std::size_t s = 0; s < f[5].size();) {
+                std::size_t space = f[5].find(' ', s);
+                if (space == std::string::npos)
+                    space = f[5].size();
+                if (space > s)
+                    k.scan.maps.push_back(f[5].substr(s, space - s));
+                s = space + 1;
+            }
+            kept_[f[0]] = std::move(k);
+        }
+    }
+
+    void writeKept() const
+    {
+        std::string text;
+        for (const auto& [rel, k] : kept_) {
+            if (!k.used)
+                continue;
+            char numbers[48];
+            std::snprintf(numbers, sizeof(numbers), "%x\t%u\t%u", flagsOf(k.scan),
+                          static_cast<unsigned>(k.scan.lumpCount),
+                          static_cast<unsigned>(k.scan.directoryOffset));
+            text += rel + "\t" + k.identity + "\t" + numbers + "\t";
+            for (std::size_t m = 0; m < k.scan.maps.size(); ++m)
+                text += (m ? " " : "") + k.scan.maps[m];
+            text += '\n';
+        }
+        if (auto file = platform::fileSystem().open(keptPath(), platform::File::Mode::Write))
+            file->write(text.data(), text.size());
+    }
+
+    // A WAD's scan: kept, if it is unchanged; else read (and kept).
+    WadScan scanOf(const std::string& rel)
+    {
+        ++wads_;
+        const std::string path = platform::fileSystem().dataDirectory() + rel;
+        const std::string identity = D_FileIdentity(path);
+        auto found = kept_.find(rel);
+        if (!identity.empty() && found != kept_.end() && found->second.identity == identity) {
+            if (!found->second.used) {
+                found->second.used = true;
+                ++used_;
+            }
+            WadScan scan = found->second.scan;
+            scan.path = path;
+            return scan;
+        }
+        WadScan scan = D_ScanWad(path);
+        ++read_;
+        if (!identity.empty()) {
+            Kept& k = kept_[rel];
+            if (!k.used)
+                ++used_;
+            k = {identity, scan, true};
+            keptChanged_ = true;
+        }
+        return scan;
+    }
+
+    std::map<std::string, Kept> kept_;
+    std::size_t used_ = 0; // of kept_, the WADs still there
+    bool keptChanged_ = false;
+    int wads_ = 0, read_ = 0; // (the log's)
+
     CatalogProgress progress_;
     std::vector<std::pair<std::string, std::string>> files_; // (path, its folder), as found
 };
@@ -697,6 +833,21 @@ WadScan D_ScanWad(const std::string& path)
     }
     w.doomData = stbar && playpal;
     return w;
+}
+
+CatalogCacheUse D_CatalogCacheUse()
+{
+    return g_cacheUse;
+}
+
+std::string D_FileIdentity(const std::string& path)
+{
+    auto& files = platform::fileSystem();
+    const std::int64_t size = files.fileSize(path);
+    const std::int64_t time = files.modifiedTime(path);
+    if (size < 0 || time == 0)
+        return {};
+    return std::to_string(size) + ":" + std::to_string(time);
 }
 
 std::vector<CatalogGroup> D_BuildCatalog(const CatalogProgress& progress)

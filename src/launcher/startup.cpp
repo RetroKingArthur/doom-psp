@@ -35,6 +35,9 @@ Launch choose()
     L_Loader().show(Stage::FindingGames);
     const std::vector<CatalogGroup> catalog = D_BuildCatalog(
         [](int done, int total) { L_Loader().show(Stage::FindingGames, done, total); });
+    const CatalogCacheUse use = D_CatalogCacheUse();
+    I_Printf("catalog: %d WADs, %d read, %d unchanged (catalog.cache)\n", use.wads, use.read,
+             use.wads - use.read);
     if (!D_CatalogPlayable(catalog))
         return launch; // D_IdentifyGame says what is missing
     std::vector<std::string> netArgs;

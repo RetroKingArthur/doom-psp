@@ -71,6 +71,10 @@ public:
     // When a file was last changed, as a number that grows with the time (0:
     // unknown, or no such file). Caches tell an updated file by it.
     virtual std::int64_t modifiedTime(const std::string& /*path*/) { return 0; }
+    // A file's size in bytes, without opening it (-1: unknown, or no such
+    // file). With modifiedTime, caches tell an unchanged file without
+    // reading it.
+    virtual std::int64_t fileSize(const std::string& /*path*/) { return -1; }
 
     // The entries of a directory (`path` ends with '/'), without "." and
     // "..": file names as they are, directory names with a '/' appended.
