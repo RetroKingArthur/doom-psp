@@ -7,7 +7,6 @@
 // picture and the menu font of the selected entry's game.
 //
 #include "game/d_launcher.h"
-#include "game/d_install.h"
 
 #include "core/doomdef.h"
 #include "core/m_argv.h"
@@ -20,6 +19,7 @@
 #include "game/m_quickchat.h"
 #include "game/m_misc.h"
 #include "game/m_settings.h"
+#include "install/installation.h"
 #include "platform/Platform.h"
 #include "render/r_hw.h"
 #include "render/v_buttons.h"
