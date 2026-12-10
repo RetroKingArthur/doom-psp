@@ -7,7 +7,10 @@
 // picture and the menu font of the selected entry's game.
 //
 #include "launcher/launcher.h"
+#include "launcher/bindings.h"
+#include "launcher/choice.h"
 #include "launcher/look.h"
+#include "launcher/rows.h"
 #include "launcher/wad_reader.h"
 
 #include "core/doomdef.h"
@@ -50,135 +53,9 @@ using namespace launcher;
 
 namespace {
 
-constexpr char kChoiceFile[] = "launch.txt";
-// The game marked CURRENTLY PLAYING (Square in the list): the launcher
-// opens on it.
-constexpr char kPlayingFile[] = "playing.txt";
-
-std::string choicePath()
-{
-    return platform::fileSystem().saveDirectory() + kChoiceFile;
-}
-
-std::string playingPath()
-{
-    return platform::fileSystem().saveDirectory() + kPlayingFile;
-}
-
-// The key in a file of the save directory (empty: none).
-std::string keyIn(const std::string& path)
-{
-    auto file = platform::fileSystem().open(path, platform::File::Mode::Read);
-    if (!file)
-        return {};
-    std::string text(static_cast<std::size_t>(std::min<std::int64_t>(file->size(), 512)), '\0');
-    if (!file->readExact(text.data(), text.size()))
-        return {};
-    while (!text.empty() && static_cast<unsigned char>(text.back()) <= ' ')
-        text.pop_back();
-    return text;
-}
-
-std::string rememberedKey()
-{
-    return keyIn(choicePath());
-}
-
 // ---------------------------------------------------------------------------
 // The list
 // ---------------------------------------------------------------------------
-
-// The games in tabs: ALL (every game, under its group's heading, as one
-// list), then one a group (DOOM, DOOM II, FINAL DOOM, ...). Left and right
-// (or L and R) switch tabs, up and down choose in the tab's list.
-struct Row
-{
-    const CatalogGroup* group = nullptr; // a heading (in ALL)
-    // A game, or its versions (the same game from several releases, one
-    // row: left/right choose the version).
-    std::vector<const CatalogEntry*> versions;
-    bool isGame() const { return !versions.empty(); }
-};
-
-struct Tab
-{
-    std::string title;
-    std::vector<Row> rows;
-    int selected = 0; // the chosen row
-    int top = 0;      // the first row shown
-};
-
-// What a button can do in play: the key it sends (the game's own keys, as
-// default.cfg has them).
-struct Action
-{
-    const char* name;
-    int key;
-};
-
-std::vector<Action> actions()
-{
-    const Settings& s = M_Settings();
-    return {{"MOVE FORWARD", s.key_up},
-            {"MOVE BACK", s.key_down},
-            {"TURN LEFT", s.key_left},
-            {"TURN RIGHT", s.key_right},
-            {"STRAFE LEFT", s.key_strafeleft},
-            {"STRAFE RIGHT", s.key_straferight},
-            {"FIRE", s.key_fire},
-            {"USE", s.key_use},
-            {"RUN", s.key_speed},
-            {"STRAFE (HOLD)", s.key_strafe},
-            {"NEXT WEAPON", KEY_WEAPNEXT},
-            {"PREVIOUS WEAPON", KEY_WEAPPREV},
-            {"AUTOMAP", KEY_TAB},
-            {"MENU", KEY_ESCAPE},
-            {"NOTHING", 0}};
-}
-
-// The PSP's buttons, in PadButton order. Start stays the menu: the game's
-// menu can always be reached.
-constexpr const char* kButtonNames[platform::kPadButtonCount] = {
-    "UP",     "DOWN",     "LEFT", "RIGHT", "CROSS", "CIRCLE",
-    "SQUARE", "TRIANGLE", "L",    "R",     "START", "SELECT"};
-constexpr int kFixedButton = 10; // Start
-
-// KEY BINDINGS' presets: every button's key at once. CLASSIC is the
-// defaults; SHOOTER fires and uses on the shoulders, as the PSP's shooters
-// do, strafing on Square and Circle.
-struct Preset
-{
-    const char* name;
-    const char* about;
-    std::array<int, platform::kPadButtonCount> keys;
-};
-const std::vector<Preset>& presets()
-{
-    static const std::vector<Preset> kPresets = [] {
-        const Settings defaults;
-        Preset classic{"CLASSIC", "SQUARE FIRES, CROSS USES, L AND R STRAFE", {}};
-        std::copy(std::begin(defaults.pad_bindings), std::end(defaults.pad_bindings),
-                  classic.keys.begin());
-        // Up, Down, Left, Right, Cross, Circle, Square, Triangle, L, R, Start, Select
-        const Preset shooter{"SHOOTER",
-                             "R FIRES, L USES, SQUARE AND CIRCLE STRAFE",
-                             {KEY_UPARROW, KEY_DOWNARROW, KEY_LEFTARROW, KEY_RIGHTARROW,
-                              KEY_WEAPPREV, '.', ',', KEY_WEAPNEXT, ' ', KEY_RCTRL, KEY_ESCAPE,
-                              KEY_TAB}};
-        return std::vector<Preset>{classic, shooter};
-    }();
-    return kPresets;
-}
-// The preset the bindings are (-1: CUSTOM, your own).
-int presetOf(const int (&bindings)[platform::kPadButtonCount])
-{
-    const std::vector<Preset>& list = presets();
-    for (int i = 0; i < static_cast<int>(list.size()); ++i)
-        if (std::equal(std::begin(bindings), std::end(bindings),
-                       list[static_cast<std::size_t>(i)].keys.begin()))
-            return i;
-    return -1;
-}
 
 class Launcher
 {
