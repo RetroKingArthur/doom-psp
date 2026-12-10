@@ -81,3 +81,7 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.1.2
 
 - Release 1.1.2: VERSION, and the site's changelog
+
+## Respawn melts the death screen onto the loading wheel
+
+- Respawning melts the death's screen away onto the loading wheel
