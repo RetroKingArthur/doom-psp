@@ -31,7 +31,8 @@ struct Settings
     int showMessages = 0;
     int video_keep_aspect = 0; // SCREEN: 0 FULL (4:3 stretched to the screen), 1 4:3, 2 WIDE
     int video_smooth = 1;
-    int video_hardware = 1; // 3D view on the graphics hardware
+    int video_crosshair = 0; // CROSSHAIR: 0 off; 1-5 its colour (M_CrosshairNames)
+    int video_hardware = 1;  // 3D view on the graphics hardware
     int video_show_fps = 0;
     int video_hw_test = 0; // hardware renderer test modes (r_hw.cpp)
     // The debug options (FPS COUNTER, HW TEST) in the game's Controls &
@@ -148,6 +149,15 @@ inline Settings& M_EditSettings()
 inline bool M_ShowFps()
 {
     return M_Settings().debug_options && M_Settings().video_show_fps;
+}
+
+// CROSSHAIR's choices (video_crosshair): OFF, then its colours.
+constexpr int kCrosshairChoices = 6;
+inline const char* M_CrosshairName(int choice)
+{
+    static const char* const kNames[kCrosshairChoices] = {"OFF",    "RED",  "GREEN",
+                                                          "YELLOW", "BLUE", "WHITE"};
+    return kNames[choice >= 0 && choice < kCrosshairChoices ? choice : 0];
 }
 
 // The hardware renderer's test mode (0: off, as when the debug options are

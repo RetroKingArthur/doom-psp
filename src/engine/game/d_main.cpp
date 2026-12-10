@@ -239,6 +239,8 @@ static bool displayUnchanged()
     return false;
 }
 
+static void D_DrawCrosshair();
+
 static void D_Display()
 {
     static boolean viewactivestate = false;
@@ -340,6 +342,9 @@ static void D_Display()
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic)
         HU_Drawer();
 
+    if (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active())
+        D_DrawCrosshair();
+
     // clean up border stuff
     if (G_Session().gamestate != oldgamestate && G_Session().gamestate != GS_LEVEL)
         I_SetPalette(W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
@@ -413,6 +418,63 @@ static void D_Display()
     } while (!done);
 }
 
+
+//
+// CROSSHAIR (video_crosshair): a small cross in the middle of the view, in
+// the colour chosen, outlined in black so it shows on any wall. Drawn in
+// the frame: over the hardware's 3D view as over the software's.
+//
+static void D_DrawCrosshair()
+{
+    const int choice = M_Settings().video_crosshair;
+    if (choice <= 0 || choice >= kCrosshairChoices)
+        return;
+    struct Rgb
+    {
+        int r, g, b;
+    };
+    static constexpr Rgb kColours[kCrosshairChoices] = {
+        {0, 0, 0}, {255, 40, 40}, {60, 255, 60}, {255, 230, 40}, {80, 140, 255}, {255, 255, 255}};
+    // The game's palette's nearest (worked out once a colour).
+    static int nearest[kCrosshairChoices] = {-1, -1, -1, -1, -1, -1};
+    static int black = -1;
+    const byte* playpal = W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE);
+    auto closest = [playpal](const Rgb& c) {
+        int best = 0, bestDist = 1 << 30;
+        for (int i = 0; i < 256; ++i) {
+            const int dr = playpal[i * 3] - c.r, dg = playpal[i * 3 + 1] - c.g,
+                      db = playpal[i * 3 + 2] - c.b;
+            const int dist = dr * dr + dg * dg + db * db;
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = i;
+            }
+        }
+        return best;
+    };
+    if (nearest[choice] < 0)
+        nearest[choice] = closest(kColours[choice]);
+    if (black < 0)
+        black = closest({0, 0, 0});
+    const auto& view = R_View();
+    const int cx = view.viewwindowx + view.scaledviewwidth / 2;
+    const int cy = view.viewwindowy + view.viewheight / 2;
+    constexpr int kArm = 3; // pixels each way from the middle
+    auto plot = [](int x, int y, int colour) {
+        if (x >= 0 && x < SCREENWIDTH && y >= 0 && y < SCREENHEIGHT)
+            screens[0][y * SCREENWIDTH + x] = static_cast<byte>(colour);
+    };
+    // The outline: the cross one pixel wider all round, in black.
+    for (int d = -kArm - 1; d <= kArm + 1; ++d)
+        for (int side = -1; side <= 1; ++side) {
+            plot(cx + d, cy + side, black);
+            plot(cx + side, cy + d, black);
+        }
+    for (int d = -kArm; d <= kArm; ++d) {
+        plot(cx + d, cy, nearest[choice]);
+        plot(cx, cy + d, nearest[choice]);
+    }
+}
 
 //
 //  D_DoomLoop
