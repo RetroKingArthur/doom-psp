@@ -411,6 +411,12 @@ figcaption {
   background: #000;
 }
 
+/* A release's heading in the changelog. */
+.version {
+  margin: 0.4em 0 0.6em;
+  font-size: 1em;
+}
+
 /* A list as the launcher's rows: the red pointer. */
 .rows {
   list-style: none;
