@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "validation/validation.h"
 
+#include "game/m_misc.h"
 #include "install/installation.h"
 #include "net/net_connection.h"
 #include "net/net_structs.h"
@@ -38,6 +39,81 @@ bool isOption(const std::string& text)
     return text.size() > 1 && text[0] == '-' && !number(text, n);
 }
 
+// Every setting's range (default.cfg's numbers). A setting with only some
+// values lists them (one out of them: its default).
+struct SettingRule
+{
+    const char* name;
+    int min, max;
+    std::vector<int> only = {};
+};
+
+const std::vector<SettingRule>& settingRules()
+{
+    static const std::vector<SettingRule> rules = {
+        {"mouse_sensitivity", 0, 9},
+        {"sfx_volume", 0, 15},
+        {"music_volume", 0, 15},
+        {"show_messages", 0, 1},
+        {"key_right", 0, 255},
+        {"key_left", 0, 255},
+        {"key_up", 0, 255},
+        {"key_down", 0, 255},
+        {"key_strafeleft", 0, 255},
+        {"key_straferight", 0, 255},
+        {"key_fire", 0, 255},
+        {"key_use", 0, 255},
+        {"key_strafe", 0, 255},
+        {"key_speed", 0, 255},
+        {"use_mouse", 0, 1},
+        {"mouseb_fire", -1, 2},
+        {"mouseb_strafe", -1, 2},
+        {"mouseb_forward", -1, 2},
+        {"use_joystick", 0, 1},
+        {"joyb_fire", -1, 3},
+        {"joyb_strafe", -1, 3},
+        {"joyb_use", -1, 3},
+        {"joyb_speed", -1, 3},
+        {"screenblocks", 3, 11},
+        {"detaillevel", 0, 1},
+        {"snd_channels", 1, 16},
+        {"usegamma", 0, 4},
+        {"video_keep_aspect", 0, 2},
+        {"video_smooth", 0, 1},
+        {"video_hardware", 0, 1},
+        {"video_show_fps", 0, 1},
+        {"video_hw_test", 0, 7},
+        {"debug_options", 0, 1},
+        {"debug_logging", 0, 1},
+        {"cache_limit_mb", 0, 2048, {64, 128, 256, 512, 1024, 2048, 0}},
+        {"join_tab", 0, 3},
+        {"online_return", 0, 3},
+        {"found_players", 0, 2},
+        {"found_games", 0, 4},
+        {"found_ping", 0, 4},
+        {"net_stats", 0, 1},
+        {"wifi_ask", 0, 1},
+        {"launcher_sounds", 0, 1},
+        {"launcher_music", 0, 1},
+        {"pad_up", 0, 255},
+        {"pad_down", 0, 255},
+        {"pad_left", 0, 255},
+        {"pad_right", 0, 255},
+        {"pad_cross", 0, 255},
+        {"pad_circle", 0, 255},
+        {"pad_square", 0, 255},
+        {"pad_triangle", 0, 255},
+        {"pad_ltrigger", 0, 255},
+        {"pad_rtrigger", 0, 255},
+        {"pad_start", 0, 255},
+        {"pad_select", 0, 255},
+        {"joy_turn_sensitivity", 50, 200},
+        {"joy_move_sensitivity", 50, 200},
+        {"always_run", 0, 1},
+    };
+    return rules;
+}
+
 } // namespace
 
 const std::vector<Validation::Option>& Validation::options()
@@ -46,8 +122,8 @@ const std::vector<Validation::Option>& Validation::options()
         const std::string port = std::to_string(kNetDefaultPort);
         const std::string timeout = std::to_string(NetConnection::kTimeoutMs / 1000);
         // (Kept for the program's life: the examples' texts.)
-        static const std::string master = std::string("-masterserver ") +
-                                          Installation::kDefaultMasterServer;
+        static const std::string master =
+            std::string("-masterserver ") + Installation::kDefaultMasterServer;
         static const std::string portExample = "-port " + port;
         static const std::string timeoutExample = "-nettimeout " + timeout;
         return std::vector<Option>{
@@ -197,8 +273,7 @@ int Validation::checkArguments(std::vector<std::string>& args)
         case Value::Bot: {
             // A slot, a name, then perhaps a skill and an icon.
             Option slot{"-bot", Value::Number, 2, 4};
-            ok = next + 1 < args.size() && inRange(args[next], slot) &&
-                 !isOption(args[next + 1]);
+            ok = next + 1 < args.size() && inRange(args[next], slot) && !isOption(args[next + 1]);
             if (ok) {
                 next += 2;
                 long n = 0;
@@ -216,8 +291,9 @@ int Validation::checkArguments(std::vector<std::string>& args)
         if (!ok) {
             // Without its value it would take the next option's word, or
             // read past the arguments: dropped, with what it took.
-            report(name + ": " + (next < args.size() ? "\"" + args[next] + "\" is not its value"
-                                                      : std::string("no value")) +
+            report(name + ": " +
+                   (next < args.size() ? "\"" + args[next] + "\" is not its value"
+                                       : std::string("no value")) +
                    " (dropped)");
             args.erase(args.begin() + static_cast<std::ptrdiff_t>(i),
                        args.begin() + static_cast<std::ptrdiff_t>(i + 1));
@@ -227,6 +303,40 @@ int Validation::checkArguments(std::vector<std::string>& args)
     }
     const int found = wrong_ - before;
     I_Printf("validation: %d arguments checked, %d wrong\n", static_cast<int>(args.size()) - 1,
+             found);
+    return found;
+}
+
+int Validation::checkSettings()
+{
+    const int before = wrong_;
+    for (const SettingRule& rule : settingRules()) {
+        int* value = M_SettingLocation(rule.name);
+        if (!value) {
+            report(std::string(rule.name) + ": no such setting (a rule of the validation's)");
+            continue;
+        }
+        int fixed = std::clamp(*value, rule.min, rule.max);
+        if (!rule.only.empty() &&
+            std::find(rule.only.begin(), rule.only.end(), *value) == rule.only.end())
+            fixed = M_SettingDefault(rule.name);
+        if (fixed != *value) {
+            report(std::string(rule.name) + " " + std::to_string(*value) + ": " +
+                   (rule.only.empty() ? std::to_string(rule.min) + " to " + std::to_string(rule.max)
+                                      : std::string("not one of its values")) +
+                   ", " + std::to_string(fixed) + " used");
+            *value = fixed;
+        }
+    }
+    // Every setting has its rule (one added without: said here).
+    for (const std::string& name : M_SettingNames())
+        if (std::none_of(settingRules().begin(), settingRules().end(),
+                         [&](const SettingRule& r) { return name == r.name; }))
+            report(name + ": a setting without a rule (not checked)");
+    const int found = wrong_ - before;
+    if (found > 0)
+        M_SaveDefaults(); // (the file as it is used: fixed)
+    I_Printf("validation: %d settings checked, %d wrong\n", static_cast<int>(settingRules().size()),
              found);
     return found;
 }

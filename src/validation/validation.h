@@ -9,6 +9,9 @@
 //   the game knows has its rules here (what follows it, a number's range).
 //   A number out of range is brought into it, an option without its value
 //   dropped, an unknown option reported (kept: tools may pass their own).
+// - The settings (default.cfg): each has its range here; one out of it
+//   (edited by hand, another port's) is brought into it, or to its default
+//   when it has only some values.
 // Each change is logged ("validation: ..."): what was wrong, what is used.
 //
 // The options' table is also doomargs.txt's: the installation writes the
@@ -57,6 +60,9 @@ public:
     // Checks the arguments (args[0]: the program), fixing what it can in
     // place. Returns how many were wrong.
     int checkArguments(std::vector<std::string>& args);
+    // Checks the settings as loaded (M_LoadDefaults), fixing each out of
+    // its range. Returns how many were wrong.
+    int checkSettings();
 
 private:
     void report(const std::string& what);

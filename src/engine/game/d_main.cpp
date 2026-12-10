@@ -910,6 +910,7 @@ void D_DoomMain()
     I_Printf("M_LoadDefaults: Load system defaults.\n");
     M_LoadDefaults(); // load before initing other systems
     installation.checkSettings();
+    Validation().checkSettings();
     platform::system().setLogging(M_Settings().debug_logging != 0);
 
     ChooseGame();
