@@ -61,6 +61,7 @@
 #include "ui/m_menu.h"
 
 #include "launcher/startup.h"
+#include "sys/i_busy.h"
 #include "sys/i_system.h"
 #include "sys/i_sound.h"
 #include "sys/i_video.h"
@@ -910,6 +911,9 @@ void D_DoomMain()
         I_Printf("Z_Init: %d KiB of the heap reserved\n", reserve);
     }
 
+    // (The game's start, a big game slow: the busy wheel turns in a corner,
+    // over the launcher's last frame.)
+    I_BusyBegin();
     I_Printf("W_Init: Init WADfiles.\n");
     W_InitMultipleFiles(wadfiles);
 
@@ -1013,6 +1017,7 @@ void D_DoomMain()
 
     I_Printf("\nP_Init: Init Playloop state.\n");
     P_Init();
+    I_BusyEnd();
 
     I_Printf("I_Init: Setting up machine state.\n");
     I_Init();

@@ -28,6 +28,8 @@ namespace engine {
 // Called by D_DoomMain, determines the hardware configuration
 // and sets up the video mode.
 void I_InitGraphics();
+// Whether I_InitGraphics has run (frames can be shown).
+bool I_GraphicsUp();
 void I_ShutdownGraphics();
 
 // Takes full 8 bit values (768 bytes, RGB).

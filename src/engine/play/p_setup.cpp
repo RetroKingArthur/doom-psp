@@ -43,6 +43,7 @@
 #include "play/p_local.h"
 #include "play/p_mbf.h"
 #include "render/r_hw.h"
+#include "sys/i_busy.h"
 #include "render/r_sky.h"
 
 #include "sound/s_sound.h"
@@ -993,6 +994,8 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     // and building the map, the things in it, the textures read ahead, the
     // hardware renderer's geometry.
     const std::uint64_t began = platform::system().microseconds();
+    // (Slow, for a big level: the busy wheel turns in a corner.)
+    I_BusyBegin();
     std::uint64_t lap = began;
     auto since = [&lap]() {
         const std::uint64_t now = platform::system().microseconds();
@@ -1046,10 +1049,12 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     // note: most of this ordering is important
     P_LoadVertexes(lumpnum + ML_VERTEXES);
     P_LoadSectors(lumpnum + ML_SECTORS);
+    I_BusyTick();
     R_MapSkyFlats(); // (ID24's SKYDEFS: flats drawn as skies)
     P_LoadSideDefs(lumpnum + ML_SIDEDEFS);
 
     P_LoadLineDefs(lumpnum + ML_LINEDEFS);
+    I_BusyTick();
     // (MBF21 games play all their maps by Boom's rules.)
     g_level.boom = P_UsesBoomFeatures() || P_Mbf21Game();
     if (P_HasExtendedNodes(lumpnum + ML_NODES)) {
@@ -1061,13 +1066,16 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     }
     // (After the lines: a broken blockmap is rebuilt from them.)
     P_LoadBlockMap(lumpnum + ML_BLOCKMAP);
+    I_BusyTick();
     P_LoadReject(lumpnum + ML_REJECT);
     P_GroupLines();
+    I_BusyTick();
 
     G_ResetBodyQueue();
     P_EditLevelState().deathmatch_p = P_EditLevelState().deathmatchstarts;
     const int mapMs = since();
     P_LoadThings(lumpnum + ML_THINGS);
+    I_BusyTick();
 
     // if deathmatch, randomly spawn the active players
     if (G_Session().deathmatch) {
@@ -1096,6 +1104,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     const int texturesMs = since();
     R_HwLevelLoaded();
     const int geometryMs = since();
+    I_BusyEnd();
     I_Printf("P_SetupLevel: %s loaded in %d ms: map %d, things %d, textures %d, geometry %d\n",
              lumpname, static_cast<int>((lap - began) / 1000), mapMs, thingsMs, texturesMs,
              geometryMs);
