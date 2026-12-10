@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "launcher/loader.h"
 
+#include "launcher/look.h"
+
 #include "core/doomdef.h"
 #include "core/m_argv.h"
 #include "platform/Platform.h"
@@ -126,20 +128,44 @@ Loader& L_Loader()
     return loader;
 }
 
+void Loader::start()
+{
+    if (started_)
+        return;
+    started_ = true;
+    I_InitGraphics();
+    if (look_) {
+        I_SetPalette(look_->playpal.data());
+        return;
+    }
+    byte palette[256 * 3] = {};
+    const byte colours[][3] = {
+        {0, 0, 0}, {232, 232, 232}, {128, 128, 128}, {44, 44, 44}, {200, 32, 24}};
+    std::memcpy(palette, colours, sizeof(colours));
+    I_SetPalette(palette);
+}
+
+void Loader::useGame(const std::string& iwad)
+{
+    if (look_ || iwad.empty())
+        return;
+    const Look& look = lookOf(iwad);
+    if (!look.ok)
+        return;
+    look_ = &look;
+    if (started_) {
+        I_SetPalette(look.playpal.data());
+        if (!shown_.empty())
+            draw(shown_, 0, 0); // (at once in its look)
+    }
+}
+
 void Loader::show(const std::string& what, int done, int total)
 {
     const std::uint64_t now = platform::system().microseconds() / 1000;
     if (started_ && what == shown_ && now - drawnAt_ < 50)
         return;
-    if (!started_) {
-        started_ = true;
-        I_InitGraphics();
-        byte palette[256 * 3] = {};
-        const byte colours[][3] = {
-            {0, 0, 0}, {232, 232, 232}, {128, 128, 128}, {44, 44, 44}, {200, 32, 24}};
-        std::memcpy(palette, colours, sizeof(colours));
-        I_SetPalette(palette);
-    }
+    start();
     shown_ = what;
     drawnAt_ = now;
     draw(what, done, total);
@@ -147,28 +173,51 @@ void Loader::show(const std::string& what, int done, int total)
 
 void Loader::draw(const std::string& what, int done, int total)
 {
-    std::memset(screens[0], kBlack, static_cast<std::size_t>(SCREENWIDTH) * SCREENHEIGHT);
     const int middle = SCREENWIDTH / 2;
-    drawCentred("DOOM FOR PSP", middle, 56, 3, kRed);
-    drawCentred(DOOM_PSP_VERSION, middle, 84, 1, kGrey);
-    drawCentred(what, middle, 118, 1, kWhite);
+    // The bar's colours, and where its words and count go.
+    std::uint8_t barLight = kWhite, barDark = kDark, barBack = kBlack;
+    int barTop = 132, countTop = 144;
+    std::string count;
+    if (total > 0)
+        count = std::to_string(done) + " / " + std::to_string(total);
+    else if (done > 0)
+        count = std::to_string(done) + " FOUND";
+    if (look_) {
+        // The game's: its title picture dimmed, its font, its palette's
+        // white and greys.
+        const Look& look = *look_;
+        drawBackground(look);
+        barLight = look.whiteIndex;
+        barDark = static_cast<std::uint8_t>(nearest(look.playpal, 90, 90, 90));
+        barBack = static_cast<std::uint8_t>(nearest(look.playpal, 0, 0, 0));
+        barTop = 150;
+        countTop = 162;
+        drawText(look, middle - textWidth(look, what) / 2, 136, what, look.white);
+        if (!count.empty())
+            drawText(look, middle - textWidth(look, count) / 2, countTop, count, look.grey);
+        const std::string version = std::string("DOOM FOR PSP ") + DOOM_PSP_VERSION;
+        drawText(look, middle - textWidth(look, version) / 2, 186, version, look.grey);
+    } else {
+        std::memset(screens[0], kBlack, static_cast<std::size_t>(SCREENWIDTH) * SCREENHEIGHT);
+        drawCentred("DOOM FOR PSP", middle, 56, 3, kRed);
+        drawCentred(DOOM_PSP_VERSION, middle, 84, 1, kGrey);
+        drawCentred(what, middle, 118, 1, kWhite);
+        if (!count.empty())
+            drawCentred(count, middle, countTop, 1, kGrey);
+    }
 
     // The bar: how far, or (no count) a block going to and fro.
     constexpr int kBarWidth = 200, kBarHeight = 6;
     const int left = middle - kBarWidth / 2;
-    constexpr int kBarTop = 132;
-    fill(left - 1, kBarTop - 1, kBarWidth + 2, kBarHeight + 2, kDark);
-    fill(left, kBarTop, kBarWidth, kBarHeight, kBlack);
+    fill(left - 1, barTop - 1, kBarWidth + 2, kBarHeight + 2, barDark);
+    fill(left, barTop, kBarWidth, kBarHeight, barBack);
     if (total > 0) {
-        fill(left, kBarTop, kBarWidth * std::clamp(done, 0, total) / total, kBarHeight, kWhite);
-        drawCentred(std::to_string(done) + " / " + std::to_string(total), middle, 144, 1, kGrey);
+        fill(left, barTop, kBarWidth * std::clamp(done, 0, total) / total, kBarHeight, barLight);
     } else {
         constexpr int kBlock = 36;
         const int span = kBarWidth - kBlock;
         const int step = static_cast<int>(drawnAt_ / 8 % static_cast<std::uint64_t>(span * 2));
-        fill(left + (step < span ? step : span * 2 - step), kBarTop, kBlock, kBarHeight, kWhite);
-        if (done > 0)
-            drawCentred(std::to_string(done) + " FOUND", middle, 144, 1, kGrey);
+        fill(left + (step < span ? step : span * 2 - step), barTop, kBlock, kBarHeight, barLight);
     }
     platform::video().present(screens[0]);
 
