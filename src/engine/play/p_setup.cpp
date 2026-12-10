@@ -1104,6 +1104,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     const int texturesMs = since();
     R_HwLevelLoaded();
     const int geometryMs = since();
+    DC_FlushUsed(); // (the cache's files this level read: ORDER.TXT once)
     I_BusyEnd();
     I_Printf("P_SetupLevel: %s loaded in %d ms: map %d, things %d, textures %d, geometry %d\n",
              lumpname, static_cast<int>((lap - began) / 1000), mapMs, thingsMs, texturesMs,

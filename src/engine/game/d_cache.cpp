@@ -187,20 +187,14 @@ void writeOrder(const std::vector<Entry>& order)
         file->write(text.data(), text.size());
 }
 
-// A file used (read: size < 0, its label kept; or written with `size` and
-// `label`), replacing one kept before for the same thing, then the oldest
-// let go past the budget. (Nothing else is checked as a game plays:
-// preparing sweeps, DC_Sweep.)
-void touch(const std::string& name, std::int64_t size, std::string label = {})
+// A file used, in the order (read: size < 0, its label kept; or written
+// with `size` and `label`), replacing one kept before for the same thing,
+// then the oldest let go past the budget. (Nothing else is checked as a
+// game plays: preparing sweeps, DC_Sweep.)
+void touchIn(std::vector<Entry>& order, const std::string& name, std::int64_t size,
+             std::string label)
 {
     auto& files = platform::fileSystem();
-    bool readable = true;
-    std::vector<Entry> order = readOrder(&readable);
-    if (!readable) {
-        // (Written without the others, they would all go as unknown.)
-        I_Printf("cache: ORDER.TXT could not be read: %s not listed\n", name.c_str());
-        return;
-    }
     for (auto it = order.begin(); it != order.end(); ++it)
         if (it->name == name) {
             if (size < 0) {
@@ -236,8 +230,25 @@ void touch(const std::string& name, std::int64_t size, std::string label = {})
         total -= order.front().size;
         order.erase(order.begin());
     }
+}
+
+// The same, ORDER.TXT read and written for it.
+void touch(const std::string& name, std::int64_t size, std::string label = {})
+{
+    bool readable = true;
+    std::vector<Entry> order = readOrder(&readable);
+    if (!readable) {
+        // (Written without the others, they would all go as unknown.)
+        I_Printf("cache: ORDER.TXT could not be read: %s not listed\n", name.c_str());
+        return;
+    }
+    touchIn(order, name, size, std::move(label));
     writeOrder(order);
 }
+
+// Files read, not yet moved to the end of ORDER.TXT (DC_FlushUsed: all
+// at once, ORDER.TXT read and written once, not once a file).
+std::vector<std::pair<std::string, std::string>> g_used; // (name, label)
 
 // Once a run (DC_Sweep, preparing): what can no longer be read goes.
 void sweep(std::vector<Entry>& order)
@@ -577,7 +588,10 @@ void CacheReader::close(bool used)
     file_.reset();
     if (used && left_ == 0) {
         ++g_stats.hits;
-        touch(g_game + "/" + name_, -1, label_);
+        const std::string name = g_game + "/" + name_;
+        if (std::none_of(g_used.begin(), g_used.end(),
+                         [&name](const auto& used) { return used.first == name; }))
+            g_used.emplace_back(name, label_);
     } else {
         ++g_stats.misses;
     }
@@ -746,6 +760,23 @@ void CacheWriter::handOver(const void* header, std::size_t size)
         job->ok = ok;
         job->micros = clock.microseconds() - began;
     });
+}
+
+void DC_FlushUsed()
+{
+    if (g_used.empty())
+        return;
+    bool readable = true;
+    std::vector<Entry> order = readOrder(&readable);
+    if (readable) {
+        for (auto& [name, label] : g_used)
+            touchIn(order, name, -1, std::move(label));
+        writeOrder(order);
+    } else {
+        I_Printf("cache: ORDER.TXT could not be read: %d files read not marked used\n",
+                 static_cast<int>(g_used.size()));
+    }
+    g_used.clear();
 }
 
 void DC_FinishWrites()
