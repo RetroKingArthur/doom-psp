@@ -111,5 +111,15 @@ struct WadScan
     bool dehacked = false, umapinfo = false, zdoom = false;
 };
 WadScan D_ScanWad(const std::string& path);
+// What tells a file from another without opening it: its size and when it
+// last changed ("" if the platform cannot say). Caches key on it.
+std::string D_FileIdentity(const std::string& path);
+// The last D_BuildCatalog's WADs, and how many of them it read (the rest:
+// unchanged, from catalog.cache).
+struct CatalogCacheUse
+{
+    int wads = 0, read = 0;
+};
+CatalogCacheUse D_CatalogCacheUse();
 
 } // namespace engine
