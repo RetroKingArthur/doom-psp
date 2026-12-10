@@ -14,7 +14,7 @@
 //   when it has only some values.
 // Each change is logged ("validation: ..."): what was wrong, what is used.
 //
-// The options' table is also doomargs.txt's: the installation writes the
+// The options' table is also doomargs.txt's: launcher/arguments writes the
 // file from the options listed here (their section, example and words), so
 // the file and the rules cannot differ.
 //
@@ -28,6 +28,10 @@ namespace engine {
 class Validation
 {
 public:
+    // Chocolate Doom's master server, which lists the internet's public
+    // games: -masterserver's default (doomargs.txt has it switched on).
+    static constexpr const char* kDefaultMasterServer = "master.chocolate-doom.org:2342";
+
     // What follows an option.
     enum class Value
     {
