@@ -30,13 +30,21 @@ public:
         Ready,             // 100%
     };
     // The step and how far into it (done of total; 0 total: its start).
-    // Redrawn as the percentage moves, else at most every 33 ms (the fire
-    // burns on with each).
+    // Redrawn at most every 33 ms (the fire burns on with each), the bar
+    // where it then is; its first step and READY always.
     void show(Stage stage, int done = 0, int total = 0);
     // Between show's: the same step, the fire burning on (at most every 33
     // ms), while a long read waits. Nothing before the first show or after
     // Ready.
     void keepMoving();
+    // Only the loading wheel (I_Busy) on a black screen, not the loading
+    // screen: the program started again by itself (a step of CACHE ALL
+    // GAMES, back to the launcher after a game). Before the first show.
+    void wheelOnly() { wheelOnly_ = true; }
+    bool isWheelOnly() const { return wheelOnly_; }
+    // Done (the launcher hands over to a game without READY): the wheel
+    // stopped. Again or unstarted: nothing.
+    void finish();
 
 private:
     void start();
@@ -45,7 +53,10 @@ private:
 
     bool started_ = false;
     bool finished_ = false;
-    const char* words_ = ""; // the step shown
+    bool wheelOnly_ = false;
+    bool wheelTurning_ = false;   // its I_BusyBegin made
+    std::uint64_t drawingUs_ = 0; // the time drawing took (the log's)
+    const char* words_ = "";      // the step shown
     int percent_ = -1;
     std::uint64_t drawnAt_ = 0;
     int frames_ = 0;

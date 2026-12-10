@@ -3,6 +3,7 @@
 // The launcher: CACHE: its size, its limit, every game's, preparing them.
 //
 #include "launcher/launcher_class.h"
+#include "launcher/loader.h"
 
 namespace engine::launcher {
 
@@ -20,8 +21,12 @@ auto Launcher::prepare(const CatalogEntry* chosen) -> const CatalogEntry&
     I_FlushLog(); // (on the Memory Stick before the game starts: if it stops, seen)
     sound("DSPISTOL");
     preparing_ = true;
-    draw();
-    platform::video().present(screens[0]);
+    // (CACHE ALL GAMES' next, the program started again for it: the wheel
+    // only, no list between its games.)
+    if (!L_Loader().isWheelOnly()) {
+        draw();
+        platform::video().present(screens[0]);
+    }
     AT_Frame();
     return *chosen;
 }

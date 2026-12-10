@@ -11,10 +11,16 @@
 //
 #pragma once
 
+#include <cstdint>
+
 namespace engine {
 
 void I_BusyBegin();
 void I_BusyTick();
 void I_BusyEnd();
+
+// The colours the wheel picks its own from while no game is loaded (no
+// PLAYPAL yet: the launcher's loading screen's), 256 RGB triples; kept.
+void I_BusyPalette(const std::uint8_t* rgb);
 
 } // namespace engine

@@ -14,9 +14,9 @@
 
 #include "game/doom_main.h"
 
-#include <pspiofilemgr.h>
 #include <pspkernel.h>
 
+#include <cstring>
 #include <string>
 
 PSP_MODULE_INFO("DOOM", PSP_MODULE_USER, 1, 0);
@@ -28,6 +28,18 @@ PSP_HEAP_SIZE_KB(-1024);
 
 int main(int argc, char** argv)
 {
+    // Started by restart(): its mark taken off the arguments (the engine
+    // never sees it).
+    bool restarted = false;
+    for (int i = 1; i < argc; ++i)
+        if (std::strcmp(argv[i], psp::PspSystem::kRestartedArgument) == 0) {
+            restarted = true;
+            for (int j = i; j + 1 < argc; ++j)
+                argv[j] = argv[j + 1];
+            --argc;
+            break;
+        }
+
     static psp::PspSystem system;
     static psp::PspFileSystem fileSystem(argc > 0 ? argv[0] : nullptr);
     static psp::PspVideo video;
@@ -38,6 +50,7 @@ int main(int argc, char** argv)
     static psp::PspNetwork network;
 
     system.setExecutablePath(argc > 0 ? argv[0] : nullptr);
+    system.setRestarted(restarted);
     system.boot();
     input.init();
     // The log (doom.log; the timings too, with SHOW FPS) in DEBUG/, made

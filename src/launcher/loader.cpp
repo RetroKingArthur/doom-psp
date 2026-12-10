@@ -5,6 +5,8 @@
 #include "core/m_argv.h"
 #include "platform/Platform.h"
 #include "render/v_video.h"
+#include "sys/i_busy.h"
+#include "sys/i_system.h"
 #include "sys/i_video.h"
 
 #include <algorithm>
@@ -260,6 +262,28 @@ void Loader::start()
          {{40, 0, 0}, {112, 8, 0}, {188, 24, 8}, {236, 72, 24}, {255, 168, 96}});
     ramp(palette, kGold, kRampCount, {{64, 32, 0}, {160, 96, 8}, {232, 176, 48}, {255, 240, 160}});
     I_SetPalette(palette);
+    // (No game loaded yet: the wheel takes its colours from these.)
+    I_BusyPalette(palette);
+    if (wheelOnly_) {
+        std::memset(screens[0], kBlack, static_cast<std::size_t>(SCREENWIDTH) * SCREENHEIGHT);
+        platform::video().present(screens[0]);
+        I_BusyBegin();
+        wheelTurning_ = true;
+    }
+}
+
+void Loader::finish()
+{
+    if (!started_ || finished_)
+        return;
+    finished_ = true;
+    if (wheelTurning_) {
+        I_BusyEnd();
+        wheelTurning_ = false;
+    } else {
+        I_Printf("loader: %d frames drawn in %d ms\n", frames_,
+                 static_cast<int>(drawingUs_ / 1000));
+    }
 }
 
 void Loader::show(Stage stage, int done, int total)
@@ -277,20 +301,28 @@ void Loader::show(Stage stage, int done, int total)
     const Step& step = kSteps[static_cast<int>(stage)];
     const int percent =
         step.from + (total > 0 ? (step.to - step.from) * std::clamp(done, 0, total) / total : 0);
-    const std::uint64_t now = platform::system().microseconds() / 1000;
-    if (started_ && percent == percent_ && now - drawnAt_ < 33)
+    if (finished_)
         return;
+    const std::uint64_t now = platform::system().microseconds() / 1000;
+    const bool ready = stage == Stage::Ready;
     start();
     percent_ = std::max(percent, percent_); // (never back)
-    drawnAt_ = now;
     words_ = step.words;
-    finished_ = stage == Stage::Ready;
-    draw(step.words, percent_);
+    if (wheelOnly_) {
+        I_BusyTick();
+    } else if (frames_ == 0 || ready || now - drawnAt_ >= 33) {
+        // (Each frame waits for the screen: drawn as the percentage moved,
+        // 85 of them took a second and more.)
+        drawnAt_ = now;
+        draw(step.words, percent_);
+    }
+    if (ready)
+        finish();
 }
 
 void Loader::keepMoving()
 {
-    if (!started_ || finished_)
+    if (!started_ || finished_ || wheelOnly_)
         return;
     const std::uint64_t now = platform::system().microseconds() / 1000;
     if (now - drawnAt_ < 33)
@@ -301,6 +333,7 @@ void Loader::keepMoving()
 
 void Loader::draw(const char* what, int percent)
 {
+    const std::uint64_t began = platform::system().microseconds();
     drawStone();
 
     // The fire, below everything: each cell 4 x 2 pixels, centred.
@@ -342,6 +375,7 @@ void Loader::draw(const char* what, int percent)
     const std::string shown = std::to_string(std::clamp(percent, 0, 100)) + "%";
     drawTitle(shown, left + kBarWidth + 8 + textWidth(shown, 2) / 2, kBarTop - 3, 2, kGold);
     platform::video().present(screens[0]);
+    drawingUs_ += platform::system().microseconds() - began;
 
     // -loadershot N: this frame, the emulator's display captured.
     ++frames_;

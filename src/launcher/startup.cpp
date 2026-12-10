@@ -41,8 +41,13 @@ Launch choose()
     Launch launch;
     if (M_CheckParm("-iwad"))
         return launch;
-    // The loading screen, until the launcher's first frame.
+    // The loading screen, until the launcher's first frame; started again by
+    // itself (CACHE ALL GAMES' steps, back from a game), only the wheel.
     using Stage = launcher::Loader::Stage;
+    if (platform::system().restarted()) {
+        I_Printf("launcher: started again by itself: the loading wheel only\n");
+        L_Loader().wheelOnly();
+    }
     L_Loader().show(Stage::FindingGames);
     const std::uint64_t began = platform::system().microseconds();
     const std::vector<CatalogGroup> catalog = D_BuildCatalog(
@@ -51,10 +56,13 @@ Launch choose()
     I_Printf("catalog: %d WADs, %d read, %d unchanged (catalog.cache), in %d ms\n", use.wads,
              use.read, use.wads - use.read,
              static_cast<int>((platform::system().microseconds() - began) / 1000));
-    if (!D_CatalogPlayable(catalog))
+    if (!D_CatalogPlayable(catalog)) {
+        L_Loader().finish();
         return launch; // D_IdentifyGame says what is missing
+    }
     std::vector<std::string> netArgs;
     const CatalogEntry* entry = &D_RunLauncher(catalog, netArgs);
+    L_Loader().finish(); // (CACHE ALL GAMES' next: handed over before READY)
     // ONLINE (joining, or HOST A GAME): the network game's arguments (sys/i_net).
     L_AddArguments(netArgs);
     D_SetLaunch(*entry);

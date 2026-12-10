@@ -34,6 +34,9 @@ std::vector<byte> g_under;    // the frame it is drawn over, as it was
 std::vector<byte> g_backdrop; // the same, darkened round the wheel
 byte g_fire[kSpokes] = {};    // the spokes: the leader's white-hot, the trail to dark red
 byte g_glow = 0;              // round the leader
+byte g_black = 0;             // for the hardware view's see-through colour
+std::vector<byte> g_shades;   // the colour map's rows 0-22 (empty: none)
+std::vector<byte> g_palette;  // I_BusyPalette's (no game loaded)
 
 std::uint64_t now()
 {
@@ -65,46 +68,23 @@ int centreY()
     return SCREENHEIGHT / 2;
 }
 
-// The frame under the wheel, kept the first time it is drawn: the last one
-// shown. A level drawn by the hardware leaves the see-through colour where
-// its 3D view was (no scene comes now): black there. The backdrop: the same,
-// darkened round the wheel by the game's own colour map (as Doom darkens
-// what is far), most at its middle, less and less to its edge, so it blends
-// into the picture; the spokes in fire's colours, from the game's palette.
-void keepFrame()
+// The wheel's colours, as the work begins: the spokes in fire's colours from
+// the game's palette (none loaded: I_BusyPalette's), and the colour map's
+// rows that darken round it. Taken here, never as it is drawn: a tick may
+// come in the middle of a read (FileSystem::setReadWait), where reading
+// the WAD again or taking zone memory is not safe.
+void takeColours()
 {
-    const std::size_t size = static_cast<std::size_t>(SCREENWIDTH) * SCREENHEIGHT;
-    g_under.assign(screens[0], screens[0] + size);
     const byte* playpal =
         W_CheckNumForName("PLAYPAL") >= 0 ? W_CacheLumpNameAs<byte>("PLAYPAL", PU_CACHE) : nullptr;
-    const byte* colormap = W_CheckNumForName("COLORMAP") >= 0
-                               ? W_CacheLumpNameAs<byte>("COLORMAP", PU_CACHE)
-                               : nullptr;
-    if (R_HwShouldRender()) {
-        const byte key = static_cast<byte>(R_HwKey());
-        const byte black = playpal ? nearest(playpal, 0, 0, 0) : 0;
-        for (byte& pixel : g_under)
-            if (pixel == key)
-                pixel = black;
+    if (!playpal && !g_palette.empty())
+        playpal = g_palette.data();
+    g_shades.clear();
+    if (W_CheckNumForName("COLORMAP") >= 0) {
+        const byte* colormap = W_CacheLumpNameAs<byte>("COLORMAP", PU_CACHE);
+        g_shades.assign(colormap, colormap + 23 * 256);
     }
-    g_backdrop = g_under;
-    if (colormap) {
-        const int cx = centreX(), cy = centreY();
-        for (int y = cy - kShade; y <= cy + kShade; ++y)
-            for (int x = cx - kShade; x <= cx + kShade; ++x) {
-                if (x < 0 || x >= SCREENWIDTH || y < 0 || y >= SCREENHEIGHT)
-                    continue;
-                const double d =
-                    std::sqrt(static_cast<double>((x - cx) * (x - cx) + (y - cy) * (y - cy)));
-                if (d >= kShade)
-                    continue;
-                // Colour map rows: 0 full light, 31 darkest; 22 at the middle.
-                const double fall = 1.0 - d / kShade;
-                const int row = static_cast<int>(std::lround(22.0 * fall * fall * (3 - 2 * fall)));
-                byte& pixel = g_backdrop[static_cast<std::size_t>(y) * SCREENWIDTH + x];
-                pixel = colormap[row * 256 + pixel];
-            }
-    }
+    g_black = playpal ? nearest(playpal, 0, 0, 0) : 0;
     // Fire's colours: white-hot, yellow, orange, red, dark red.
     struct Rgb
     {
@@ -124,6 +104,42 @@ void keepFrame()
                             : static_cast<byte>(176 + i);
     }
     g_glow = playpal ? nearest(playpal, 200, 64, 8) : g_fire[3];
+}
+
+// The frame under the wheel, kept the first time it is drawn: the last one
+// shown. A level drawn by the hardware leaves the see-through colour where
+// its 3D view was (no scene comes now): black there. The backdrop: the same,
+// darkened round the wheel by the game's own colour map (as Doom darkens
+// what is far), most at its middle, less and less to its edge, so it blends
+// into the picture.
+void keepFrame()
+{
+    const std::size_t size = static_cast<std::size_t>(SCREENWIDTH) * SCREENHEIGHT;
+    g_under.assign(screens[0], screens[0] + size);
+    if (R_HwShouldRender()) {
+        const byte key = static_cast<byte>(R_HwKey());
+        for (byte& pixel : g_under)
+            if (pixel == key)
+                pixel = g_black;
+    }
+    g_backdrop = g_under;
+    if (!g_shades.empty()) {
+        const int cx = centreX(), cy = centreY();
+        for (int y = cy - kShade; y <= cy + kShade; ++y)
+            for (int x = cx - kShade; x <= cx + kShade; ++x) {
+                if (x < 0 || x >= SCREENWIDTH || y < 0 || y >= SCREENHEIGHT)
+                    continue;
+                const double d =
+                    std::sqrt(static_cast<double>((x - cx) * (x - cx) + (y - cy) * (y - cy)));
+                if (d >= kShade)
+                    continue;
+                // Colour map rows: 0 full light, 31 darkest; 22 at the middle.
+                const double fall = 1.0 - d / kShade;
+                const int row = static_cast<int>(std::lround(22.0 * fall * fall * (3 - 2 * fall)));
+                byte& pixel = g_backdrop[static_cast<std::size_t>(y) * SCREENWIDTH + x];
+                pixel = g_shades[static_cast<std::size_t>(row) * 256 + pixel];
+            }
+    }
 }
 
 // A round spot of that radius (in pixels).
@@ -167,6 +183,12 @@ void I_BusyBegin()
     g_since = now();
     g_drawnAt = 0;
     g_turn = 0;
+    takeColours();
+}
+
+void I_BusyPalette(const std::uint8_t* rgb)
+{
+    g_palette.assign(rgb, rgb + 256 * 3);
 }
 
 void I_BusyTick()
