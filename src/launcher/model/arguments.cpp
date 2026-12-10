@@ -8,8 +8,9 @@ namespace engine::launcher {
 const BotProfile& botOf(const BotList& bots, int bot)
 {
     static const BotProfile kNone{"BOT", 2, ""};
-    return bot >= 1 && bot <= static_cast<int>(bots.size()) ? bots[static_cast<std::size_t>(bot - 1)]
-                                                            : kNone;
+    return bot >= 1 && bot <= static_cast<int>(bots.size())
+               ? bots[static_cast<std::size_t>(bot - 1)]
+               : kNone;
 }
 
 int botSkill(const BotList& bots, int skill, int bot)
@@ -78,8 +79,8 @@ std::vector<std::string> makeNetArguments(const NetSetup& net, const CatalogEntr
         // Joining an empty dedicated server as its controller: what
         // HOST A GAME would host, sent as the game's settings.
         args.insert(args.end(),
-                    {"-connect", setUpServer, "-maxplayers", std::to_string(net.players),
-                     "-skill", std::to_string(net.skill + 1), "-warp"});
+                    {"-connect", setUpServer, "-maxplayers", std::to_string(net.players), "-skill",
+                     std::to_string(net.skill + 1), "-warp"});
         if (e.mode != commercial)
             args.push_back(std::to_string(net.episode));
         args.push_back(std::to_string(net.map));

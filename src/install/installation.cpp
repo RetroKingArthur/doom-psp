@@ -3,7 +3,7 @@
 
 #include "game/d_player.h"
 #include "game/m_misc.h"
-#include "validation/validation.h"
+#include "launcher/arguments.h"
 #include "platform/Platform.h"
 #include "sys/i_system.h"
 
@@ -34,24 +34,9 @@ std::string readAll(const std::string& path)
     return text;
 }
 
-// One option of doomargs.txt: "# option" (switched off) or "option", then
-// what it does from the 32nd column (the next line when the option is
-// longer).
-std::string option(const std::string& text, const char* does, bool on = false)
-{
-    std::string line = (on ? "" : "# ") + text;
-    line += line.size() < 31 ? std::string(31 - line.size(), ' ') : "\n#" + std::string(30, ' ');
-    return line + does + "\n";
-}
-
 } // namespace
 
 // --- Where things are ----------------------------------------------------------------
-
-std::string Installation::argsFile()
-{
-    return files().programDirectory() + "doomargs.txt";
-}
 
 std::string Installation::settingsFile()
 {
@@ -99,27 +84,6 @@ std::string Installation::recordsFolder()
 }
 
 // --- The defaults --------------------------------------------------------------------
-
-std::string Installation::argsTemplate()
-{
-    std::string text = "# DOOM for PSP: the arguments read at every start (the PSP has no command\n"
-                       "# line). To use an option, remove the # before it; to stop using one, put\n"
-                       "# a # before it (the rest of a line after a # is ignored). Arguments are\n"
-                       "# separated by spaces or new lines, so names cannot hold spaces. Delete\n"
-                       "# this file for a fresh one.\n";
-    // The options the validation lists for it, under their headings.
-    const char* section = nullptr;
-    for (const Validation::Option& o : Validation::options()) {
-        if (!o.section)
-            continue;
-        if (!section || std::strcmp(section, o.section) != 0) {
-            section = o.section;
-            text += std::string("\n# ") + section + ":\n";
-        }
-        text += option(o.example, o.about, o.on);
-    }
-    return text;
-}
 
 const char* Installation::defaultBots()
 {
@@ -238,22 +202,11 @@ void Installation::checkFiles()
     ensure(files().saveDirectory());
     upgrade();
 
-    const std::string args = argsFile();
-    if (!ensure(args, argsTemplate)) {
-        // An older build's file: the master server added (switched on, as
-        // a new one has it). One switched off (behind a #) stays off.
-        std::string text = readAll(args);
-        if (!text.empty() && text.find("-masterserver") == std::string::npos) {
-            if (text.back() != '\n')
-                text += '\n';
-            const Validation::Option& master = *Validation::option("-masterserver");
-            text += "\n# Added by a newer DOOM for PSP (a # before it: no internet games):\n" +
-                    option(master.example, master.about, true);
-            if (M_WriteFile(args.c_str(), text.data(), static_cast<int>(text.size()))) {
-                ++created_;
-                I_Printf("install: added -masterserver to %s\n", args.c_str());
-            }
-        }
+    // doomargs.txt (launcher/arguments: its place and format): written if
+    // missing; an older one given -masterserver.
+    if (!ensure(L_ArgsFile(), L_ArgsTemplate) && L_AddMasterServer()) {
+        ++created_;
+        I_Printf("install: added -masterserver to %s\n", L_ArgsFile().c_str());
     }
 
     // The servers saved: none, or the addresses an older version kept
