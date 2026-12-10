@@ -258,8 +258,8 @@ void PspSystem::stopAnimation()
 
 void PspSystem::exit()
 {
+    finishBackground(); // (a file half written: finished first; the wheel turning)
     stopAnimation();
-    finishBackground(); // (a file half written: finished first)
     flushLog();
     logFile_.reset();
     sceKernelExitGame();
@@ -268,8 +268,8 @@ void PspSystem::exit()
 
 void PspSystem::restart()
 {
+    finishBackground(); // (a file half written: finished first; the wheel turning)
     stopAnimation();
-    finishBackground(); // (a file half written: finished first)
     log(("restart: loading " + executablePath_ + "\n").c_str());
     flushLog();
     logFile_.reset();

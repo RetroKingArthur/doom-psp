@@ -32,10 +32,15 @@ constexpr std::size_t kListReserve = 16 * 1024;
 //   [0x000000) draw buffer    512*272*4 (32-bit colour)
 //   [0x088000) display buffer 512*272*4
 //   [0x110000) depth buffer   512*272*2 (used by the 3D renderer)
+//   [0x154000) kept frame     512*272*4 (the melt's: what was on the screen)
+//   [0x1dc000) free, to 0x200000
 constexpr unsigned kFrameBytes = GuContext::kBufferWidth * GuContext::kScreenHeight * 4;
+constexpr unsigned kDepthBytes = GuContext::kBufferWidth * GuContext::kScreenHeight * 2;
 void* const kDrawBuffer = reinterpret_cast<void*>(0);
 void* const kDispBuffer = reinterpret_cast<void*>(kFrameBytes);
 void* const kDepthBuffer = reinterpret_cast<void*>(2 * kFrameBytes);
+void* const kKeptBuffer = reinterpret_cast<void*>(2 * kFrameBytes + kDepthBytes);
+static_assert(2 * kFrameBytes + kDepthBytes + kFrameBytes <= 0x200000, "VRAM: 2 MiB");
 
 } // namespace
 
@@ -164,6 +169,16 @@ void GuContext::endFrame()
     frameOpen_ = false;
     sceGuFinish();
     sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
+}
+
+void* GuContext::shownBuffer() const
+{
+    return drawBuffer_ == kDrawBuffer ? kDispBuffer : kDrawBuffer;
+}
+
+void* GuContext::keptBuffer()
+{
+    return kKeptBuffer;
 }
 
 void GuContext::swap(bool vsync)

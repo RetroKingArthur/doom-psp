@@ -31,5 +31,8 @@ enum class BusyLook
 void I_BusyBegin(BusyLook look = BusyLook::Delayed);
 void I_BusyTick();
 void I_BusyEnd();
+// A melt (BusyLook::Melt) seen through, the wheel left turning (before a
+// restart: the program starts again on the wheel). Drawn by ticks: nothing.
+void I_BusyWaitMelt();
 
 } // namespace engine
