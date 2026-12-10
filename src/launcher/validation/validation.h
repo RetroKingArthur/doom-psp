@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Validation: every value the game starts with, checked before it is used.
-// Not part of the engine (src/validation, beside src/engine); the start-up
-// runs it after the installation, before the launcher's screens and the
-// game.
+// The launcher's (src/launcher/validation): its start-up runs it after the
+// installation, before the launcher's screens and the game.
 //
 // - The arguments (the command line's, then doomargs.txt's): each option
 //   the game knows has its rules here (what follows it, a number's range).
@@ -14,7 +13,7 @@
 //   when it has only some values.
 // Each change is logged ("validation: ..."): what was wrong, what is used.
 //
-// The options' table is also doomargs.txt's: the installation writes the
+// The options' table is also doomargs.txt's: launcher/arguments writes the
 // file from the options listed here (their section, example and words), so
 // the file and the rules cannot differ.
 //
@@ -28,6 +27,10 @@ namespace engine {
 class Validation
 {
 public:
+    // Chocolate Doom's master server, which lists the internet's public
+    // games: -masterserver's default (doomargs.txt has it switched on).
+    static constexpr const char* kDefaultMasterServer = "master.chocolate-doom.org:2342";
+
     // What follows an option.
     enum class Value
     {

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "validation/validation.h"
+#include "launcher/validation/validation.h"
 
 #include "game/m_misc.h"
-#include "install/installation.h"
 #include "net/net_connection.h"
 #include "net/net_structs.h"
 #include "sys/i_system.h"
@@ -122,8 +121,7 @@ const std::vector<Validation::Option>& Validation::options()
         const std::string port = std::to_string(kNetDefaultPort);
         const std::string timeout = std::to_string(NetConnection::kTimeoutMs / 1000);
         // (Kept for the program's life: the examples' texts.)
-        static const std::string master =
-            std::string("-masterserver ") + Installation::kDefaultMasterServer;
+        static const std::string master = std::string("-masterserver ") + kDefaultMasterServer;
         static const std::string portExample = "-port " + port;
         static const std::string timeoutExample = "-nettimeout " + timeout;
         return std::vector<Option>{

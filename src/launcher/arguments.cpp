@@ -2,12 +2,73 @@
 #include "launcher/arguments.h"
 
 #include "core/m_argv.h"
-#include "install/installation.h"
+#include "game/m_misc.h"
 #include "platform/Platform.h"
 #include "sys/i_system.h"
-#include "validation/validation.h"
+#include "launcher/validation/validation.h"
+
+#include <cstring>
 
 namespace engine {
+
+namespace {
+
+// One option of doomargs.txt: "# option" (switched off) or "option", then
+// what it does from the 32nd column (the next line when the option is
+// longer).
+std::string option(const std::string& text, const char* does, bool on = false)
+{
+    std::string line = (on ? "" : "# ") + text;
+    line += line.size() < 31 ? std::string(31 - line.size(), ' ') : "\n#" + std::string(30, ' ');
+    return line + does + "\n";
+}
+
+} // namespace
+
+std::string L_ArgsFile()
+{
+    return platform::fileSystem().programDirectory() + "doomargs.txt";
+}
+
+std::string L_ArgsTemplate()
+{
+    std::string text = "# DOOM for PSP: the arguments read at every start (the PSP has no command\n"
+                       "# line). To use an option, remove the # before it; to stop using one, put\n"
+                       "# a # before it (the rest of a line after a # is ignored). Arguments are\n"
+                       "# separated by spaces or new lines, so names cannot hold spaces. Delete\n"
+                       "# this file for a fresh one.\n";
+    // The options the validation lists for it, under their headings.
+    const char* section = nullptr;
+    for (const Validation::Option& o : Validation::options()) {
+        if (!o.section)
+            continue;
+        if (!section || std::strcmp(section, o.section) != 0) {
+            section = o.section;
+            text += std::string("\n# ") + section + ":\n";
+        }
+        text += option(o.example, o.about, o.on);
+    }
+    return text;
+}
+
+bool L_AddMasterServer()
+{
+    const std::string path = L_ArgsFile();
+    std::string text;
+    if (auto file = platform::fileSystem().open(path, platform::File::Mode::Read)) {
+        text.resize(static_cast<std::size_t>(file->size()));
+        if (!file->readExact(text.data(), text.size()))
+            text.clear();
+    }
+    if (text.empty() || text.find("-masterserver") != std::string::npos)
+        return false;
+    if (text.back() != '\n')
+        text += '\n';
+    const Validation::Option& master = *Validation::option("-masterserver");
+    text += "\n# Added by a newer DOOM for PSP (a # before it: no internet games):\n" +
+            option(master.example, master.about, true);
+    return M_WriteFile(path.c_str(), text.data(), static_cast<int>(text.size()));
+}
 //
 // Arguments file
 //
@@ -75,7 +136,7 @@ void L_ReadArguments()
         else
             storage.emplace_back(myargv[i]);
     }
-    appendArgsFrom(Installation::argsFile(), storage);
+    appendArgsFrom(L_ArgsFile(), storage);
     // Each checked before any is used (out of range: brought into it; no
     // value: dropped).
     Validation().checkArguments(storage);

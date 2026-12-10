@@ -3,8 +3,8 @@
 // The start-up, the launcher's: everything before the game, so it starts
 // from a state known to be valid.
 //   1. the installation: installs, or moves an older install's files; else
-//      nothing (src/install);
-//   2. the arguments read (arguments.h) and checked (src/validation);
+//      nothing (install/);
+//   2. the arguments read (arguments.h) and checked (validation/);
 //   3. the settings loaded, completed (the installation) and checked (the
 //      validation);
 //   4. the launcher's screens (launcher.h): what to play, unless -iwad

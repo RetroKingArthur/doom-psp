@@ -2,8 +2,7 @@
 //
 // The installation: what the game keeps on the storage, above the
 // platform's file system (which only gives the folders and does the file
-// operations). Not part of the engine (src/install, beside src/engine): the
-// engine's start-up runs it. It knows
+// operations). The launcher's (src/launcher/install): its start-up runs it. It knows
 // - where each of the game's files and folders is (the rest of the game asks
 //   it, never building those paths itself);
 // - their defaults: every file and folder a start needs, written from them
@@ -16,9 +15,9 @@
 // entry in checkFiles (tools/freshtest.sh then checks it too: it deletes
 // each file the first start created and expects it back).
 //
-// The defaults live here, not in the code that uses them: the network
-// layer, for one, knows no master server; it uses the one doomargs.txt
-// gives (-masterserver), written there by checkFiles.
+// The defaults live here, not in the code that uses them. doomargs.txt is
+// launcher/arguments' (its place and format); the installation only has it
+// written when missing, or completed.
 //
 #pragma once
 
@@ -30,12 +29,7 @@ namespace engine {
 class Installation
 {
 public:
-    // Chocolate Doom's master server, which lists the internet's public
-    // games: doomargs.txt's -masterserver as first written.
-    static constexpr const char* kDefaultMasterServer = "master.chocolate-doom.org:2342";
-
     // Where things are. Folders end with '/'.
-    static std::string argsFile();      // doomargs.txt, beside the program
     static std::string settingsFile();  // default.cfg (-config: another)
     static std::string serversFile();   // servers.txt: ONLINE's saved servers
     static std::string botsFile();      // bots.txt: CUSTOMIZATION: BOTS
@@ -57,7 +51,6 @@ public:
     void checkSettings();
 
     // The defaults of the files as first written.
-    static std::string argsTemplate();     // every option; all but the master off (#)
     static const char* defaultBots();      // the launcher's three bots
     static const char* defaultQuickChat(); // Doom's own messages
 

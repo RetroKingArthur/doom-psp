@@ -1,0 +1,406 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The launcher: GAME DETAILS: how a game starts (skill, level, a saved game), the
+// levels finished.
+//
+#include "launcher/launcher_class.h"
+
+namespace engine::launcher {
+
+auto Launcher::openDetails() -> void
+{
+    screen_ = Screen::GameDetails;
+    if (start_.key != entry().key) {
+        start_ = StartSetup{entry().key};
+        startRow_ = 0;
+        detailsPage_ = 0;
+    }
+    finished_ = DR_Read(cacheName(entry()));
+    cacheBytes_ = DC_GameBytes(cacheName(entry()));
+    cacheLevels_ = R_HwKeptLevels(cacheName(entry()));
+}
+
+auto Launcher::scanSaves(const CatalogEntry& e) -> void
+{
+    if (savesScanned_ && savesOf_ == e.saveId)
+        return;
+    platform::saveStorage().setGame(e.saveId, e.title);
+    for (int slot = 0; slot < SAVESLOTS; ++slot) {
+        SavedSlot& saved = saves_[static_cast<std::size_t>(slot)];
+        std::vector<std::uint8_t> data;
+        saved.used = platform::saveStorage().read(slot, data) &&
+                     G_ReadSaveSummary(data.data(), data.size(), saved.summary);
+    }
+    savesOf_ = e.saveId;
+    savesScanned_ = true;
+    I_Printf("launcher: saves of %s read\n", e.title.c_str());
+}
+
+auto Launcher::savedGameName(const CatalogEntry& e, int slot) const -> std::string
+{
+    const SaveSummary& summary = saves_[static_cast<std::size_t>(slot)].summary;
+    char map[16];
+    if (e.mode == commercial)
+        std::snprintf(map, sizeof(map), "MAP%02d", summary.map);
+    else
+        std::snprintf(map, sizeof(map), "E%dM%d", summary.episode, summary.map);
+    return std::string(map) + ": " + summary.description; // (drawn in capitals)
+}
+
+auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> void
+{
+    const CatalogEntry& e = entry();
+    // Its pages, L/R: the one shown gold and underlined.
+    static constexpr const char* kPages[] = {"GAME DETAILS", "LEVELS FINISHED"};
+    constexpr int kPageGap = 24;
+    int x = (SCREENWIDTH - textWidth(look, kPages[0]) - kPageGap - textWidth(look, kPages[1])) / 2;
+    for (int page = 0; page < 2; ++page) {
+        const bool shown = page == detailsPage_;
+        const int width = textWidth(look, kPages[page]);
+        drawText(look, x, 6, kPages[page], shown ? look.gold : look.grey);
+        if (shown)
+            for (int ux = x; ux < x + width; ++ux)
+                screens[0][(6 + 9) * SCREENWIDTH + ux] = look.whiteIndex;
+        x += width + kPageGap;
+    }
+    const byte* pal = look.playpal.data();
+    const int shoulder = V_ButtonAdvance(V_ButtonChar(PadGlyph::L), true) - 1;
+    V_DrawButton(4, 6, V_ButtonChar(PadGlyph::L), pal, true);
+    V_DrawButton(SCREENWIDTH - 4 - shoulder, 6, V_ButtonChar(PadGlyph::R), pal, true);
+    const std::string title = fit(look, e.title, SCREENWIDTH - 24);
+    drawText(look, (SCREENWIDTH - textWidth(look, title)) / 2, kTabsTop, title, look.white);
+    if (detailsPage_ == 1) {
+        drawLevelsFinished(look, e);
+        return;
+    }
+
+    const std::string& dataDir = platform::fileSystem().dataDirectory();
+    auto shortPath = [&dataDir](const std::string& path) {
+        return path.compare(0, dataDir.size(), dataDir) == 0 ? path.substr(dataDir.size()) : path;
+    };
+    auto list = [&shortPath](const std::vector<std::string>& paths) {
+        std::string text;
+        for (const std::string& path : paths) {
+            std::string name = shortPath(path);
+            name = name.substr(name.find_last_of('/') + 1);
+            text += (text.empty() ? "" : ", ") + name;
+        }
+        return text;
+    };
+    char map[16];
+    if (e.mode == commercial)
+        std::snprintf(map, sizeof(map), "MAP%02d", e.firstMap);
+    else
+        std::snprintf(map, sizeof(map), "E%dM%d", e.firstEpisode, e.firstMap);
+
+    std::vector<std::pair<const char*, std::string>> rows;
+    if (!e.version.empty())
+        rows.emplace_back("VERSION", e.version);
+    // (ABOUT: what it runs on, its version: not the file's name again)
+    if (!e.detail.empty() && strcasecmp(e.detail.c_str(), list({e.iwad}).c_str()) != 0)
+        rows.emplace_back("ABOUT", e.detail);
+    if (!e.iwad.empty())
+        rows.emplace_back("GAME FILE", shortPath(e.iwad));
+    if (!e.files.empty())
+        rows.emplace_back("MOD FILES", list(e.files));
+    if (!e.dehFiles.empty())
+        rows.emplace_back("PATCHES", list(e.dehFiles));
+    rows.emplace_back("STATUS", e.needs             ? D_DescribeNeeds(e.needs)
+                                : e.key == playing_ ? "CURRENTLY PLAYING"
+                                                    : "READY TO PLAY");
+    // (What starting it and its levels kept, to load faster: D_Cache.)
+    char cached[40] = "NOTHING";
+    if (cacheBytes_ > 0)
+        std::snprintf(cached, sizeof cached, "%.1f MB",
+                      static_cast<double>(cacheBytes_) / (1024.0 * 1024.0));
+    if (cacheBytes_ > 0 && cacheLevels_ > 0)
+        std::snprintf(cached + std::strlen(cached), sizeof cached - std::strlen(cached),
+                      ", %d LEVEL%s", cacheLevels_, cacheLevels_ == 1 ? "" : "S");
+    rows.emplace_back("CACHE", cached);
+    int y = kListTop;
+    for (const auto& [label, value] : rows) {
+        drawText(look, 28, y, label, nullptr);
+        const int x = 28 + 80;
+        const bool warn = e.needs && std::string(label) == "STATUS";
+        drawText(look, x, y, fit(look, value, SCREENWIDTH - 12 - x), warn ? look.gold : look.white);
+        y += kRowHeight;
+    }
+    // How PLAY starts it: chosen here, played from here only.
+    std::string startNote;
+    if (!e.needs) {
+        y += kRowHeight / 2;
+        const std::vector<StartRow> starts = startRows();
+        // (The values past the longest label: ALL WEAPONS is wider
+        // than the column above.)
+        int x = 28 + 80;
+        for (const char* label : kStartLabels)
+            x = std::max(x, 28 + textWidth(look, label) + 8);
+        for (int i = 0; i < static_cast<int>(starts.size()); ++i) {
+            const StartRow row = starts[static_cast<std::size_t>(i)];
+            const bool selected = i == startRow_;
+            if (selected)
+                drawText(look, 18, y, ">", look.white);
+            drawText(look, 28, y, kStartLabels[row], selected ? look.white : nullptr);
+            drawText(look, x, y, fit(look, "< " + startValue(e, row) + " >", SCREENWIDTH - 12 - x),
+                     selected ? look.white : look.grey);
+            y += kRowHeight;
+        }
+        const StartRow row = starts[static_cast<std::size_t>(startRow_)];
+        startNote =
+            row == kStartLevel && start_.level == 0    ? std::string("NEW GAME STARTS ON ") + map
+            : row == kStartLevel || row == kStartSkill ? "STARTS THERE AT ONCE (PLAYED FROM HERE)"
+                                                       : "CHEATS: PLAYED FROM HERE, ALONE";
+    }
+    const std::string note = preparing_ ? "STARTING TO MAKE THE CACHE..." : startNote;
+    drawFooter(look, {note,
+                      preparing_ ? Tone::Gold : Tone::Grey,
+                      // (No CHANGE: the footer has no room, and the
+                      // values' < > say it.)
+                      {{PadGlyph::Square, e.needs ? "" : "HOST"},
+                       {PadGlyph::Triangle, e.needs ? "" : "CACHE"},
+                       {V_BackButton(), "BACK"},
+                       {PadGlyph::Start, e.needs ? "" : "PLAY"}}});
+}
+
+auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> void
+{
+    const auto total = static_cast<int>(e.maps.size());
+    auto finishedOf = [this, &e](int skill) {
+        const auto& done = finished_[static_cast<std::size_t>(skill)];
+        return static_cast<int>(
+            std::count_if(e.maps.begin(), e.maps.end(), [&done](const std::string& m) {
+                return std::find(done.begin(), done.end(), m) != done.end();
+            }));
+    };
+    int valueX = 28 + 80;
+    for (const char* name : kSkillNames)
+        valueX = std::max(valueX, 28 + textWidth(look, name) + 12);
+    int y = kListTop;
+    for (int skill = 0; skill < kRecordSkills; ++skill) {
+        const bool selected = skill == finishedSkill_;
+        if (selected)
+            drawText(look, 18, y, ">", look.white);
+        drawText(look, 28, y, kSkillNames[skill], selected ? look.white : nullptr);
+        const int done = finishedOf(skill);
+        const std::string value = done == 0 ? "NONE"
+                                  : done == total
+                                      ? "ALL " + std::to_string(total)
+                                      : std::to_string(done) + " OF " + std::to_string(total);
+        drawText(look, valueX, y, value,
+                 done == total && total > 0 ? look.gold
+                 : selected                 ? look.white
+                                            : look.grey);
+        y += kRowHeight;
+    }
+    // The chosen skill's levels: a row an episode ("E1" and its maps'
+    // numbers), or eight a row ("MAP" and theirs).
+    y += kRowHeight / 2;
+    const auto& done = finished_[static_cast<std::size_t>(finishedSkill_)];
+    const bool episodes = !e.maps.empty() && e.maps.front()[0] == 'E';
+    const int columns = episodes ? 9 : 8;
+    const int labelWidth = textWidth(look, episodes ? "E9" : "MAP") + 10;
+    const int stride = (SCREENWIDTH - 2 * 28 - labelWidth) / columns;
+    int column = columns;
+    char episode = 0;
+    for (const std::string& map : e.maps) {
+        const bool newEpisode = episodes && map[1] != episode;
+        if (column == columns || newEpisode) {
+            if (episode)
+                y += kRowHeight;
+            column = 0;
+            if (y > kFooterTop - kRowHeight)
+                break; // (more than fit)
+            drawText(look, 28, y, episodes ? map.substr(0, 2) : "MAP", nullptr);
+        }
+        episode = map[1];
+        const bool finished = std::find(done.begin(), done.end(), map) != done.end();
+        drawText(look, 28 + labelWidth + column * stride, y, map.substr(3),
+                 finished ? look.white : look.grey);
+        ++column;
+    }
+    if (e.maps.empty())
+        drawText(look, 28, y, "NO LEVELS", look.grey);
+    drawFooter(look, {"LEVEL SELECT AND CHEATS DO NOT COUNT",
+                      Tone::Grey,
+                      {{V_ConfirmButton(), e.needs ? "" : "PLAY"}, {V_BackButton(), "BACK"}}});
+}
+
+auto Launcher::startRows() const -> std::vector<StartRow>
+{
+    if (start_.level == 0)
+        return {kStartLevel, kStartGod, kStartArsenal, kStartAmmo, kStartNoclip};
+    return {kStartLevel, kStartSkill, kStartGod, kStartArsenal, kStartAmmo, kStartNoclip};
+}
+
+auto Launcher::startLevels(const CatalogEntry& e) const -> int
+{
+    return e.mode == commercial ? 32 : lastEpisode(e) * 9;
+}
+
+auto Launcher::changeStart(StartRow row, int turn) -> void
+{
+    const CatalogEntry& e = entry();
+    switch (row) {
+    case kStartLevel: {
+        // From TITLE SCREEN, the level NEW GAME starts on first.
+        const int count = startLevels(e) + 1;
+        const int first = e.mode == commercial ? e.firstMap : (e.firstEpisode - 1) * 9 + e.firstMap;
+        start_.level = start_.level == 0 && turn > 0
+                           ? std::clamp(first, 1, count - 1)
+                           : ((start_.level + turn) % count + count) % count;
+        break;
+    }
+    case kStartSkill:
+        start_.skill = ((start_.skill + turn) % 5 + 5) % 5;
+        break;
+    case kStartGod:
+        start_.god = !start_.god;
+        break;
+    case kStartArsenal:
+        start_.arsenal = !start_.arsenal;
+        break;
+    case kStartAmmo:
+        start_.ammo = !start_.ammo;
+        break;
+    case kStartNoclip:
+        start_.noclip = !start_.noclip;
+        break;
+    }
+}
+
+auto Launcher::startValue(const CatalogEntry& e, StartRow row) const -> std::string
+{
+    char name[16];
+    switch (row) {
+    case kStartLevel:
+        if (start_.level == 0)
+            return "TITLE SCREEN";
+        if (e.mode == commercial)
+            std::snprintf(name, sizeof(name), "MAP%02d", start_.level);
+        else
+            std::snprintf(name, sizeof(name), "E%dM%d", (start_.level - 1) / 9 + 1,
+                          (start_.level - 1) % 9 + 1);
+        return name;
+    case kStartSkill:
+        return kSkillNames[start_.skill];
+    case kStartGod:
+        return start_.god ? "ON" : "OFF";
+    case kStartArsenal:
+        return start_.arsenal ? "ON" : "OFF";
+    case kStartAmmo:
+        return start_.ammo ? "ON" : "OFF";
+    case kStartNoclip:
+        return start_.noclip ? "ON" : "OFF";
+    }
+    return "";
+}
+
+auto Launcher::startArguments(const CatalogEntry& e) const -> std::vector<std::string>
+{
+    return makeStartArguments(start_, e);
+}
+
+auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
+{
+    const std::string heading = "GAME DETAILS";
+    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    const NetFound* g = detailsGame();
+    if (!g) {
+        drawText(look, 28, kListTop, "THIS GAME IS NO LONGER WAITING", look.gold);
+        drawText(look, 28, kListTop + kRowHeight, "(IT STARTED, OR ITS HOST LEFT)", look.grey);
+        drawFooter(look, {"", Tone::Grey, {{V_BackButton(), "BACK"}}});
+        return;
+    }
+    const CatalogEntry* mine = entryForFound(*g);
+    const std::string title = fit(look, g->info.title, SCREENWIDTH - 24);
+    drawText(look, (SCREENWIDTH - textWidth(look, title)) / 2, kTabsTop, title, look.white);
+    // A Chocolate Doom server says only which game: its host sets the
+    // rest as the game starts.
+    const std::string setByHost = "SET BY ITS HOST";
+    const std::string where = g->address.empty() ? "NEARBY (AD-HOC)" : g->address;
+    const std::pair<const char*, std::string> rows[] = {
+        {"YOUR GAME", mine ? mine->title + (mine->version.empty() ? "" : " (" + mine->version + ")")
+                           : "NOT INSTALLED"},
+        {"MODE", g->chocolate ? setByHost : kModeNames[std::clamp(g->info.mode, 0, 2)]},
+        {"SKILL", g->chocolate ? setByHost : kSkillNames[std::clamp(g->info.skill, 0, 4)]},
+        {"START MAP", g->chocolate ? setByHost : foundMap(g->info)},
+        {"SAVED GAME", g->chocolate    ? setByHost
+                       : g->info.saved ? "CONTINUES \"" + upperCase(g->info.savedName) + "\""
+                                       : "NEW GAME"},
+        {"PLAYERS", std::to_string(g->joined) + " OF UP TO " + std::to_string(g->players)},
+        {"HOST", g->chocolate
+                     ? upperCase(g->version) + ", " + where
+                     : (g->info.host.empty() ? std::string() : g->info.host + ", ") + where},
+        {"PING", g->ping > 0 ? std::to_string(g->ping) + " MS" : "-"},
+    };
+    int y = kListTop;
+    for (const auto& [label, value] : rows) {
+        drawText(look, 28, y, label, nullptr);
+        const int x = 28 + 80;
+        drawText(look, x, y, fit(look, value, SCREENWIDTH - 12 - x),
+                 !mine && std::string(label) == "YOUR GAME" ? nullptr : look.white);
+        y += kRowHeight;
+    }
+    const bool risky = mine && !playsOriginalRules(*g);
+    const std::string note = !savedNote_.empty() ? savedNote_
+                             : g->chocolate && !g->protocolKnown
+                                 ? "TOO OLD TO JOIN (BEFORE CHOCOLATE DOOM 3.0)"
+                             : risky ? "MAY GO OUT OF SYNC: " + portOf(*g) + " PLAYS ITS OWN RULES"
+                             : mine  ? "YOU HAVE THIS GAME"
+                                     : "NOT INSTALLED HERE: CANNOT BE JOINED";
+    const bool canStart = mine != nullptr || emptyServer(*g);
+    drawFooter(look, {note,
+                      (mine && !risky) || !savedNote_.empty() ? Tone::Grey : Tone::Warn,
+                      {{PadGlyph::Square, g->address.empty() ? "" : "SAVE SERVER"},
+                       {V_BackButton(), "BACK"},
+                       {PadGlyph::Start, "PLAY", {}, !canStart}}});
+}
+
+// Screen::GameDetails's buttons.
+auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
+{
+    // A game's DETAILS: START plays it (Cross not: pressed twice
+    // from the list, it would start the game), Square hosts
+    // it (HOST A GAME: a network game, or offline with bots),
+    // Triangle makes its CACHE (what is kept already and still
+    // of these files skipped, what changed made again; never
+    // cleared: the LIMIT lets the oldest go). (Cross prepared
+    // the cache once: pressed twice from the list to play, it
+    // prepared instead. Triangle is not BACK here.)
+    // Up/down: LEVEL, SKILL and the cheats, left/right
+    // changing them (for this game, played from here only).
+    if (in.down(platform::PadButton::LShoulder) || in.down(platform::PadButton::RShoulder)) {
+        detailsPage_ = 1 - detailsPage_;
+        sound("DSPSTOP");
+    }
+    if (detailsPage_ == 1) {
+        // LEVELS FINISHED: up/down, the skill shown.
+        finishedSkill_ = std::clamp(finishedSkill_ + in.upDown, 0, kRecordSkills - 1);
+    } else if (!entry().needs) {
+        const std::vector<StartRow> rows = startRows();
+        startRow_ = std::clamp(startRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
+        const int turn = in.down(platform::PadButton::Right)  ? 1
+                         : in.down(platform::PadButton::Left) ? -1
+                                                              : 0;
+        if (turn) {
+            changeStart(rows[static_cast<std::size_t>(startRow_)], turn);
+            startRow_ = std::min(startRow_, static_cast<int>(startRows().size()) - 1);
+            sound("DSSTNMOV");
+        }
+    }
+    if (in.down(in.cancel)) {
+        screen_ = Screen::List;
+    } else if (in.down(platform::PadButton::Start) && !entry().needs) {
+        netArgs_ = startArguments(entry());
+        showStarting(entry());
+        return &entry();
+    } else if (in.down(platform::PadButton::North) && !entry().needs && detailsPage_ == 0) {
+        return &prepare(&entry());
+    } else if (in.down(platform::PadButton::West) && !entry().needs) {
+        openMultiplayer(true);
+        sound("DSPISTOL");
+    }
+    return nullptr;
+}
+
+} // namespace engine::launcher

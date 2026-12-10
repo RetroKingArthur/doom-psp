@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/d_player.h"
 
-#include "install/installation.h"
+#include "launcher/install/installation.h"
 #include "game/m_misc.h"
 #include "game/m_settings.h"
 #include "platform/Platform.h"

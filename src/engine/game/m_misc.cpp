@@ -35,7 +35,7 @@
 
 #include "core/doomdef.h"
 
-#include "install/installation.h"
+#include "launcher/install/installation.h"
 #include "core/z_zone.h"
 
 #include "core/m_swap.h"

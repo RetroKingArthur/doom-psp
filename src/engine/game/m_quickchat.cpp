@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/m_quickchat.h"
 
-#include "install/installation.h"
+#include "launcher/install/installation.h"
 #include "game/d_player.h"
 #include "game/m_misc.h"
 #include "platform/Platform.h"
