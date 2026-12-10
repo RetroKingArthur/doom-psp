@@ -78,6 +78,7 @@
 
 
 #include "game/d_main.h"
+#include "game/d_cache.h"
 #include <cmath>
 #include "core/m_json.h"
 #include "render/r_hw.h"
@@ -1035,6 +1036,7 @@ void D_DoomMain()
     I_Printf("ST_Init: Init status bar.\n");
     ST_Init();
     AM_Init();
+    DC_FlushUsed(); // (the start's tables read from the cache: ORDER.TXT once)
     I_BusyEnd();
 
     // The launcher's CACHE: its levels, then back to the launcher.

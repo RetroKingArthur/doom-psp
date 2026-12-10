@@ -177,6 +177,11 @@ private:
     char kind_[4] = {};
 };
 
+// The files read since the last time moved to the end of ORDER.TXT (the
+// most recently used, the last to go past the LIMIT), together: as a level
+// or the game's start is loaded, not once a file read.
+void DC_FlushUsed();
+
 // The background write CacheWriter handed over (if any), finished: waited
 // for, a failure said and its file removed. Before what it borrows goes.
 void DC_FinishWrites();
