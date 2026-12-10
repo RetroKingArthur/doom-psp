@@ -3,6 +3,7 @@
 // The launcher: its WADs scanned (launcher/model/wad_scan) as it starts.
 //
 #include "launcher/launcher_class.h"
+#include "launcher/loader.h"
 
 namespace engine::launcher {
 
@@ -17,7 +18,9 @@ auto Launcher::scanWads() -> void
             paths.push_back(e->iwad);
             paths.insert(paths.end(), e->files.begin(), e->files.end());
         }
-    wads_.scan(paths);
+    wads_.scan(paths, [](int done, int total) {
+        L_Loader().show(Loader::Stage::ReadingSongs, done, total);
+    });
 }
 
 } // namespace engine::launcher

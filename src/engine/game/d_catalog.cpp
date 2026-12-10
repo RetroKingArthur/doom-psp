@@ -213,6 +213,8 @@ const char* familyName(Family f)
 class Builder
 {
 public:
+    explicit Builder(CatalogProgress progress) : progress_(std::move(progress)) {}
+
     std::vector<CatalogGroup> build()
     {
         collect();
@@ -278,7 +280,14 @@ private:
     // unpack: rerelease/dosdoom/base/doom2/DOOM2.WAD).
     void collect()
     {
+        // The files listed first (quick: no file read), then each read, so
+        // progress can tell how many of how many.
         walk("", 0);
+        for (std::size_t i = 0; i < files_.size(); ++i) {
+            consider(files_[i].first, files_[i].second);
+            if (progress_)
+                progress_(static_cast<int>(i + 1), static_cast<int>(files_.size()));
+        }
         std::sort(found_.begin(), found_.end(),
                   [](const Found& a, const Found& b) { return lower(a.rel) < lower(b.rel); });
     }
@@ -290,7 +299,7 @@ private:
             std::string rel = folder;
             rel += name;
             if (name.back() != '/')
-                consider(rel, folder);
+                files_.emplace_back(rel, folder);
             else if (depth < 4)
                 walk(rel, depth + 1);
         }
@@ -625,6 +634,9 @@ private:
     std::vector<Game> games_;
     std::map<std::string, std::vector<CatalogEntry>> groups_;
     std::map<std::string, int> versions_; // a game's (by key): 0 original, 1 BFG, 2 2024
+
+    CatalogProgress progress_;
+    std::vector<std::pair<std::string, std::string>> files_; // (path, its folder), as found
 };
 
 } // namespace
@@ -687,9 +699,9 @@ WadScan D_ScanWad(const std::string& path)
     return w;
 }
 
-std::vector<CatalogGroup> D_BuildCatalog()
+std::vector<CatalogGroup> D_BuildCatalog(const CatalogProgress& progress)
 {
-    return Builder().build();
+    return Builder(progress).build();
 }
 
 std::string D_DescribeNeeds(unsigned needs)

@@ -12,12 +12,15 @@
 #include "launcher/install/installation.h"
 #include "launcher/arguments.h"
 #include "launcher/launcher.h"
+#include "launcher/loader.h"
 #include "platform/Platform.h"
 #include "render/v_video.h"
 #include "sys/i_system.h"
 #include "launcher/validation/validation.h"
 
 namespace engine {
+
+using launcher::L_Loader;
 
 namespace {
 
@@ -27,7 +30,11 @@ Launch choose()
     Launch launch;
     if (M_CheckParm("-iwad"))
         return launch;
-    const std::vector<CatalogGroup> catalog = D_BuildCatalog();
+    // The loading screen, until the launcher's first frame.
+    using Stage = launcher::Loader::Stage;
+    L_Loader().show(Stage::FindingGames);
+    const std::vector<CatalogGroup> catalog = D_BuildCatalog(
+        [](int done, int total) { L_Loader().show(Stage::FindingGames, done, total); });
     if (!D_CatalogPlayable(catalog))
         return launch; // D_IdentifyGame says what is missing
     std::vector<std::string> netArgs;

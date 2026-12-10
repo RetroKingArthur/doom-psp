@@ -35,3 +35,11 @@ Each section is a pull request; its lines are its commits.
 - Launcher model: what a launch is given (launcher/model/arguments)
 - doomargs.txt: one owner, launcher/arguments
 - Launcher: the installation and the validation under it (launcher/install, launcher/validation)
+
+## Loading screen and loading wheel
+
+- Launcher: a loading screen, saying what is happening
+- Loading screen: in a Doom game's look, as the launcher is
+- Loading screen: its own Doom-like look, a bar from 0 to 100
+- A wheel turning while the game loads (sys/i_busy)
+- Loading wheel: in the middle, embers in fire's colours, blending in

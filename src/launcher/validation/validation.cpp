@@ -193,6 +193,8 @@ const std::vector<Validation::Option>& Validation::options()
             {"-blockmap", Value::None},
             {"-psp1000", Value::None},
             {"-reserve", Value::Number, 0, 65536},
+            {"-loadershot", Value::Number, 1, 1000},
+            {"-busyshot", Value::Number, 1, 1000},
         };
     }();
     return list;

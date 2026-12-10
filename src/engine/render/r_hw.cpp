@@ -5,6 +5,7 @@
 //
 #include "game/d_cache.h"
 #include "render/r_hw.h"
+#include "sys/i_busy.h"
 #include "render/r_boom.h"
 
 #include "core/doomstat.h"
@@ -701,6 +702,7 @@ void splitOnGrid(const DPolygon& polygon, bool alongX)
 
 void buildSubsector(int num, const DPolygon& bspPolygon)
 {
+    I_BusyTick(); // (a big level takes seconds: the wheel turns)
     const subsector_t& sub = P_Level().subsectors[num];
     static DPolygon polygon;
     static DPolygon clipped;
@@ -2560,6 +2562,7 @@ void R_HwLevelLoaded()
     for (int tex = 1; tex < static_cast<int>(textures.size()) && room(); ++tex)
         if (textures[tex]) {
             wallImage(tex);
+            I_BusyTick();
             ++images;
             ++parts[0].images;
         }
@@ -2567,6 +2570,7 @@ void R_HwLevelLoaded()
     for (int flat = 0; flat < static_cast<int>(flats.size()) && room(); ++flat)
         if (flats[flat] && flat != R_Data().skyflatnum) {
             flatImageOf(flat);
+            I_BusyTick();
             ++images;
             ++parts[1].images;
         }
@@ -2581,6 +2585,7 @@ void R_HwLevelLoaded()
         for (int f = 0; f < def.numframes; ++f)
             for (int r = 0; r < (def.spriteframes[f].rotate ? 8 : 1); ++r) {
                 spriteImage(def.spriteframes[f].lump[r]);
+                I_BusyTick();
                 ++images;
                 ++parts[2].images;
             }
@@ -2822,6 +2827,11 @@ void R_HwRedrawScene(player_t* player)
 const byte* R_HwKeyRemap()
 {
     return g_keyRemap;
+}
+
+int R_HwKey()
+{
+    return g_key;
 }
 
 } // namespace engine

@@ -10,6 +10,7 @@
 #include "launcher/bindings.h"
 #include "launcher/choice.h"
 #include "launcher/launcher_class.h"
+#include "launcher/loader.h"
 #include "launcher/look.h"
 #include "launcher/rows.h"
 #include "launcher/wad_reader.h"
@@ -130,12 +131,15 @@ auto Launcher::run() -> const CatalogEntry&
     I_InitGraphics();
     // Sound from the start (SETTINGS: MUSIC, SOUNDS); left running for
     // the game.
+    L_Loader().show(Loader::Stage::StartingSound);
     I_StartLauncherAudio();
+    L_Loader().show(Loader::Stage::ReadingSongs);
     playMusic();
     // Every WAD checked once, as the launcher starts (scan.cache: what is
     // unchanged is not read again): songs, fonts and the games'
     // fingerprints, which ONLINE and hosting then take as they are.
     scanWads();
+    L_Loader().show(Loader::Stage::Ready); // (100%: the launcher next)
     // CACHE ALL GAMES: the next game waiting, its cache made at once.
     for (std::string key = DC_NextPrepare(); !key.empty(); key = DC_NextPrepare())
         if (const CatalogEntry* next = findEntry(key); next && !next->needs)
@@ -521,6 +525,7 @@ const CatalogEntry& D_RunLauncher(const std::vector<CatalogGroup>& catalog,
                                   std::vector<std::string>& netArgs)
 {
     static std::unique_ptr<Launcher> launcher;
+    L_Loader().show(Loader::Stage::PreparingLauncher);
     launcher = std::make_unique<Launcher>(catalog);
     const CatalogEntry& chosen = launcher->run();
     I_StopLauncherAudio(); // (the game's music takes over)
