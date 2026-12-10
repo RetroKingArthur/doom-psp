@@ -213,7 +213,7 @@ const char* familyName(Family f)
 class Builder
 {
 public:
-    explicit Builder(const std::function<void(int)>& progress) : progress_(progress) {}
+    explicit Builder(CatalogProgress progress) : progress_(std::move(progress)) {}
 
     std::vector<CatalogGroup> build()
     {
@@ -317,7 +317,8 @@ private:
             return;
         WadScan scan = D_ScanWad(platform::fileSystem().dataDirectory() + rel);
         if (progress_)
-            progress_(++wadsRead_);
+            progress_(++wadsRead_, scan.path,
+                      scan.valid && scan.iwad && scan.doomData && !scan.maps.empty());
         if (!scan.valid)
             return;
         // The same file from another release (the 2024 re-release ships the
@@ -630,7 +631,7 @@ private:
     std::map<std::string, std::vector<CatalogEntry>> groups_;
     std::map<std::string, int> versions_; // a game's (by key): 0 original, 1 BFG, 2 2024
 
-    std::function<void(int)> progress_;
+    CatalogProgress progress_;
     int wadsRead_ = 0;
 };
 
@@ -694,7 +695,7 @@ WadScan D_ScanWad(const std::string& path)
     return w;
 }
 
-std::vector<CatalogGroup> D_BuildCatalog(const std::function<void(int)>& progress)
+std::vector<CatalogGroup> D_BuildCatalog(const CatalogProgress& progress)
 {
     return Builder(progress).build();
 }

@@ -12,6 +12,7 @@
 #include "install/installation.h"
 #include "launcher/arguments.h"
 #include "launcher/launcher.h"
+#include "launcher/choice.h"
 #include "launcher/loader.h"
 #include "platform/Platform.h"
 #include "render/v_video.h"
@@ -30,10 +31,25 @@ Launch choose()
     Launch launch;
     if (M_CheckParm("-iwad"))
         return launch;
-    // (The loading screen: what happens until the launcher's first frame.)
+    // The loading screen, until the launcher's first frame: in the look of
+    // the game played last (CURRENTLY PLAYING, else the last chosen) if it is
+    // still there, else of the first Doom game found.
+    for (const std::string& key :
+         {launcher::keyIn(launcher::playingPath()), launcher::rememberedKey()})
+        if (key.rfind("game:", 0) == 0) {
+            const std::string iwad = platform::fileSystem().dataDirectory() + key.substr(5);
+            if (platform::fileSystem().exists(iwad)) {
+                L_Loader().useGame(iwad);
+                break;
+            }
+        }
     L_Loader().show("FINDING YOUR GAMES");
     const std::vector<CatalogGroup> catalog =
-        D_BuildCatalog([](int wads) { L_Loader().show("FINDING YOUR GAMES", wads); });
+        D_BuildCatalog([](int wads, const std::string& path, bool doomGame) {
+            if (doomGame)
+                L_Loader().useGame(path);
+            L_Loader().show("FINDING YOUR GAMES", wads);
+        });
     if (!D_CatalogPlayable(catalog))
         return launch; // D_IdentifyGame says what is missing
     std::vector<std::string> netArgs;
