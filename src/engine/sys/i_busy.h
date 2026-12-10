@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Something slow under way (a level loading, the game's start): a small
-// wheel turning in the screen's bottom-right corner, over the last frame
-// shown, so the game is not taken for hung. Shown only once the work has
-// taken a third of a second (a quick load shows nothing), turned every
-// 66 ms while it goes on.
+// Something slow under way (a level loading, the game's start): a wheel of
+// embers turning in the middle of the screen, over the last frame shown
+// (darkened round it, blending in), so the game is not taken for hung.
+// Shown only once the work has taken a third of a second (a quick load
+// shows nothing), turned every 66 ms while it goes on.
 //
 // I_BusyBegin and I_BusyEnd around the work; I_BusyTick often within it
 // (cheap: a look at the clock, mostly). Nested Begin/End pairs count as one.
