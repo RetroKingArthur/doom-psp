@@ -123,6 +123,7 @@ struct Settings
     int joy_turn_sensitivity = 100; // percent
     int joy_move_sensitivity = 100; // percent
     int always_run = 1;
+    int joy_stick_mode = 0; // STICK: 0 MOVE + TURN, 1 MOVE + STRAFE, 2 OFF (M_StickName)
 
     // Chat macros (multiplayer)
     const char* chat_macros[10] = {
@@ -149,6 +150,25 @@ inline Settings& M_EditSettings()
 inline bool M_ShowFps()
 {
     return M_Settings().debug_options && M_Settings().video_show_fps;
+}
+
+// STICK's choices (joy_stick_mode): what the analog stick's left and
+// right do (up and down walk), or nothing.
+constexpr int kStickMoveTurn = 0;
+constexpr int kStickMoveStrafe = 1;
+constexpr int kStickOff = 2;
+constexpr int kStickChoices = 3;
+inline const char* M_StickName(int mode)
+{
+    static const char* const kNames[kStickChoices] = {"MOVE + TURN", "MOVE + STRAFE", "OFF"};
+    return kNames[mode >= 0 && mode < kStickChoices ? mode : 0];
+}
+// The same, short (the game's menu, in its big letters: the stick always
+// walks).
+inline const char* M_StickShortName(int mode)
+{
+    static const char* const kNames[kStickChoices] = {"TURN", "STRAFE", "OFF"};
+    return kNames[mode >= 0 && mode < kStickChoices ? mode : 0];
 }
 
 // CROSSHAIR's choices (video_crosshair): OFF, then its colours.

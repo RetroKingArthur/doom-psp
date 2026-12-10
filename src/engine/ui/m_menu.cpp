@@ -381,6 +381,7 @@ static void M_ToLauncher()
 enum
 {
     psp_alwaysrun,
+    psp_stick,
     psp_turnspeed,
     psp_movespeed,
     psp_aspect,
@@ -395,6 +396,13 @@ enum
 static void M_ToggleAlwaysRun(int choice)
 {
     M_EditSettings().always_run = !M_EditSettings().always_run;
+}
+
+static void M_ChangeStick(int choice)
+{
+    // MOVE + TURN, MOVE + STRAFE, OFF, round.
+    M_EditSettings().joy_stick_mode =
+        (M_Settings().joy_stick_mode + (choice ? 1 : kStickChoices - 1)) % kStickChoices;
 }
 
 static void M_StepPercent(int& value, int choice)
@@ -461,14 +469,16 @@ static void M_ToggleFps(int choice)
 static void M_DrawPspSettings();
 
 static menuitem_t PspMenu[] = {
-    {2, "", M_ToggleAlwaysRun, 'r', "ALWAYS RUN"}, {2, "", M_ChangeTurnSpeed, 't', "TURN SPEED"},
-    {2, "", M_ChangeMoveSpeed, 'm', "MOVE SPEED"}, {2, "", M_ToggleAspect, 'a', "SCREEN"},
-    {2, "", M_ToggleSmooth, 's', "SMOOTHING"},     {2, "", M_ToggleRenderer, 'h', "RENDERER"},
-    {2, "", M_ChangeCrosshair, 'c', "CROSSHAIR"},  {2, "", M_ToggleFps, 'f', "FPS COUNTER"},
-    {2, "", M_ChangeHwTest, 'x', "HW TEST"},
+    {2, "", M_ToggleAlwaysRun, 'r', "ALWAYS RUN"}, {2, "", M_ChangeStick, 'k', "STICK"},
+    {2, "", M_ChangeTurnSpeed, 't', "TURN SPEED"}, {2, "", M_ChangeMoveSpeed, 'm', "MOVE SPEED"},
+    {2, "", M_ToggleAspect, 'a', "SCREEN"},        {2, "", M_ToggleSmooth, 's', "SMOOTHING"},
+    {2, "", M_ToggleRenderer, 'h', "RENDERER"},    {2, "", M_ChangeCrosshair, 'c', "CROSSHAIR"},
+    {2, "", M_ToggleFps, 'f', "FPS COUNTER"},      {2, "", M_ChangeHwTest, 'x', "HW TEST"},
 };
 
-static menu_t PspDef = {psp_end, &OptionsDef, PspMenu, M_DrawPspSettings, 36, 44, 0};
+// (From y 36: its ten rows, the debug options' too, fit above the screen's
+// foot.)
+static menu_t PspDef = {psp_end, &OptionsDef, PspMenu, M_DrawPspSettings, 36, 36, 0};
 
 static void M_DrawPspSettings()
 {
@@ -478,6 +488,7 @@ static void M_DrawPspSettings()
     auto row = [](int item) { return PspDef.y + LINEHEIGHT * item + 1; };
 
     M_WriteValue(row(psp_alwaysrun), M_Settings().always_run ? "ON" : "OFF");
+    M_WriteValue(row(psp_stick), M_StickShortName(M_Settings().joy_stick_mode));
     snprintf(value, sizeof(value), "%d%%", M_Settings().joy_turn_sensitivity);
     M_WriteValue(row(psp_turnspeed), value);
     snprintf(value, sizeof(value), "%d%%", M_Settings().joy_move_sensitivity);

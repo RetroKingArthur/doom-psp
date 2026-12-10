@@ -302,6 +302,16 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     else
         tspeed = speed;
 
+    // The stick (STICK, joy_stick_mode): up and down walk; left and right
+    // turn (MOVE + TURN) or strafe (MOVE + STRAFE), the strafe button
+    // swapping the two; OFF, nothing.
+    const int stickMode = M_Settings().joy_stick_mode;
+    const int stickX = stickMode == kStickOff ? 0 : joyxmove;
+    const int stickY = stickMode == kStickOff ? 0 : joyymove;
+    const bool stickStrafes = (stickMode == kStickMoveStrafe) != (strafe != 0);
+    // TURN SPEED: the buttons' turning too (100%: Doom's own).
+    const int keyTurn = angleturn[tspeed] * M_Settings().joy_turn_sensitivity / 100;
+
     // let movement keys cancel each other out
     if (strafe) {
         if (gamekeydown[M_Settings().key_right]) {
@@ -312,17 +322,18 @@ void G_BuildTiccmd(ticcmd_t* cmd)
             //	I_Printf ("strafe left\n");
             side -= sidemove[speed];
         }
-        side += G_AnalogAxis(joyxmove, sidemove[speed], M_Settings().joy_move_sensitivity);
-
     } else {
         if (gamekeydown[M_Settings().key_right])
-            cmd->angleturn -= angleturn[tspeed];
+            cmd->angleturn -= keyTurn;
         if (gamekeydown[M_Settings().key_left])
-            cmd->angleturn += angleturn[tspeed];
+            cmd->angleturn += keyTurn;
+    }
+    if (stickStrafes) {
+        side += G_AnalogAxis(stickX, sidemove[speed], M_Settings().joy_move_sensitivity);
+    } else {
         // Analog turning uses a squared response curve: precise aiming near
         // the centre, full speed at the rim.
-        cmd->angleturn -=
-            G_AnalogTurn(joyxmove, angleturn[speed], M_Settings().joy_turn_sensitivity);
+        cmd->angleturn -= G_AnalogTurn(stickX, angleturn[speed], M_Settings().joy_turn_sensitivity);
     }
 
     if (gamekeydown[M_Settings().key_up]) {
@@ -333,7 +344,7 @@ void G_BuildTiccmd(ticcmd_t* cmd)
         // I_Printf ("down\n");
         forward -= forwardmove[speed];
     }
-    forward -= G_AnalogAxis(joyymove, forwardmove[speed], M_Settings().joy_move_sensitivity);
+    forward -= G_AnalogAxis(stickY, forwardmove[speed], M_Settings().joy_move_sensitivity);
     if (gamekeydown[M_Settings().key_straferight])
         side += sidemove[speed];
     if (gamekeydown[M_Settings().key_strafeleft])

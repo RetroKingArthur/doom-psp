@@ -70,7 +70,7 @@ auto Launcher::drawHelp(const Look& look) -> void
         lines.emplace_back(button(PadGlyph::Up) + button(PadGlyph::Down) + button(PadGlyph::Left) +
                                button(PadGlyph::Right) + "  AS THE STICK (MOVE, TURN)",
                            look.grey);
-        const int preset = presetOf(M_Settings().pad_bindings);
+        const int preset = presetOf();
         lines.emplace_back("", nullptr);
         lines.emplace_back(std::string("PRESET: ") +
                                (preset < 0 ? "CUSTOM (YOUR OWN)"
