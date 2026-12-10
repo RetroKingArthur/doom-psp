@@ -213,6 +213,8 @@ const char* familyName(Family f)
 class Builder
 {
 public:
+    explicit Builder(const std::function<void(int)>& progress) : progress_(progress) {}
+
     std::vector<CatalogGroup> build()
     {
         collect();
@@ -314,6 +316,8 @@ private:
         if (!endsWith(rel, ".wad") || isSupportFile(baseName(rel)))
             return;
         WadScan scan = D_ScanWad(platform::fileSystem().dataDirectory() + rel);
+        if (progress_)
+            progress_(++wadsRead_);
         if (!scan.valid)
             return;
         // The same file from another release (the 2024 re-release ships the
@@ -625,6 +629,9 @@ private:
     std::vector<Game> games_;
     std::map<std::string, std::vector<CatalogEntry>> groups_;
     std::map<std::string, int> versions_; // a game's (by key): 0 original, 1 BFG, 2 2024
+
+    std::function<void(int)> progress_;
+    int wadsRead_ = 0;
 };
 
 } // namespace
@@ -687,9 +694,9 @@ WadScan D_ScanWad(const std::string& path)
     return w;
 }
 
-std::vector<CatalogGroup> D_BuildCatalog()
+std::vector<CatalogGroup> D_BuildCatalog(const std::function<void(int)>& progress)
 {
-    return Builder().build();
+    return Builder(progress).build();
 }
 
 std::string D_DescribeNeeds(unsigned needs)

@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -39,8 +40,10 @@ class WadScan
 {
 public:
     bool done() const { return done_; }
-    // The WADs (whole paths), each once: scanned (once).
-    void scan(const std::vector<std::string>& paths);
+    // The WADs (whole paths), each once: scanned (once). progress: told
+    // how many of them are done, of how many.
+    void scan(const std::vector<std::string>& paths,
+              const std::function<void(int, int)>& progress = {});
     // Those with songs (each set of songs once), those with a font (under
     // the data directory).
     const std::vector<MusicWad>& musicWads() const { return musicWads_; }

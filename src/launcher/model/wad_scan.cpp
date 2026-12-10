@@ -28,7 +28,8 @@ std::string upperName(const std::string& path)
     return name;
 }
 
-void WadScan::scan(const std::vector<std::string>& paths)
+void WadScan::scan(const std::vector<std::string>& paths,
+                   const std::function<void(int, int)>& progress)
 {
     if (done_)
         return;
@@ -38,45 +39,45 @@ void WadScan::scan(const std::vector<std::string>& paths)
     bool changed = false;
     std::vector<std::string> seen, seenRel;
     std::vector<std::uint32_t> songSets, fonts; // each once
-    {
-        for (const std::string& path : paths) {
-            if (path.empty() || std::find(seen.begin(), seen.end(), path) != seen.end())
-                continue;
-            seen.push_back(path);
-            const std::string rel =
-                path.compare(0, dir.size(), dir) == 0 ? path.substr(dir.size()) : path;
-            seenRel.push_back(rel);
-            // Known and unchanged: from the cache; else read.
-            ScannedWad& scanned = cache[rel];
-            const std::string identity = WadReader::identity(path);
-            if (identity.empty() || scanned.identity != identity) {
-                WadReader reader(path);
-                scanned.identity = identity;
-                scanned.songs = reader.names("D_");
-                scanned.music = reader.musicHash();
-                scanned.font = reader.fontHash();
-                scanned.fingerprint = 0; // (read again, below)
-                changed = true;
-            }
-            // Its part of the games' fingerprints (ONLINE finds the
-            // games hosts play by them): kept, so a search reads no
-            // WAD it knows.
-            if (scanned.fingerprint == 0) {
-                scanned.fingerprint = D_WadFingerprint(path);
-                changed = true;
-            } else {
-                D_KnowWadFingerprint(path, scanned.fingerprint);
-            }
-            if (scanned.music &&
-                std::find(songSets.begin(), songSets.end(), scanned.music) == songSets.end()) {
-                songSets.push_back(scanned.music);
-                musicWads_.push_back({rel, scanned.songs});
-            }
-            if (scanned.font &&
-                std::find(fonts.begin(), fonts.end(), scanned.font) == fonts.end()) {
-                fonts.push_back(scanned.font);
-                fontWads_.push_back(rel);
-            }
+    int done = 0;
+    for (const std::string& path : paths) {
+        if (progress)
+            progress(done++, static_cast<int>(paths.size()));
+        if (path.empty() || std::find(seen.begin(), seen.end(), path) != seen.end())
+            continue;
+        seen.push_back(path);
+        const std::string rel =
+            path.compare(0, dir.size(), dir) == 0 ? path.substr(dir.size()) : path;
+        seenRel.push_back(rel);
+        // Known and unchanged: from the cache; else read.
+        ScannedWad& scanned = cache[rel];
+        const std::string identity = WadReader::identity(path);
+        if (identity.empty() || scanned.identity != identity) {
+            WadReader reader(path);
+            scanned.identity = identity;
+            scanned.songs = reader.names("D_");
+            scanned.music = reader.musicHash();
+            scanned.font = reader.fontHash();
+            scanned.fingerprint = 0; // (read again, below)
+            changed = true;
+        }
+        // Its part of the games' fingerprints (ONLINE finds the
+        // games hosts play by them): kept, so a search reads no
+        // WAD it knows.
+        if (scanned.fingerprint == 0) {
+            scanned.fingerprint = D_WadFingerprint(path);
+            changed = true;
+        } else {
+            D_KnowWadFingerprint(path, scanned.fingerprint);
+        }
+        if (scanned.music &&
+            std::find(songSets.begin(), songSets.end(), scanned.music) == songSets.end()) {
+            songSets.push_back(scanned.music);
+            musicWads_.push_back({rel, scanned.songs});
+        }
+        if (scanned.font && std::find(fonts.begin(), fonts.end(), scanned.font) == fonts.end()) {
+            fonts.push_back(scanned.font);
+            fontWads_.push_back(rel);
         }
     }
     // WADs no longer there: forgotten.
