@@ -129,6 +129,12 @@ Launcher::Launcher(const std::vector<CatalogGroup>& catalog)
 auto Launcher::run() -> const CatalogEntry&
 {
     I_InitGraphics();
+    // CACHE ALL GAMES: the next game waiting, its cache made at once,
+    // before the launcher's sound and the WADs' scan (a cache run needs
+    // neither: each game is a restart, this the most of it).
+    for (std::string key = DC_NextPrepare(); !key.empty(); key = DC_NextPrepare())
+        if (const CatalogEntry* next = findEntry(key); next && !next->needs)
+            return prepare(next);
     // Sound from the start (SETTINGS: MUSIC, SOUNDS); left running for
     // the game.
     L_Loader().show(Loader::Stage::StartingSound);
@@ -140,10 +146,6 @@ auto Launcher::run() -> const CatalogEntry&
     // fingerprints, which ONLINE and hosting then take as they are.
     scanWads();
     L_Loader().show(Loader::Stage::Ready); // (100%: the launcher next)
-    // CACHE ALL GAMES: the next game waiting, its cache made at once.
-    for (std::string key = DC_NextPrepare(); !key.empty(); key = DC_NextPrepare())
-        if (const CatalogEntry* next = findEntry(key); next && !next->needs)
-            return prepare(next);
     const bool crossConfirms = platform::input().confirmButton() == platform::ConfirmButton::South;
     const auto confirm = crossConfirms ? platform::PadButton::South : platform::PadButton::East;
     const auto cancel = crossConfirms ? platform::PadButton::East : platform::PadButton::South;

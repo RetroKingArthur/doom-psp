@@ -13,7 +13,9 @@ auto Launcher::cacheName(const CatalogEntry& e) -> std::string
 
 auto Launcher::prepare(const CatalogEntry* chosen) -> const CatalogEntry&
 {
-    netArgs_ = {"-precache"};
+    // (Without sound: the levels' geometry needs none, and a big game's
+    // sounds take long to load.)
+    netArgs_ = {"-precache", "-nosound"};
     I_Printf("launcher: preparing the cache of %s\n", chosen->title.c_str());
     I_FlushLog(); // (on the Memory Stick before the game starts: if it stops, seen)
     sound("DSPISTOL");
