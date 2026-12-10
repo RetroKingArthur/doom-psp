@@ -386,6 +386,7 @@ enum
     psp_aspect,
     psp_smooth,
     psp_renderer,
+    psp_crosshair,
     psp_fps,     // the debug options, last: hidden unless the launcher's
     psp_hw_test, // SETTINGS allow them
     psp_end
@@ -433,6 +434,13 @@ static void M_ToggleSmooth(int choice)
     I_ApplyVideoOptions();
 }
 
+static void M_ChangeCrosshair(int choice)
+{
+    // OFF, then its colours, round.
+    M_EditSettings().video_crosshair =
+        (M_Settings().video_crosshair + (choice ? 1 : kCrosshairChoices - 1)) % kCrosshairChoices;
+}
+
 static void M_ToggleRenderer(int choice)
 {
     M_EditSettings().video_hardware = !M_EditSettings().video_hardware;
@@ -456,7 +464,8 @@ static menuitem_t PspMenu[] = {
     {2, "", M_ToggleAlwaysRun, 'r', "ALWAYS RUN"}, {2, "", M_ChangeTurnSpeed, 't', "TURN SPEED"},
     {2, "", M_ChangeMoveSpeed, 'm', "MOVE SPEED"}, {2, "", M_ToggleAspect, 'a', "SCREEN"},
     {2, "", M_ToggleSmooth, 's', "SMOOTHING"},     {2, "", M_ToggleRenderer, 'h', "RENDERER"},
-    {2, "", M_ToggleFps, 'f', "FPS COUNTER"},      {2, "", M_ChangeHwTest, 'x', "HW TEST"},
+    {2, "", M_ChangeCrosshair, 'c', "CROSSHAIR"},  {2, "", M_ToggleFps, 'f', "FPS COUNTER"},
+    {2, "", M_ChangeHwTest, 'x', "HW TEST"},
 };
 
 static menu_t PspDef = {psp_end, &OptionsDef, PspMenu, M_DrawPspSettings, 36, 44, 0};
@@ -480,6 +489,7 @@ static void M_DrawPspSettings()
     // stays at SOFTWARE.)
     M_WriteValue(row(psp_renderer),
                  platform::renderer3d() && M_Settings().video_hardware ? "HARDWARE" : "SOFTWARE");
+    M_WriteValue(row(psp_crosshair), M_CrosshairName(M_Settings().video_crosshair));
     if (!M_Settings().debug_options)
         return;
     M_WriteValue(row(psp_fps), M_Settings().video_show_fps ? "ON" : "OFF");

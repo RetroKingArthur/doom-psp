@@ -237,6 +237,7 @@ auto Launcher::drawSettings(const Look& look) -> void
         const std::string rows[kSettingRows][2] = {
             {"SCREEN", kScreens[std::clamp(M_Settings().video_keep_aspect, 0, 2)]},
             {"SMOOTHING", M_Settings().video_smooth ? "ON" : "OFF"},
+            {"CROSSHAIR", M_CrosshairName(M_Settings().video_crosshair)},
             {"MUSIC", M_Settings().launcher_music ? "ON" : "OFF"},
             {"MUSIC FROM", musicName()},
             {"SONG", songName()},
@@ -252,7 +253,7 @@ auto Launcher::drawSettings(const Look& look) -> void
             int first, last;
         };
         static const Section kSections[] = {
-            {"GRAPHICS", kSettingScreen, kSettingSmooth},
+            {"GRAPHICS", kSettingScreen, kSettingCrosshair},
             {"LAUNCHER", kSettingMusicOn, kSettingFont},
             {"DEBUG", kSettingDebug, kSettingLogging},
         };
@@ -272,11 +273,12 @@ auto Launcher::drawSettings(const Look& look) -> void
                          selected ? look.white : look.grey);
                 y += kRowHeight;
             }
-            y += kRowHeight / 2; // (between sections)
+            y += 3; // (between sections; a row more since CROSSHAIR: 3, not 5)
         }
         static const char* const kNotes[kSettingRows] = {
             "WIDE FILLS THE SCREEN, 4:3 AS MADE, FULL STRETCHED",
             "SOFTER PIXELS AS THE PICTURE IS SCALED UP",
+            "A MARK WHERE YOU AIM: OFF, OR ITS COLOUR",
             "MUSIC IN THE LAUNCHER: ON OR OFF",
             "A WAD YOU HAVE WITH SONGS (EACH SET ONCE)",
             "THAT WAD'S SONGS: CHANGING ONE PLAYS IT",
@@ -385,6 +387,10 @@ auto Launcher::handleSettings(const Input& in) -> const CatalogEntry*
             M_EditSettings().video_keep_aspect = kOrder[(at + (turn > 0 ? 1 : 2)) % 3];
         } else if (setting_ == kSettingSmooth)
             M_EditSettings().video_smooth = !M_Settings().video_smooth;
+        else if (setting_ == kSettingCrosshair)
+            M_EditSettings().video_crosshair =
+                (M_Settings().video_crosshair + (turn > 0 ? 1 : kCrosshairChoices - 1)) %
+                kCrosshairChoices;
         else if (setting_ == kSettingMusicOn) {
             M_EditSettings().launcher_music = !M_Settings().launcher_music;
             playMusic();
