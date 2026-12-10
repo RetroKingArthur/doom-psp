@@ -75,10 +75,9 @@ struct CatalogGroup
 };
 
 // Scans the data directory (and four levels of subfolders). Groups
-// with no entries are left out. progress: after each WAD read, told the
-// count read so far, its path, and whether it is a Doom game's IWAD (the
-// launcher's loading screen).
-using CatalogProgress = std::function<void(int wads, const std::string& path, bool doomGame)>;
+// with no entries are left out. progress: after each file looked at, told
+// how many of how many (the launcher's loading screen).
+using CatalogProgress = std::function<void(int done, int total)>;
 std::vector<CatalogGroup> D_BuildCatalog(const CatalogProgress& progress = {});
 
 // What a game is made of, as one number: the WADs in load order (each

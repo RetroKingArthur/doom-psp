@@ -19,7 +19,7 @@ auto Launcher::scanWads() -> void
             paths.insert(paths.end(), e->files.begin(), e->files.end());
         }
     wads_.scan(paths, [](int done, int total) {
-        L_Loader().show("READING SONGS AND FONTS", done, total);
+        L_Loader().show(Loader::Stage::ReadingSongs, done, total);
     });
 }
 
