@@ -297,25 +297,7 @@ auto Launcher::startValue(const CatalogEntry& e, StartRow row) const -> std::str
 
 auto Launcher::startArguments(const CatalogEntry& e) const -> std::vector<std::string>
 {
-    std::vector<std::string> args;
-    if (start_.level > 0) {
-        args.insert(args.end(), {"-skill", std::to_string(start_.skill + 1), "-warp"});
-        if (e.mode == commercial) {
-            args.push_back(std::to_string(start_.level));
-        } else {
-            args.push_back(std::to_string((start_.level - 1) / 9 + 1));
-            args.push_back(std::to_string((start_.level - 1) % 9 + 1));
-        }
-    }
-    if (start_.god)
-        args.emplace_back("-iddqd");
-    if (start_.arsenal)
-        args.emplace_back("-idkfa");
-    if (start_.ammo)
-        args.emplace_back("-infiniteammo");
-    if (start_.noclip)
-        args.emplace_back("-idclip");
-    return args;
+    return makeStartArguments(start_, e);
 }
 
 auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void

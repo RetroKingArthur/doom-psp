@@ -39,46 +39,46 @@ void WadScan::scan(const std::vector<std::string>& paths)
     std::vector<std::string> seen, seenRel;
     std::vector<std::uint32_t> songSets, fonts; // each once
     {
-            for (const std::string& path : paths) {
-                if (path.empty() || std::find(seen.begin(), seen.end(), path) != seen.end())
-                    continue;
-                seen.push_back(path);
-                const std::string rel =
-                    path.compare(0, dir.size(), dir) == 0 ? path.substr(dir.size()) : path;
-                seenRel.push_back(rel);
-                // Known and unchanged: from the cache; else read.
-                ScannedWad& scanned = cache[rel];
-                const std::string identity = WadReader::identity(path);
-                if (identity.empty() || scanned.identity != identity) {
-                    WadReader reader(path);
-                    scanned.identity = identity;
-                    scanned.songs = reader.names("D_");
-                    scanned.music = reader.musicHash();
-                    scanned.font = reader.fontHash();
-                    scanned.fingerprint = 0; // (read again, below)
-                    changed = true;
-                }
-                // Its part of the games' fingerprints (ONLINE finds the
-                // games hosts play by them): kept, so a search reads no
-                // WAD it knows.
-                if (scanned.fingerprint == 0) {
-                    scanned.fingerprint = D_WadFingerprint(path);
-                    changed = true;
-                } else {
-                    D_KnowWadFingerprint(path, scanned.fingerprint);
-                }
-                if (scanned.music &&
-                    std::find(songSets.begin(), songSets.end(), scanned.music) == songSets.end()) {
-                    songSets.push_back(scanned.music);
-                    musicWads_.push_back({rel, scanned.songs});
-                }
-                if (scanned.font &&
-                    std::find(fonts.begin(), fonts.end(), scanned.font) == fonts.end()) {
-                    fonts.push_back(scanned.font);
-                    fontWads_.push_back(rel);
-                }
+        for (const std::string& path : paths) {
+            if (path.empty() || std::find(seen.begin(), seen.end(), path) != seen.end())
+                continue;
+            seen.push_back(path);
+            const std::string rel =
+                path.compare(0, dir.size(), dir) == 0 ? path.substr(dir.size()) : path;
+            seenRel.push_back(rel);
+            // Known and unchanged: from the cache; else read.
+            ScannedWad& scanned = cache[rel];
+            const std::string identity = WadReader::identity(path);
+            if (identity.empty() || scanned.identity != identity) {
+                WadReader reader(path);
+                scanned.identity = identity;
+                scanned.songs = reader.names("D_");
+                scanned.music = reader.musicHash();
+                scanned.font = reader.fontHash();
+                scanned.fingerprint = 0; // (read again, below)
+                changed = true;
+            }
+            // Its part of the games' fingerprints (ONLINE finds the
+            // games hosts play by them): kept, so a search reads no
+            // WAD it knows.
+            if (scanned.fingerprint == 0) {
+                scanned.fingerprint = D_WadFingerprint(path);
+                changed = true;
+            } else {
+                D_KnowWadFingerprint(path, scanned.fingerprint);
+            }
+            if (scanned.music &&
+                std::find(songSets.begin(), songSets.end(), scanned.music) == songSets.end()) {
+                songSets.push_back(scanned.music);
+                musicWads_.push_back({rel, scanned.songs});
+            }
+            if (scanned.font &&
+                std::find(fonts.begin(), fonts.end(), scanned.font) == fonts.end()) {
+                fonts.push_back(scanned.font);
+                fontWads_.push_back(rel);
             }
         }
+    }
     // WADs no longer there: forgotten.
     for (auto it = cache.begin(); it != cache.end();) {
         if (std::find(seenRel.begin(), seenRel.end(), it->first) == seenRel.end()) {

@@ -5,6 +5,7 @@
 //
 #pragma once
 
+#include "launcher/model/arguments.h"
 #include "launcher/model/bots.h"
 #include "launcher/model/servers.h"
 #include "launcher/model/wad_scan.h"
@@ -577,25 +578,6 @@ private:
     // The list; with `loading`, a notice over it that the game is loading.
     void draw(const CatalogEntry* loading);
 
-    struct NetSetup
-    {
-        bool host = true;
-        bool wifi = false;    // or local wireless
-        bool offline = false; // hosting: no network, the bots the others
-        bool listed = false;  // hosting over Wi-Fi: on the master server (off: not asked)
-        int address = 0;      // joining over Wi-Fi: 0 finds one, n the n-th address typed
-        int players = 4;      // the most
-        int mode = 0;         // co-op, deathmatch, altdeath
-        int skill = 2;        // HURT ME PLENTY
-        int episode = 1;
-        int map = 1;
-        // OFFLINE: the bot in each other player's place (0 none, n the n-th
-        // made: CUSTOMIZATION), and how well they play: -1 each its own,
-        // else all at one (0 EASY .. 4 NIGHTMARE).
-        int bots[MAXPLAYERS] = {};
-        int botSkill = -1;
-        int save = -1; // hosting: -1 a new game, else the save slot continued
-    };
     NetSetup net_;
     int netRow_ = 0;
     std::array<SavedSlot, SAVESLOTS> saves_{}; // HOST A GAME's START: the entry's
@@ -610,18 +592,7 @@ private:
     std::int64_t cacheBytes_ = 0; // GAME DETAILS: what its cache holds
     int cacheLevels_ = 0;         // and how many levels' geometry
     bool preparing_ = false;      // CACHE chosen (the game starting)
-    // GAME DETAILS: how PLAY starts the game (for the game it was chosen
-    // for; not kept: each launch starts at the title screen, no cheats).
-    struct StartSetup
-    {
-        std::string key; // the game's (CatalogEntry::key)
-        int level = 0;   // 0: the title screen; else MAPnn, or (episode-1)*9+map
-        int skill = 2;   // HURT ME PLENTY
-        bool god = false;
-        bool arsenal = false;
-        bool ammo = false; // INFINITE AMMO
-        bool noclip = false;
-    };
+    // GAME DETAILS: how PLAY starts the game (StartSetup, model/arguments).
     StartSetup start_;
     int startRow_ = 0;
     // GAME DETAILS' pages (L/R): DETAILS, LEVELS FINISHED (d_records: the
