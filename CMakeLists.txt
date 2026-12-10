@@ -107,6 +107,7 @@ add_executable(doom
     src/platform/psp/PspSaveStorage.cpp
     src/platform/psp/PspSystem.cpp
     src/platform/psp/PspVideo.cpp
+    src/platform/psp/SceIo.cpp
     src/platform/psp/SystemCtrlForUser.S
 )
 target_compile_options(doom PRIVATE -Wall -Wextra)
