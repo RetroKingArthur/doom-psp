@@ -114,6 +114,10 @@ WadScan D_ScanWad(const std::string& path);
 // What tells a file from another without opening it: its size and when it
 // last changed ("" if the platform cannot say). Caches key on it.
 std::string D_FileIdentity(const std::string& path);
+// The same, as the catalogue's last listing of the data directory told it
+// (no call to the platform: a WAD's size and time come with the listing);
+// D_FileIdentity's for a file it did not list.
+std::string D_ListedIdentity(const std::string& path);
 // The last D_BuildCatalog's WADs, and how many of them it read (the rest:
 // unchanged, from catalog.cache).
 struct CatalogCacheUse

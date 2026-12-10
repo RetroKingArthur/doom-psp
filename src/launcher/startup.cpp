@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "launcher/startup.h"
 
+#include <cstdint>
+
 #include "core/info.h"
 #include "core/m_argv.h"
 #include "game/d_autotest.h"
@@ -15,6 +17,7 @@
 #include "launcher/loader.h"
 #include "platform/Platform.h"
 #include "render/v_video.h"
+#include "sys/i_busy.h"
 #include "sys/i_system.h"
 #include "launcher/validation/validation.h"
 
@@ -23,6 +26,14 @@ namespace engine {
 using launcher::L_Loader;
 
 namespace {
+
+// A long read waiting on the Memory Stick: the screen showing the loading
+// (the start's loading screen, or the wheel) moves meanwhile.
+void whileReading()
+{
+    I_BusyTick();
+    L_Loader().keepMoving();
+}
 
 // The launcher's screens: what to play, unless -iwad says.
 Launch choose()
@@ -33,11 +44,13 @@ Launch choose()
     // The loading screen, until the launcher's first frame.
     using Stage = launcher::Loader::Stage;
     L_Loader().show(Stage::FindingGames);
+    const std::uint64_t began = platform::system().microseconds();
     const std::vector<CatalogGroup> catalog = D_BuildCatalog(
         [](int done, int total) { L_Loader().show(Stage::FindingGames, done, total); });
     const CatalogCacheUse use = D_CatalogCacheUse();
-    I_Printf("catalog: %d WADs, %d read, %d unchanged (catalog.cache)\n", use.wads, use.read,
-             use.wads - use.read);
+    I_Printf("catalog: %d WADs, %d read, %d unchanged (catalog.cache), in %d ms\n", use.wads,
+             use.read, use.wads - use.read,
+             static_cast<int>((platform::system().microseconds() - began) / 1000));
     if (!D_CatalogPlayable(catalog))
         return launch; // D_IdentifyGame says what is missing
     std::vector<std::string> netArgs;
@@ -57,6 +70,9 @@ Launch choose()
 
 Launch L_StartUp()
 {
+    // Long reads keep the screen moving (from the loading screen to the
+    // last level's wheel).
+    platform::fileSystem().setReadWait(&whileReading);
     // 1. The installation's files first (doomargs.txt among them: its master
     // server is read with the other arguments).
     Installation installation;

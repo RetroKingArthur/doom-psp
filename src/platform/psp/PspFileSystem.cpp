@@ -4,6 +4,7 @@
 #include "PspSystem.h"
 
 #include <pspiofilemgr.h>
+#include <pspthreadman.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -15,6 +16,23 @@
 namespace psp {
 
 namespace {
+
+// setReadWait's: called while a long read waits, on its thread only.
+void (*g_readWait)() = nullptr;
+SceUID g_readWaitThread = -1;
+
+// A file's time, as modifiedTime gives it (a number growing with the time).
+std::int64_t packedTime(const ScePspDateTime& t)
+{
+    // (Packed in order: year, month, day, hour, minute, second, microsecond.)
+    std::int64_t v = t.year;
+    v = v * 13 + t.month;
+    v = v * 32 + t.day;
+    v = v * 24 + t.hour;
+    v = v * 60 + t.minute;
+    v = v * 60 + t.second;
+    return v * 1000000 + t.microsecond;
+}
 
 // A file that survives sleep/resume: after the console resumes, Memory
 // Stick handles opened before the sleep are dead, so the file reopens itself
@@ -62,8 +80,9 @@ public:
                 continue;
             }
             if (want >= kMaxBlock) {
-                // Large: straight into the destination.
-                const int n = readAt(pos_, out + done, want);
+                // Large: straight into the destination (in the background,
+                // the loading screen moving meanwhile).
+                const int n = readAt(pos_, out + done, want, true);
                 if (n <= 0)
                     break;
                 done += static_cast<std::size_t>(n);
@@ -138,13 +157,27 @@ private:
     static constexpr std::size_t kMaxBlock = 64 * 1024;
 
     // Reads at `at` (the handle's own position is only tracked here).
-    int readAt(SceOff at, void* dst, std::size_t bytes)
+    // `waiting`: a long read, on setReadWait's thread, done in the background
+    // (sceIoReadAsync) with its wait called until it is through.
+    int readAt(SceOff at, void* dst, std::size_t bytes, bool waiting = false)
     {
         if (at != osPos_ && sceIoLseek(fd_, at, PSP_SEEK_SET) != at) {
             osPos_ = -1;
             return -1;
         }
-        const int n = sceIoRead(fd_, dst, static_cast<SceSize>(bytes));
+        int n = -1;
+        if (waiting && g_readWait && sceKernelGetThreadId() == g_readWaitThread &&
+            sceIoReadAsync(fd_, dst, static_cast<SceSize>(bytes)) >= 0) {
+            SceInt64 result = -1;
+            int state = 0;
+            while ((state = sceIoPollAsync(fd_, &result)) == 1) {
+                g_readWait();
+                sceKernelDelayThread(2000); // (the Memory Stick's thread runs)
+            }
+            n = state == 0 ? static_cast<int>(result) : -1;
+        } else {
+            n = sceIoRead(fd_, dst, static_cast<SceSize>(bytes));
+        }
         osPos_ = n > 0 ? at + n : -1;
         return n;
     }
@@ -276,15 +309,7 @@ std::int64_t PspFileSystem::modifiedTime(const std::string& path)
     SceIoStat st{};
     if (sceIoGetstat(path.c_str(), &st) < 0)
         return 0;
-    const ScePspDateTime& t = st.sce_st_mtime;
-    // (Packed in order: year, month, day, hour, minute, second, microsecond.)
-    std::int64_t v = t.year;
-    v = v * 13 + t.month;
-    v = v * 32 + t.day;
-    v = v * 24 + t.hour;
-    v = v * 60 + t.minute;
-    v = v * 60 + t.second;
-    return v * 1000000 + t.microsecond;
+    return packedTime(st.sce_st_mtime);
 }
 
 std::int64_t PspFileSystem::fileSize(const std::string& path)
@@ -327,6 +352,39 @@ std::vector<std::string> PspFileSystem::list(const std::string& path)
     }
     sceIoDclose(dir);
     return entries;
+}
+
+std::vector<platform::FileSystem::Entry> PspFileSystem::listWithSizes(const std::string& path)
+{
+    // (The listing carries each file's size and time: no sceIoGetstat a
+    // file, each a walk down its folders again.)
+    std::vector<Entry> entries;
+    const SceUID dir = sceIoDopen(path.c_str());
+    if (dir < 0)
+        return entries;
+    SceIoDirent entry{};
+    while (sceIoDread(dir, &entry) > 0) {
+        Entry e;
+        e.name = entry.d_name;
+        if (e.name != "." && e.name != "..") {
+            if (FIO_S_ISDIR(entry.d_stat.st_mode)) {
+                e.name.push_back('/');
+            } else {
+                e.size = entry.d_stat.st_size;
+                e.modified = packedTime(entry.d_stat.sce_st_mtime);
+            }
+            entries.push_back(std::move(e));
+        }
+        entry = {};
+    }
+    sceIoDclose(dir);
+    return entries;
+}
+
+void PspFileSystem::setReadWait(void (*wait)())
+{
+    g_readWait = wait;
+    g_readWaitThread = sceKernelGetThreadId();
 }
 
 } // namespace psp
