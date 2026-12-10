@@ -681,6 +681,19 @@ public:
     // for it too.
     virtual void finishBackground() {}
 
+    // Calls `frame` every `periodMs` on a thread of its own, above the
+    // game's priority (a loading screen moving whatever the game is busy
+    // with), until stopAnimation, which waits for a frame being drawn to
+    // end. false: the backend has no such thread (the caller draws its
+    // frames itself).
+    virtual bool startAnimation(void (*frame)(), int periodMs)
+    {
+        (void)frame;
+        (void)periodMs;
+        return false;
+    }
+    virtual void stopAnimation() {}
+
     // Debug log sink. A backend may hold messages in memory (a log file on
     // flash memory is not written line by line during play)...
     virtual void log(const char* message) = 0;

@@ -47,6 +47,8 @@ public:
     [[noreturn]] void restart() override;
     void startBackground(const std::function<void()>& job) override;
     void finishBackground() override;
+    bool startAnimation(void (*frame)(), int periodMs) override;
+    void stopAnimation() override;
 
     // Path of the running EBOOT (argv[0]), for restart().
     void setExecutablePath(const char* path) { executablePath_ = path ? path : ""; }
@@ -82,6 +84,13 @@ private:
     SceUID backgroundThread_ = -1;
     std::function<void()> backgroundJob_;
     static int backgroundEntry(SceSize args, void* argp);
+    // startAnimation's: its thread (-1: none), what it draws, how often,
+    // and whether to stop.
+    SceUID animationThread_ = -1;
+    void (*animationFrame_)() = nullptr;
+    int animationPeriodUs_ = 0;
+    std::atomic<bool> animationStop_{false};
+    static int animationEntry(SceSize args, void* argp);
 };
 
 } // namespace psp
