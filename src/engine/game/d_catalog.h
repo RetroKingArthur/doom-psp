@@ -20,6 +20,7 @@
 #include "core/doomdef.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -74,8 +75,9 @@ struct CatalogGroup
 };
 
 // Scans the data directory (and four levels of subfolders). Groups
-// with no entries are left out.
-std::vector<CatalogGroup> D_BuildCatalog();
+// with no entries are left out. progress: told the count of WADs read so
+// far, after each (the launcher's loading screen).
+std::vector<CatalogGroup> D_BuildCatalog(const std::function<void(int)>& progress = {});
 
 // What a game is made of, as one number: the WADs in load order (each
 // one's lump directory: names and sizes; a file that is no WAD, its name
