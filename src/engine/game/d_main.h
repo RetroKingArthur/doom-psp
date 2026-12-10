@@ -41,6 +41,11 @@ constexpr auto MAXWADFILES = 20;
 //
 void D_DoomMain();
 
+// One option of the arguments file a first start writes (doomargs.txt):
+// "# option", then what it does from the 32nd column (on the next line
+// when the option is longer), and a newline.
+std::string D_ArgsOption(const std::string& option, const char* does);
+
 // What the game loaded (its WADs and patches) as one number: consoles play
 // together only when theirs match (D_FilesFingerprint).
 std::uint32_t D_GameFingerprint();

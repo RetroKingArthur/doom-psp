@@ -57,6 +57,8 @@ namespace {
 constexpr std::uint16_t kDefaultPort = kNetDefaultPort;
 // Silence before the host drops a player (Chocolate Doom's 30 s).
 constexpr std::uint32_t kDropAfterMs = NetConnection::kTimeoutMs;
+// Chocolate Doom's master server, which lists the internet's public games.
+constexpr const char* kDefaultMasterServer = "master.chocolate-doom.org:2342";
 
 // A socket: local wireless or UDP alike, its datagrams counted.
 class SocketTransport final : public NetTransport
@@ -698,12 +700,11 @@ bool parseAddress(platform::Network& network, const std::string& text,
     return network.resolve(host, address);
 }
 
-// Chocolate Doom's master server, which lists the internet's public games
-// (-masterserver: another, as Chocolate Doom's).
+// The master server (-masterserver: another, as Chocolate Doom's).
 std::string masterServerName()
 {
     const int m = M_CheckParm("-masterserver");
-    return m && m < myargc - 1 ? myargv[m + 1] : "master.chocolate-doom.org:2342";
+    return m && m < myargc - 1 ? myargv[m + 1] : kDefaultMasterServer;
 }
 
 // An address on a home network (or this machine): no router between.
@@ -1846,6 +1847,17 @@ patch_t* I_NetPlayerIcon(int player)
         patch = D_IconPatch(icon);
     }
     return reinterpret_cast<patch_t*>(patch.data());
+}
+
+std::string I_NetArgsTemplate()
+{
+    return "# Network (also when hosting or joining from the launcher):\n" +
+           D_ArgsOption(std::string("-masterserver ") + kDefaultMasterServer,
+                        "the internet's list of games (Chocolate Doom's)") +
+           D_ArgsOption("-port " + std::to_string(kDefaultPort),
+                        "the port this PSP hosts games on") +
+           D_ArgsOption("-nettimeout " + std::to_string(kDropAfterMs / 1000),
+                        "seconds of silence before a player is dropped (0: never)");
 }
 
 } // namespace engine
