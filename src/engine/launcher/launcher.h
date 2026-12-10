@@ -5,6 +5,9 @@
 // behind it, and returns what the player chose. The choice is remembered
 // and offered first next time.
 //
+// A module of its own, apart from the game: D_DoomMain runs it (ChooseGame)
+// before any game is loaded, and the game knows nothing of it.
+//
 #pragma once
 
 #include "game/d_catalog.h"
