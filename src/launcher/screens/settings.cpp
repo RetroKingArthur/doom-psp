@@ -323,9 +323,9 @@ auto Launcher::drawSettings(const Look& look) -> void
     const std::string heading = "KEY BINDINGS";
     drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
     constexpr int kTop = 20;
-    constexpr int kStep = 11;
+    constexpr int kStep = 11; // (PRESET, STICK and 12 buttons: the last at 163)
     // PRESET: the one the buttons are, else CUSTOM.
-    const int preset = presetOf(M_Settings().pad_bindings);
+    const int preset = presetOf();
     {
         const bool selected = binding_ == 0;
         if (selected)
@@ -337,9 +337,21 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawText(look, SCREENWIDTH - 12 - textWidth(look, shown), kTop, shown,
                  selected ? look.white : look.gold);
     }
+    {
+        // STICK: what its left and right do.
+        const int y = kTop + kBindingStick * kStep;
+        const bool selected = binding_ == kBindingStick;
+        if (selected)
+            drawText(look, 18, y, ">", look.white);
+        drawText(look, 28, y, "STICK", selected ? look.white : nullptr);
+        const std::string shown =
+            std::string("< ") + M_StickName(M_Settings().joy_stick_mode) + " >";
+        drawText(look, SCREENWIDTH - 12 - textWidth(look, shown), y, shown,
+                 selected ? look.white : look.grey);
+    }
     for (int b = 0; b < platform::kPadButtonCount; ++b) {
-        const int y = kTop + (b + 1) * kStep;
-        const bool selected = b + 1 == binding_;
+        const int y = kTop + (b + kBindingFirstButton) * kStep;
+        const bool selected = b + kBindingFirstButton == binding_;
         if (selected)
             drawText(look, 18, y, ">", look.white);
         const bool fixed = b == kFixedButton;
@@ -358,9 +370,12 @@ auto Launcher::drawSettings(const Look& look) -> void
                  : selected ? look.white
                             : look.grey);
     }
-    const bool fixedRow = binding_ - 1 == kFixedButton;
-    drawFooter(look, {preset < 0 ? std::string("YOUR OWN: A PRESET REPLACES THEM ALL")
-                                 : presets()[static_cast<std::size_t>(preset)].about,
+    const bool fixedRow = binding_ - kBindingFirstButton == kFixedButton;
+    const std::string note = binding_ == kBindingStick
+                                 ? "WHAT ITS LEFT AND RIGHT DO: TURN OR STRAFE"
+                             : preset < 0 ? "YOUR OWN: A PRESET REPLACES THEM ALL"
+                                          : presets()[static_cast<std::size_t>(preset)].about;
+    drawFooter(look, {note,
                       Tone::Grey,
                       {{PadGlyph::LeftRight, fixedRow ? "" : "CHANGE"}, {V_BackButton(), "BACK"}}});
 }

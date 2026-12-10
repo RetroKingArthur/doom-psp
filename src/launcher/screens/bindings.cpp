@@ -30,20 +30,22 @@ auto Launcher::actionName(int key) -> const char*
 // Screen::Bindings's buttons.
 auto Launcher::handleBindings(const Input& in) -> const CatalogEntry*
 {
-    // PRESET (row 0: every button at once), then each button.
-    const int rows = platform::kPadButtonCount + 1;
+    // PRESET (row 0: every button and the stick at once), STICK (row 1),
+    // then each button.
+    const int rows = platform::kPadButtonCount + kBindingFirstButton;
     binding_ = std::clamp(binding_ + in.upDown, 0, rows - 1);
     const int turn = in.down(platform::PadButton::Right)  ? 1
                      : in.down(platform::PadButton::Left) ? -1
                                                           : 0;
-    const int button = binding_ - 1;
+    const int button = binding_ - kBindingFirstButton;
     if (binding_ == 0 && turn) {
         const int count = static_cast<int>(presets().size());
-        const int at = presetOf(M_Settings().pad_bindings);
-        const int next = at < 0 ? (turn > 0 ? 0 : count - 1) : (at + turn + count) % count;
-        const auto& keys = presets()[static_cast<std::size_t>(next)].keys;
-        std::copy(keys.begin(), keys.end(), std::begin(M_EditSettings().pad_bindings));
+        const int at = presetOf();
+        applyPreset(at < 0 ? (turn > 0 ? 0 : count - 1) : (at + turn + count) % count);
         sound("DSSTNMOV");
+    } else if (binding_ == kBindingStick && turn) {
+        M_EditSettings().joy_stick_mode =
+            (M_Settings().joy_stick_mode + turn + kStickChoices) % kStickChoices;
     } else if (button >= 0 && button != kFixedButton && turn) {
         turnBinding(button, turn);
     }

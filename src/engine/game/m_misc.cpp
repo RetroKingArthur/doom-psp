@@ -208,6 +208,7 @@ const IntSetting intSettings[] = {
     {"joy_turn_sensitivity", &M_EditSettings().joy_turn_sensitivity, 100},
     {"joy_move_sensitivity", &M_EditSettings().joy_move_sensitivity, 100},
     {"always_run", &M_EditSettings().always_run, 1},
+    {"joy_stick_mode", &M_EditSettings().joy_stick_mode, 0},
 };
 
 const StringSetting stringSettings[] = {
