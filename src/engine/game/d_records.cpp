@@ -3,6 +3,7 @@
 // The levels finished at each skill (d_records.h).
 #include "game/d_records.h"
 
+#include "install/installation.h"
 #include "game/d_cache.h"
 #include "platform/Platform.h"
 #include "sys/i_system.h"
@@ -18,7 +19,7 @@ std::string g_game = "GAME";
 
 std::string recordsDir()
 {
-    return platform::fileSystem().saveDirectory() + "RECORDS/";
+    return Installation::recordsFolder();
 }
 
 std::string recordsFile(const std::string& game)
@@ -81,7 +82,6 @@ void DR_Finished(int skill, const std::string& map)
         for (const std::string& m : finished[static_cast<std::size_t>(s)])
             text += std::to_string(s + 1) + " " + m + "\n";
     auto& files = platform::fileSystem();
-    files.makeDirectory(recordsDir());
     auto file = files.open(recordsFile(g_game), platform::File::Mode::Write);
     const bool ok = file && file->write(text.data(), text.size()) == text.size();
     I_Printf("records: %s finished at skill %d%s\n", map.c_str(), skill + 1,

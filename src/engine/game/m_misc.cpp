@@ -35,6 +35,7 @@
 
 #include "core/doomdef.h"
 
+#include "install/installation.h"
 #include "core/z_zone.h"
 
 #include "core/m_swap.h"
@@ -297,7 +298,7 @@ void M_LoadDefaults()
         defaultfile = myargv[i + 1];
         I_Printf("\tdefault file: %s\n", defaultfile.c_str());
     } else
-        defaultfile = platform::fileSystem().saveDirectory() + "default.cfg";
+        defaultfile = Installation::settingsFile();
 
     // read the file in, overriding any set defaults
     auto file = platform::fileSystem().open(defaultfile, platform::File::Mode::Read);

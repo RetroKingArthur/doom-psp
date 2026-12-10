@@ -3,6 +3,7 @@
 // The cache on the Memory Stick (d_cache.h).
 #include "game/d_cache.h"
 
+#include "install/installation.h"
 #include "game/m_settings.h"
 #include "core/m_argv.h"
 #include "platform/Platform.h"
@@ -49,7 +50,7 @@ std::string g_game = "GAME"; // its folder (DC_SetGame)
 
 std::string rootDir()
 {
-    return platform::fileSystem().saveDirectory() + "CACHE/";
+    return Installation::cacheFolder();
 }
 
 // The game's folder (CACHE/<game>/); ORDER.TXT names files by it.
@@ -279,11 +280,6 @@ void sweep(std::vector<Entry>& order)
         kept += e.size;
     I_Printf("cache: %d files, %.1f MB\n", static_cast<int>(order.size()),
              static_cast<double>(kept) / (1024.0 * 1024.0));
-    // (Before this store, the geometry had a folder of its own.)
-    const std::string old = files.saveDirectory() + "GEOMETRY/";
-    for (const std::string& f : files.list(old))
-        files.remove(old + f);
-    files.remove(old);
 }
 
 constexpr std::uint64_t kFnvBasis = 14695981039346656037ULL;
@@ -594,8 +590,7 @@ bool CacheWriter::open(std::uint64_t key, const char* kind, std::string label)
     close();
     label_ = std::move(label);
     auto& files = platform::fileSystem();
-    files.makeDirectory(rootDir());
-    files.makeDirectory(cacheDir());
+    files.makeDirectory(cacheDir()); // (CACHE/ itself: the installation's)
     name_ = fileName(key, kind);
     key_ = key;
     std::memcpy(kind_, kind, 3);
@@ -723,7 +718,6 @@ void writePrepare(const std::vector<std::string>& keys)
         files.remove(prepareFile());
         return;
     }
-    files.makeDirectory(rootDir());
     // A line a key. (They once ran together on one line, read back as a
     // single game no entry matched: with more than one game queued,
     // nothing was prepared.)
