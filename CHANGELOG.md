@@ -43,3 +43,8 @@ Each section is a pull request; its lines are its commits.
 - Loading screen: its own Doom-like look, a bar from 0 to 100
 - A wheel turning while the game loads (sys/i_busy)
 - Loading wheel: in the middle, embers in fire's colours, blending in
+
+## Catalogue cache and faster CACHE ALL GAMES
+
+- Catalogue: each WAD's scan kept (catalog.cache), read again only when changed
+- CACHE ALL GAMES: the queue first, cache runs without sound
