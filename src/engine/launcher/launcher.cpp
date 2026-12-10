@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The launcher: see d_launcher.h.
+// The launcher: see launcher.h.
 //
 // Nothing of the game is loaded yet, so it reads what it shows straight
 // from the WAD files: the palette, the dimming colour map, the title
 // picture and the menu font of the selected entry's game.
 //
-#include "game/d_launcher.h"
+#include "launcher/launcher.h"
 
 #include "core/doomdef.h"
 #include "core/m_argv.h"

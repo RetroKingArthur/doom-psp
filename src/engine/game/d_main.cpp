@@ -61,6 +61,7 @@
 #include "ui/m_menu.h"
 
 #include "install/installation.h"
+#include "launcher/launcher.h"
 #include "sys/i_system.h"
 #include "sys/i_sound.h"
 #include "sys/i_video.h"
@@ -83,7 +84,6 @@
 #include "game/d_perf.h"
 #include "game/d_iwad.h"
 #include "game/d_catalog.h"
-#include "game/d_launcher.h"
 #include "game/d_prepare.h"
 #include "game/d_deh.h"
 #include "play/p_mbf.h"
