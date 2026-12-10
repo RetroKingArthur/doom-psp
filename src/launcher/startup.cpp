@@ -6,6 +6,7 @@
 #include "core/info.h"
 #include "core/m_argv.h"
 #include "game/d_autotest.h"
+#include "game/d_cache.h"
 #include "game/d_catalog.h"
 #include "game/d_iwad.h"
 #include "game/d_synclog.h"
@@ -40,8 +41,10 @@ Launch choose()
     Launch launch;
     if (M_CheckParm("-iwad"))
         return launch;
-    // The loading wheel, until the launcher's first frame.
-    L_Loader().begin();
+    // The loading wheel, until the launcher's first frame; not when CACHE ALL
+    // GAMES goes on with its next game (its progress screen shows that).
+    if (DC_PrepareLeft() == 0)
+        L_Loader().begin();
     const std::uint64_t began = platform::system().microseconds();
     const std::vector<CatalogGroup> catalog =
         D_BuildCatalog([](int /*done*/, int /*total*/) { L_Loader().tick(); });

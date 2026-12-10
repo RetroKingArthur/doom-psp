@@ -51,6 +51,7 @@ std::vector<byte> g_shades;   // the colour map's rows 0-22 (empty: none)
 // The melt (Doom's screen wipe): the frame under it running down in columns
 // two pixels wide, each its own way behind, the wheel on black behind them.
 bool g_melting = false;
+bool g_hidden = false;    // shown not at all (-precache)
 bool g_wheel = true;      // drawn (MeltAway: not)
 bool g_meltShown = false; // the picture on the screen kept (Video::keepShownFrame): melted whole
 std::vector<int> g_meltY; // each column's drop (negative: not started)
@@ -342,6 +343,12 @@ void I_BusyBegin(BusyLook look)
 {
     if (g_depth++ > 0)
         return;
+    // Making a game's cache (-precache): its own progress screen shows what
+    // happens; no wheel coming and going over it.
+    static const bool precaching = M_CheckParm("-precache") != 0;
+    g_hidden = precaching;
+    if (g_hidden)
+        return;
     const std::uint64_t t = now();
     // (Right after another load, as a level after the game's start: on at
     // once, the wheel not gone for a third of a second.)
@@ -377,7 +384,7 @@ void I_BusyBegin(BusyLook look)
 
 void I_BusyWaitMelt()
 {
-    if (!g_animated)
+    if (!g_animated || g_hidden)
         return;
     const std::uint64_t until = now() + 2000000;
     while (g_melting && !g_meltDone && now() < until)
@@ -386,7 +393,7 @@ void I_BusyWaitMelt()
 
 void I_BusyTick()
 {
-    if (g_depth == 0 || g_animated)
+    if (g_depth == 0 || g_animated || g_hidden)
         return;
     const std::uint64_t t = now();
     if (t < g_since || (g_drawnAt != 0 && t - g_drawnAt < kTickFrameUs))
