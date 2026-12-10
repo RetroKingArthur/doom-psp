@@ -287,6 +287,14 @@ std::int64_t PspFileSystem::modifiedTime(const std::string& path)
     return v * 1000000 + t.microsecond;
 }
 
+std::int64_t PspFileSystem::fileSize(const std::string& path)
+{
+    SceIoStat st{};
+    if (sceIoGetstat(path.c_str(), &st) < 0)
+        return -1;
+    return st.st_size;
+}
+
 bool PspFileSystem::remove(const std::string& path)
 {
     // (A folder, empty: sceIoRemove takes files only; tried first, as an

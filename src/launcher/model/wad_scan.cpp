@@ -51,7 +51,10 @@ void WadScan::scan(const std::vector<std::string>& paths,
         seenRel.push_back(rel);
         // Known and unchanged: from the cache; else read.
         ScannedWad& scanned = cache[rel];
-        const std::string identity = WadReader::identity(path);
+        // (Its size and time, without opening it; else its header.)
+        std::string identity = D_FileIdentity(path);
+        if (identity.empty())
+            identity = WadReader::identity(path);
         if (identity.empty() || scanned.identity != identity) {
             WadReader reader(path);
             scanned.identity = identity;
