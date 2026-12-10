@@ -47,6 +47,10 @@ public:
 
     // Path of the running EBOOT (argv[0]), for restart().
     void setExecutablePath(const char* path) { executablePath_ = path ? path : ""; }
+    // The argument restart() gives the run it starts (taken off by main).
+    static constexpr const char* kRestartedArgument = "--psp-doom-restarted";
+    void setRestarted(bool restarted) { restarted_ = restarted; }
+    bool restarted() const override { return restarted_; }
     void log(const char* message) override;
     void flushLog() override;
 
@@ -75,6 +79,7 @@ private:
     SceLwMutexWorkarea logMutex_{};
     bool logMutexCreated_ = false;
     std::string executablePath_;
+    bool restarted_ = false;
 };
 
 } // namespace psp
