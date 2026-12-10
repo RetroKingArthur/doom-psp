@@ -33,6 +33,10 @@ public:
     // Redrawn as the percentage moves, else at most every 33 ms (the fire
     // burns on with each).
     void show(Stage stage, int done = 0, int total = 0);
+    // Between show's: the same step, the fire burning on (at most every 33
+    // ms), while a long read waits. Nothing before the first show or after
+    // Ready.
+    void keepMoving();
 
 private:
     void start();
@@ -40,6 +44,8 @@ private:
     void burn(); // the fire, a step on
 
     bool started_ = false;
+    bool finished_ = false;
+    const char* words_ = ""; // the step shown
     int percent_ = -1;
     std::uint64_t drawnAt_ = 0;
     int frames_ = 0;

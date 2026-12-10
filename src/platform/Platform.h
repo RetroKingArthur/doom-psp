@@ -81,6 +81,36 @@ public:
     // Empty when the directory cannot be read.
     virtual std::vector<std::string> list(const std::string& path) = 0;
 
+    // list's entries, each file's size and modifiedTime with it (a folder's:
+    // -1 and 0). Where the listing itself tells them (the PSP's), no further
+    // call a file: telling many files unchanged costs one listing.
+    struct Entry
+    {
+        std::string name;
+        std::int64_t size = -1;
+        std::int64_t modified = 0;
+    };
+    virtual std::vector<Entry> listWithSizes(const std::string& path)
+    {
+        std::vector<Entry> entries;
+        for (std::string& name : list(path)) {
+            Entry e;
+            if (name.back() != '/') {
+                e.size = fileSize(path + name);
+                e.modified = modifiedTime(path + name);
+            }
+            e.name = std::move(name);
+            entries.push_back(std::move(e));
+        }
+        return entries;
+    }
+
+    // Called again and again, on the thread that set it, while one of its
+    // long reads waits on the device (a few milliseconds apart): a loading
+    // screen kept moving. Backends that cannot read in the background never
+    // call it. nullptr: none.
+    virtual void setReadWait(void (*wait)()) { (void)wait; }
+
     // Directory holding the game data: the WADs (and mods), in any folders
     // under it (the PSP: WADS/ in the EBOOT's folder). May be read-only.
     // Always ends with '/'.

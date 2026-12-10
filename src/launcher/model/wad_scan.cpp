@@ -5,9 +5,11 @@
 #include "game/m_misc.h"
 #include "launcher/wad_reader.h"
 #include "platform/Platform.h"
+#include "sys/i_system.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 
@@ -34,6 +36,8 @@ void WadScan::scan(const std::vector<std::string>& paths,
     if (done_)
         return;
     done_ = true;
+    const std::uint64_t began = platform::system().microseconds();
+    int read = 0;
     const std::string& dir = platform::fileSystem().dataDirectory();
     std::map<std::string, ScannedWad> cache = readCache();
     bool changed = false;
@@ -51,12 +55,14 @@ void WadScan::scan(const std::vector<std::string>& paths,
         seenRel.push_back(rel);
         // Known and unchanged: from the cache; else read.
         ScannedWad& scanned = cache[rel];
-        // (Its size and time, without opening it; else its header.)
-        std::string identity = D_FileIdentity(path);
+        // (Its size and time, as the catalogue's listing told them; else its
+        // header.)
+        std::string identity = D_ListedIdentity(path);
         if (identity.empty())
             identity = WadReader::identity(path);
         if (identity.empty() || scanned.identity != identity) {
             WadReader reader(path);
+            ++read;
             scanned.identity = identity;
             scanned.songs = reader.names("D_");
             scanned.music = reader.musicHash();
@@ -94,6 +100,9 @@ void WadScan::scan(const std::vector<std::string>& paths,
     }
     if (changed)
         writeCache(cache);
+    I_Printf("songs and fonts: %d WADs, %d read, %d unchanged (scan.cache), in %d ms\n",
+             static_cast<int>(seen.size()), read, static_cast<int>(seen.size()) - read,
+             static_cast<int>((platform::system().microseconds() - began) / 1000));
     scanned_ = std::move(cache);
 }
 

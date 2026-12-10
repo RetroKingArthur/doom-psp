@@ -283,7 +283,20 @@ void Loader::show(Stage stage, int done, int total)
     start();
     percent_ = std::max(percent, percent_); // (never back)
     drawnAt_ = now;
+    words_ = step.words;
+    finished_ = stage == Stage::Ready;
     draw(step.words, percent_);
+}
+
+void Loader::keepMoving()
+{
+    if (!started_ || finished_)
+        return;
+    const std::uint64_t now = platform::system().microseconds() / 1000;
+    if (now - drawnAt_ < 33)
+        return;
+    drawnAt_ = now;
+    draw(words_, percent_);
 }
 
 void Loader::draw(const char* what, int percent)
