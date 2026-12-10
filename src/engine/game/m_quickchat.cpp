@@ -67,7 +67,7 @@ std::vector<std::string>& M_QuickChat(bool deathmatch)
     return g_lists[deathmatch ? 1 : 0];
 }
 
-void M_SaveQuickChat()
+std::string M_QuickChatText()
 {
     read();
     std::string text;
@@ -76,6 +76,12 @@ void M_SaveQuickChat()
         for (const std::string& message : g_lists[list])
             text += message + "\n";
     }
+    return text;
+}
+
+void M_SaveQuickChat()
+{
+    const std::string text = M_QuickChatText();
     M_WriteFile(path().c_str(), text.data(), static_cast<int>(text.size()));
 }
 

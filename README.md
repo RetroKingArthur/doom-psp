@@ -71,10 +71,14 @@ The game keeps its settings, cache and icons in `PSP/PSPDOOM/`. Saves are in the
 Data.
 
 The PSP has no command line, so DOOM's arguments go in `doomargs.txt`, beside the EBOOT. The
-first start writes it with every option a player may want, each switched off by a `#` and
-showing its default (the internet's master server, the port...): remove the `#` to use one.
-The game never writes over the file afterwards; delete it for a fresh one. `PSP/PSPDOOM/default.cfg`,
-also written by the first start, holds the menus' settings.
+game writes it with every option a player may want, each showing its default: all are switched
+off by a `#` but `-masterserver`, the internet's list of games (Chocolate Doom's, unless you
+give another; a `#` before it: no internet games). Remove a `#` to use an option. The game
+never writes over your file; delete it for a fresh one.
+
+Every start checks the files the game provides and writes any that is missing, from its
+defaults: `doomargs.txt`, and in `PSP/PSPDOOM/` the menus' settings (`default.cfg`, completed
+with the settings a newer version adds), `bots.txt`, `quickchat.txt` and the icons in `icons/`.
 
 **PSP-2000 and later:** if your custom firmware has an option for extra RAM for homebrew, turn
 it on. Without it, some firmware gives the game only a PSP-1000's memory.

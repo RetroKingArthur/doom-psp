@@ -57,8 +57,6 @@ namespace {
 constexpr std::uint16_t kDefaultPort = kNetDefaultPort;
 // Silence before the host drops a player (Chocolate Doom's 30 s).
 constexpr std::uint32_t kDropAfterMs = NetConnection::kTimeoutMs;
-// Chocolate Doom's master server, which lists the internet's public games.
-constexpr const char* kDefaultMasterServer = "master.chocolate-doom.org:2342";
 
 // A socket: local wireless or UDP alike, its datagrams counted.
 class SocketTransport final : public NetTransport
@@ -700,11 +698,13 @@ bool parseAddress(platform::Network& network, const std::string& text,
     return network.resolve(host, address);
 }
 
-// The master server (-masterserver: another, as Chocolate Doom's).
+// The master server that lists the internet's public games: -masterserver
+// (doomargs.txt has one, as the game writes it); "" if none (the internet's
+// games neither listed nor found).
 std::string masterServerName()
 {
     const int m = M_CheckParm("-masterserver");
-    return m && m < myargc - 1 ? myargv[m + 1] : kDefaultMasterServer;
+    return m && m < myargc - 1 ? myargv[m + 1] : std::string();
 }
 
 // An address on a home network (or this machine): no router between.
@@ -725,7 +725,8 @@ std::string listingNote()
     if (!g_listing)
         return {};
     if (g_noMaster)
-        return "NOT LISTED: NO MASTER SERVER FOUND";
+        return masterServerName().empty() ? "NOT LISTED: NO MASTER SERVER SET"
+                                          : "NOT LISTED: NO MASTER SERVER FOUND";
     switch (g_server.masterState()) {
     case NetServer::MasterState::Listed:
         return "LISTED ON THE INTERNET";
@@ -1226,7 +1227,8 @@ bool I_StartNetGame(const NetGameSettings& asked, NetGameSettings& settings)
         g_listing = !local && M_CheckParm("-public") != 0;
         if (g_listing) {
             platform::NetAddress master;
-            g_noMaster = !parseAddress(*network, masterServerName(), master);
+            g_noMaster =
+                masterServerName().empty() || !parseAddress(*network, masterServerName(), master);
             if (!g_noMaster)
                 g_server.setMaster(g_socket.get(), master);
             I_Printf("I_StartNetGame: listing on the internet (master server %s%s)\n",
@@ -1245,7 +1247,7 @@ bool I_StartNetGame(const NetGameSettings& asked, NetGameSettings& settings)
         I_Printf("I_StartNetGame: joining %s\n", describe(server).c_str());
         // A host on the internet: its router let through by the master
         // server's hole punch, if it does not answer at once.
-        if (!local && !privateAddress(server)) {
+        if (!local && !privateAddress(server) && !masterServerName().empty()) {
             platform::NetAddress master;
             if (parseAddress(*network, masterServerName(), master))
                 g_client.setHolePunch(master);
@@ -1559,6 +1561,12 @@ bool I_BrowseStart(bool local, const std::string& address, bool internet,
     std::string where = address.empty() ? "everyone nearby" : address;
     if (internet && !local) {
         const std::string master = masterServerName();
+        if (master.empty()) {
+            why = "NO MASTER SERVER IN DOOMARGS.TXT";
+            socket.reset();
+            network->disconnect();
+            return false;
+        }
         if (!parseAddress(*network, master, g_master)) {
             why = "CANNOT FIND THE MASTER SERVER";
             socket.reset();
@@ -1847,17 +1855,6 @@ patch_t* I_NetPlayerIcon(int player)
         patch = D_IconPatch(icon);
     }
     return reinterpret_cast<patch_t*>(patch.data());
-}
-
-std::string I_NetArgsTemplate()
-{
-    return "# Network (also when hosting or joining from the launcher):\n" +
-           D_ArgsOption(std::string("-masterserver ") + kDefaultMasterServer,
-                        "the internet's list of games (Chocolate Doom's)") +
-           D_ArgsOption("-port " + std::to_string(kDefaultPort),
-                        "the port this PSP hosts games on") +
-           D_ArgsOption("-nettimeout " + std::to_string(kDropAfterMs / 1000),
-                        "seconds of silence before a player is dropped (0: never)");
 }
 
 } // namespace engine

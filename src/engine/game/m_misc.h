@@ -22,6 +22,8 @@
 #pragma once
 #include "core/doomtype.h"
 
+#include <string>
+
 namespace engine {
 
 //
@@ -52,5 +54,10 @@ void M_ScreenShotTo(const char* filename);
 void M_LoadDefaults();
 
 void M_SaveDefaults();
+// The settings file M_LoadDefaults read (default.cfg, or -config's),
+// whether it was there, and how many of the settings it lacked.
+const std::string& M_DefaultsFile();
+bool M_DefaultsFound();
+int M_DefaultsMissing();
 
 } // namespace engine
