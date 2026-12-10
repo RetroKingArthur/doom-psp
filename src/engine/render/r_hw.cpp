@@ -1243,10 +1243,12 @@ bool readCachedGeometry(std::uint64_t key)
     return ok;
 }
 
+// (In the background: the arrays stay as they are until the next level's
+// releaseGeometry, which waits for the write first.)
 bool writeCachedGeometry(std::uint64_t key)
 {
     CacheWriter out;
-    if (!out.open(key, "GEO", geometryLabel()))
+    if (!out.open(key, "GEO", geometryLabel(), true))
         return false;
     CacheHeader header;
     header.key = key;
@@ -1293,6 +1295,7 @@ PrepareTimes g_prepareTimes;
 // Frees the level geometry's memory (not only empties it).
 void releaseGeometry()
 {
+    DC_FinishWrites(); // (the last level's still being written from them)
     std::vector<Point>().swap(g_points);
     std::vector<Piece>().swap(g_pieces);
     std::vector<SubsectorGeometry>().swap(g_subsectorGeometry);
@@ -1378,7 +1381,8 @@ void buildGeometryUnchecked()
         if (useCache) {
             const std::uint64_t writeStart = clock.microseconds();
             if (writeCachedGeometry(key))
-                I_Printf("hw: level geometry kept for next time in %d ms\n",
+                I_Printf("hw: level geometry kept for next time (written in the background), "
+                         "%d ms here\n",
                          static_cast<int>((clock.microseconds() - writeStart) / 1000));
         }
     }

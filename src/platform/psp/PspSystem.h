@@ -9,6 +9,7 @@
 #include <pspthreadman.h>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -44,6 +45,8 @@ public:
     [[noreturn]] void fatalError(const char* message) override;
     [[noreturn]] void exit() override;
     [[noreturn]] void restart() override;
+    void startBackground(const std::function<void()>& job) override;
+    void finishBackground() override;
 
     // Path of the running EBOOT (argv[0]), for restart().
     void setExecutablePath(const char* path) { executablePath_ = path ? path : ""; }
@@ -75,6 +78,10 @@ private:
     SceLwMutexWorkarea logMutex_{};
     bool logMutexCreated_ = false;
     std::string executablePath_;
+    // startBackground's: its thread (-1: none) and job.
+    SceUID backgroundThread_ = -1;
+    std::function<void()> backgroundJob_;
+    static int backgroundEntry(SceSize args, void* argp);
 };
 
 } // namespace psp
