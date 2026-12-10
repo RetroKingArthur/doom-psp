@@ -47,6 +47,9 @@ void R_HwRedrawScene(player_t* player);
 // indexed images shown over a scene that were drawn without that care
 // (the screen a wipe starts from).
 const byte* R_HwKeyRemap();
+// The palette index the hardware path keeps see-through (its 3D view shows
+// there in the frame drawn over it).
+int R_HwKey();
 
 // Called before a screen wipe captures the previous frame: if that frame's
 // view was drawn by the hardware, puts a software rendering of it (or black,

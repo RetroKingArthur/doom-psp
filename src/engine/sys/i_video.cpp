@@ -60,6 +60,11 @@ void I_ApplyVideoOptions()
     setFrameWidth(mode == 2 ? WIDESCREENWIDTH : ORIGWIDTH);
 }
 
+bool I_GraphicsUp()
+{
+    return g_graphicsUp;
+}
+
 void I_InitGraphics()
 {
     if (g_graphicsUp)

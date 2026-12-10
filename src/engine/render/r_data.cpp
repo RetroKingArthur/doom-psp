@@ -56,6 +56,7 @@
 #include "render/r_data.h"
 #include "render/r_boom.h"
 #include "render/r_internal.h"
+#include "sys/i_busy.h"
 
 namespace engine {
 
@@ -719,6 +720,7 @@ static void R_InitTextures()
     I_Printf("\x8\x8\x8\x8\x8\x8\x8\x8\x8\x8");
 
     for (i = 0; i < numtextures; i++, directory++) {
+        I_BusyTick();
         if (!(i & 63))
             I_Printf(".");
 
@@ -1098,6 +1100,7 @@ void R_PrecacheLevel()
     flatmemory = 0;
 
     for (i = 0; i < numflats; i++) {
+        I_BusyTick();
         if (flatpresent[i]) {
             lump = firstflat + i;
             flatmemory += lumpinfo[lump].size;
@@ -1125,6 +1128,7 @@ void R_PrecacheLevel()
 
     texturememory = 0;
     for (i = 0; i < numtextures; i++) {
+        I_BusyTick();
         if (!texturepresent[i])
             continue;
 
@@ -1171,6 +1175,7 @@ void R_PrecacheLevel()
 
     spritememory = 0;
     for (i = 0; i < numsprites; i++) {
+        I_BusyTick();
         if (!spritepresent[i])
             continue;
 
