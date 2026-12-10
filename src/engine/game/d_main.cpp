@@ -775,7 +775,8 @@ static void ChooseGame()
 //
 // The PSP cannot pass command-line arguments, so they are read from
 // "doomargs.txt" in the program's folder (whitespace separated, the same
-// syntax as a DOS response file). "@file" arguments are also honoured.
+// syntax as a DOS response file; "#" begins a comment, to the end of its
+// line). "@file" arguments are also honoured.
 //
 static void D_AppendArgsFrom(const std::string& path, std::vector<std::string>& out)
 {
@@ -786,8 +787,18 @@ static void D_AppendArgsFrom(const std::string& path, std::vector<std::string>& 
     file->readExact(text.data(), text.size());
 
     std::string token;
+    bool comment = false;
     for (char c : text) {
-        if (c <= ' ') {
+        if (comment) {
+            comment = c != '\n' && c != '\r';
+            continue;
+        }
+        if (c == '#') {
+            if (!token.empty())
+                out.push_back(token);
+            token.clear();
+            comment = true;
+        } else if (c <= ' ') {
             if (!token.empty())
                 out.push_back(token);
             token.clear();
