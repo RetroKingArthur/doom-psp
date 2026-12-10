@@ -26,7 +26,7 @@
 #include "game/m_quickchat.h"
 #include "game/m_misc.h"
 #include "game/m_settings.h"
-#include "install/installation.h"
+#include "launcher/install/installation.h"
 #include "platform/Platform.h"
 #include "render/r_hw.h"
 #include "render/v_buttons.h"

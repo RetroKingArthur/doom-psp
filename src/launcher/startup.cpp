@@ -9,14 +9,14 @@
 #include "game/d_synclog.h"
 #include "game/m_misc.h"
 #include "game/m_settings.h"
-#include "install/installation.h"
+#include "launcher/install/installation.h"
 #include "launcher/arguments.h"
 #include "launcher/launcher.h"
 #include "launcher/loader.h"
 #include "platform/Platform.h"
 #include "render/v_video.h"
 #include "sys/i_system.h"
-#include "validation/validation.h"
+#include "launcher/validation/validation.h"
 
 namespace engine {
 

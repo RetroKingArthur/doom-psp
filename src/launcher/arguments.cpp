@@ -5,7 +5,7 @@
 #include "game/m_misc.h"
 #include "platform/Platform.h"
 #include "sys/i_system.h"
-#include "validation/validation.h"
+#include "launcher/validation/validation.h"
 
 #include <cstring>
 

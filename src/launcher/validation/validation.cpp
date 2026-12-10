@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "validation/validation.h"
+#include "launcher/validation/validation.h"
 
 #include "game/m_misc.h"
 #include "net/net_connection.h"

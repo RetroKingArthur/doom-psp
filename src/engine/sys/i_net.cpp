@@ -10,7 +10,7 @@
 //
 #include "sys/i_net.h"
 
-#include "install/installation.h"
+#include "launcher/install/installation.h"
 #include "bot/b_bot.h"
 #include "core/d_items.h"
 #include "core/deh_misc.h"

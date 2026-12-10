@@ -3,7 +3,7 @@
 // The cache on the Memory Stick (d_cache.h).
 #include "game/d_cache.h"
 
-#include "install/installation.h"
+#include "launcher/install/installation.h"
 #include "game/m_settings.h"
 #include "core/m_argv.h"
 #include "platform/Platform.h"
