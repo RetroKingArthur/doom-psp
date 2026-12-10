@@ -134,18 +134,18 @@ auto Launcher::run() -> const CatalogEntry&
     // neither: each game is a restart, this the most of it).
     for (std::string key = DC_NextPrepare(); !key.empty(); key = DC_NextPrepare())
         if (const CatalogEntry* next = findEntry(key); next && !next->needs)
-            return prepare(next);
+            return prepare(next, false);
     // Sound from the start (SETTINGS: MUSIC, SOUNDS); left running for
     // the game.
-    L_Loader().show(Loader::Stage::StartingSound);
+    L_Loader().tick();
     I_StartLauncherAudio();
-    L_Loader().show(Loader::Stage::ReadingSongs);
+    L_Loader().tick();
     playMusic();
     // Every WAD checked once, as the launcher starts (scan.cache: what is
     // unchanged is not read again): songs, fonts and the games'
     // fingerprints, which ONLINE and hosting then take as they are.
     scanWads();
-    L_Loader().show(Loader::Stage::Ready); // (100%: the launcher next)
+    L_Loader().finish(); // (the launcher's first frame next)
     const bool crossConfirms = platform::input().confirmButton() == platform::ConfirmButton::South;
     const auto confirm = crossConfirms ? platform::PadButton::South : platform::PadButton::East;
     const auto cancel = crossConfirms ? platform::PadButton::East : platform::PadButton::South;
@@ -517,7 +517,7 @@ const CatalogEntry& D_RunLauncher(const std::vector<CatalogGroup>& catalog,
                                   std::vector<std::string>& netArgs)
 {
     static std::unique_ptr<Launcher> launcher;
-    L_Loader().show(Loader::Stage::PreparingLauncher);
+    L_Loader().tick();
     launcher = std::make_unique<Launcher>(catalog);
     const CatalogEntry& chosen = launcher->run();
     I_StopLauncherAudio(); // (the game's music takes over)

@@ -27,12 +27,11 @@ using launcher::L_Loader;
 
 namespace {
 
-// A long read waiting on the Memory Stick: the screen showing the loading
-// (the start's loading screen, or the wheel) moves meanwhile.
+// A long read waiting on the Memory Stick: the loading wheel turns
+// meanwhile.
 void whileReading()
 {
     I_BusyTick();
-    L_Loader().keepMoving();
 }
 
 // The launcher's screens: what to play, unless -iwad says.
@@ -41,17 +40,11 @@ Launch choose()
     Launch launch;
     if (M_CheckParm("-iwad"))
         return launch;
-    // The loading screen, until the launcher's first frame; started again by
-    // itself (CACHE ALL GAMES' steps, back from a game), only the wheel.
-    using Stage = launcher::Loader::Stage;
-    if (platform::system().restarted()) {
-        I_Printf("launcher: started again by itself: the loading wheel only\n");
-        L_Loader().wheelOnly();
-    }
-    L_Loader().show(Stage::FindingGames);
+    // The loading wheel, until the launcher's first frame.
+    L_Loader().begin();
     const std::uint64_t began = platform::system().microseconds();
-    const std::vector<CatalogGroup> catalog = D_BuildCatalog(
-        [](int done, int total) { L_Loader().show(Stage::FindingGames, done, total); });
+    const std::vector<CatalogGroup> catalog =
+        D_BuildCatalog([](int /*done*/, int /*total*/) { L_Loader().tick(); });
     const CatalogCacheUse use = D_CatalogCacheUse();
     I_Printf("catalog: %d WADs, %d read, %d unchanged (catalog.cache), in %d ms\n", use.wads,
              use.read, use.wads - use.read,
@@ -62,7 +55,7 @@ Launch choose()
     }
     std::vector<std::string> netArgs;
     const CatalogEntry* entry = &D_RunLauncher(catalog, netArgs);
-    L_Loader().finish(); // (CACHE ALL GAMES' next: handed over before READY)
+    L_Loader().finish(); // (CACHE ALL GAMES' next: handed over at once)
     // ONLINE (joining, or HOST A GAME): the network game's arguments (sys/i_net).
     L_AddArguments(netArgs);
     D_SetLaunch(*entry);

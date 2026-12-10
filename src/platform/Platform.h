@@ -671,9 +671,6 @@ public:
     // Starts the game again from scratch (used to enter a network game,
     // which the engine sets up at startup). Never returns.
     [[noreturn]] virtual void restart() = 0;
-    // Whether this run was started by restart() (not by the player): the
-    // launcher then shows only the loading wheel, not its loading screen.
-    virtual bool restarted() const { return false; }
 
     // Debug log sink. A backend may hold messages in memory (a log file on
     // flash memory is not written line by line during play)...

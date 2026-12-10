@@ -182,25 +182,19 @@ void PspSystem::restart()
     flushLog();
     logFile_.reset();
     if (!executablePath_.empty()) {
-        // Relaunch our own EBOOT through the system loader. Its arguments,
-        // each ended by a 0 (the new run's argv): its path, then the mark
-        // of a restart.
-        std::string args = executablePath_;
-        args.push_back('\0');
-        args += kRestartedArgument;
-        args.push_back('\0');
+        // Relaunch our own EBOOT through the system loader.
         SceKernelLoadExecParam param{};
         param.size = sizeof(param);
-        param.args = static_cast<SceSize>(args.size());
-        param.argp = args.data();
+        param.args = static_cast<SceSize>(executablePath_.size() + 1);
+        param.argp = const_cast<char*>(executablePath_.c_str());
         // Custom firmware's loader first: a user-mode program may not
         // start one from the Memory Stick itself. As ARK's own menu does:
         // apitype 0x141 (a homebrew on the Memory Stick; 0x152 on a PSP
         // Go's internal storage), key "game".
         SceKernelLoadExecVSHParam vsh{};
         vsh.size = sizeof(vsh);
-        vsh.args = static_cast<SceSize>(args.size());
-        vsh.argp = args.data();
+        vsh.args = static_cast<SceSize>(executablePath_.size() + 1);
+        vsh.argp = const_cast<char*>(executablePath_.c_str());
         vsh.key = "game";
         const int apitype = executablePath_.rfind("ef0:", 0) == 0 ? 0x152 : 0x141;
         const int viaFirmware =
