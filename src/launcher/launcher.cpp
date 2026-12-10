@@ -7,6 +7,7 @@
 // picture and the menu font of the selected entry's game.
 //
 #include "launcher/launcher.h"
+#include "launcher/wad_reader.h"
 
 #include "core/doomdef.h"
 #include "core/m_argv.h"
@@ -44,6 +45,8 @@
 
 namespace engine {
 
+using namespace launcher;
+
 namespace {
 
 constexpr char kChoiceFile[] = "launch.txt";
@@ -79,117 +82,6 @@ std::string rememberedKey()
 {
     return keyIn(choicePath());
 }
-
-// ---------------------------------------------------------------------------
-// Reading lumps from a WAD file
-// ---------------------------------------------------------------------------
-
-class WadReader
-{
-public:
-    explicit WadReader(const std::string& path)
-    {
-        file_ = platform::fileSystem().open(path, platform::File::Mode::Read);
-        unsigned char header[12];
-        if (!file_ || !file_->readExact(header, sizeof(header)))
-            return;
-        const std::uint32_t count = le32(header + 4);
-        if (count > 65536 || !file_->seek(le32(header + 8)))
-            return;
-        directory_.resize(static_cast<std::size_t>(count) * 16);
-        if (!file_->readExact(directory_.data(), directory_.size()))
-            directory_.clear();
-    }
-
-    // What tells this file from another without reading it: its size and
-    // header (lump count, directory offset); "" if it cannot be read.
-    static std::string identity(const std::string& path)
-    {
-        auto file = platform::fileSystem().open(path, platform::File::Mode::Read);
-        unsigned char header[12];
-        if (!file || !file->readExact(header, sizeof(header)))
-            return {};
-        return std::to_string(file->size()) + ":" + std::to_string(le32(header + 4)) + ":" +
-               std::to_string(le32(header + 8));
-    }
-
-    // Its songs (D_...) as one number: their names and sizes (the same
-    // songs in two WADs, the same number); 0 if none.
-    std::uint32_t musicHash() const
-    {
-        std::uint32_t h = 2166136261u;
-        bool any = false;
-        for (std::size_t i = 0; i < directory_.size() / 16; ++i) {
-            const unsigned char* d = &directory_[i * 16];
-            if (strncasecmp(reinterpret_cast<const char*>(d + 8), "D_", 2) != 0)
-                continue;
-            any = true;
-            for (int b = 4; b < 16; ++b) // size, name
-                h = (h ^ static_cast<unsigned char>(std::toupper(d[b]))) * 16777619u;
-        }
-        return any ? h : 0;
-    }
-
-    // Its font (STCFN033...) as one number: the letters themselves; 0 if
-    // it has none.
-    std::uint32_t fontHash()
-    {
-        std::uint32_t h = 2166136261u;
-        bool any = false;
-        for (int c = 0; c < 64; ++c) {
-            char name[9];
-            std::snprintf(name, sizeof(name), "STCFN%.3d", c + 33);
-            for (std::uint8_t byte : read(name)) {
-                any = true;
-                h = (h ^ byte) * 16777619u;
-            }
-            h = (h ^ static_cast<unsigned>(c)) * 16777619u;
-        }
-        return any ? h : 0;
-    }
-
-    // The names of its lumps starting with `prefix` (upper case), each once,
-    // in the WAD's order.
-    std::vector<std::string> names(const char* prefix) const
-    {
-        std::vector<std::string> found;
-        const std::size_t n = std::strlen(prefix);
-        for (std::size_t i = 0; i < directory_.size() / 16; ++i) {
-            const char* raw = reinterpret_cast<const char*>(&directory_[i * 16 + 8]);
-            std::string name(raw, strnlen(raw, 8));
-            for (char& c : name)
-                c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-            if (name.compare(0, n, prefix) == 0 &&
-                std::find(found.begin(), found.end(), name) == found.end())
-                found.push_back(name);
-        }
-        return found;
-    }
-
-    // The last lump of that name (as W_GetNumForName finds it), or empty.
-    std::vector<std::uint8_t> read(const char* name)
-    {
-        for (std::size_t i = directory_.size() / 16; i-- > 0;) {
-            const unsigned char* d = &directory_[i * 16];
-            if (strncasecmp(reinterpret_cast<const char*>(d + 8), name, 8) != 0)
-                continue;
-            std::vector<std::uint8_t> data(le32(d + 4));
-            if (!file_->seek(le32(d)) || !file_->readExact(data.data(), data.size()))
-                return {};
-            return data;
-        }
-        return {};
-    }
-
-private:
-    static std::uint32_t le32(const unsigned char* p)
-    {
-        return p[0] | p[1] << 8 | p[2] << 16 | static_cast<std::uint32_t>(p[3]) << 24;
-    }
-
-    std::unique_ptr<platform::File> file_;
-    std::vector<unsigned char> directory_;
-};
 
 // ---------------------------------------------------------------------------
 // A game's look: palette, colour map, title picture, font
