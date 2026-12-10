@@ -10,6 +10,8 @@
 #include "sys/i_video.h"
 #include "wad/w_wad.h"
 
+#include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -21,24 +23,38 @@ namespace engine {
 namespace {
 
 constexpr std::uint64_t kShowAfterUs = 333000; // a quick load shows nothing
-constexpr std::uint64_t kTurnEveryUs = 66000;
+constexpr std::uint64_t kFrameUs = 33000;      // its frames (a thread's), 30 a second
+constexpr std::uint64_t kTickFrameUs = 66000;  // drawn by ticks instead: 15
+constexpr std::uint64_t kAgainUs = 1000000;    // a load within a second of another: at once
+constexpr double kTurnsPerSecond = 1.25;
 constexpr int kSpokes = 12;
 constexpr int kRing = 12;                // the ring's radius, in pixels
 constexpr int kShade = 30;               // the darkened round it reaches this far
 constexpr const char* kText = "LOADING"; // under the wheel
 constexpr int kTextGap = 8;              // between the ring and the text
+constexpr int kMeltTicsPerSecond = 35;   // Doom's melt, at its own pace
 
 int g_depth = 0;              // Begin/End pairs open
-std::uint64_t g_since = 0;    // when the work began
-std::uint64_t g_drawnAt = 0;  // the wheel last drawn (0: not yet)
-int g_turn = 0;               // its leading spoke
+std::uint64_t g_since = 0;    // when the wheel shows (the work began, or later)
+std::uint64_t g_endedAt = 0;  // the last work's end
+std::uint64_t g_drawnAt = 0;  // ticks: the wheel last drawn (0: not yet)
+bool g_animated = false;      // drawn by a thread of its own (else by ticks)
+bool g_kept = false;          // the frame under it kept
 std::vector<byte> g_under;    // the frame it is drawn over, as it was
-std::vector<byte> g_backdrop; // the same, darkened round the wheel
+std::vector<byte> g_backdrop; // the same, darkened round the wheel (melting: black)
+std::vector<byte> g_frame;    // the frame drawn, shown
 byte g_fire[kSpokes] = {};    // the spokes: the leader's white-hot, the trail to dark red
 byte g_glow = 0;              // round the leader
 byte g_black = 0;             // for the hardware view's see-through colour
 std::vector<byte> g_shades;   // the colour map's rows 0-22 (empty: none)
-std::vector<byte> g_palette;  // I_BusyPalette's (no game loaded)
+
+// The melt (Doom's screen wipe): the frame under it running down in columns
+// two pixels wide, each its own way behind, the wheel on black behind them.
+bool g_melting = false;
+std::vector<int> g_meltY; // each column's drop (negative: not started)
+int g_meltTics = 0;       // steps made
+std::uint32_t g_meltSeed = 0x9e3779b9u;
+std::atomic<bool> g_meltDone{true};
 
 std::uint64_t now()
 {
@@ -71,16 +87,15 @@ int centreY()
 }
 
 // The wheel's colours, as the work begins: the spokes in fire's colours from
-// the game's palette (none loaded: I_BusyPalette's), and the colour map's
-// rows that darken round it. Taken here, never as it is drawn: a tick may
-// come in the middle of a read (FileSystem::setReadWait), where reading
-// the WAD again or taking zone memory is not safe.
+// the palette on the screen (the launcher's, the loader's, the game's), and
+// the colour map's rows that darken round it. Taken here, never as it is
+// drawn: a tick may come in the middle of a read (FileSystem::setReadWait),
+// where reading the WAD again or taking zone memory is not safe.
 void takeColours()
 {
-    const byte* playpal =
-        W_CheckNumForName("PLAYPAL") >= 0 ? W_CacheLumpNameAs<byte>("PLAYPAL", PU_CACHE) : nullptr;
-    if (!playpal && !g_palette.empty())
-        playpal = g_palette.data();
+    const byte* playpal = I_ShownPalette();
+    if (!playpal && W_CheckNumForName("PLAYPAL") >= 0)
+        playpal = W_CacheLumpNameAs<byte>("PLAYPAL", PU_CACHE);
     g_shades.clear();
     if (W_CheckNumForName("COLORMAP") >= 0) {
         const byte* colormap = W_CacheLumpNameAs<byte>("COLORMAP", PU_CACHE);
@@ -108,12 +123,12 @@ void takeColours()
     g_glow = playpal ? nearest(playpal, 200, 64, 8) : g_fire[3];
 }
 
-// The frame under the wheel, kept the first time it is drawn: the last one
-// shown. A level drawn by the hardware leaves the see-through colour where
-// its 3D view was (no scene comes now): black there. The backdrop: the same,
-// darkened round the wheel by the game's own colour map (as Doom darkens
-// what is far), most at its middle, less and less to its edge, so it blends
-// into the picture.
+// The frame under the wheel: the last one shown. A level drawn by the
+// hardware leaves the see-through colour where its 3D view was (no scene
+// comes now): black there. The backdrop: the same, darkened round the
+// wheel by the game's own colour map (as Doom darkens what is far), most at
+// its middle, less and less to its edge, so it blends into the picture;
+// melting, black (the frame runs down off it).
 void keepFrame()
 {
     const std::size_t size = static_cast<std::size_t>(SCREENWIDTH) * SCREENHEIGHT;
@@ -123,6 +138,11 @@ void keepFrame()
         for (byte& pixel : g_under)
             if (pixel == key)
                 pixel = g_black;
+    }
+    g_frame.assign(size, g_black);
+    if (g_melting) {
+        g_backdrop.assign(size, g_black);
+        return;
     }
     g_backdrop = g_under;
     if (!g_shades.empty()) {
@@ -160,14 +180,14 @@ constexpr Glyph kFont[] = {
     {'O', {".XXX.", "X...X", "X...X", "X...X", "X...X", "X...X", ".XXX."}},
 };
 
-void plot(int x, int y, byte colour)
+void plot(byte* frame, int x, int y, byte colour)
 {
     if (x >= 0 && x < SCREENWIDTH && y >= 0 && y < SCREENHEIGHT)
-        screens[0][y * SCREENWIDTH + x] = colour;
+        frame[y * SCREENWIDTH + x] = colour;
 }
 
 // The text's pixels, one colour, from (x, y).
-void letters(const char* text, int x, int y, byte colour)
+void letters(byte* frame, const char* text, int x, int y, byte colour)
 {
     for (; *text; ++text, x += 6)
         for (const Glyph& g : kFont)
@@ -175,48 +195,121 @@ void letters(const char* text, int x, int y, byte colour)
                 for (int row = 0; row < 7; ++row)
                     for (int col = 0; col < 5; ++col)
                         if (g.rows[row][col] == 'X')
-                            plot(x + col, y + row, colour);
+                            plot(frame, x + col, y + row, colour);
 }
 
 // The text under the wheel, its middle at x: outlined in black, a shadow,
 // then fire's yellow.
-void drawText(int x, int y)
+void drawText(byte* frame, int x, int y)
 {
     const int width = static_cast<int>(std::strlen(kText)) * 6 - 1;
     x -= width / 2;
     for (int dy = -1; dy <= 1; ++dy)
         for (int dx = -1; dx <= 1; ++dx)
-            letters(kText, x + dx, y + dy, g_black);
-    letters(kText, x + 2, y + 2, g_black);
-    letters(kText, x, y, g_fire[1]);
+            letters(frame, kText, x + dx, y + dy, g_black);
+    letters(frame, kText, x + 2, y + 2, g_black);
+    letters(frame, kText, x, y, g_fire[1]);
 }
 
 // A round spot of that radius (in pixels).
-void disc(int cx, int cy, int radius, byte colour)
+void disc(byte* frame, int cx, int cy, int radius, byte colour)
 {
     for (int y = cy - radius; y <= cy + radius; ++y)
         for (int x = cx - radius; x <= cx + radius; ++x)
-            if (x >= 0 && x < SCREENWIDTH && y >= 0 && y < SCREENHEIGHT &&
-                (x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius + radius)
-                screens[0][y * SCREENWIDTH + x] = colour;
+            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius + radius)
+                plot(frame, x, y, colour);
 }
 
-void drawWheel()
+// The wheel at `seconds` into the work: the ring turning smoothly, the
+// leader in front, white-hot and glowing, its trail cooling to dark red.
+void drawWheel(byte* frame, double seconds)
 {
-    std::memcpy(screens[0], g_backdrop.data(), g_backdrop.size());
+    constexpr double kTau = 6.283185307179586;
     const int cx = centreX(), cy = centreY();
-    // The trail first, the leader last (over it), glowing.
+    const double turned = kTau * kTurnsPerSecond * seconds;
     for (int behind = kSpokes - 1; behind >= 0; --behind) {
-        const int i = (g_turn - behind + kSpokes) % kSpokes;
-        const double angle = 6.283185307179586 * i / kSpokes - 1.5707963267948966;
+        const double angle = turned - kTau * behind / kSpokes - kTau / 4;
         const int x = cx + static_cast<int>(std::lround(std::cos(angle) * kRing));
         const int y = cy + static_cast<int>(std::lround(std::sin(angle) * kRing));
         if (behind == 0)
-            disc(x, y, 3, g_glow);
-        disc(x, y, behind < 4 ? 2 : 1, g_fire[behind]);
+            disc(frame, x, y, 3, g_glow);
+        disc(frame, x, y, behind < 4 ? 2 : 1, g_fire[behind]);
     }
-    drawText(cx, cy + kRing + kTextGap);
-    platform::video().present(screens[0]);
+    drawText(frame, cx, cy + kRing + kTextGap);
+}
+
+std::uint32_t meltRandom()
+{
+    g_meltSeed ^= g_meltSeed << 13;
+    g_meltSeed ^= g_meltSeed >> 17;
+    g_meltSeed ^= g_meltSeed << 5;
+    return g_meltSeed;
+}
+
+// The columns' start, as Doom's wipe_initMelt: each a little behind or
+// ahead of the one before. (Its own random numbers: the game's are its
+// demos' and the network's.)
+void startMelt()
+{
+    const int columns = SCREENWIDTH / 2;
+    g_meltY.assign(static_cast<std::size_t>(columns), 0);
+    g_meltY[0] = -static_cast<int>(meltRandom() % 16);
+    for (int i = 1; i < columns; ++i) {
+        const int r = static_cast<int>(meltRandom() % 3) - 1;
+        g_meltY[static_cast<std::size_t>(i)] =
+            std::clamp(g_meltY[static_cast<std::size_t>(i) - 1] + r, -15, 0);
+    }
+    g_meltTics = 0;
+    g_meltDone = false;
+}
+
+// One step of Doom's wipe_doMelt: a column not started yet starts; one
+// started falls faster, then 8 pixels a step. Whether any is still on screen.
+bool meltStep()
+{
+    bool going = false;
+    for (int& y : g_meltY) {
+        if (y < 0) {
+            ++y;
+            going = true;
+        } else if (y < SCREENHEIGHT) {
+            y += std::min(y < 16 ? y + 1 : 8, SCREENHEIGHT - y);
+            going = true;
+        }
+    }
+    return going;
+}
+
+// The frame at `t`: the backdrop, the wheel, and (melting) what is left of
+// the frame that was there, its columns run down over them.
+void compose(std::uint64_t t)
+{
+    std::memcpy(g_frame.data(), g_backdrop.data(), g_frame.size());
+    drawWheel(g_frame.data(), static_cast<double>(t - g_since) / 1e6);
+    if (!g_melting || g_meltDone)
+        return;
+    const auto due = static_cast<int>((t - g_since) * kMeltTicsPerSecond / 1000000);
+    bool going = true;
+    while (g_meltTics < due && going) {
+        going = meltStep();
+        ++g_meltTics;
+    }
+    if (!going) {
+        g_meltDone = true;
+        return;
+    }
+    for (int column = 0; column < static_cast<int>(g_meltY.size()); ++column) {
+        const int drop = std::max(0, g_meltY[static_cast<std::size_t>(column)]);
+        for (int y = drop; y < SCREENHEIGHT; ++y)
+            for (int x = column * 2; x < column * 2 + 2; ++x)
+                g_frame[static_cast<std::size_t>(y) * SCREENWIDTH + x] =
+                    g_under[static_cast<std::size_t>(y - drop) * SCREENWIDTH + x];
+    }
+}
+
+void show()
+{
+    platform::video().present(g_frame.data());
     // -busyshot N: the emulator's display captured at the wheel's Nth frame
     // (a screenshot of it, for tests).
     static int frames = 0;
@@ -224,39 +317,68 @@ void drawWheel()
         platform::video().captureDisplay();
 }
 
+// A frame of the thread's (every kFrameUs, whatever the game is busy with).
+void animate()
+{
+    const std::uint64_t t = now();
+    if (t < g_since)
+        return;
+    compose(t);
+    show();
+}
+
 } // namespace
 
-void I_BusyBegin(bool atOnce)
+void I_BusyBegin(BusyLook look)
 {
     if (g_depth++ > 0)
         return;
-    g_since = atOnce ? now() - kShowAfterUs : now();
+    const std::uint64_t t = now();
+    // (Right after another load, as a level after the game's start: on at
+    // once, the wheel not gone for a third of a second.)
+    const bool atOnce = look != BusyLook::Delayed || (g_endedAt != 0 && t - g_endedAt < kAgainUs);
+    g_since = atOnce ? t : t + kShowAfterUs;
     g_drawnAt = 0;
-    g_turn = 0;
+    g_kept = false;
+    g_animated = false;
     takeColours();
-}
-
-void I_BusyPalette(const std::uint8_t* rgb)
-{
-    g_palette.assign(rgb, rgb + 256 * 3);
+    // (Nothing shown yet, as before the first frame with -iwad: no frame to
+    // turn over, nor colours to turn in; ticks draw it once there are.)
+    if (!I_GraphicsUp())
+        return;
+    g_melting = look == BusyLook::Melt;
+    keepFrame();
+    g_kept = true;
+    if (g_melting) {
+        // (One colour, as the black after the launcher's loading: no melt
+        // to see, nor to wait for.)
+        g_melting = std::any_of(g_under.begin(), g_under.end(),
+                                [](byte pixel) { return pixel != g_under.front(); });
+        if (g_melting)
+            startMelt();
+        else
+            g_backdrop = g_under;
+    }
+    g_animated = platform::system().startAnimation(&animate, static_cast<int>(kFrameUs / 1000));
 }
 
 void I_BusyTick()
 {
-    if (g_depth == 0)
+    if (g_depth == 0 || g_animated)
         return;
     const std::uint64_t t = now();
-    if (t - g_since < kShowAfterUs || (g_drawnAt != 0 && t - g_drawnAt < kTurnEveryUs))
+    if (t < g_since || (g_drawnAt != 0 && t - g_drawnAt < kTickFrameUs))
         return;
-    // (Nothing shown yet, as before the first frame with -iwad: no frame
-    // to turn over, nor colours to turn in.)
     if (!I_GraphicsUp())
         return;
-    if (g_drawnAt == 0)
+    if (!g_kept) {
+        g_melting = false;
         keepFrame();
+        g_kept = true;
+    }
     g_drawnAt = t;
-    g_turn = (g_turn + 1) % kSpokes;
-    drawWheel();
+    compose(t);
+    show();
 }
 
 void I_BusyEnd()
@@ -266,10 +388,24 @@ void I_BusyEnd()
     --g_depth;
     if (g_depth > 0)
         return;
-    // The frame as it was (the game draws its next one over it).
-    if (g_drawnAt != 0)
-        std::memcpy(screens[0], g_under.data(), g_under.size());
+    if (g_animated) {
+        // The melt seen through (as Doom's: the screen is not taken from it
+        // halfway), then the thread stopped.
+        const std::uint64_t until = now() + 2000000;
+        while (g_melting && !g_meltDone && now() < until)
+            platform::system().sleepMicroseconds(10000);
+        platform::system().stopAnimation();
+        g_animated = false;
+    }
+    // The frame as it was (the game draws its next one over it); melted
+    // away: black.
+    if (g_kept)
+        std::memcpy(screens[0], g_melting ? g_backdrop.data() : g_under.data(), g_under.size());
+    g_melting = false;
+    g_meltDone = true;
+    g_kept = false;
     g_drawnAt = 0;
+    g_endedAt = now();
 }
 
 } // namespace engine

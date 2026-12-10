@@ -105,8 +105,32 @@ void PspVideo::setPalette(const platform::Rgb* colors)
     paletteDirty_ = true;
 }
 
+namespace {
+
+// One frame at a time on the GE: the game's thread and the loading wheel's
+// (System::startAnimation) both present.
+class PresentLock
+{
+public:
+    PresentLock() { sceKernelWaitSema(sema(), 1, nullptr); }
+    ~PresentLock() { sceKernelSignalSema(sema(), 1); }
+    PresentLock(const PresentLock&) = delete;
+    PresentLock& operator=(const PresentLock&) = delete;
+
+private:
+    static SceUID sema()
+    {
+        // (Made by the first frame, the game's thread's, before any other.)
+        static const SceUID id = sceKernelCreateSema("doom_present", 0, 1, 1, nullptr);
+        return id;
+    }
+};
+
+} // namespace
+
 void PspVideo::present(const std::uint8_t* pixels)
 {
+    const PresentLock lock;
     auto& gu = GuContext::instance();
 
     // The CPU wrote the frame through the data cache; the GE reads memory

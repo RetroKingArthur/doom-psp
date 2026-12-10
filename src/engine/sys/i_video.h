@@ -34,6 +34,8 @@ void I_ShutdownGraphics();
 
 // Takes full 8 bit values (768 bytes, RGB).
 void I_SetPalette(const byte* palette);
+// The palette I_SetPalette last showed (before gamma; nullptr: none yet).
+const byte* I_ShownPalette();
 
 void I_UpdateNoBlit();
 void I_FinishUpdate();

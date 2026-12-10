@@ -141,6 +141,7 @@ std::size_t PspSystem::largestHeapBlock()
 
 void PspSystem::fatalError(const char* message)
 {
+    stopAnimation(); // (the dialog draws with the GE alone)
     log(message);
     flushLog();
     // Closed before the dialog: the player may well switch the PSP off on
@@ -208,8 +209,56 @@ void PspSystem::finishBackground()
     backgroundJob_ = nullptr;
 }
 
+// Above the game's thread and the background writer's (a frame on time
+// whatever they do), below the audio's and the system callbacks'.
+constexpr int kAnimationPriority = 0x16;
+constexpr int kAnimationStack = 32 * 1024;
+
+int PspSystem::animationEntry(SceSize /*args*/, void* argp)
+{
+    PspSystem& self = **static_cast<PspSystem**>(argp);
+    while (!self.animationStop_) {
+        const SceUInt64 began = sceKernelGetSystemTimeWide();
+        self.animationFrame_();
+        const auto spent = static_cast<int>(sceKernelGetSystemTimeWide() - began);
+        // (Asleep until the next frame: the game's thread runs meanwhile.)
+        sceKernelDelayThread(static_cast<SceUInt>(std::max(1000, self.animationPeriodUs_ - spent)));
+    }
+    sceKernelExitThread(0);
+    return 0;
+}
+
+bool PspSystem::startAnimation(void (*frame)(), int periodMs)
+{
+    stopAnimation();
+    animationFrame_ = frame;
+    animationPeriodUs_ = periodMs * 1000;
+    animationStop_ = false;
+    animationThread_ =
+        sceKernelCreateThread("doom_animation", &PspSystem::animationEntry, kAnimationPriority,
+                              kAnimationStack, PSP_THREAD_ATTR_USER, nullptr);
+    if (animationThread_ < 0) {
+        animationThread_ = -1;
+        return false;
+    }
+    PspSystem* self = this;
+    sceKernelStartThread(animationThread_, sizeof(self), &self);
+    return true;
+}
+
+void PspSystem::stopAnimation()
+{
+    if (animationThread_ < 0)
+        return;
+    animationStop_ = true;
+    sceKernelWaitThreadEnd(animationThread_, nullptr);
+    sceKernelDeleteThread(animationThread_);
+    animationThread_ = -1;
+}
+
 void PspSystem::exit()
 {
+    stopAnimation();
     finishBackground(); // (a file half written: finished first)
     flushLog();
     logFile_.reset();
@@ -219,6 +268,7 @@ void PspSystem::exit()
 
 void PspSystem::restart()
 {
+    stopAnimation();
     finishBackground(); // (a file half written: finished first)
     log(("restart: loading " + executablePath_ + "\n").c_str());
     flushLog();
