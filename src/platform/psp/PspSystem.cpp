@@ -2,6 +2,7 @@
 #include "PspSystem.h"
 
 #include "PspDialogs.h"
+#include "SceIo.h"
 
 #include <pspkernel.h>
 #include <psploadexec.h>
@@ -205,12 +206,11 @@ void PspSystem::restart()
         std::snprintf(line, sizeof(line),
                       "restart: failed: custom firmware's loader %08x, sceKernelLoadExec %08x\n",
                       static_cast<unsigned>(viaFirmware), static_cast<unsigned>(viaSystem));
-        const SceUID fd = logOpened_ && logging_
-                              ? sceIoOpen(logPath_.c_str(), PSP_O_WRONLY | PSP_O_APPEND, 0777)
-                              : -1;
+        const sceio::Handle fd =
+            logOpened_ && logging_ ? sceio::open(logPath_, sceio::Open::Append) : -1;
         if (fd >= 0) {
-            sceIoWrite(fd, line, std::strlen(line));
-            sceIoClose(fd);
+            sceio::write(fd, line, std::strlen(line));
+            sceio::close(fd);
         }
     }
     // LoadExec only returns on failure.
@@ -245,9 +245,9 @@ void PspSystem::openLog()
     logFiles_->makeDirectory(logFolder_.substr(0, logFolder_.size() - 1));
     // (Switching games in the launcher starts the program again: the runs
     // before kept.)
-    sceIoRemove((logFolder_ + "doom.2.log").c_str());
-    sceIoRename((logFolder_ + "doom.1.log").c_str(), (logFolder_ + "doom.2.log").c_str());
-    sceIoRename(logPath_.c_str(), (logFolder_ + "doom.1.log").c_str());
+    sceio::removeFile(logFolder_ + "doom.2.log");
+    sceio::rename(logFolder_ + "doom.1.log", logFolder_ + "doom.2.log");
+    sceio::rename(logPath_, logFolder_ + "doom.1.log");
     logFile_ = logFiles_->open(logPath_, platform::File::Mode::Write);
 }
 

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// File access through the native sceIo API.
+// The engine's files (platform::FileSystem) on the PSP: the reads layer
+// (read-ahead, reopening after sleep, long reads in the background), over
+// SceIo, the official file calls wrapped.
 //
 #pragma once
 
