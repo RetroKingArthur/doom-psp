@@ -2,7 +2,8 @@
 //
 // The installation: what the game keeps on the storage, above the
 // platform's file system (which only gives the folders and does the file
-// operations). It knows
+// operations). Not part of the engine (src/install, beside src/engine): the
+// engine's start-up runs it. It knows
 // - where each of the game's files and folders is (the rest of the game asks
 //   it, never building those paths itself);
 // - their defaults: every file and folder a start needs, written from them
