@@ -90,4 +90,33 @@ auto Launcher::drawHelp(const Look& look) -> void
                        {V_BackButton(), "BACK"}}});
 }
 
+// Screen::Help's buttons.
+auto Launcher::handleHelp(const Input& in) -> const CatalogEntry*
+{
+    // HELP: a topic (Cross opens it); in one, Cross goes to where
+    // it is set up (its back comes here again).
+    if (!helpOpen_) {
+        help_ = std::clamp(help_ + in.upDown, 0, kHelpTopics - 1);
+        if (in.down(in.confirm)) {
+            helpOpen_ = true;
+            sound("DSPISTOL");
+        } else if (in.back) {
+            screen_ = Screen::Options;
+        }
+    } else if (in.down(in.confirm)) {
+        fromHelp_ = true;
+        if (help_ == kHelpQuickChat) {
+            chatRow_ = 0;
+            deleteArmed_ = -1;
+            screen_ = Screen::QuickChat;
+        } else if (help_ == kHelpControls) {
+            binding_ = 0;
+            screen_ = Screen::Bindings;
+        }
+    } else if (in.back) {
+        helpOpen_ = false;
+    }
+    return nullptr;
+}
+
 } // namespace engine::launcher

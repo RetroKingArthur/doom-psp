@@ -374,4 +374,51 @@ auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
                        {PadGlyph::Start, "PLAY", {}, !canStart}}});
 }
 
+// Screen::GameDetails's buttons.
+auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
+{
+    // A game's DETAILS: START plays it (Cross not: pressed twice
+    // from the list, it would start the game), Square hosts
+    // it (HOST A GAME: a network game, or offline with bots),
+    // Triangle makes its CACHE (what is kept already and still
+    // of these files skipped, what changed made again; never
+    // cleared: the LIMIT lets the oldest go). (Cross prepared
+    // the cache once: pressed twice from the list to play, it
+    // prepared instead. Triangle is not BACK here.)
+    // Up/down: LEVEL, SKILL and the cheats, left/right
+    // changing them (for this game, played from here only).
+    if (in.down(platform::PadButton::LShoulder) || in.down(platform::PadButton::RShoulder)) {
+        detailsPage_ = 1 - detailsPage_;
+        sound("DSPSTOP");
+    }
+    if (detailsPage_ == 1) {
+        // LEVELS FINISHED: up/down, the skill shown.
+        finishedSkill_ = std::clamp(finishedSkill_ + in.upDown, 0, kRecordSkills - 1);
+    } else if (!entry().needs) {
+        const std::vector<StartRow> rows = startRows();
+        startRow_ = std::clamp(startRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
+        const int turn = in.down(platform::PadButton::Right)  ? 1
+                         : in.down(platform::PadButton::Left) ? -1
+                                                              : 0;
+        if (turn) {
+            changeStart(rows[static_cast<std::size_t>(startRow_)], turn);
+            startRow_ = std::min(startRow_, static_cast<int>(startRows().size()) - 1);
+            sound("DSSTNMOV");
+        }
+    }
+    if (in.down(in.cancel)) {
+        screen_ = Screen::List;
+    } else if (in.down(platform::PadButton::Start) && !entry().needs) {
+        netArgs_ = startArguments(entry());
+        showStarting(entry());
+        return &entry();
+    } else if (in.down(platform::PadButton::North) && !entry().needs && detailsPage_ == 0) {
+        return &prepare(&entry());
+    } else if (in.down(platform::PadButton::West) && !entry().needs) {
+        openMultiplayer(true);
+        sound("DSPISTOL");
+    }
+    return nullptr;
+}
+
 } // namespace engine::launcher

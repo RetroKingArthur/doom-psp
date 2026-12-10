@@ -782,6 +782,38 @@ private:
     std::map<std::string, int> version_; // a game's chosen version, by its first version's key
     std::string fallback_;
     const Look* shown_ = nullptr;
+
+private:
+    // A frame's buttons, as run() reads them for the screens' handlers.
+    struct Input
+    {
+        std::uint32_t pressed;       // pressed since the last frame
+        platform::PadButton confirm; // Cross, or Circle (Japanese PSPs)
+        platform::PadButton cancel;  // the other
+        int upDown;                  // -1, 0, 1 (held: repeating)
+        bool back;                   // cancel or Triangle
+        bool down(platform::PadButton b) const
+        {
+            return (pressed & static_cast<std::uint32_t>(b)) != 0;
+        }
+    };
+    // Each screen's buttons, once a frame (run): the entry chosen (the
+    // launcher ends, playing it), else null.
+    const CatalogEntry* handleMultiplayer(const Input& in);
+    const CatalogEntry* handleFound(const Input& in);
+    const CatalogEntry* handleOptions(const Input& in);
+    const CatalogEntry* handleHelp(const Input& in);
+    const CatalogEntry* handleCache(const Input& in);
+    const CatalogEntry* handleSettings(const Input& in);
+    const CatalogEntry* handlePlayer(const Input& in);
+    const CatalogEntry* handleCustomize(const Input& in);
+    const CatalogEntry* handleBotEdit(const Input& in);
+    const CatalogEntry* handleWifi(const Input& in);
+    const CatalogEntry* handleServers(const Input& in);
+    const CatalogEntry* handleQuickChat(const Input& in);
+    const CatalogEntry* handleBindings(const Input& in);
+    const CatalogEntry* handleGameDetails(const Input& in);
+    const CatalogEntry* handleList(const Input& in);
 };
 
 } // namespace engine::launcher

@@ -556,4 +556,94 @@ auto Launcher::drawJoin(const Look& look, const std::string& ok, const std::stri
     drawFooter(look, {note, Tone::Grey, hints});
 }
 
+// Screen::Multiplayer's buttons.
+auto Launcher::handleMultiplayer(const Input& in) -> const CatalogEntry*
+{
+    // CONNECTION settled on WI-FI: the remembered network begun.
+    if (wifiChangedAt_ != 0 && nowMs() - wifiChangedAt_ >= kWifiSettleMs) {
+        wifiChangedAt_ = 0;
+        if (net_.wifi)
+            I_WifiPrepare();
+    }
+    const std::vector<NetRow> rows = netRows();
+    if (!adding_)
+        netRow_ = std::clamp(netRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
+    const NetRow row = rows[static_cast<std::size_t>(netRow_)];
+    const int turn = in.down(platform::PadButton::Right)  ? 1
+                     : in.down(platform::PadButton::Left) ? -1
+                                                          : 0;
+    const bool joining = !net_.host && setUpServer_.empty();
+    if (joining && adding_) {
+        // LIST's ADD A SERVER (a panel): NAME and ADDRESS typed,
+        // SAVE keeps it, chosen; Circle leaves it.
+        addRow_ = std::clamp(addRow_ + in.upDown, 0, 2);
+        if (in.down(in.cancel)) {
+            adding_ = false;
+        } else if (in.down(in.confirm)) {
+            addServer();
+        }
+    } else if (joining) {
+        // ONLINE: L and R the tab; Triangle searches (LIST:
+        // asks the server chosen; Square adds one; Cross, its
+        // game's DETAILS); Cross and START otherwise wait for
+        // a game found.
+        if (row == kNetList && !servers_.empty())
+            net_.address = netRow_;
+        const int shoulder = in.down(platform::PadButton::RShoulder)   ? 1
+                             : in.down(platform::PadButton::LShoulder) ? -1
+                                                                       : 0;
+        if (shoulder != 0) {
+            setJoinTab((joinTab() + shoulder + kJoinTabCount) % kJoinTabCount);
+            sound("DSPSTOP");
+        } else if (joinTab() == kTabList && in.down(platform::PadButton::West)) {
+            adding_ = true;
+            addRow_ = 0;
+            addServer_ = Server{};
+            addNote_.clear();
+            sound("DSPISTOL");
+        } else if (joinTab() == kTabList && in.down(in.confirm) && chosenServer()) {
+            // INFO: the server asked, its game's DETAILS shown
+            // as it answers (back: LIST again).
+            startBrowse(in.cancel);
+            infoFromList_ = screen_ == Screen::Found;
+        } else if (in.down(in.cancel)) { // (Triangle: SEARCH here, not back)
+            I_WifiCancel();              // (no network game after all)
+            wifiChangedAt_ = 0;
+            screen_ = Screen::List;
+        } else if (in.down(platform::PadButton::North)) {
+            infoFromList_ = false;
+            startBrowse(in.cancel); // (or why not, below)
+        }
+    } else if (turn) {
+        changeNet(row, turn);
+    }
+    if (!joining && in.back && !setUpServer_.empty()) {
+        setUpServer_.clear();
+        screen_ = Screen::Found;
+    } else if (!joining && in.back) {
+        // (HOST A GAME: back to the game's DETAILS)
+        I_WifiCancel(); // (no network game after all)
+        wifiChangedAt_ = 0;
+        openDetails();
+    } else if (!joining && in.down(platform::PadButton::Start)) {
+        // Host or join: the game starts with the network's
+        // arguments (sys/i_net), its lobby first.
+        const CatalogEntry& chosen = entry();
+        if (!setUpServer_.empty())
+            I_BrowseStop(true); // (Wi-Fi stays up for the game)
+        M_WriteFile(choicePath().c_str(), chosen.key.data(), static_cast<int>(chosen.key.size()));
+        netArgs_ = netArguments(chosen);
+        // (When the game ends: hosted, back to the game's
+        // DETAILS; a server set up, to ONLINE.)
+        M_EditSettings().online_return = setUpServer_.empty() ? 3 : 2;
+        M_SaveDefaults();
+        sound("DSPISTOL");
+        draw(&chosen);
+        platform::video().present(screens[0]);
+        AT_Frame();
+        return &chosen;
+    }
+    return nullptr;
+}
+
 } // namespace engine::launcher

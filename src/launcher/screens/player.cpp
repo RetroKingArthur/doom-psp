@@ -163,4 +163,44 @@ auto Launcher::drawPlayer(const Look& look, const std::string& ok, const std::st
                        {V_BackButton(), "BACK"}}});
 }
 
+// Screen::Player's buttons.
+auto Launcher::handlePlayer(const Input& in) -> const CatalogEntry*
+{
+    // MULTIPLAYER: YOUR NAME (Cross: the keyboard), YOUR ICON
+    // (left/right).
+    player_ = std::clamp(player_ + in.upDown, 0, kPlayerRows - 1);
+    const int turn = in.down(platform::PadButton::Right)  ? 1
+                     : in.down(platform::PadButton::Left) ? -1
+                     : in.down(in.confirm)                ? 1
+                                                          : 0;
+    if (player_ == 0 && in.down(in.confirm)) {
+        typeName();
+    } else if (player_ == 2 && (in.down(in.confirm) || in.down(platform::PadButton::Start))) {
+        servers_ = readServers();
+        serverRow_ = 0;
+        deleteArmed_ = -1;
+        screen_ = Screen::Servers;
+    } else if (player_ == 3 && (in.down(in.confirm) || in.down(platform::PadButton::Start))) {
+        chatRow_ = 0;
+        deleteArmed_ = -1;
+        screen_ = Screen::QuickChat;
+    } else if (player_ == 4 && turn) {
+        M_EditSettings().net_stats = !M_Settings().net_stats;
+        sound("DSSTNMOV");
+    } else if (player_ == 5 && in.down(in.confirm)) {
+        openWifi();
+    } else if (player_ == 5 && turn) {
+        M_EditSettings().wifi_ask = !M_Settings().wifi_ask;
+        sound("DSSTNMOV");
+    } else if (player_ == 1 && turn) {
+        changeIcon(turn);
+        sound("DSSTNMOV");
+    }
+    if (in.back) {
+        M_SaveDefaults();
+        screen_ = Screen::Options;
+    }
+    return nullptr;
+}
+
 } // namespace engine::launcher

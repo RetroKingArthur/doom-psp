@@ -164,4 +164,48 @@ auto Launcher::findEntry(const std::string& key) const -> const CatalogEntry*
     return nullptr;
 }
 
+// the list (Screen::List)'s buttons.
+auto Launcher::handleList(const Input& in) -> const CatalogEntry*
+{
+    if (in.upDown)
+        step(in.upDown);
+    // L/R: the tab. Left/right: the version, on a game with
+    // several (elsewhere nothing).
+    if (in.down(platform::PadButton::LShoulder))
+        switchTab(-1);
+    if (in.down(platform::PadButton::RShoulder))
+        switchTab(+1);
+    // (The game CURRENTLY PLAYING keeps its version: unmark it
+    // first.)
+    if (currentRow().versions.size() > 1 && !isPlaying(currentRow())) {
+        if (in.down(platform::PadButton::Left))
+            switchVersion(-1);
+        if (in.down(platform::PadButton::Right))
+            switchVersion(+1);
+    }
+    if (in.down(platform::PadButton::North))
+        screen_ = Screen::Options;
+    // Square: CURRENTLY PLAYING; the back button (Circle; Cross
+    // where Circle confirms): ONLINE, to join a game or host one.
+    if (in.down(platform::PadButton::West))
+        togglePlaying();
+    if (in.down(in.cancel))
+        openMultiplayer(false);
+
+    // Cross: its DETAILS; Start plays it; Select plays the game
+    // marked CURRENTLY PLAYING, wherever the list is.
+    if (in.down(in.confirm)) {
+        openDetails();
+    } else if (in.down(platform::PadButton::Start) && !entry().needs) {
+        showStarting(entry());
+        return &entry();
+    } else if (in.down(platform::PadButton::Select)) {
+        if (const CatalogEntry* marked = markedEntry(); marked && !marked->needs) {
+            showStarting(*marked);
+            return marked;
+        }
+    }
+    return nullptr;
+}
+
 } // namespace engine::launcher

@@ -214,4 +214,47 @@ auto Launcher::drawServers(const Look& look, const std::string& ok, const std::s
                        {V_BackButton(), "BACK"}}});
 }
 
+// Screen::Servers's buttons.
+auto Launcher::handleServers(const Input& in) -> const CatalogEntry*
+{
+    // SERVERS: Triangle adds one, Cross edits, Square deletes
+    // (pressed again: a slip is not a loss).
+    const int count = static_cast<int>(servers_.size());
+    const int before = serverRow_;
+    serverRow_ = std::clamp(serverRow_ + in.upDown, 0, std::max(0, count - 1));
+    if (serverRow_ != before)
+        deleteArmed_ = -1;
+    if (in.down(platform::PadButton::North)) {
+        Server added;
+        if (editServer(added)) {
+            putFirst(added);
+            serverRow_ = 0;
+        }
+        deleteArmed_ = -1;
+    } else if (in.down(in.confirm) && count > 0) {
+        Server& server = servers_[static_cast<std::size_t>(serverRow_)];
+        Server edited = server;
+        if (editServer(edited)) {
+            server = edited;
+            writeServers();
+        }
+        deleteArmed_ = -1;
+    } else if (in.down(platform::PadButton::West) && count > 0) {
+        if (deleteArmed_ == serverRow_) {
+            servers_.erase(servers_.begin() + serverRow_);
+            writeServers();
+            serverRow_ =
+                std::clamp(serverRow_, 0, std::max(0, static_cast<int>(servers_.size()) - 1));
+            deleteArmed_ = -1;
+            sound("DSPISTOL");
+        } else {
+            deleteArmed_ = serverRow_;
+        }
+    } else if (in.down(in.cancel)) {
+        deleteArmed_ = -1;
+        screen_ = Screen::Player;
+    }
+    return nullptr;
+}
+
 } // namespace engine::launcher

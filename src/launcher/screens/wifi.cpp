@@ -72,4 +72,32 @@ auto Launcher::drawWifi(const Look& look, const std::string& ok, const std::stri
                        {V_BackButton(), "BACK"}}});
 }
 
+// Screen::Wifi's buttons.
+auto Launcher::handleWifi(const Input& in) -> const CatalogEntry*
+{
+    // WI-FI: Cross uses the connection (or ASK EVERY TIME),
+    // Square forgets the one remembered.
+    const std::vector<int> rows = wifiRows();
+    wifiRow_ = std::clamp(wifiRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
+    const int number = rows[static_cast<std::size_t>(wifiRow_)];
+    if (in.down(in.confirm)) {
+        if (number > 0) {
+            setText(M_EditSettings().wifi_name, wifiNames_[static_cast<std::size_t>(number - 1)]);
+            M_EditSettings().wifi_ask = 0;
+        } else {
+            M_EditSettings().wifi_ask = 1;
+        }
+        sound("DSPISTOL");
+    } else if (in.down(platform::PadButton::West) && *M_Settings().wifi_name) {
+        setText(M_EditSettings().wifi_name, "");
+        M_EditSettings().wifi_ask = 0;
+        sound("DSSTNMOV");
+    }
+    if (in.back) {
+        M_SaveDefaults();
+        screen_ = Screen::Player;
+    }
+    return nullptr;
+}
+
 } // namespace engine::launcher

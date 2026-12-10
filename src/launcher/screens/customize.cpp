@@ -197,4 +197,80 @@ auto Launcher::drawBotEdit(const Look& look) -> void
                        {V_BackButton(), "BACK"}}});
 }
 
+// Screen::Customize's buttons.
+auto Launcher::handleCustomize(const Input& in) -> const CatalogEntry*
+{
+    // CUSTOMIZATION: BOTS: Triangle makes one, Cross edits,
+    // Square deletes (pressed again: a slip is not a loss).
+    const int count = static_cast<int>(bots_.size());
+    const int before = botRow_;
+    botRow_ = std::clamp(botRow_ + in.upDown, 0, std::max(0, count - 1));
+    if (botRow_ != before)
+        deleteArmed_ = -1;
+    if (in.down(platform::PadButton::North)) {
+        if (bots_.size() < kMaxBots) {
+            editing_ = BotProfile{newBotName(), 2, ""};
+            editingIndex_ = -1;
+            editRow_ = 0;
+            editNote_.clear();
+            screen_ = Screen::BotEdit;
+        }
+        deleteArmed_ = -1;
+    } else if (in.down(in.confirm) && count > 0) {
+        editing_ = bots_[static_cast<std::size_t>(botRow_)];
+        editingIndex_ = botRow_;
+        editRow_ = 0;
+        editNote_.clear();
+        deleteArmed_ = -1;
+        screen_ = Screen::BotEdit;
+    } else if (in.down(platform::PadButton::West) && count > 0) {
+        if (deleteArmed_ == botRow_) {
+            deleteBot(botRow_);
+            botRow_ = std::clamp(botRow_, 0, std::max(0, static_cast<int>(bots_.size()) - 1));
+            deleteArmed_ = -1;
+            sound("DSPISTOL");
+        } else {
+            deleteArmed_ = botRow_;
+        }
+    } else if (in.down(in.cancel)) {
+        deleteArmed_ = -1;
+        screen_ = Screen::Options;
+    }
+    return nullptr;
+}
+
+// Screen::BotEdit's buttons.
+auto Launcher::handleBotEdit(const Input& in) -> const CatalogEntry*
+{
+    // A bot made or changed: NAME (Cross: the keyboard), ICON and
+    // SKILL (left/right), SAVE (Cross, or START anywhere).
+    editRow_ = std::clamp(editRow_ + in.upDown, 0, kEditRows - 1);
+    if (in.upDown)
+        editNote_.clear();
+    const int turn = in.down(platform::PadButton::Right)  ? 1
+                     : in.down(platform::PadButton::Left) ? -1
+                     : in.down(in.confirm)                ? 1
+                                                          : 0;
+    if (editRow_ == kEditName && in.down(in.confirm)) {
+        std::string name = editing_.name;
+        if (platform::input().editText("BOT'S NAME", name, kMaxPlayerName)) {
+            name = D_CleanName(name);
+            if (!name.empty())
+                editing_.name = name;
+        }
+    } else if (editRow_ == kEditIcon && turn) {
+        editing_.icon = nextIcon(editing_.icon, turn);
+        sound("DSSTNMOV");
+    } else if (editRow_ == kEditSkill && turn) {
+        editing_.skill = (std::clamp(editing_.skill, 0, 4) + turn + 5) % 5;
+        sound("DSSTNMOV");
+    } else if ((editRow_ == kEditSave && in.down(in.confirm)) ||
+               in.down(platform::PadButton::Start)) {
+        saveBot();
+    } else if (in.down(in.cancel)) {
+        screen_ = Screen::Customize;
+    }
+    return nullptr;
+}
+
 } // namespace engine::launcher
