@@ -77,3 +77,7 @@ Each section is a pull request; its lines are its commits.
 ## Controls: STICK setting and STICK MOVES preset
 
 - Controls: STICK (move + turn, move + strafe, off) and a STICK MOVES preset
+
+## Release 1.1.2
+
+- Release 1.1.2: VERSION, and the site's changelog
