@@ -874,6 +874,8 @@ static void F_CastDrawer()
     // draw the current frame in the middle of the screen
     sprdef = &R_Data().sprites[caststate->sprite];
     sprframe = &sprdef->spriteframes[caststate->frame & FF_FRAMEMASK];
+    if (sprframe->rotate < 0)
+        return; // (a frame the WADs have no picture for)
     lump = sprframe->lump[0];
     flip = (boolean)sprframe->flip[0];
 

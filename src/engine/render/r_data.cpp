@@ -1181,6 +1181,8 @@ void R_PrecacheLevel()
 
         for (j = 0; j < R_Data().sprites[i].numframes; j++) {
             sf = &R_Data().sprites[i].spriteframes[j];
+            if (sf->rotate < 0)
+                continue; // (a frame the WADs have no picture for)
             for (k = 0; k < 8; k++) {
                 lump = R_Data().firstspritelump + sf->lump[k];
                 spritememory += lumpinfo[lump].size;

@@ -2123,6 +2123,8 @@ void drawSprite(const mobj_t* thing, int lightnum)
     if ((thing->frame & FF_FRAMEMASK) >= def.numframes)
         return; // no picture (MBF's TNT1, a patch's new frames)
     const spriteframe_t& frame = def.spriteframes[thing->frame & FF_FRAMEMASK];
+    if (frame.rotate < 0)
+        return; // (a frame the WADs have no picture for)
     int lump;
     bool flip;
     if (frame.rotate) {
@@ -2590,7 +2592,10 @@ void R_HwLevelLoaded()
             continue;
         const spritedef_t& def = R_Data().sprites[i];
         for (int f = 0; f < def.numframes; ++f)
-            for (int r = 0; r < (def.spriteframes[f].rotate ? 8 : 1); ++r) {
+            for (int r = 0; r < (def.spriteframes[f].rotate < 0 ? 0
+                                 : def.spriteframes[f].rotate   ? 8
+                                                                : 1);
+                 ++r) {
                 spriteImage(def.spriteframes[f].lump[r]);
                 I_BusyTick();
                 ++images;
