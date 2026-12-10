@@ -109,7 +109,7 @@ auto Launcher::drawPlayer(const Look& look, const std::string& ok, const std::st
             drawText(look, right - textWidth(look, value), y, value,
                      selected ? look.white : look.grey);
         } else if (i == 2) {
-            const std::size_t count = readServers().size();
+            const std::size_t count = ServerList::read().size();
             const std::string value = count ? std::to_string(count) + " SAVED" : "NONE YET";
             drawText(look, right - textWidth(look, value), y, value,
                      selected ? look.white : look.grey);
@@ -176,7 +176,7 @@ auto Launcher::handlePlayer(const Input& in) -> const CatalogEntry*
     if (player_ == 0 && in.down(in.confirm)) {
         typeName();
     } else if (player_ == 2 && (in.down(in.confirm) || in.down(platform::PadButton::Start))) {
-        servers_ = readServers();
+        servers_.load();
         serverRow_ = 0;
         deleteArmed_ = -1;
         screen_ = Screen::Servers;

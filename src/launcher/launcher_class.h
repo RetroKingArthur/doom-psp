@@ -5,6 +5,8 @@
 //
 #pragma once
 
+#include "launcher/model/servers.h"
+#include "launcher/model/text.h"
 #include "launcher/launcher.h"
 #include "launcher/bindings.h"
 #include "launcher/choice.h"
@@ -79,12 +81,6 @@ class Launcher
     };
     static constexpr const char* kStartLabels[] = {"LEVEL",       "SKILL",         "GOD MODE",
                                                    "ALL WEAPONS", "INFINITE AMMO", "NO CLIPPING"};
-    // A saved server (SERVERS): what you call it, where it is.
-    struct Server
-    {
-        std::string name;
-        std::string address; // host[:port]
-    };
     // A bot made (CUSTOMIZATION: BOTS): what it is called, how well it
     // plays, its picture.
     struct BotProfile
@@ -361,18 +357,7 @@ private:
 
     // --- SERVERS: saved servers, by name -------------------------------------
 
-    // servers.txt: a line each, NAME<tab>ADDRESS (or just an address,
-    // which names it). The first time, the addresses typed before
-    // (addresses.txt) become servers named by their address.
-    static std::string serversPath();
-
-    static std::string readSmallText(const std::string& path);
-
-    static std::string trimmed(const std::string& text);
-
-    static std::vector<Server> readServers();
-
-    void writeServers() const;
+    // (The saved servers: servers_, a ServerList, model/servers.)
 
     // CUSTOMIZATION: BOTS, kept in bots.txt: a line each, its NAME, SKILL
     // (0-4) and ICON split by tabs. None saved yet: three to start with.
@@ -657,9 +642,7 @@ private:
     std::array<SavedSlot, SAVESLOTS> saves_{}; // HOST A GAME's START: the entry's
     std::string savesOf_;                      // (its save ID)
     bool savesScanned_ = false;
-    static constexpr std::size_t kMaxServers = 32;
-    static constexpr std::size_t kMaxServerName = 24;
-    std::vector<Server> servers_;        // SERVERS (servers.txt), the last used first
+    ServerList servers_;                 // SERVERS (servers.txt), the last used first
     int serverRow_ = 0;                  // SERVERS' row
     std::vector<std::string> wifiNames_; // WI-FI: the saved connections, by number
     int wifiRow_ = 0;

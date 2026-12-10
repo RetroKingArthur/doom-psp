@@ -36,63 +36,6 @@ auto Launcher::addServer() -> void
     sound("DSPISTOL");
 }
 
-auto Launcher::serversPath() -> std::string
-{
-    return Installation::serversFile();
-}
-
-auto Launcher::readSmallText(const std::string& path) -> std::string
-{
-    auto file = platform::fileSystem().open(path, platform::File::Mode::Read);
-    if (!file || file->size() > (64 << 10))
-        return {};
-    std::string text(static_cast<std::size_t>(file->size()), '\0');
-    return file->readExact(text.data(), text.size()) ? text : std::string();
-}
-
-auto Launcher::trimmed(const std::string& text) -> std::string
-{
-    std::size_t a = 0, b = text.size();
-    while (a < b && static_cast<unsigned char>(text[a]) <= ' ')
-        ++a;
-    while (b > a && static_cast<unsigned char>(text[b - 1]) <= ' ')
-        --b;
-    return text.substr(a, b - a);
-}
-
-auto Launcher::readServers() -> std::vector<Server>
-{
-    std::vector<Server> list;
-    // (An older version's addresses.txt: made servers.txt by the
-    // installation.)
-    const std::string text = readSmallText(serversPath());
-    std::size_t start = 0;
-    while (start < text.size() && list.size() < kMaxServers) {
-        std::size_t end = text.find('\n', start);
-        if (end == std::string::npos)
-            end = text.size();
-        const std::string line = text.substr(start, end - start);
-        const std::size_t tab = line.find('\t');
-        Server server;
-        server.address = trimmed(tab == std::string::npos ? line : line.substr(tab + 1));
-        server.name =
-            D_CleanName(tab == std::string::npos ? server.address : trimmed(line.substr(0, tab)),
-                        kMaxServerName);
-        if (!server.address.empty())
-            list.push_back(server);
-        start = end + 1;
-    }
-    return list;
-}
-
-auto Launcher::writeServers() const -> void
-{
-    std::string text;
-    for (const Server& server : servers_)
-        text += server.name + "\t" + server.address + "\n";
-    M_WriteFile(serversPath().c_str(), text.data(), static_cast<int>(text.size()));
-}
-
 auto Launcher::chosenServer() const -> const Server*
 {
     return joinTab() == kTabList && net_.address >= 0 &&
@@ -103,13 +46,7 @@ auto Launcher::chosenServer() const -> const Server*
 
 auto Launcher::putFirst(Server server) -> void
 {
-    servers_.erase(std::remove_if(servers_.begin(), servers_.end(),
-                                  [&](const Server& s) { return s.address == server.address; }),
-                   servers_.end());
-    servers_.insert(servers_.begin(), server);
-    if (servers_.size() > kMaxServers)
-        servers_.resize(kMaxServers);
-    writeServers();
+    servers_.putFirst(std::move(server));
     net_.address = 0;
 }
 
@@ -236,13 +173,13 @@ auto Launcher::handleServers(const Input& in) -> const CatalogEntry*
         Server edited = server;
         if (editServer(edited)) {
             server = edited;
-            writeServers();
+            servers_.save();
         }
         deleteArmed_ = -1;
     } else if (in.down(platform::PadButton::West) && count > 0) {
         if (deleteArmed_ == serverRow_) {
             servers_.erase(servers_.begin() + serverRow_);
-            writeServers();
+            servers_.save();
             serverRow_ =
                 std::clamp(serverRow_, 0, std::max(0, static_cast<int>(servers_.size()) - 1));
             deleteArmed_ = -1;

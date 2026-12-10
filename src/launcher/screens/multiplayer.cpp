@@ -70,7 +70,7 @@ auto Launcher::openMultiplayer(bool host) -> void
     net_.host = host;
     netRow_ = 0;
     wifiChangedAt_ = 0;
-    servers_ = readServers();
+    servers_.load();
     net_.address = std::clamp(net_.address, 0, std::max(0, static_cast<int>(servers_.size()) - 1));
     adding_ = false;
     net_.wifi = joinTab() != kTabAdHoc;
@@ -82,7 +82,7 @@ auto Launcher::openMultiplayer(bool host) -> void
                 std::none_of(servers_.begin(), servers_.end(),
                              [&](const Server& s) { return s.address == typed; }))
                 servers_.push_back({D_CleanName(typed, kMaxServerName), typed});
-            writeServers();
+            servers_.save();
             setText(M_EditSettings().join_address, "");
         }
         // (on the tab last used)
