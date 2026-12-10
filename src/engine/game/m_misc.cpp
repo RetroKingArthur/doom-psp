@@ -298,8 +298,12 @@ void M_LoadDefaults()
 
     // read the file in, overriding any set defaults
     auto file = platform::fileSystem().open(defaultfile, platform::File::Mode::Read);
-    if (!file)
+    if (!file) {
+        // A first start: the file written now, every setting at the code's
+        // default, so each can be seen and edited before a menu saves them.
+        M_SaveDefaults();
         return;
+    }
 
     std::string text(static_cast<size_t>(file->size()), '\0');
     file->readExact(text.data(), text.size());
