@@ -838,7 +838,7 @@ static void FindResponseFile()
         else
             storage.emplace_back(myargv[i]);
     }
-    D_AppendArgsFrom(platform::fileSystem().programDirectory() + "doomargs.txt", storage);
+    D_AppendArgsFrom(Installation::argsFile(), storage);
     g_argStorage = std::move(storage);
     ApplyArgs();
 }

@@ -10,6 +10,7 @@
 //
 #include "sys/i_net.h"
 
+#include "install/installation.h"
 #include "bot/b_bot.h"
 #include "core/d_items.h"
 #include "core/deh_misc.h"
@@ -761,8 +762,8 @@ std::vector<std::uint8_t> packedIcon(const std::string& chosen)
     for (int i = 0; i < 768; ++i)
         add(playpal[i]);
     char name[32];
-    std::snprintf(name, sizeof(name), "players/own-%08x.icon", static_cast<unsigned>(key));
-    const std::string kept = platform::fileSystem().saveDirectory() + name;
+    std::snprintf(name, sizeof(name), "own-%08x.icon", static_cast<unsigned>(key));
+    const std::string kept = Installation::playersFolder() + name;
     if (auto cached = platform::fileSystem().open(kept, platform::File::Mode::Read);
         cached && cached->size() > 0 &&
         cached->size() <= static_cast<std::int64_t>(NetPlayerInfo::kMaxIcon)) {
@@ -781,7 +782,6 @@ std::vector<std::uint8_t> packedIcon(const std::string& chosen)
     }
     I_Printf("I_StartNetGame: icon %s\n", chosen.c_str());
     std::vector<std::uint8_t> packed = D_PackIcon(icon);
-    platform::fileSystem().makeDirectory(platform::fileSystem().saveDirectory() + "players");
     M_WriteFile(kept.c_str(), packed.data(), static_cast<int>(packed.size()));
     return packed;
 }

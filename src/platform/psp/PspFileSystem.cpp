@@ -206,11 +206,9 @@ PspFileSystem::PspFileSystem(const char* executablePath)
         programDir_ = path.substr(0, slash + 1);
     else
         programDir_ = "ms0:/PSP/GAME/DOOM/";
-    // The WADs (and mods, in any folders) in WADS/ there: made at the first
-    // start, for the player to fill.
+    // The WADs (and mods, in any folders) in WADS/ there, for the player to
+    // fill. (The installation makes each folder: this only names them.)
     dataDir_ = programDir_ + "WADS/";
-    if (programDir_.rfind("ms0:", 0) == 0 || programDir_.rfind("ef0:", 0) == 0)
-        makeDirectory(programDir_ + "WADS");
 
     // The program's own files (settings, lists, players' icons, cache) in a
     // folder of their own, PSP/PSPDOOM/ on the storage it runs from (the
@@ -224,63 +222,19 @@ PspFileSystem::PspFileSystem(const char* executablePath)
         saveDir_ = programDir_;
     } else {
         saveDir_ = device + "/PSP/PSPDOOM/";
-        makeDirectory(device + "/PSP");
-        makeDirectory(device + "/PSP/PSPDOOM");
         // Where earlier versions kept them: next to the EBOOT, or (from
         // read-only media) in PSP/SAVEDATA/DOOMPSP.
         const bool writable =
             programDir_.rfind("ms0:", 0) == 0 || programDir_.rfind("ef0:", 0) == 0;
-        moveOldFiles(writable ? programDir_ : "ms0:/PSP/SAVEDATA/DOOMPSP/");
+        formerSaveDir_ = writable ? programDir_ : "ms0:/PSP/SAVEDATA/DOOMPSP/";
     }
 }
 
-bool PspFileSystem::moveFile(const std::string& from, const std::string& to)
+std::vector<std::string> PspFileSystem::formerSaveDirectories() const
 {
-    // Copied, then the original removed once the copy is whole (a rename
-    // cannot cross folders on the Memory Stick).
-    auto in = open(from, platform::File::Mode::Read);
-    if (!in)
-        return false;
-    std::vector<char> data(static_cast<std::size_t>(std::max<std::int64_t>(in->size(), 0)));
-    if (!in->readExact(data.data(), data.size()))
-        return false;
-    in.reset();
-    {
-        auto out = open(to, platform::File::Mode::Write);
-        if (!out || out->write(data.data(), data.size()) != data.size())
-            return false;
-    }
-    auto check = open(to, platform::File::Mode::Read);
-    if (!check || check->size() != static_cast<std::int64_t>(data.size()))
-        return false;
-    check.reset();
-    return remove(from);
-}
-
-void PspFileSystem::moveOldFiles(const std::string& from)
-{
-    // Once: when the new folder has no settings yet and the old one has.
-    if (from == saveDir_ || exists(saveDir_ + "default.cfg") || !exists(from + "default.cfg"))
-        return;
-    static const char* const kFiles[] = {"default.cfg", "servers.txt",   "quickchat.txt",
-                                         "player.id",   "addresses.txt", "launch.txt",
-                                         "playing.txt", "scan.cache"};
-    for (const char* name : kFiles)
-        if (exists(from + name))
-            moveFile(from + name, saveDir_ + name);
-    // The folders' files: the players' icons, and the player's own PNGs.
-    for (const char* folder : {"players/", "icons/"}) {
-        const std::vector<std::string> names = list(from + folder);
-        if (names.empty())
-            continue;
-        makeDirectory(saveDir_ + std::string(folder, std::strlen(folder) - 1));
-        bool all = true;
-        for (const std::string& name : names)
-            if (name.back() != '/')
-                all = moveFile(from + folder + name, saveDir_ + folder + name) && all;
-        if (all)
-            sceIoRmdir((from + std::string(folder, std::strlen(folder) - 1)).c_str());
-    }
+    if (formerSaveDir_.empty())
+        return {};
+    return {formerSaveDir_};
 }
 
 std::unique_ptr<platform::File> PspFileSystem::open(const std::string& path,

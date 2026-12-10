@@ -2110,8 +2110,7 @@ private:
     std::vector<std::string> iconFiles()
     {
         std::vector<std::string> files;
-        for (const std::string& name :
-             platform::fileSystem().list(platform::fileSystem().saveDirectory() + "icons/")) {
+        for (const std::string& name : platform::fileSystem().list(Installation::iconsFolder())) {
             // (not hidden files: macOS leaves ._name.png beside each)
             if (name.size() > 4 && name[0] != '.' &&
                 strcasecmp(name.c_str() + name.size() - 4, ".png") == 0)
@@ -2417,10 +2416,7 @@ private:
     // servers.txt: a line each, NAME<tab>ADDRESS (or just an address,
     // which names it). The first time, the addresses typed before
     // (addresses.txt) become servers named by their address.
-    static std::string serversPath()
-    {
-        return platform::fileSystem().saveDirectory() + "servers.txt";
-    }
+    static std::string serversPath() { return Installation::serversFile(); }
 
     static std::string readSmallText(const std::string& path)
     {
@@ -2444,9 +2440,9 @@ private:
     static std::vector<Server> readServers()
     {
         std::vector<Server> list;
-        const bool saved = platform::fileSystem().exists(serversPath());
-        const std::string text = readSmallText(
-            saved ? serversPath() : platform::fileSystem().saveDirectory() + "addresses.txt");
+        // (An older version's addresses.txt: made servers.txt by the
+        // installation.)
+        const std::string text = readSmallText(serversPath());
         std::size_t start = 0;
         while (start < text.size() && list.size() < kMaxServers) {
             std::size_t end = text.find('\n', start);
@@ -2478,7 +2474,7 @@ private:
     // (0-4) and ICON split by tabs. None saved yet: three to start with.
     static constexpr std::size_t kMaxBots = 16;
 
-    static std::string botsPath() { return platform::fileSystem().saveDirectory() + "bots.txt"; }
+    static std::string botsPath() { return Installation::botsFile(); }
 
     static std::vector<BotProfile> readBots()
     {
