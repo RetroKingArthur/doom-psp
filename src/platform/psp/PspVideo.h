@@ -26,6 +26,9 @@ public:
     void shutdown() override;
     void setPalette(const platform::Rgb* colors) override;
     void present(const std::uint8_t* pixels) override;
+    bool keepShownFrame() override;
+    void presentMelting(const std::uint8_t* pixels, const int* drops, int columns,
+                        int height) override;
     void captureDisplay() override;
     PresentStats lastPresentStats() const override { return presentStats_; }
 
@@ -51,6 +54,10 @@ public:
 
 private:
     void computeLayout();
+    // present's, with the kept frame's columns over it (drops: none).
+    void presentFrame(const std::uint8_t* pixels, const int* drops, int columns, int height);
+    // keepShownFrame's columns, each moved down (into the list being made).
+    void drawMelt(const int* drops, int columns, int height);
 
     platform::VideoOptions options_{};
     int srcWidth_ = 0;

@@ -165,6 +165,22 @@ public:
     // Displays an indexed frame (width*height bytes, row-major, no padding).
     virtual void present(const std::uint8_t* pixels) = 0;
 
+    // The screen's melt (Doom's wipe) over the picture as it is shown, a 3D
+    // view and all: keepShownFrame keeps what is on the screen now (false:
+    // the backend cannot; the caller melts its own frame); presentMelting
+    // presents `pixels`, then the kept picture over them in `columns`
+    // columns across the screen, each moved down by drops[i] of `height`
+    // (0: in place; height: gone).
+    virtual bool keepShownFrame() { return false; }
+    virtual void presentMelting(const std::uint8_t* pixels, const int* drops, int columns,
+                                int height)
+    {
+        (void)drops;
+        (void)columns;
+        (void)height;
+        present(pixels);
+    }
+
     // Asks a debugging host (an emulator) to capture what is on the
     // display, for automated tests. Does nothing elsewhere.
     virtual void captureDisplay() {}

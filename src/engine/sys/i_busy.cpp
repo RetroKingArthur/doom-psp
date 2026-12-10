@@ -51,6 +51,7 @@ std::vector<byte> g_shades;   // the colour map's rows 0-22 (empty: none)
 // The melt (Doom's screen wipe): the frame under it running down in columns
 // two pixels wide, each its own way behind, the wheel on black behind them.
 bool g_melting = false;
+bool g_meltShown = false; // the picture on the screen kept (Video::keepShownFrame): melted whole
 std::vector<int> g_meltY; // each column's drop (negative: not started)
 int g_meltTics = 0;       // steps made
 std::uint32_t g_meltSeed = 0x9e3779b9u;
@@ -298,6 +299,8 @@ void compose(std::uint64_t t)
         g_meltDone = true;
         return;
     }
+    if (g_meltShown)
+        return; // (the platform melts the kept picture as it presents)
     for (int column = 0; column < static_cast<int>(g_meltY.size()); ++column) {
         const int drop = std::max(0, g_meltY[static_cast<std::size_t>(column)]);
         for (int y = drop; y < SCREENHEIGHT; ++y)
@@ -309,7 +312,11 @@ void compose(std::uint64_t t)
 
 void show()
 {
-    platform::video().present(g_frame.data());
+    if (g_melting && g_meltShown && !g_meltDone)
+        platform::video().presentMelting(g_frame.data(), g_meltY.data(),
+                                         static_cast<int>(g_meltY.size()), SCREENHEIGHT);
+    else
+        platform::video().present(g_frame.data());
     // -busyshot N: the emulator's display captured at the wheel's Nth frame
     // (a screenshot of it, for tests).
     static int frames = 0;
@@ -347,19 +354,31 @@ void I_BusyBegin(BusyLook look)
     if (!I_GraphicsUp())
         return;
     g_melting = look == BusyLook::Melt;
+    // (The picture as it is shown, a 3D view too, where the platform can
+    // keep it; else the frame.)
+    g_meltShown = g_melting && platform::video().keepShownFrame();
     keepFrame();
     g_kept = true;
     if (g_melting) {
         // (One colour, as the black after the launcher's loading: no melt
         // to see, nor to wait for.)
-        g_melting = std::any_of(g_under.begin(), g_under.end(),
-                                [](byte pixel) { return pixel != g_under.front(); });
+        g_melting = g_meltShown || std::any_of(g_under.begin(), g_under.end(),
+                                               [](byte pixel) { return pixel != g_under.front(); });
         if (g_melting)
             startMelt();
         else
             g_backdrop = g_under;
     }
     g_animated = platform::system().startAnimation(&animate, static_cast<int>(kFrameUs / 1000));
+}
+
+void I_BusyWaitMelt()
+{
+    if (!g_animated)
+        return;
+    const std::uint64_t until = now() + 2000000;
+    while (g_melting && !g_meltDone && now() < until)
+        platform::system().sleepMicroseconds(10000);
 }
 
 void I_BusyTick()
@@ -391,9 +410,7 @@ void I_BusyEnd()
     if (g_animated) {
         // The melt seen through (as Doom's: the screen is not taken from it
         // halfway), then the thread stopped.
-        const std::uint64_t until = now() + 2000000;
-        while (g_melting && !g_meltDone && now() < until)
-            platform::system().sleepMicroseconds(10000);
+        I_BusyWaitMelt();
         platform::system().stopAnimation();
         g_animated = false;
     }
