@@ -73,3 +73,7 @@ Each section is a pull request; its lines are its commits.
 ## Crosshair
 
 - CROSSHAIR: off, or a cross in a colour of your choice
+
+## Controls: STICK setting and STICK MOVES preset
+
+- Controls: STICK (move + turn, move + strafe, off) and a STICK MOVES preset

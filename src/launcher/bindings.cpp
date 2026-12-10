@@ -33,7 +33,8 @@ const std::vector<Preset>& presets()
 {
     static const std::vector<Preset> kPresets = [] {
         const Settings defaults;
-        Preset classic{"CLASSIC", "SQUARE FIRES, CROSS USES, L AND R STRAFE", {}};
+        Preset classic{
+            "CLASSIC", "SQUARE FIRES, CROSS USES, L AND R STRAFE", {}, defaults.joy_stick_mode};
         std::copy(std::begin(defaults.pad_bindings), std::end(defaults.pad_bindings),
                   classic.keys.begin());
         // Up, Down, Left, Right, Cross, Circle, Square, Triangle, L, R, Start, Select
@@ -41,20 +42,38 @@ const std::vector<Preset>& presets()
                              "R FIRES, L USES, SQUARE AND CIRCLE STRAFE",
                              {KEY_UPARROW, KEY_DOWNARROW, KEY_LEFTARROW, KEY_RIGHTARROW,
                               KEY_WEAPPREV, '.', ',', KEY_WEAPNEXT, ' ', KEY_RCTRL, KEY_ESCAPE,
-                              KEY_TAB}};
-        return std::vector<Preset>{classic, shooter};
+                              KEY_TAB},
+                             kStickMoveTurn};
+        // The stick walks and strafes; Square and Circle turn (the d-pad's
+        // left and right strafe, as the stick).
+        const Preset stickMoves{"STICK MOVES",
+                                "STICK WALKS AND STRAFES, SQUARE AND CIRCLE TURN, R FIRES",
+                                {KEY_UPARROW, KEY_DOWNARROW, ',', '.', KEY_WEAPPREV, KEY_RIGHTARROW,
+                                 KEY_LEFTARROW, KEY_WEAPNEXT, ' ', KEY_RCTRL, KEY_ESCAPE, KEY_TAB},
+                                kStickMoveStrafe};
+        return std::vector<Preset>{classic, shooter, stickMoves};
     }();
     return kPresets;
 }
 
-int presetOf(const int (&bindings)[platform::kPadButtonCount])
+int presetOf()
 {
+    const Settings& s = M_Settings();
     const std::vector<Preset>& list = presets();
-    for (int i = 0; i < static_cast<int>(list.size()); ++i)
-        if (std::equal(std::begin(bindings), std::end(bindings),
-                       list[static_cast<std::size_t>(i)].keys.begin()))
+    for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+        const Preset& p = list[static_cast<std::size_t>(i)];
+        if (p.stick == s.joy_stick_mode &&
+            std::equal(std::begin(s.pad_bindings), std::end(s.pad_bindings), p.keys.begin()))
             return i;
+    }
     return -1;
+}
+
+void applyPreset(int preset)
+{
+    const Preset& p = presets()[static_cast<std::size_t>(preset)];
+    std::copy(p.keys.begin(), p.keys.end(), std::begin(M_EditSettings().pad_bindings));
+    M_EditSettings().joy_stick_mode = p.stick;
 }
 
 } // namespace engine::launcher

@@ -676,6 +676,9 @@ private:
         kSettingRows
     };
     int setting_ = 0;
+    // KEY BINDINGS' rows: PRESET, STICK, then the buttons.
+    static constexpr int kBindingStick = 1;
+    static constexpr int kBindingFirstButton = 2;
     // YOUR ICON's previews, by file and look (empty: not a picture).
     std::map<std::string, std::vector<std::uint8_t>> iconPreviews_;
     std::vector<std::uint8_t> genmidi_; // a bank for WADs without one
