@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "game/d_install.h"
+#include "install/installation.h"
 
 #include "game/m_misc.h"
 #include "game/m_quickchat.h"
@@ -14,7 +14,7 @@ namespace {
 
 // kDefaultIcons: four marines (the players' colours) and the three default
 // bots' faces, PNG.
-#include "game/d_default_icons.inc"
+#include "install/default_icons.inc"
 
 // One option of doomargs.txt: "# option" (switched off) or "option", then
 // what it does from the 32nd column (the next line when the option is

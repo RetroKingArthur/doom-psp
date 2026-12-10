@@ -57,10 +57,10 @@
 #include "render/f_wipe.h"
 
 #include "core/m_argv.h"
-#include "game/d_install.h"
 #include "game/m_misc.h"
 #include "ui/m_menu.h"
 
+#include "install/installation.h"
 #include "sys/i_system.h"
 #include "sys/i_sound.h"
 #include "sys/i_video.h"

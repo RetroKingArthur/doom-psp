@@ -7,6 +7,10 @@
 // in Installation::checkFiles (tools/freshtest.sh then checks it too: it
 // deletes each file the first start created and expects it back).
 //
+// A module of its own, apart from the game: the game calls it at start-up
+// (D_DoomMain: checkFiles, then checkSettings) and knows nothing of the
+// files it keeps; the launcher only takes its default bots from it.
+//
 // The defaults themselves live here, not in the code that uses them: the
 // network layer, for one, knows no master server; it uses the one
 // doomargs.txt gives (-masterserver), written there by checkFiles.
