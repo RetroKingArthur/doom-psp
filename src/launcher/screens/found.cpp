@@ -454,7 +454,7 @@ auto Launcher::handleFound(const Input& in) -> const CatalogEntry*
                 server.address = game->address;
                 server.name =
                     D_CleanName(game->info.host.empty() ? game->info.title : game->info.host);
-                servers_ = readServers();
+                servers_.load();
                 // (one saved already keeps the name you gave it)
                 const auto known =
                     std::find_if(servers_.begin(), servers_.end(),
