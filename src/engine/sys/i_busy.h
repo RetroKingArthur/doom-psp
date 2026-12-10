@@ -27,6 +27,10 @@ enum class BusyLook
     // does (a game started from the launcher); I_BusyEnd waits for the melt
     // to end. (A frame of one colour: nothing to melt.)
     Melt,
+    // The same melt onto plain black, no wheel: the program is about to
+    // start again (QUIT GAME), its own wheel next; the PSP shows nothing
+    // while it loads, so a wheel here would only vanish and come back.
+    MeltAway,
 };
 void I_BusyBegin(BusyLook look = BusyLook::Delayed);
 void I_BusyTick();

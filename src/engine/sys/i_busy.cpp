@@ -51,6 +51,7 @@ std::vector<byte> g_shades;   // the colour map's rows 0-22 (empty: none)
 // The melt (Doom's screen wipe): the frame under it running down in columns
 // two pixels wide, each its own way behind, the wheel on black behind them.
 bool g_melting = false;
+bool g_wheel = true;      // drawn (MeltAway: not)
 bool g_meltShown = false; // the picture on the screen kept (Video::keepShownFrame): melted whole
 std::vector<int> g_meltY; // each column's drop (negative: not started)
 int g_meltTics = 0;       // steps made
@@ -286,7 +287,8 @@ bool meltStep()
 void compose(std::uint64_t t)
 {
     std::memcpy(g_frame.data(), g_backdrop.data(), g_frame.size());
-    drawWheel(g_frame.data(), static_cast<double>(t - g_since) / 1e6);
+    if (g_wheel)
+        drawWheel(g_frame.data(), static_cast<double>(t - g_since) / 1e6);
     if (!g_melting || g_meltDone)
         return;
     const auto due = static_cast<int>((t - g_since) * kMeltTicsPerSecond / 1000000);
@@ -353,7 +355,8 @@ void I_BusyBegin(BusyLook look)
     // turn over, nor colours to turn in; ticks draw it once there are.)
     if (!I_GraphicsUp())
         return;
-    g_melting = look == BusyLook::Melt;
+    g_melting = look == BusyLook::Melt || look == BusyLook::MeltAway;
+    g_wheel = look != BusyLook::MeltAway;
     // (The picture as it is shown, a 3D view too, where the platform can
     // keep it; else the frame.)
     g_meltShown = g_melting && platform::video().keepShownFrame();

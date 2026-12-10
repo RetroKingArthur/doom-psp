@@ -270,7 +270,11 @@ void PspSystem::restart()
 {
     finishBackground(); // (a file half written: finished first; the wheel turning)
     stopAnimation();
-    log(("restart: loading " + executablePath_ + "\n").c_str());
+    // (The PSP's clock runs on across the restart: the next run's log says
+    // when it started and showed its wheel, against this.)
+    log(("restart: loading " + executablePath_ + " at " +
+         std::to_string(sceKernelGetSystemTimeWide() / 1000) + " ms\n")
+            .c_str());
     flushLog();
     logFile_.reset();
     if (!executablePath_.empty()) {

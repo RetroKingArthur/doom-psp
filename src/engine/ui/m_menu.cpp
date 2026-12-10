@@ -362,9 +362,9 @@ static menu_t OptionsDef = {opt_end, &MainDef, OptionsMenu, M_DrawOptions, 60, 3
 //
 static void M_ToLauncher()
 {
-    // The game melts away, the loading wheel behind it (the launcher starts
-    // on the same wheel), while this ends.
-    I_BusyBegin(BusyLook::Melt);
+    // The game melts away onto black while this ends (the launcher, started
+    // again, shows the loading wheel).
+    I_BusyBegin(BusyLook::MeltAway);
     D_QuitNetGame(); // (the others see this player leave, not fall silent)
     I_ShutdownNetwork();
     M_SaveDefaults();
