@@ -39,6 +39,7 @@
 #include "game/m_misc.h"
 #include "ui/m_menu.h"
 #include "core/m_random.h"
+#include "sys/i_busy.h"
 #include "sys/i_system.h"
 
 #include "play/p_local.h"
@@ -710,7 +711,13 @@ void G_Ticker()
     while (G_Session().gameaction != ga_nothing) {
         switch (G_Session().gameaction) {
         case ga_loadlevel:
+            // Respawning (the level from scratch): the death's screen, as
+            // shown (its 3D view, the status bar, the messages), melts away
+            // onto the loading wheel while the level loads; Doom's own wipe
+            // then melts the level in.
+            I_BusyBegin(BusyLook::Melt);
             G_DoLoadLevel();
+            I_BusyEnd();
             break;
         case ga_newgame:
             G_DoNewGame();
