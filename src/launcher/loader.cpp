@@ -5,6 +5,7 @@
 #include "platform/Platform.h"
 #include "render/v_video.h"
 #include "sys/i_busy.h"
+#include "sys/i_system.h"
 #include "sys/i_video.h"
 
 #include <algorithm>
@@ -62,6 +63,8 @@ void Loader::begin()
     platform::video().present(screens[0]);
     I_BusyBegin(BusyLook::AtOnce);
     I_BusyTick();
+    I_Printf("loader: the wheel on the screen at %llu ms\n",
+             static_cast<unsigned long long>(platform::system().microseconds() / 1000));
 }
 
 void Loader::tick()

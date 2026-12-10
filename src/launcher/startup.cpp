@@ -74,6 +74,7 @@ Launch L_StartUp()
     // Long reads keep the screen moving (from the loading screen to the
     // last level's wheel).
     platform::fileSystem().setReadWait(&whileReading);
+    const std::uint64_t started = platform::system().microseconds();
     // 1. The installation's files first (doomargs.txt among them: its master
     // server is read with the other arguments).
     Installation installation;
@@ -98,6 +99,10 @@ Launch L_StartUp()
     installation.checkSettings();
     Validation().checkSettings();
     platform::system().setLogging(M_Settings().debug_logging != 0);
+
+    I_Printf("start: began at %llu ms, settings read %d ms later\n",
+             static_cast<unsigned long long>(started / 1000),
+             static_cast<int>((platform::system().microseconds() - started) / 1000));
 
     // 4. What to play.
     return choose();
