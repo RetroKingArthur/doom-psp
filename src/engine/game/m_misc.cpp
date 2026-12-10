@@ -341,18 +341,39 @@ void M_LoadDefaults()
         defaultsMissing += has(setting.name) ? 0 : 1;
     for (const StringSetting& setting : stringSettings)
         defaultsMissing += has(setting.name) ? 0 : 1;
-    // What the menu can set, whatever the file says (edited by hand, or
-    // another port's): a view wider than the screen (screenblocks 12 and
-    // up) drew past its buffer, a level's first frame crashing.
-    auto& settings = M_EditSettings();
-    settings.screenblocks = std::clamp(settings.screenblocks, 3, 11);
-    settings.detailLevel = std::clamp(settings.detailLevel, 0, 1);
+    // (Each value's range: the validation's, which checks them next. A
+    // view wider than the screen, screenblocks 12 and up, once drew past
+    // its buffer, a level's first frame crashing.)
 }
 
 
 const std::string& M_DefaultsFile()
 {
     return defaultfile;
+}
+
+int* M_SettingLocation(const char* name)
+{
+    for (const IntSetting& setting : intSettings)
+        if (std::strcmp(setting.name, name) == 0)
+            return setting.location;
+    return nullptr;
+}
+
+int M_SettingDefault(const char* name)
+{
+    for (const IntSetting& setting : intSettings)
+        if (std::strcmp(setting.name, name) == 0)
+            return setting.defaultvalue;
+    return 0;
+}
+
+std::vector<std::string> M_SettingNames()
+{
+    std::vector<std::string> names;
+    for (const IntSetting& setting : intSettings)
+        names.emplace_back(setting.name);
+    return names;
 }
 
 bool M_DefaultsFound()

@@ -23,6 +23,7 @@
 #include "core/doomtype.h"
 
 #include <string>
+#include <vector>
 
 namespace engine {
 
@@ -59,5 +60,10 @@ void M_SaveDefaults();
 const std::string& M_DefaultsFile();
 bool M_DefaultsFound();
 int M_DefaultsMissing();
+// A number setting's value (null: no such setting), its default, and every
+// number setting's name (the validation checks each).
+int* M_SettingLocation(const char* name);
+int M_SettingDefault(const char* name);
+std::vector<std::string> M_SettingNames();
 
 } // namespace engine
