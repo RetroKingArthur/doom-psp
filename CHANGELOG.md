@@ -53,3 +53,9 @@ Each section is a pull request; its lines are its commits.
 
 - Start-up: WADs told unchanged from the listing; long reads keep the screen moving
 - PSP files: two layers, the reads over the official file API
+
+## Cache writes in the background; ORDER.TXT once per load
+
+- A level's geometry kept in the background
+- Cache: ORDER.TXT updated once a load, not once a file read
+- A rebuilt blockmap kept in the background
