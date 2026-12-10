@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -186,20 +187,14 @@ void writeOrder(const std::vector<Entry>& order)
         file->write(text.data(), text.size());
 }
 
-// A file used (read: size < 0, its label kept; or written with `size` and
-// `label`), replacing one kept before for the same thing, then the oldest
-// let go past the budget. (Nothing else is checked as a game plays:
-// preparing sweeps, DC_Sweep.)
-void touch(const std::string& name, std::int64_t size, std::string label = {})
+// A file used, in the order (read: size < 0, its label kept; or written
+// with `size` and `label`), replacing one kept before for the same thing,
+// then the oldest let go past the budget. (Nothing else is checked as a
+// game plays: preparing sweeps, DC_Sweep.)
+void touchIn(std::vector<Entry>& order, const std::string& name, std::int64_t size,
+             std::string label)
 {
     auto& files = platform::fileSystem();
-    bool readable = true;
-    std::vector<Entry> order = readOrder(&readable);
-    if (!readable) {
-        // (Written without the others, they would all go as unknown.)
-        I_Printf("cache: ORDER.TXT could not be read: %s not listed\n", name.c_str());
-        return;
-    }
     for (auto it = order.begin(); it != order.end(); ++it)
         if (it->name == name) {
             if (size < 0) {
@@ -235,8 +230,25 @@ void touch(const std::string& name, std::int64_t size, std::string label = {})
         total -= order.front().size;
         order.erase(order.begin());
     }
+}
+
+// The same, ORDER.TXT read and written for it.
+void touch(const std::string& name, std::int64_t size, std::string label = {})
+{
+    bool readable = true;
+    std::vector<Entry> order = readOrder(&readable);
+    if (!readable) {
+        // (Written without the others, they would all go as unknown.)
+        I_Printf("cache: ORDER.TXT could not be read: %s not listed\n", name.c_str());
+        return;
+    }
+    touchIn(order, name, size, std::move(label));
     writeOrder(order);
 }
+
+// Files read, not yet moved to the end of ORDER.TXT (DC_FlushUsed: all
+// at once, ORDER.TXT read and written once, not once a file).
+std::vector<std::pair<std::string, std::string>> g_used; // (name, label)
 
 // Once a run (DC_Sweep, preparing): what can no longer be read goes.
 void sweep(std::vector<Entry>& order)
@@ -576,7 +588,10 @@ void CacheReader::close(bool used)
     file_.reset();
     if (used && left_ == 0) {
         ++g_stats.hits;
-        touch(g_game + "/" + name_, -1, label_);
+        const std::string name = g_game + "/" + name_;
+        if (std::none_of(g_used.begin(), g_used.end(),
+                         [&name](const auto& used) { return used.first == name; }))
+            g_used.emplace_back(name, label_);
     } else {
         ++g_stats.misses;
     }
@@ -585,10 +600,12 @@ void CacheReader::close(bool used)
 // (Not closed: not marked used, nothing more.)
 CacheReader::~CacheReader() = default;
 
-bool CacheWriter::open(std::uint64_t key, const char* kind, std::string label)
+bool CacheWriter::open(std::uint64_t key, const char* kind, std::string label, bool background)
 {
     close();
     label_ = std::move(label);
+    background_ = background;
+    pieces_.clear();
     auto& files = platform::fileSystem();
     files.makeDirectory(cacheDir()); // (CACHE/ itself: the installation's)
     name_ = fileName(key, kind);
@@ -629,7 +646,9 @@ void CacheWriter::write(const void* data, std::size_t size)
     if (pending_.size() + size > kChunk)
         flush();
     if (size >= kChunk) {
-        if (ok_ && file_->write(data, size) != size)
+        if (background_)
+            pieces_.push_back({data, size, {}}); // (borrowed: written later)
+        else if (ok_ && file_->write(data, size) != size)
             ok_ = false;
         return;
     }
@@ -639,6 +658,16 @@ void CacheWriter::write(const void* data, std::size_t size)
 
 void CacheWriter::flush()
 {
+    if (background_) {
+        if (!pending_.empty()) {
+            Piece piece;
+            piece.own = std::move(pending_);
+            piece.size = piece.own.size();
+            pieces_.push_back(std::move(piece));
+        }
+        pending_.clear();
+        return;
+    }
     if (ok_ && !pending_.empty() &&
         file_->write(pending_.data(), pending_.size()) != pending_.size())
         ok_ = false;
@@ -656,6 +685,13 @@ bool CacheWriter::close()
     header.sum = sum_.value();
     std::memcpy(header.kind, kind_, 3);
     flush();
+    if (background_ && ok_) {
+        handOver(&header, sizeof header);
+        ++g_stats.writes;
+        const std::size_t bytes = sizeof header + written_;
+        touch(g_game + "/" + name_, static_cast<std::int64_t>(bytes), label_);
+        return true;
+    }
     if (ok_)
         ok_ = file_->seek(0) && file_->write(&header, sizeof header) == sizeof header;
     file_.reset();
@@ -676,6 +712,88 @@ bool CacheWriter::close()
 // (Not closed: the file's header still says it holds nothing, so it is
 // never read; the next run's sweep removes it.)
 CacheWriter::~CacheWriter() = default;
+
+namespace {
+
+// The write handed over: its file and pieces, and how it went.
+struct BackgroundWrite
+{
+    std::unique_ptr<platform::File> file;
+    std::vector<CacheWriter::Piece> pieces;
+    std::vector<unsigned char> header;
+    std::string path;
+    std::string name;
+    bool ok = false;
+    std::uint64_t micros = 0;
+};
+std::shared_ptr<BackgroundWrite> g_background;
+
+} // namespace
+
+void CacheWriter::handOver(const void* header, std::size_t size)
+{
+    DC_FinishWrites(); // (one at a time)
+    auto job = std::make_shared<BackgroundWrite>();
+    job->file = std::move(file_);
+    job->pieces = std::move(pieces_);
+    const auto* bytes = static_cast<const unsigned char*>(header);
+    job->header.assign(bytes, bytes + size);
+    job->path = cacheDir() + name_;
+    job->name = g_game + "/" + name_;
+    pieces_.clear();
+    g_background = job;
+    // (On its own thread: only the job's own file and pieces, the borrowed
+    // ones left alone by the game until DC_FinishWrites.)
+    platform::system().startBackground([job]() {
+        auto& clock = platform::system();
+        const std::uint64_t began = clock.microseconds();
+        bool ok = true;
+        for (const CacheWriter::Piece& piece : job->pieces) {
+            const void* data = piece.own.empty() ? piece.data : piece.own.data();
+            if (ok && job->file->write(data, piece.size) != piece.size)
+                ok = false;
+        }
+        if (ok)
+            ok = job->file->seek(0) &&
+                 job->file->write(job->header.data(), job->header.size()) == job->header.size();
+        job->file.reset();
+        job->ok = ok;
+        job->micros = clock.microseconds() - began;
+    });
+}
+
+void DC_FlushUsed()
+{
+    if (g_used.empty())
+        return;
+    bool readable = true;
+    std::vector<Entry> order = readOrder(&readable);
+    if (readable) {
+        for (auto& [name, label] : g_used)
+            touchIn(order, name, -1, std::move(label));
+        writeOrder(order);
+    } else {
+        I_Printf("cache: ORDER.TXT could not be read: %d files read not marked used\n",
+                 static_cast<int>(g_used.size()));
+    }
+    g_used.clear();
+}
+
+void DC_FinishWrites()
+{
+    if (!g_background)
+        return;
+    platform::system().finishBackground();
+    const std::shared_ptr<BackgroundWrite> job = std::move(g_background);
+    g_background.reset();
+    if (!job->ok) {
+        platform::fileSystem().remove(job->path); // (not left half written)
+        I_Printf("cache: could not keep %s\n", job->name.c_str());
+        return;
+    }
+    I_Printf("cache: %s written in the background in %d ms\n", job->name.c_str(),
+             static_cast<int>(job->micros / 1000));
+}
 
 std::int64_t DC_TotalBytes()
 {

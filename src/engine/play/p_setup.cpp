@@ -676,10 +676,12 @@ static bool P_ReadCachedBlockMap(std::uint64_t key)
     return ok;
 }
 
+// (In the background: the blockmap stays as it is until the next level's
+// Z_FreeTags, which waits for the write first.)
 static bool P_WriteCachedBlockMap(std::uint64_t key, std::size_t count)
 {
     CacheWriter out;
-    if (!out.open(key, "BLK", P_BlockMapLabel()))
+    if (!out.open(key, "BLK", P_BlockMapLabel(), true))
         return false;
     out.write(blockmaplump, count * sizeof(int));
     return out.close();
@@ -1019,6 +1021,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     S_Start();
 
 
+    DC_FinishWrites(); // (the last level's blockmap may still be being written from)
     Z_FreeTags(PU_LEVEL, PU_PURGELEVEL - 1);
 
 
@@ -1104,6 +1107,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     const int texturesMs = since();
     R_HwLevelLoaded();
     const int geometryMs = since();
+    DC_FlushUsed(); // (the cache's files this level read: ORDER.TXT once)
     I_BusyEnd();
     I_Printf("P_SetupLevel: %s loaded in %d ms: map %d, things %d, textures %d, geometry %d\n",
              lumpname, static_cast<int>((lap - began) / 1000), mapMs, thingsMs, texturesMs,

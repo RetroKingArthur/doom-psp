@@ -672,6 +672,15 @@ public:
     // which the engine sets up at startup). Never returns.
     [[noreturn]] virtual void restart() = 0;
 
+    // Runs `job` while the program goes on: on a thread of its own where
+    // the backend has threads (the PSP: above the game's priority, as a job
+    // that mostly waits on the Memory Stick takes little of its time). One
+    // at a time: a second waits for the first to end. Elsewhere, at once.
+    virtual void startBackground(const std::function<void()>& job) { job(); }
+    // Waits for the job started (if any) to end. exit() and restart() wait
+    // for it too.
+    virtual void finishBackground() {}
+
     // Debug log sink. A backend may hold messages in memory (a log file on
     // flash memory is not written line by line during play)...
     virtual void log(const char* message) = 0;

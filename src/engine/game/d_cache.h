@@ -135,18 +135,37 @@ private:
 // written 64 KiB at a time: each Memory Stick write costs milliseconds
 // (the texture table, about 10,000 small pieces, took 26 s written one by
 // one). `label`: DC_Label (what the file is of), kept beside it in ORDER.TXT.
+//
+// `background`: close() hands the writing over (System::startBackground)
+// and returns, the game going on meanwhile. Pieces of 64 KiB and more are
+// then not copied but written from where they are: they must stay there,
+// unchanged, until DC_FinishWrites. (A write that fails there: said then,
+// the file removed; one cut short leaves its header saying it holds
+// nothing, never read.)
 class CacheWriter
 {
 public:
-    bool open(std::uint64_t key, const char* kind, std::string label = {});
+    bool open(std::uint64_t key, const char* kind, std::string label = {}, bool background = false);
     void write(const void* data, std::size_t size);
     bool close();
     ~CacheWriter();
 
+    // Background: a piece to write (borrowed, or its own copy).
+    struct Piece
+    {
+        const void* data = nullptr;
+        std::size_t size = 0;
+        std::vector<unsigned char> own;
+    };
+
 private:
     void flush();
+    // (Background: the header's bytes, written last, at the start.)
+    void handOver(const void* header, std::size_t size);
 
     std::unique_ptr<platform::File> file_;
+    bool background_ = false;
+    std::vector<Piece> pieces_; // background: what close hands over
     std::vector<unsigned char> pending_;
     std::size_t written_ = 0;
     bool ok_ = false;
@@ -157,6 +176,15 @@ private:
     std::string label_;
     char kind_[4] = {};
 };
+
+// The files read since the last time moved to the end of ORDER.TXT (the
+// most recently used, the last to go past the LIMIT), together: as a level
+// or the game's start is loaded, not once a file read.
+void DC_FlushUsed();
+
+// The background write CacheWriter handed over (if any), finished: waited
+// for, a failure said and its file removed. Before what it borrows goes.
+void DC_FinishWrites();
 
 // What a run read and wrote (the log's "cache" line at a level start).
 struct CacheStats
