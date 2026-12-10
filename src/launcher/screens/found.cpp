@@ -399,4 +399,172 @@ auto Launcher::refilter() -> void
     foundRow_ = std::clamp(foundRow_, 0, std::max(0, static_cast<int>(found_.size()) - 1));
 }
 
+// Screen::Found's buttons.
+auto Launcher::handleFound(const Input& in) -> const CatalogEntry*
+{
+    // GAMES FOUND: kept up to date while shown (asked again
+    // every five seconds: games come and go); SEARCHING FOR
+    // GAMES for kSearchMs, then NO GAMES FOUND if none came.
+    // Triangle searches again. One installed here joined.
+    I_BrowsePoll();
+    allFound_ = I_BrowseGames();
+    refilter();
+    logFound();
+    if (searching_ && (!allFound_.empty() || nowMs() - searchSince_ > kSearchMs))
+        searching_ = false;
+    // (LIST's INFO: the server's game, its DETAILS once it answers.)
+    if (infoFromList_ && !details_ && !found_.empty() && detailsKey_.empty()) {
+        details_ = true;
+        savedNote_.clear();
+        detailsKey_ = keyOf(found_.front());
+    }
+    // Back from LIST's INFO: to LIST.
+    auto backToList = [this]() {
+        I_BrowseStop(net_.wifi); // (Wi-Fi stays up: ONLINE again)
+        infoFromList_ = false;
+        details_ = false;
+        detailsKey_.clear();
+        savedNote_.clear();
+        screen_ = Screen::Multiplayer;
+        sound("DSPSTOP");
+    };
+    // Cross: a game's DETAILS; Start joins it (from either).
+    const NetFound* toJoin = nullptr;
+    if (details_) {
+        if (in.down(in.cancel) && infoFromList_) {
+            backToList();
+        } else if (in.down(in.cancel)) {
+            details_ = false;
+            savedNote_.clear();
+        } else if (in.down(platform::PadButton::Start)) {
+            // (an empty server: SET UP THE GAME, the rest joined)
+            const NetFound* game = detailsGame();
+            if (game && emptyServer(*game)) {
+                details_ = false;
+                openServerSetup(*game);
+            } else {
+                toJoin = game;
+            }
+        } else if (in.down(platform::PadButton::West)) {
+            // SAVE SERVER: its host, by the host's name.
+            if (const NetFound* game = detailsGame(); game && !game->address.empty()) {
+                const Server* kept = chosenServer();
+                const std::string keptAddress = kept ? kept->address : "";
+                Server server;
+                server.address = game->address;
+                server.name =
+                    D_CleanName(game->info.host.empty() ? game->info.title : game->info.host);
+                servers_ = readServers();
+                // (one saved already keeps the name you gave it)
+                const auto known =
+                    std::find_if(servers_.begin(), servers_.end(),
+                                 [&](const Server& s) { return s.address == server.address; });
+                if (known != servers_.end()) {
+                    savedNote_ = "ALREADY SAVED AS " + known->name;
+                } else {
+                    putFirst(server);
+                    // (ONLINE keeps the server it was on)
+                    net_.address = 0;
+                    for (std::size_t i = 0; i < servers_.size(); ++i)
+                        if (servers_[i].address == keptAddress)
+                            net_.address = static_cast<int>(i);
+                    savedNote_ = "SAVED IN SERVERS AS " + server.name;
+                    sound("DSPISTOL");
+                }
+            }
+        }
+    } else if (filtering_) {
+        // FILTER (the internet's list): up and down choose, left
+        // and right change; the list behind follows.
+        filterRow_ = std::clamp(filterRow_ + in.upDown, 0, 2);
+        const int change = in.down(platform::PadButton::Right)  ? 1
+                           : in.down(platform::PadButton::Left) ? -1
+                                                                : 0;
+        if (change != 0) {
+            auto wrap = [change](int value, int count) {
+                return ((value + change) % count + count) % count;
+            };
+            if (filterRow_ == 0)
+                M_EditSettings().found_players = wrap(foundPlayers(), 3);
+            else if (filterRow_ == 1)
+                M_EditSettings().found_games = wrap(foundGames(), 5);
+            else
+                M_EditSettings().found_ping =
+                    wrap(foundPing(), static_cast<int>(std::size(kPingLimits)));
+            refilter();
+            sound("DSPSTOP");
+        }
+        if (in.down(in.confirm) || in.down(in.cancel) || in.down(platform::PadButton::West)) {
+            filtering_ = false;
+            sound("DSPISTOL");
+        }
+    } else {
+        foundRow_ =
+            std::clamp(foundRow_ + in.upDown, 0, std::max(0, static_cast<int>(found_.size()) - 1));
+        const int shoulder = in.down(platform::PadButton::RShoulder)   ? 1
+                             : in.down(platform::PadButton::LShoulder) ? -1
+                                                                       : 0;
+        if (in.down(in.cancel) && infoFromList_) {
+            backToList();
+        } else if (in.down(in.cancel)) {
+            // Back to the game list (the search was the tab's).
+            I_BrowseStop(net_.wifi);
+            I_WifiCancel(); // (no network game after all: Wi-Fi down)
+            wifiChangedAt_ = 0;
+            screen_ = Screen::List;
+        } else if (shoulder != 0) {
+            // On to another tab.
+            I_BrowseStop(net_.wifi); // (Wi-Fi stays up: ONLINE again)
+            infoFromList_ = false;
+            screen_ = Screen::Multiplayer;
+            setJoinTab((joinTab() + shoulder + kJoinTabCount) % kJoinTabCount);
+            sound("DSPSTOP");
+        } else if (internet_ && in.down(platform::PadButton::West)) {
+            filtering_ = true;
+            filterRow_ = 0;
+            sound("DSPISTOL");
+        } else if (in.down(platform::PadButton::North)) {
+            I_BrowseAgain();
+            allFound_.clear();
+            found_.clear();
+            foundRow_ = 0;
+            searching_ = true;
+            searchSince_ = nowMs();
+        } else if (in.down(in.confirm) && !found_.empty()) {
+            details_ = true;
+            savedNote_.clear();
+            detailsKey_ = keyOf(found_[static_cast<std::size_t>(foundRow_)]);
+        } else if (in.down(platform::PadButton::Start) && !found_.empty()) {
+            // (an empty server: SET UP THE GAME, the rest joined)
+            const NetFound& game = found_[static_cast<std::size_t>(foundRow_)];
+            if (emptyServer(game))
+                openServerSetup(game);
+            else
+                toJoin = &game;
+        }
+    }
+    if (toJoin && !entryForFound(*toJoin))
+        I_Printf("launcher: %s not installed here: cannot join it\n", toJoin->info.title.c_str());
+    if (toJoin) {
+        if (const CatalogEntry* chosen = entryForFound(*toJoin)) {
+            I_BrowseStop(true); // (Wi-Fi stays up for the game)
+            sound("DSPISTOL");
+            M_WriteFile(choicePath().c_str(), chosen->key.data(),
+                        static_cast<int>(chosen->key.size()));
+            if (net_.wifi)
+                netArgs_ = {"-connect", toJoin->address};
+            else
+                netArgs_ = {"-local", "-join"}; // (the first of that game nearby)
+            // (Back to ONLINE when the game ends, searching again.)
+            M_EditSettings().online_return = 1;
+            M_SaveDefaults();
+            draw(chosen);
+            platform::video().present(screens[0]);
+            AT_Frame();
+            return chosen;
+        }
+    }
+    return nullptr;
+}
+
 } // namespace engine::launcher

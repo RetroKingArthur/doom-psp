@@ -364,4 +364,51 @@ auto Launcher::drawSettings(const Look& look) -> void
                       {{PadGlyph::LeftRight, fixedRow ? "" : "CHANGE"}, {V_BackButton(), "BACK"}}});
 }
 
+// Screen::Settings's buttons.
+auto Launcher::handleSettings(const Input& in) -> const CatalogEntry*
+{
+    // SCREEN, SMOOTHING (the game's, as its Controls & Display
+    // menu: used as it starts), MUSIC (a WAD's, or none), SONG
+    // (its songs), SOUNDS, DEBUG OPTIONS: left/right change,
+    // Cross turns on and off.
+    setting_ = std::clamp(setting_ + in.upDown, 0, kSettingRows - 1);
+    const int turn = in.down(platform::PadButton::Right)  ? 1
+                     : in.down(platform::PadButton::Left) ? -1
+                     : in.down(in.confirm)                ? 1
+                                                          : 0;
+    if (turn) {
+        if (setting_ == kSettingScreen) {
+            // 4:3, WIDE, FULL in turn (the setting's 1, 2, 0).
+            static const int kOrder[] = {1, 2, 0};
+            int at = 0;
+            while (at < 2 && kOrder[at] != M_Settings().video_keep_aspect)
+                ++at;
+            M_EditSettings().video_keep_aspect = kOrder[(at + (turn > 0 ? 1 : 2)) % 3];
+        } else if (setting_ == kSettingSmooth)
+            M_EditSettings().video_smooth = !M_Settings().video_smooth;
+        else if (setting_ == kSettingMusicOn) {
+            M_EditSettings().launcher_music = !M_Settings().launcher_music;
+            playMusic();
+        } else if (setting_ == kSettingMusic)
+            changeMusic(turn);
+        else if (setting_ == kSettingSong)
+            changeSong(turn);
+        else if (setting_ == kSettingSounds)
+            M_EditSettings().launcher_sounds = !M_Settings().launcher_sounds;
+        else if (setting_ == kSettingFont)
+            changeFont(turn);
+        else if (setting_ == kSettingLogging) {
+            M_EditSettings().debug_logging = !M_Settings().debug_logging;
+            platform::system().setLogging(M_Settings().debug_logging != 0);
+        } else
+            M_EditSettings().debug_options = !M_Settings().debug_options;
+        sound("DSSTNMOV");
+    }
+    if (in.back) {
+        M_SaveDefaults();
+        screen_ = Screen::Options;
+    }
+    return nullptr;
+}
+
 } // namespace engine::launcher

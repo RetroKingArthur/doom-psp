@@ -78,4 +78,43 @@ auto Launcher::drawCache(const Look& look) -> void
                        {V_BackButton(), "BACK"}}});
 }
 
+// Screen::Cache's buttons.
+auto Launcher::handleCache(const Input& in) -> const CatalogEntry*
+{
+    // CACHE: LIMIT (left/right), CACHE ALL GAMES (Cross). (Never
+    // cleared: the LIMIT lets the oldest go; a game's files
+    // changed, its cache is made again.)
+    cacheRow_ = std::clamp(cacheRow_ + in.upDown, 0, kCacheRows - 1);
+    const int turn = in.down(platform::PadButton::Right)  ? 1
+                     : in.down(platform::PadButton::Left) ? -1
+                                                          : 0;
+    if (cacheRow_ == kCacheLimit && (turn || in.down(in.confirm))) {
+        turnCacheLimit(turn ? turn : 1);
+        sound("DSSTNMOV");
+    } else if (cacheRow_ == kCachePrepareAll && in.down(in.confirm)) {
+        M_SaveDefaults();
+        std::vector<std::string> keys;
+        std::vector<std::string> games;
+        for (const Row& row : allRows_)
+            for (const CatalogEntry* e : row.versions) {
+                games.push_back(cacheName(*e));
+                if (!e->needs && std::find(keys.begin(), keys.end(), e->key) == keys.end())
+                    keys.push_back(e->key);
+            }
+        // The cache swept first (an older build's files, those
+        // of games no longer listed): the launcher's start
+        // checks nothing, preparing does.
+        DC_Sweep(games);
+        DC_QueuePrepare(keys);
+        for (std::string key = DC_NextPrepare(); !key.empty(); key = DC_NextPrepare())
+            if (const CatalogEntry* next = findEntry(key); next && !next->needs)
+                return &prepare(next);
+    }
+    if (in.back) {
+        M_SaveDefaults();
+        screen_ = Screen::Options;
+    }
+    return nullptr;
+}
+
 } // namespace engine::launcher
