@@ -17,14 +17,15 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Engine: portable game code. Knows nothing about the platform.
 # ---------------------------------------------------------------------------
 # Subsystems (see README): core, wad, render, play, game, ui, sound, sys.
-# The launcher (src/launcher) and the installation (src/install) are no
-# part of the engine, but built with it: the engine's start-up runs them,
-# and they use its code (the launcher draws and reads WADs with it, the
-# installation writes its settings).
+# The launcher (src/launcher), the installation (src/install) and the
+# validation (src/validation) are no part of the engine, but built with it:
+# the engine's start-up runs them, and they use its code (the launcher draws
+# and reads WADs with it, the installation writes its settings).
 file(GLOB_RECURSE DOOM_ENGINE_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_SOURCE_DIR}/src/engine/*.cpp
     ${CMAKE_SOURCE_DIR}/src/launcher/*.cpp
     ${CMAKE_SOURCE_DIR}/src/install/*.cpp
+    ${CMAKE_SOURCE_DIR}/src/validation/*.cpp
 )
 add_library(doom_engine STATIC
     ${DOOM_ENGINE_SOURCES}

@@ -62,6 +62,7 @@
 
 #include "install/installation.h"
 #include "launcher/launcher.h"
+#include "validation/validation.h"
 #include "sys/i_system.h"
 #include "sys/i_sound.h"
 #include "sys/i_video.h"
@@ -839,6 +840,9 @@ static void FindResponseFile()
             storage.emplace_back(myargv[i]);
     }
     D_AppendArgsFrom(Installation::argsFile(), storage);
+    // Each checked before any is used (out of range: brought into it; no
+    // value: dropped).
+    Validation().checkArguments(storage);
     g_argStorage = std::move(storage);
     ApplyArgs();
 }
