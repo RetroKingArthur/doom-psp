@@ -198,78 +198,7 @@ auto Launcher::changeNet(NetRow row, int turn) -> void
 
 auto Launcher::netArguments(const CatalogEntry& e) const -> std::vector<std::string>
 {
-    std::vector<std::string> args;
-    if (net_.host && net_.offline && setUpServer_.empty()) {
-        // OFFLINE: no network; the bots in their places (sys/i_net none,
-        // bot/b_bot them).
-        args.insert(args.end(), {"-skill", std::to_string(net_.skill + 1), "-warp"});
-        if (e.mode != commercial)
-            args.push_back(std::to_string(net_.episode));
-        args.push_back(std::to_string(net_.map));
-        if (net_.mode == 1)
-            args.emplace_back("-deathmatch");
-        else if (net_.mode == 2)
-            args.emplace_back("-altdeath");
-        for (int slot = 1; slot < MAXPLAYERS && net_.mode != 0; ++slot)
-            if (net_.bots[slot] != 0) {
-                const auto bot = botArguments(slot, net_.bots[slot]);
-                args.insert(args.end(), bot.begin(), bot.end());
-            }
-        return args;
-    }
-    if (!net_.wifi)
-        args.emplace_back("-local");
-    if (!setUpServer_.empty()) {
-        // Joining an empty dedicated server as its controller: what
-        // HOST A GAME would host, sent as the game's settings.
-        args.insert(args.end(),
-                    {"-connect", setUpServer_, "-maxplayers", std::to_string(net_.players),
-                     "-skill", std::to_string(net_.skill + 1), "-warp"});
-        if (e.mode != commercial)
-            args.push_back(std::to_string(net_.episode));
-        args.push_back(std::to_string(net_.map));
-        if (net_.mode == 1)
-            args.emplace_back("-deathmatch");
-        else if (net_.mode == 2)
-            args.emplace_back("-altdeath");
-        return args;
-    }
-    if (!net_.host) {
-        if (const Server* server = net_.wifi ? chosenServer() : nullptr) {
-            args.emplace_back("-connect");
-            args.push_back(server->address);
-        } else {
-            args.emplace_back("-join");
-        }
-        return args;
-    }
-    args.insert(args.end(), {"-host", std::to_string(net_.players)});
-    // (LIST ON THE INTERNET: registered with the master server, as
-    // Chocolate Doom's public servers are; publishes the address.)
-    if (net_.wifi && net_.listed)
-        args.emplace_back("-public");
-    if (net_.save >= 0) {
-        // A saved game continued (its own skill and level): sent to
-        // the players as they join (sys/i_net).
-        args.insert(args.end(), {"-loadgame", std::to_string(net_.save)});
-    } else {
-        args.insert(args.end(), {"-skill", std::to_string(net_.skill + 1), "-warp"});
-        if (e.mode != commercial)
-            args.push_back(std::to_string(net_.episode));
-        args.push_back(std::to_string(net_.map));
-    }
-    if (net_.mode == 1)
-        args.emplace_back("-deathmatch");
-    else if (net_.mode == 2)
-        args.emplace_back("-altdeath");
-    // The bots, each joining as a player after the host (in the order
-    // of their places); one place always left for a person.
-    for (int slot = 1; slot < net_.players - 1 && net_.mode != 0; ++slot)
-        if (net_.bots[slot] != 0) {
-            const auto bot = botArguments(slot, net_.bots[slot]);
-            args.insert(args.end(), bot.begin(), bot.end());
-        }
-    return args;
+    return makeNetArguments(net_, e, setUpServer_, chosenServer(), bots_);
 }
 
 auto Launcher::netArgs() const -> const std::vector<std::string>&
@@ -294,15 +223,12 @@ auto Launcher::netMapName(const CatalogEntry& e) const -> std::string
 
 auto Launcher::botOf(int bot) const -> const BotProfile&
 {
-    static const BotProfile kNone{"BOT", 2, ""};
-    return bot >= 1 && bot <= static_cast<int>(bots_.size())
-               ? bots_[static_cast<std::size_t>(bot - 1)]
-               : kNone;
+    return launcher::botOf(bots_, bot);
 }
 
 auto Launcher::botSkill(int bot) const -> int
 {
-    return std::clamp(net_.botSkill >= 0 ? net_.botSkill : botOf(bot).skill, 0, 4);
+    return launcher::botSkill(bots_, net_.botSkill, bot);
 }
 
 auto Launcher::botName(int bot) const -> std::string
@@ -312,11 +238,7 @@ auto Launcher::botName(int bot) const -> std::string
 
 auto Launcher::botArguments(int slot, int bot) const -> std::vector<std::string>
 {
-    std::vector<std::string> args{"-bot", std::to_string(slot + 1), botName(bot),
-                                  std::to_string(botSkill(bot))};
-    if (!botOf(bot).icon.empty())
-        args.push_back(botOf(bot).icon);
-    return args;
+    return makeBotArguments(bots_, net_.botSkill, slot, bot);
 }
 
 auto Launcher::drawMultiplayer(const Look& look, const std::string& ok, const std::string& backKey)
