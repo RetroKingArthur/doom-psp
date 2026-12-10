@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The launcher's look: a game's palette, colour map, title picture and font
+// (read from its WAD: nothing of the game is loaded yet), and the launcher's
+// drawing into screens[0] with them: patches, text (the pad's buttons where
+// it names them), the dimmed background.
+//
+#pragma once
+
+#include "render/v_buttons.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace engine::launcher {
+
+struct Look
+{
+    std::vector<std::uint8_t> playpal;  // 768 bytes (the first palette)
+    std::vector<std::uint8_t> colormap; // 34 x 256
+    std::vector<std::uint8_t> picture;  // TITLEPIC (or INTERPIC): a patch, or raw 320x200
+    std::vector<std::uint8_t> font[64]; // STCFN033..STCFN096 ('!'..'`')
+    // Font colour translations, made from this palette.
+    std::uint8_t white[256], gold[256], grey[256];
+    std::uint8_t whiteIndex = 0; // the palette's whitest colour (the current tab's underline)
+    bool ok = false;
+};
+
+// The palette's colour nearest to r, g, b.
+int nearest(const std::vector<std::uint8_t>& pal, int r, int g, int b);
+
+// The look of a game (its IWAD's path), read once.
+const Look& lookOf(const std::string& iwad);
+
+// Draws a patch (column posts), clipped to the screen. False if the data
+// is not a patch.
+bool drawPatch(const std::vector<std::uint8_t>& patch, int x, int y, const std::uint8_t* translate);
+
+// The launcher's font: one game's, whatever game's look is shown (the
+// letters would change shape between id's games and Freedoom); null until
+// chosen (Launcher), and then a look's own.
+extern const Look* g_fontLook;
+
+// Character c's glyph (33 + c), or null if there is none.
+const std::vector<std::uint8_t>* glyph(const Look& look, int c);
+int textWidth(const Look& look, const std::string& text);
+// Cut to fit `width` pixels, with "..." when shortened.
+std::string fit(const Look& look, std::string text, int width);
+// A pad button, as text (v_buttons.h).
+std::string button(PadGlyph g);
+// The text, with the pad's buttons where it names them (v_buttons.h).
+void drawText(const Look& look, int x, int y, const std::string& text, const std::uint8_t* color);
+
+constexpr int kRowHeight = 10;
+constexpr int kFooterTop = 172;
+// The bottom lines' margins, left and right: the same on every screen (the
+// game list's full line needs them this narrow).
+constexpr int kFooterEdge = kHintEdge;
+static_assert(kFooterTop + 2 == kHintNoteY && kFooterTop + 14 == kHintLineY,
+              "the launcher's bottom lines where every screen's are");
+
+// The game's picture, dimmed so the text reads over it.
+void drawBackground(const Look& look);
+
+} // namespace engine::launcher
