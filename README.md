@@ -59,6 +59,7 @@ To update, copy the new `EBOOT.PBP` over the old one: your WADs, settings and sa
 ```
 PSP/GAME/DOOM/
 ├── EBOOT.PBP
+├── doomargs.txt     (written by the first start)
 └── WADS/
     ├── freedoom1.wad
     ├── freedoom2.wad
@@ -68,6 +69,12 @@ PSP/GAME/DOOM/
 
 The game keeps its settings, cache and icons in `PSP/PSPDOOM/`. Saves are in the XMB's Saved
 Data.
+
+The PSP has no command line, so DOOM's arguments go in `doomargs.txt`, beside the EBOOT. The
+first start writes it with every option a player may want, each switched off by a `#` and
+showing its default (the internet's master server, the port...): remove the `#` to use one.
+The game never writes over the file afterwards; delete it for a fresh one. `PSP/PSPDOOM/default.cfg`,
+also written by the first start, holds the menus' settings.
 
 **PSP-2000 and later:** if your custom firmware has an option for extra RAM for homebrew, turn
 it on. Without it, some firmware gives the game only a PSP-1000's memory.
