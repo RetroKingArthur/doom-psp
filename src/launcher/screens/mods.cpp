@@ -79,8 +79,6 @@ auto Launcher::movedKey(const std::string& key) -> std::string
 auto Launcher::mapRows(const CatalogEntry& game) const -> std::vector<const CatalogMaps*>
 {
     std::vector<const CatalogMaps*> rows{nullptr};
-    if (!game.takesMaps)
-        return rows;
     for (const CatalogMaps& m : catalog_.maps) {
         // (Made for its kind of game; one it cannot play greyed.)
         CatalogMaps fit = m;
@@ -107,11 +105,15 @@ auto Launcher::drawMaps(const Look& look, const CatalogEntry& e) -> void
     const std::vector<const CatalogMaps*> rows = mapRows(plain);
     std::string note;
     bool canChoose = false;
-    if (!plain.takesMaps) {
-        drawText(look, 28, kListTop, "THIS GAME'S LEVELS ARE ITS OWN", look.grey);
-        drawText(look, 28, kListTop + kRowHeight * 3 / 2, "LEVEL PACKS GO ON DOOM, DOOM II",
+    if (rows.size() == 1) {
+        drawText(look, 28, kListTop,
+                 plain.takesMaps ? "NO LEVEL PACKS FOR THIS GAME"
+                                 : "THIS GAME'S LEVELS ARE ITS OWN",
+                 look.grey);
+        drawText(look, 28, kListTop + kRowHeight * 3 / 2, "A LEVEL PACK GOES ON THE GAMES THAT",
                  nullptr);
-        drawText(look, 28, kListTop + kRowHeight * 5 / 2, "AND FREEDOOM", nullptr);
+        drawText(look, 28, kListTop + kRowHeight * 5 / 2, "HAVE ALL THE TEXTURES ITS MAPS USE",
+                 nullptr);
     } else {
         mapRow_ = std::clamp(mapRow_, 0, static_cast<int>(rows.size()) - 1);
         const int visible = (kFooterTop - kListTop) / kRowHeight;
@@ -152,7 +154,7 @@ auto Launcher::handleMaps(const Input& in) -> void
     const std::vector<const CatalogMaps*> rows = mapRows(plainOf(key));
     mapRow_ = std::clamp(mapRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
     const CatalogMaps* m = rows[static_cast<std::size_t>(mapRow_)];
-    if (!in.down(in.confirm) || (m && m->needs) || !plainOf(key).takesMaps)
+    if (!in.down(in.confirm) || (m && m->needs) || rows.size() == 1)
         return;
     modChoices_.setMaps(key, m ? m->key : "");
     modChoices_.save();

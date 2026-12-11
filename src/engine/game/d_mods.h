@@ -18,14 +18,15 @@
 
 namespace engine {
 
-// Whether the level pack can be chosen for the game: a game of the kind it
-// was made for (DOOM's or DOOM II's, Freedoom's among them), with episode 4
-// if it has one, and nothing it needs missing.
+// Whether the level pack can be chosen for the game: one of its games
+// (CatalogMaps::games: its doompsp.txt's, or those with its textures), and
+// nothing it needs missing.
 bool D_MapsFit(const CatalogMaps& maps, const CatalogEntry& game);
 
 // Whether the mod can be turned on for the game: never on the shareware
-// game, nor with something it needs missing; one made for DOOM II on
-// DOOM's games too (D_ModMadeForOther), not one for DOOM on DOOM II's.
+// game, nor with something it needs missing; one its doompsp.txt names;
+// else one made for DOOM II on DOOM's games too (D_ModMadeForOther), not
+// one for DOOM on DOOM II's.
 bool D_ModFits(const CatalogMod& mod, const CatalogEntry& game);
 // Whether the game is not of the kind the mod was made for (a DOOM II mod
 // on DOOM: its DOOM II things have no pictures there).

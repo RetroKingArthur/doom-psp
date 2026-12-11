@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/d_mods.h"
 
+#include <algorithm>
+
 namespace engine {
 
 bool D_MapsFit(const CatalogMaps& maps, const CatalogEntry& game)
 {
-    if (maps.needs || game.needs || !game.takesMaps)
+    if (maps.needs || game.needs)
         return false;
-    if (maps.episode4 && game.mode == registered)
-        return false;
-    return (maps.fits == ModFits::Doom2) == (game.mode == commercial);
+    return std::find(maps.games.begin(), maps.games.end(), game.key) != maps.games.end();
 }
 
 bool D_ModFits(const CatalogMod& mod, const CatalogEntry& game)
 {
     if (mod.needs || game.needs || game.mode == shareware)
         return false;
+    if (!mod.games.empty()) // (its doompsp.txt's)
+        return std::find(mod.games.begin(), mod.games.end(), game.gameId) != mod.games.end();
     // (DOOM II's on DOOM's games too: what is missing there is DOOM II's
     // own monsters' pictures, and DOOM's levels have none of them.)
     return mod.fits != ModFits::Doom || game.mode != commercial;
@@ -23,6 +25,8 @@ bool D_ModFits(const CatalogMod& mod, const CatalogEntry& game)
 
 bool D_ModMadeForOther(const CatalogMod& mod, const CatalogEntry& game)
 {
+    if (!mod.games.empty())
+        return false;
     return (mod.fits == ModFits::Doom2 && game.mode != commercial) ||
            (mod.fits == ModFits::Doom && game.mode == commercial);
 }

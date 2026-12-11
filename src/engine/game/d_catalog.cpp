@@ -17,6 +17,7 @@
 #include <cstring>
 #include <map>
 #include <set>
+#include <sstream>
 #include <strings.h>
 
 namespace engine {
@@ -338,6 +339,10 @@ private:
     {
         if (rel.back() == '/')
             return;
+        if (lower(baseName(rel)) == "doompsp.txt") {
+            infoFiles_[folder] = platform::fileSystem().dataDirectory() + rel;
+            return;
+        }
         if (endsWith(rel, ".deh") || endsWith(rel, ".bex")) {
             dehFiles_[folder].push_back(platform::fileSystem().dataDirectory() + rel);
             return;
@@ -469,7 +474,14 @@ private:
             }
         }
         e.detail = describeGame(w, e);
-        e.takesMaps = g.family != Family::None && e.mode != shareware;
+        e.gameId = w.freedm                 ? "freedm"
+                   : w.freedoom             ? (e.mode == commercial ? "freedoom2" : "freedoom1")
+                   : e.mission == pack_tnt  ? "tnt"
+                   : e.mission == pack_plut ? "plutonia"
+                   : e.mode == commercial   ? "doom2"
+                                            : "doom";
+        e.takesMaps = !w.freedm && e.mode != shareware;
+        gameTextures_[e.key] = std::set<std::string>(w.textures.begin(), w.textures.end());
         versions_[e.key] = w.rerelease ? 2 : w.bfg ? 1 : 0;
         // Each release's saves apart from the others' (their WADs differ);
         // the original keeps the plain id.
@@ -511,6 +523,7 @@ private:
             return e;
         }
         e.iwad = base->entry.iwad;
+        e.gameId = base->entry.gameId;
         e.mode = base->entry.mode;
         e.mission = base->entry.mission;
         e.french = base->entry.french;
@@ -635,11 +648,69 @@ private:
             // Crispy and Brutal's weapons, after the mod they change).
             std::stable_partition(files.begin(), files.end(),
                                   [](const Found* f) { return !f->scan.maps.empty(); });
-            addMod(files, title, "mod:" + lower(folder));
+            addMod(files, title, "mod:" + lower(folder), infoOf(folder));
         }
     }
 
-    void addMod(const std::vector<const Found*>& files, std::string title, const std::string& key)
+    // A mod folder's doompsp.txt: what its author says it is.
+    //   title = MY MOD              (shown instead of the folder's name)
+    //   kind = mod                  (a gameplay mod; maps: a level pack)
+    //   games = doom2, tnt, plutonia (doom, doom2, tnt, plutonia, freedoom1,
+    //                                freedoom2, freedm: only those)
+    // Lines of other names, and # comments, are left alone.
+    struct ModInfo
+    {
+        std::string title, kind;
+        std::vector<std::string> games;
+    };
+
+    ModInfo infoOf(const std::string& folder) const
+    {
+        ModInfo info;
+        const auto found = infoFiles_.find(folder);
+        if (found == infoFiles_.end())
+            return info;
+        auto file = platform::fileSystem().open(found->second, platform::File::Mode::Read);
+        if (!file || file->size() > 16384)
+            return info;
+        std::string text(static_cast<std::size_t>(file->size()), '\0');
+        if (!file->readExact(text.data(), text.size()))
+            return info;
+        auto trim = [](const std::string& t) {
+            const std::size_t a = t.find_first_not_of(" \t\r");
+            const std::size_t b = t.find_last_not_of(" \t\r");
+            return a == std::string::npos ? std::string() : t.substr(a, b - a + 1);
+        };
+        std::istringstream lines(text);
+        for (std::string line; std::getline(lines, line);) {
+            line = line.substr(0, line.find('#'));
+            const std::size_t equals = line.find('=');
+            if (equals == std::string::npos)
+                continue;
+            const std::string name = lower(trim(line.substr(0, equals)));
+            const std::string value = trim(line.substr(equals + 1));
+            if (name == "title")
+                info.title = upper(value);
+            else if (name == "kind")
+                info.kind = lower(value);
+            else if (name == "games") {
+                std::string id;
+                for (const char ch : value + ",") {
+                    if (ch == ',' || ch == ' ' || ch == '\t') {
+                        if (!id.empty())
+                            info.games.push_back(lower(id));
+                        id.clear();
+                    } else {
+                        id += ch;
+                    }
+                }
+            }
+        }
+        return info;
+    }
+
+    void addMod(const std::vector<const Found*>& files, std::string title, const std::string& key,
+                const ModInfo& info = {})
     {
         Family family = Family::Doom;
         bool episode4 = false;
@@ -664,10 +735,16 @@ private:
                 std::sort(patches.begin(), patches.end());
             }
         }
-        if (isGameplayMod(files)) {
+        const bool gameplay = maps.empty() || (info.kind == "mod" || info.kind == "mods") ? true
+                              : info.kind == "maps" || info.kind == "levels" ? false
+                                                                             : isGameplayMod(files);
+        // (Saves keep the folder's name: a title changed later loses none.)
+        const std::string shown = info.title.empty() ? title : info.title;
+        if (gameplay) {
             CatalogMod m;
-            m.title = std::move(title);
+            m.title = shown;
             m.key = key;
+            m.games = info.games;
             m.files = std::move(paths);
             m.dehFiles = std::move(patches);
             m.fits = maps.empty()              ? ModFits::Any
@@ -678,7 +755,7 @@ private:
             // the best base, its saves under this id.)
             if (const Game* base = maps.empty() ? nullptr : baseFor(family, episode4)) {
                 m.home = base->entry.key;
-                m.homeSaveId = saveIdFor(m.title, key);
+                m.homeSaveId = saveIdFor(title, key);
             }
             mods_.push_back(std::move(m));
             return;
@@ -686,14 +763,18 @@ private:
         CatalogEntry e = onBase(family, episode4, paths, std::move(title), key, maps);
         e.dehFiles = std::move(patches);
         e.saveId = saveIdFor(e.title, key);
+        e.title = shown;
         e.needs |= needs;
-        if (e.needs & (kNeedsBaseGame | kNeedsFullGame)) {
+        const std::vector<std::string> games = packGames(files, family, episode4, info);
+        if (games.empty() || (e.needs & (kNeedsBaseGame | kNeedsFullGame))) {
             // (Its game not installed: listed, saying which it needs.)
+            e.needs |= kNeedsBaseGame;
             groups_["LEVEL PACKS"].push_back(e);
             return;
         }
         CatalogMaps pack;
         pack.title = e.title;
+        pack.games = games;
         pack.key = key;
         const auto count = static_cast<int>(e.maps.size());
         pack.detail = std::to_string(count) + (count == 1 ? " MAP" : " MAPS");
@@ -705,10 +786,58 @@ private:
         pack.ownOrder = std::any_of(files.begin(), files.end(),
                                     [](const Found* f) { return f->scan.umapinfo; });
         pack.needs = needs;
-        // (Where it was listed before: a game of its own on the best base.)
-        pack.home = baseFor(family, episode4)->entry.key;
+        // (Where it was listed before: a game of its own on the best base;
+        // its saves follow it to a game it goes on.)
+        const Game* base = baseFor(family, episode4);
+        pack.home = base && std::find(games.begin(), games.end(), base->entry.key) != games.end()
+                        ? base->entry.key
+                        : games.front();
         pack.homeSaveId = e.saveId;
         maps_.push_back(std::move(pack));
+    }
+
+    // The games a level pack goes on: those its doompsp.txt names; else
+    // those of its kind (DOOM's, DOOM II's or Final DOOM's, with episode 4
+    // if it has one) missing the fewest of the textures and flats its maps
+    // use (none, mostly: a DOOM II pack on DOOM II, not on Plutonia if it
+    // uses a texture Plutonia lacks).
+    std::vector<std::string> packGames(const std::vector<const Found*>& files, Family family,
+                                       bool episode4, const ModInfo& info) const
+    {
+        std::set<std::string> own, wanted;
+        for (const Found* f : files) {
+            own.insert(f->scan.textures.begin(), f->scan.textures.end());
+            wanted.insert(f->scan.wanted.begin(), f->scan.wanted.end());
+        }
+        for (const std::string& t : own)
+            wanted.erase(t);
+        std::vector<std::pair<std::size_t, std::string>> candidates; // (missing, key)
+        for (const Game& g : games_) {
+            const CatalogEntry& game = g.entry;
+            if (!info.games.empty()) {
+                if (std::find(info.games.begin(), info.games.end(), game.gameId) !=
+                        info.games.end() &&
+                    game.mode != shareware)
+                    candidates.emplace_back(0, game.key);
+                continue;
+            }
+            if (!game.takesMaps || (family == Family::Doom2) != (game.mode == commercial) ||
+                (episode4 && game.mode == registered))
+                continue;
+            const auto found = gameTextures_.find(game.key);
+            std::size_t missing = 0;
+            for (const std::string& t : wanted)
+                missing += found == gameTextures_.end() || !found->second.count(t) ? 1 : 0;
+            candidates.emplace_back(missing, game.key);
+        }
+        std::vector<std::string> games;
+        if (candidates.empty())
+            return games;
+        const std::size_t fewest = std::min_element(candidates.begin(), candidates.end())->first;
+        for (const auto& [missing, key] : candidates)
+            if (missing == fewest)
+                games.push_back(key);
+        return games;
     }
 
     // No level a game plays through (MAP01-MAP32, E1M1-E9M9; maps past
@@ -728,7 +857,9 @@ private:
 
     std::vector<Found> found_;
     std::map<std::string, std::string> id24res_; // folder (relative) -> id24res.wad path
-    std::map<std::string, std::vector<std::string>> dehFiles_; // by folder
+    std::map<std::string, std::vector<std::string>> dehFiles_;  // by folder
+    std::map<std::string, std::string> infoFiles_;              // doompsp.txt, by folder
+    std::map<std::string, std::set<std::string>> gameTextures_; // each game's, by key
     std::vector<Game> games_;
     std::map<std::string, std::vector<CatalogEntry>> groups_;
     std::vector<CatalogMaps> maps_;
@@ -740,11 +871,12 @@ private:
     // Reading each WAD's directory is most of the catalogue's time (every
     // start, the launcher's return too): a WAD unchanged since (its size and
     // when it last changed the same) is taken as it was. One a line:
-    // path<TAB>identity<TAB>flags<TAB>lumps<TAB>directory<TAB>maps, under a
+    // path<TAB>identity<TAB>flags<TAB>lumps<TAB>directory<TAB>maps<TAB>
+    // textures<TAB>wanted (WadScan's, by spaces), under a
     // first line naming the format (kKeptFormat): a file of another format
     // (what a scan records changed) is read again whole, once.
 
-    static constexpr const char* kKeptFormat = "# catalog.cache 2";
+    static constexpr const char* kKeptFormat = "# catalog.cache 3";
 
     static std::string keptPath()
     {
@@ -800,7 +932,7 @@ private:
                 f.push_back(text.substr(from, tab - from));
             f.push_back(text.substr(from, end - from));
             start = end + 1;
-            if (f.size() != 6 || f[1].empty())
+            if (f.size() != 8 || f[1].empty())
                 continue;
             Kept k;
             k.identity = f[1];
@@ -808,14 +940,19 @@ private:
             k.scan.lumpCount = static_cast<std::uint32_t>(std::strtoul(f[3].c_str(), nullptr, 10));
             k.scan.directoryOffset =
                 static_cast<std::uint32_t>(std::strtoul(f[4].c_str(), nullptr, 10));
-            for (std::size_t s = 0; s < f[5].size();) {
-                std::size_t space = f[5].find(' ', s);
-                if (space == std::string::npos)
-                    space = f[5].size();
-                if (space > s)
-                    k.scan.maps.push_back(f[5].substr(s, space - s));
-                s = space + 1;
-            }
+            auto words = [](const std::string& field, std::vector<std::string>& out) {
+                for (std::size_t s = 0; s < field.size();) {
+                    std::size_t space = field.find(' ', s);
+                    if (space == std::string::npos)
+                        space = field.size();
+                    if (space > s)
+                        out.push_back(field.substr(s, space - s));
+                    s = space + 1;
+                }
+            };
+            words(f[5], k.scan.maps);
+            words(f[6], k.scan.textures);
+            words(f[7], k.scan.wanted);
             kept_[f[0]] = std::move(k);
         }
     }
@@ -831,8 +968,13 @@ private:
                           static_cast<unsigned>(k.scan.lumpCount),
                           static_cast<unsigned>(k.scan.directoryOffset));
             text += rel + "\t" + k.identity + "\t" + numbers + "\t";
-            for (std::size_t m = 0; m < k.scan.maps.size(); ++m)
-                text += (m ? " " : "") + k.scan.maps[m];
+            for (const std::vector<std::string>* words :
+                 {&k.scan.maps, &k.scan.textures, &k.scan.wanted}) {
+                if (words != &k.scan.maps)
+                    text += '\t';
+                for (std::size_t m = 0; m < words->size(); ++m)
+                    text += (m ? " " : "") + (*words)[m];
+            }
             text += '\n';
         }
         if (auto file = platform::fileSystem().open(keptPath(), platform::File::Mode::Write))
@@ -875,6 +1017,68 @@ private:
     CatalogProgress progress_;
     std::vector<std::pair<std::string, std::string>> files_; // (path, its folder), as found
 };
+
+} // namespace
+
+namespace {
+
+// A lump's 8-character name at p, in capitals ("": none, or "-").
+std::string lumpName(const unsigned char* p)
+{
+    std::string name;
+    for (int i = 0; i < 8 && p[i]; ++i)
+        name += static_cast<char>(std::toupper(p[i]));
+    return name == "-" ? std::string() : name;
+}
+
+// The textures (TEXTURE1/2) and flats (between F_ and FF_ markers) a WAD
+// has, and the names its maps' walls (SIDEDEFS) and floors (SECTORS) use.
+void scanTextures(platform::File& file, const std::vector<unsigned char>& directory, WadScan& w)
+{
+    std::set<std::string> own, used;
+    std::vector<unsigned char> lump;
+    auto read = [&](std::uint32_t position, std::uint32_t size, std::uint32_t most) {
+        lump.resize(size);
+        return size <= most && file.seek(position) && file.readExact(lump.data(), size);
+    };
+    bool flats = false;
+    for (std::size_t at = 0; at + 16 <= directory.size(); at += 16) {
+        const std::uint32_t position = readLE32(&directory[at]);
+        const std::uint32_t size = readLE32(&directory[at + 4]);
+        const std::string name = lumpName(&directory[at + 8]);
+        if (name == "F_START" || name == "FF_START") {
+            flats = true;
+        } else if (name == "F_END" || name == "FF_END") {
+            flats = false;
+        } else if (flats && size == 4096) {
+            own.insert(name);
+        } else if ((name == "TEXTURE1" || name == "TEXTURE2") && size >= 4 &&
+                   read(position, size, 1u << 20)) {
+            const std::uint32_t count = readLE32(lump.data());
+            for (std::uint32_t t = 0; t < count && 4 + 4 * t + 4 <= size; ++t) {
+                const std::uint32_t offset = readLE32(&lump[4 + 4 * t]);
+                if (offset + 8 <= size)
+                    own.insert(lumpName(&lump[offset]));
+            }
+        } else if (!w.maps.empty() && name == "SIDEDEFS" && size % 30 == 0 &&
+                   read(position, size, 8u << 20)) {
+            for (std::uint32_t s = 0; s < size; s += 30)
+                for (const std::uint32_t field : {4u, 12u, 20u})
+                    used.insert(lumpName(&lump[s + field]));
+        } else if (!w.maps.empty() && name == "SECTORS" && size % 26 == 0 &&
+                   read(position, size, 4u << 20)) {
+            for (std::uint32_t s = 0; s < size; s += 26)
+                for (const std::uint32_t field : {4u, 12u})
+                    used.insert(lumpName(&lump[s + field]));
+        }
+    }
+    used.erase("");
+    own.erase("");
+    w.textures.assign(own.begin(), own.end());
+    for (const std::string& name : used)
+        if (!own.count(name))
+            w.wanted.push_back(name);
+}
 
 } // namespace
 
@@ -936,6 +1140,8 @@ WadScan D_ScanWad(const std::string& path)
             w.decorate = true;
     }
     w.doomData = stbar && playpal;
+    if (w.iwad || !w.maps.empty())
+        scanTextures(*file, directory, w);
     return w;
 }
 
