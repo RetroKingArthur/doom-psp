@@ -17,10 +17,13 @@
 
 namespace engine {
 
-// Whether the mod can be turned on for the game: one of the kind it was
-// made for (a mod without maps: any), never the shareware game, and nothing
-// it needs missing.
+// Whether the mod can be turned on for the game: never on the shareware
+// game, nor with something it needs missing; one made for DOOM II on
+// DOOM's games too (D_ModMadeForOther), not one for DOOM on DOOM II's.
 bool D_ModFits(const CatalogMod& mod, const CatalogEntry& game);
+// Whether the game is not of the kind the mod was made for (a DOOM II mod
+// on DOOM: its DOOM II things have no pictures there).
+bool D_ModMadeForOther(const CatalogMod& mod, const CatalogEntry& game);
 
 // `game` (without mods) with these on top, in this order: its files and
 // patches, then each mod's; its own saves.

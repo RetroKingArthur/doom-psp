@@ -123,7 +123,8 @@ auto Launcher::drawMods(const Look& look, const CatalogEntry& e) -> void
         note = whyNot(chosen, e);
         canChange = note.empty();
         if (canChange)
-            note = "ITS SAVES AND PROGRESS ARE KEPT APART";
+            note = D_ModMadeForOther(chosen, e) ? "MADE FOR DOOM II: SOME PARTS MAY NOT SHOW"
+                                                : "ITS SAVES AND PROGRESS ARE KEPT APART";
     }
     drawFooter(look, {note,
                       Tone::Grey,

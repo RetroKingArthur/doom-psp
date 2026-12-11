@@ -7,15 +7,15 @@ bool D_ModFits(const CatalogMod& mod, const CatalogEntry& game)
 {
     if (mod.needs || game.needs || game.mode == shareware)
         return false;
-    switch (mod.fits) {
-    case ModFits::Doom2:
-        return game.mode == commercial;
-    case ModFits::Doom:
-        return game.mode != commercial;
-    case ModFits::Any:
-        break;
-    }
-    return true;
+    // (DOOM II's on DOOM's games too: what is missing there is DOOM II's
+    // own monsters' pictures, and DOOM's levels have none of them.)
+    return mod.fits != ModFits::Doom || game.mode != commercial;
+}
+
+bool D_ModMadeForOther(const CatalogMod& mod, const CatalogEntry& game)
+{
+    return (mod.fits == ModFits::Doom2 && game.mode != commercial) ||
+           (mod.fits == ModFits::Doom && game.mode == commercial);
 }
 
 CatalogEntry D_WithMods(const CatalogEntry& game, std::vector<CatalogMod> mods)

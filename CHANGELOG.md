@@ -149,7 +149,7 @@ Each section is a pull request; its lines are its commits.
 
 ## Gameplay mods on any game: INFO's MODS page
 
-- Gameplay mods (Crispy n Brutal: weapons, monsters, gore, no levels of their own) are no longer games of their own: INFO's third page, MODS, turns them on for a game, any of the kind they were made for (DOOM II's: its versions, Final DOOM, Legacy of Rust, level packs)
+- Gameplay mods (Crispy n Brutal: weapons, monsters, gore, no levels of their own) are no longer games of their own: INFO's third page, MODS, turns them on for a game, any game but the shareware one (DOOM II's on DOOM's games too, their DOOM II monsters not being in those levels)
 - A game with mods keeps its own saves, cache and progress; a mod on the game it ran on before keeps what it made there
 - The list marks a game with mods on (+ MODS); LEVELS FINISHED is now PROGRESS; mods with levels are listed under LEVEL PACKS
 - Online: a host's game with mods is joined with them, if you have them, whatever is on here
