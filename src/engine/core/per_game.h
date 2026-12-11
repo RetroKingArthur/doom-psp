@@ -74,7 +74,7 @@ private:
     {
         static_assert(!std::is_const_v<T>, "a constant is not a game's");
         if constexpr (std::is_trivially_copyable_v<T>)
-            addBytes(&variable, sizeof variable);
+            addBytes(static_cast<void*>(std::addressof(variable)), sizeof(T));
         else if constexpr (std::is_array_v<T>)
             for (auto& element : variable)
                 add(element);
@@ -82,7 +82,7 @@ private:
             if constexpr (IsContainer<T>::value)
                 if (!variable.empty())
                     notEmpty(__PRETTY_FUNCTION__);
-            addObject(&variable, &remake<T>);
+            addObject(static_cast<void*>(std::addressof(variable)), &remake<T>);
         }
     }
 

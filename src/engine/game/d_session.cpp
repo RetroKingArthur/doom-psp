@@ -15,14 +15,17 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 
 namespace engine {
 
 namespace {
 
 // Thrown by D_ToLauncher, caught by D_PlayGames.
-struct GameLeft
-{};
+struct GameLeft final : std::exception
+{
+    const char* what() const noexcept override { return "the game is left (D_ToLauncher)"; }
+};
 
 // The biggest zone a game has had: what the next ones are to have room for.
 std::size_t g_zoneWanted = 0;

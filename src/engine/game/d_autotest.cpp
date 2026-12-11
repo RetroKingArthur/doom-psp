@@ -296,12 +296,15 @@ void runCommand(const Command& c)
         // A script that leaves to the launcher begins again there, the same
         // one: it runs once (or so many times), then the program just ends.
         // (Counted in a file: the program may have started again between.)
-        const int times = c.args.empty() ? 1 : std::atoi(c.args[0].c_str());
+        const int times =
+            c.args.empty() ? 1 : static_cast<int>(std::strtol(c.args[0].c_str(), nullptr, 10));
         const std::string mark = dir + "autotest.once";
         int done = 0;
         if (std::FILE* f = std::fopen(mark.c_str(), "r")) {
-            if (std::fscanf(f, "%d", &done) != 1)
-                done = 1;
+            char text[16] = {};
+            if (std::fgets(text, sizeof text, f))
+                done = static_cast<int>(std::strtol(text, nullptr, 10));
+            done = std::max(done, 1); // (an empty one: "once", as it was)
             std::fclose(f);
         }
         if (done >= times) {
