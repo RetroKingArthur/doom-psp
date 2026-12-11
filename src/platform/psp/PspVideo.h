@@ -72,6 +72,8 @@ private:
     int overlayKey_ = -1;
     int overlayShade_ = -1;
     PresentStats presentStats_;
+    // The display's refresh count as the last frame was handed over.
+    unsigned lastVcount_ = 0;
 
     // CLUTs in ABGR8888 as the GE expects: 16-byte aligned; 64 keeps each on
     // its own cache lines so the writebacks are exact.

@@ -4,6 +4,7 @@
 #include "GuContext.h"
 #include "SceIo.h"
 
+#include <pspdisplay.h>
 #include <pspge.h>
 #include <pspgu.h>
 #include <pspkernel.h>
@@ -277,10 +278,15 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
     // The GE runs the list while we wait here. The frame is shown at the
     // next display refresh; with vsync the loop waits for it (frames between
     // tics, paced by the display), otherwise it goes on to the next frame.
+    // Not when a refresh has gone by since the last frame: one that took
+    // longer than a refresh is shown at the next without the loop waiting
+    // a whole refresh more, so a level too much for 60 frames a second
+    // runs at what it can (50, say), not at 30.
     const std::uint64_t t0 = sceKernelGetSystemTimeWide();
     gu.endFrame();
     presentStats_ = {static_cast<std::uint32_t>(sceKernelGetSystemTimeWide() - t0)};
-    gu.swap(options_.vsync);
+    gu.swap(options_.vsync && sceDisplayGetVcount() == lastVcount_);
+    lastVcount_ = sceDisplayGetVcount();
 }
 
 void PspVideo::captureDisplay()

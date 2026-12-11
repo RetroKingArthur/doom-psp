@@ -54,8 +54,10 @@ void I_ApplyVideoOptions()
     // fills the display with a wider one.
     options.keepAspect = mode == 1;
     options.smooth = M_Settings().video_smooth != 0;
-    // (Frames come with the tics, 35 a second: not paced by the display.)
-    options.vsync = false;
+    // Frames come with the tics, 35 a second: not paced by the display.
+    // FRAME RATE 60 draws them between the tics too, as often as the
+    // display shows them: paced by it.
+    options.vsync = M_Settings().video_interpolate != 0;
     platform::video().configure(options);
     setFrameWidth(mode == 2 ? WIDESCREENWIDTH : ORIGWIDTH);
 }
