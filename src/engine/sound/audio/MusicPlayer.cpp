@@ -1073,7 +1073,7 @@ bool MusicPlayer::load(const std::uint8_t* data, std::size_t length)
 void MusicPlayer::unload()
 {
     stop();
-    impl_->events.clear();
+    std::vector<Event>().swap(impl_->events); // (its memory too: up to half a MB)
 }
 
 void MusicPlayer::play(bool looping)

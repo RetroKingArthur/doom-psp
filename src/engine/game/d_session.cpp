@@ -23,11 +23,21 @@ namespace {
 struct GameLeft
 {};
 
-// The first game's zone: what the next ones are to find room for too.
+// The biggest zone a game has had: what the next ones are to have room for.
 std::size_t g_zoneWanted = 0;
-// Beside the zone, as PspSystem::allocateZone keeps free (less a little:
-// the launcher was in memory when the first zone was sized).
-constexpr std::size_t kBesideZone = 2 * 1024 * 1024;
+
+// Whether the next game would get a zone as big (or nearly: a little of the
+// memory may be left in pieces).
+bool roomForAnother()
+{
+    auto& system = platform::system();
+    std::size_t size = 0;
+    if (void* zone = system.allocateZone(size))
+        system.freeZone(zone);
+    I_Printf("game left: the next one's zone would be %zu KiB (it was %zu)\n", size / 1024,
+             g_zoneWanted / 1024);
+    return size + g_zoneWanted / 32 >= g_zoneWanted;
+}
 
 // Everything a game holds is let go: what runs beside it stopped first,
 // then its variables as the program started them, then its memory.
@@ -35,24 +45,22 @@ void D_UnloadGame()
 {
     auto& system = platform::system();
     const std::uint64_t start = system.microseconds();
-    const std::size_t zone = Z_ZoneSize();
-    g_zoneWanted = std::max(g_zoneWanted, zone);
     I_BusyStop();
+    const std::uint64_t stopped = system.microseconds();
+    g_zoneWanted = std::max(g_zoneWanted, static_cast<std::size_t>(Z_ZoneSize()));
     DC_FinishWrites(); // (a level's cache still being written from its memory)
     system.finishBackground();
     I_UnloadSounds();
     PerGame::resetAll();
     Z_Shutdown();
-    const std::size_t largest = system.largestHeapBlock(); // (0: not known)
-    I_Printf("game left: %d variables as at the start, in %d ms; the zone was %zu KiB, the largest "
-             "free block is %zu KiB\n",
-             PerGame::count(), static_cast<int>((system.microseconds() - start) / 1000),
-             zone / 1024, largest / 1024);
-    system.flushLog();
-    if (largest != 0 && largest < g_zoneWanted + kBesideZone) {
-        I_Printf("game left: not room enough for the next one's zone: the program starts again\n");
+    I_Printf("game left: %d variables as at the start, in %d ms (after %d ms of melting)\n",
+             PerGame::count(), static_cast<int>((system.microseconds() - stopped) / 1000),
+             static_cast<int>((stopped - start) / 1000));
+    if (!roomForAnother()) {
+        I_Printf("game left: too little: the program starts again\n");
         system.restart();
     }
+    system.flushLog();
 }
 
 } // namespace

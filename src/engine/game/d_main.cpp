@@ -969,9 +969,9 @@ void D_DoomMain()
     // -psp1000 (tests): a real PSP-1000's memory in the emulator (52 MB):
     // the 28 MB more held before the zone is sized, and the 4.4 MB more
     // the emulator has free (a real PSP-1000-sized one's zone: 13312 KiB).
+    // (For good, as the memory is not there: not a game's.)
     if (M_CheckParm("-psp1000")) {
         static std::vector<char> held;
-        PER_GAME(held);
         held.resize(std::size_t{28} * 1024 * 1024 + std::size_t{4480} * 1024);
         I_Printf("Z_Init: %zu KiB held, as a real PSP-1000\n", held.size() / 1024);
     }
@@ -984,7 +984,6 @@ void D_DoomMain()
     // the zone, against 16 MB).
     if (const int reserve = M_ParmInt("-reserve", 0); reserve > 0) {
         static std::vector<char> reserved;
-        PER_GAME(reserved);
         reserved.resize(static_cast<std::size_t>(reserve) * 1024);
         I_Printf("Z_Init: %d KiB of the heap reserved\n", reserve);
     }

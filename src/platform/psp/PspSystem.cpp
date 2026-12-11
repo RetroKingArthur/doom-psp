@@ -123,6 +123,23 @@ void* PspSystem::allocateZone(std::size_t& size)
     // (PSP-1000) and 52 MB (PSP-2000 and later) models, keeping headroom
     // for everything that lives outside the zone.
     const std::size_t available = largestAllocatable(kZoneMax + kHeapHeadroom);
+    // After another game the free memory can be in two pieces, the last
+    // zone's and the rest: the zone takes all of the one if the other has
+    // the headroom.
+    if (available >= kZoneMin) {
+        const std::size_t whole = std::min(available, kZoneMax) & ~(kZoneStep / 16 - 1);
+        if (void* block = std::malloc(whole)) {
+            const std::size_t beside = largestAllocatable(kHeapHeadroom);
+            if (beside + kHeapHeadroom / 8 >= kHeapHeadroom) {
+                size = whole;
+                return block;
+            }
+            log(("zone: " + std::to_string(whole / 1024) + " KiB free in one piece, only " +
+                 std::to_string(beside / 1024) + " KiB beside it\n")
+                    .c_str());
+            std::free(block);
+        }
+    }
     std::size_t want = available > kHeapHeadroom ? available - kHeapHeadroom : 0;
     want = std::min(want, kZoneMax) & ~(kZoneStep / 16 - 1);
     if (want < kZoneMin) {

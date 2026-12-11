@@ -46,6 +46,7 @@ struct Command
 
 std::multimap<int, Command> g_script;
 int g_frame = 0;
+int g_round = 0; // ("times")
 bool g_active = false;
 bool g_captureDisplay = false;
 PadState g_pad;
@@ -291,17 +292,32 @@ void runCommand(const Command& c)
             I_Quit();
         }
         I_Printf("autotest: frame %d expect %s ok\n", g_frame, what.c_str());
-    } else if (c.verb == "once") {
-        // A script that leaves to the launcher (which restarts the
-        // program, with the same script) runs once: the second time the
-        // program just ends.
+    } else if (c.verb == "once" || (c.verb == "times" && c.args.size() == 1)) {
+        // A script that leaves to the launcher begins again there, the same
+        // one: it runs once (or so many times), then the program just ends.
+        // (Counted in a file: the program may have started again between.)
+        const int times = c.args.empty() ? 1 : std::atoi(c.args[0].c_str());
         const std::string mark = dir + "autotest.once";
-        if (platform::fileSystem().exists(mark)) {
-            I_Printf("autotest: ran once already (restarted): finished\n");
+        int done = 0;
+        if (std::FILE* f = std::fopen(mark.c_str(), "r")) {
+            if (std::fscanf(f, "%d", &done) != 1)
+                done = 1;
+            std::fclose(f);
+        }
+        if (done >= times) {
+            I_Printf("autotest: ran %d times already (restarted): finished\n", done);
             platform::system().exit();
         }
-        if (std::FILE* f = std::fopen(mark.c_str(), "w"))
+        if (std::FILE* f = std::fopen(mark.c_str(), "w")) {
+            std::fprintf(f, "%d\n", done + 1);
             std::fclose(f);
+        }
+        g_round = done;
+    } else if (c.verb == "turns" && !c.args.empty()) {
+        // This round's button held ("times": the first's the first time).
+        const std::string& b = c.args[static_cast<std::size_t>(g_round) % c.args.size()];
+        if (b != "-")
+            g_pad.buttons |= buttonMask(b);
     } else if (c.verb == "waitlevel") {
         g_waitLevel = true;
     } else if (c.verb == "waitplayers" && c.args.size() == 1) {
@@ -430,7 +446,7 @@ void AT_Frame()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_countTics, g_waitLevel, g_waitPlayers, g_captureDisplay, g_pad, g_frame, g_active,
+PER_GAME(g_round, g_countTics, g_waitLevel, g_waitPlayers, g_captureDisplay, g_pad, g_frame, g_active,
          g_script, g_tapped, g_lastTic);
 PER_GAME_REMADE([] { g_typed = "AUTOTEST"; });
 

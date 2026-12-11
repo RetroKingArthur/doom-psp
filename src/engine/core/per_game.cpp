@@ -22,7 +22,13 @@ struct Variable
 // (Filled by static initializers, in any order: made at their first use.)
 std::vector<Variable>& variables()
 {
-    static std::vector<Variable> list;
+    // (Room for all at once: grown while a game plays, it would stay in the
+    // middle of the memory the game gives back.)
+    static std::vector<Variable> list = [] {
+        std::vector<Variable> v;
+        v.reserve(1200);
+        return v;
+    }();
     return list;
 }
 
