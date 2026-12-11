@@ -695,7 +695,7 @@ private:
             if (f->scan.umapinfo && !f->scan.maps.empty())
                 return false;
             for (const std::string& m : f->scan.maps)
-                if (m[0] == 'E' || std::atoi(m.c_str() + 3) <= 32)
+                if (m[0] == 'E' || std::strtol(m.c_str() + 3, nullptr, 10) <= 32)
                     return false;
         }
         return true;
