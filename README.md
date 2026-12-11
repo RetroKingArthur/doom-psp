@@ -18,8 +18,8 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
   their title pictures. A game's details page picks the level and skill, and shows the levels
   you have finished.
 - **Smooth 3D:** the world is drawn at the PSP's full resolution, with lighting that fades
-  smoothly with distance. Choose 4:3, WIDE or FULL. The original 1993 renderer is one switch
-  away.
+  smoothly with distance. Choose 4:3, WIDE or FULL, and 35 or 60 frames a second. The original
+  1993 renderer is one switch away.
 - **Music and sound:** every soundtrack plays through an FM synthesizer with the game's own
   instruments, and sound effects are in stereo.
 - **Online, 2 to 4 players:** co-op, deathmatch or altdeath, over ad-hoc, Wi-Fi or the

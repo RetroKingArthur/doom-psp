@@ -109,3 +109,7 @@ Each section is a pull request; its lines are its commits.
 - Crispy and Brutal plays: DSDHacked numbers kept compact, missing sprite frames, Dropped item
 - WAV sounds play: PCM, 8- or 16-bit, mono or stereo, converted for the mixer
 - Blood color: blood in its bleeder's colour (DSDA-Doom's DEHACKED field); one function says how a thing is coloured
+
+## Release 1.2.0
+
+- Release 1.2.0: VERSION, the site's changelog and features, README
