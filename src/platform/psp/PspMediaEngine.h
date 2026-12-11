@@ -25,6 +25,12 @@ constexpr int kBlockFrames = 512;
 // in `error`) if it cannot be started or does not come up.
 bool start(platform::AudioSource& source, const char*& error);
 
+// After the console wakes from sleep: the Media Engine's memory (its code)
+// is lost in sleep and it is held in reset meanwhile (the system's sleep
+// event, see the .cpp), so its code is copied back and it is started again.
+// Nothing is pending afterwards. False (with a reason) if it does not come up.
+bool restart(const char*& error);
+
 // Asks for the next block, rendered into buffer `index` (0 or 1).
 void request(int index);
 
