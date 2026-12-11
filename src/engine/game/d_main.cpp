@@ -82,7 +82,7 @@
 #include "game/d_cache.h"
 #include <cmath>
 #include "core/m_json.h"
-#include "render/r_hw.h"
+#include "render/r_renderer.h"
 #include "game/d_perf.h"
 #include "game/d_iwad.h"
 #include "game/d_catalog.h"
@@ -274,21 +274,23 @@ static void D_Display()
         borderdrawcount = 3;
     }
 
+    player_t* const viewer = &players[G_Session().displayplayer];
+
     // save the current screen if about to wipe
     if (G_Session().gamestate != G_Session().wipegamestate) {
         wipe = true;
-        R_HwPrepareWipe(&players[G_Session().displayplayer]);
+        R_PrepareWipe(viewer);
         wipe_StartScreen(0, 0, SCREENWIDTH, SCREENHEIGHT);
     } else
         wipe = false;
 
     // The 3D view is drawn by the graphics hardware when possible.
-    const bool hardwareView = G_Session().gamestate == GS_LEVEL && !AM_Active() &&
-                              G_Session().gametic && R_HwShouldRender();
-    R_HwBeginFrame(hardwareView);
-    // The screen melts away over the scene: keep it opaque there.
-    if (wipe && hardwareView)
-        wipe_RemapStartScreen(R_HwKeyRemap());
+    const bool viewShown =
+        G_Session().gamestate == GS_LEVEL && !AM_Active() && G_Session().gametic != 0;
+    ViewRenderer& renderer = R_BeginFrame(viewShown);
+    // The screen melts away over the view: keep it opaque there.
+    if (const byte* remap = renderer.wipeRemap(); wipe && remap)
+        wipe_RemapStartScreen(remap);
 
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic)
         HU_Erase();
@@ -334,10 +336,8 @@ static void D_Display()
         // FRAME RATE 60: what moves drawn part way along the last tic's
         // movement, as far as the time has gone towards the next tic.
         R_InterpBeginFrame(D_FrameFraction());
-        if (hardwareView)
-            R_HwRenderPlayerView(&players[G_Session().displayplayer]);
-        else if (G_Session().gamestate == GS_LEVEL && !AM_Active() && G_Session().gametic)
-            R_RenderPlayerView(&players[G_Session().displayplayer]);
+        if (viewShown)
+            renderer.drawView(viewer);
         R_InterpEndFrame();
     }
 
@@ -418,10 +418,9 @@ static void D_Display()
         wipestart = nowtime;
         done = wipe_ScreenWipe(wipe_Melt, 0, 0, SCREENWIDTH, SCREENHEIGHT, tics);
         I_UpdateNoBlit();
-        if (hardwareView) // the new view, under the melt
-            R_HwRedrawScene(&players[G_Session().displayplayer]);
-        M_Drawer();       // menu is drawn even on top of wipes
-        I_FinishUpdate(); // page flip or blit buffer
+        renderer.redrawUnderWipe(viewer); // the new view, under the melt
+        M_Drawer();                       // menu is drawn even on top of wipes
+        I_FinishUpdate();                 // page flip or blit buffer
     } while (!done);
 }
 

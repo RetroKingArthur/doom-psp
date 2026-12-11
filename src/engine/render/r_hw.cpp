@@ -1590,7 +1590,7 @@ angle_t viewHalfAngle()
 // be marked solid, and the walk went on through everything behind walls
 // there.
 constexpr int kColumns = 320;
-angle_t g_wide = ANG45 + ANG45 / 45; // set for each frame (R_HwRenderPlayerView)
+angle_t g_wide = ANG45 + ANG45 / 45; // set for each frame (drawScene)
 
 // The column of each direction (as viewangletox, over the wider view).
 const std::array<std::int16_t, FINEANGLES / 2>& angleColumns()
@@ -2111,25 +2111,11 @@ void drawSprite(const mobj_t* thing, int lightnum)
     if (depth < 4.0f)
         return;
 
-    if (static_cast<unsigned>(thing->sprite) >= static_cast<unsigned>(numsprites))
+    const ThingPicture picture = R_ThingPicture(thing, place);
+    if (picture.lump < 0)
         return;
-    const spritedef_t& def = R_Data().sprites[thing->sprite];
-    if ((thing->frame & FF_FRAMEMASK) >= def.numframes)
-        return; // no picture (MBF's TNT1, a patch's new frames)
-    const spriteframe_t& frame = def.spriteframes[thing->frame & FF_FRAMEMASK];
-    if (frame.rotate < 0)
-        return; // (a frame the WADs have no picture for)
-    int lump;
-    bool flip;
-    if (frame.rotate) {
-        const angle_t ang = R_PointToAngle(place.x, place.y);
-        const unsigned rot = (ang - place.angle + static_cast<unsigned>(ANG45 / 2) * 9) >> 29;
-        lump = frame.lump[rot];
-        flip = frame.flip[rot] != 0;
-    } else {
-        lump = frame.lump[0];
-        flip = frame.flip[0] != 0;
-    }
+    const int lump = picture.lump;
+    const bool flip = picture.flip;
 
     const CachedImage* image = spriteImage(lump);
     const float left = -toFloat(spriteoffset[lump]);
@@ -2439,9 +2425,42 @@ void drawOtherSkies()
         drawSkyOf(g_otherSkies[mark], mark);
 }
 
+// The hardware's side of ViewRenderer (r_renderer.h).
+class HardwareRenderer final : public ViewRenderer
+{
+public:
+    // Picks the see-through index and sizes the caches.
+    void init() override;
+    // Builds the level's geometry and its first images.
+    void levelLoaded() override;
+    // The texture's image is converted again when next drawn.
+    void textureChanged(int texture) override;
+
+    // Keeps the see-through index out of the frame's 2D drawing (HUD
+    // patches, weapon sprites) when this draws the view; lets go of the
+    // last scene's images either way.
+    void beginFrame(bool draws) override;
+    // The scene by the hardware, then the weapon sprites in software.
+    void drawView(player_t* player) override;
+
+    // The last frame's view, if it was a scene: drawn in software into the
+    // indexed frame, or black after a level change.
+    void prepareWipe(player_t* player) override;
+    // The see-through index to its twin: the screen melting away was drawn
+    // without care for it.
+    const byte* wipeRemap() const override { return g_keyRemap; }
+    void redrawUnderWipe(player_t* player) override;
+};
+
 } // namespace
 
-void R_HwInit()
+ViewRenderer& R_HardwareRenderer()
+{
+    static HardwareRenderer renderer;
+    return renderer;
+}
+
+void HardwareRenderer::init()
 {
     chooseTransparentIndex();
     // PlainFloors colour: the palette's closest to a mid grey.
@@ -2463,25 +2482,25 @@ void R_HwInit()
     g_sprites.assign(R_SpriteLumpCount(), {});
 }
 
-int R_HwKeptLevels(const std::string& game)
+int R_HardwareKeptLevels(const std::string& game)
 {
     return DC_CountKept(game, "GEO");
 }
 
-void R_HwTextureChanged(int tex)
+void HardwareRenderer::textureChanged(int texture)
 {
-    if (tex >= 0 && static_cast<std::size_t>(tex) < g_walls.size())
-        g_walls[static_cast<std::size_t>(tex)].changed = true;
+    if (texture >= 0 && static_cast<std::size_t>(texture) < g_walls.size())
+        g_walls[static_cast<std::size_t>(texture)].changed = true;
 }
 
-static bool g_geometryOnly = false; // (R_HwGeometryOnly)
+static bool g_geometryOnly = false; // (R_KeepGeometryOnly)
 
-void R_HwGeometryOnly(bool on)
+void R_HardwareGeometryOnly()
 {
-    g_geometryOnly = on;
+    g_geometryOnly = true;
 }
 
-void R_HwLevelLoaded()
+void HardwareRenderer::levelLoaded()
 {
     ++g_levelLoads;
     g_geometryValid = false;
@@ -2638,7 +2657,7 @@ void R_HwLevelLoaded()
     }
 }
 
-bool R_HwShouldRender()
+bool R_HardwareDraws()
 {
     // -hardware keeps hardware rendering on in a logging run (tests of the
     // hardware path compare only the game-logic hashes).
@@ -2647,7 +2666,7 @@ bool R_HwShouldRender()
            (forced || !SL_NeedsSoftwareFrames());
 }
 
-void R_HwPrepareWipe(player_t* player)
+void HardwareRenderer::prepareWipe(player_t* player)
 {
     if (!g_frameHasScene)
         return;
@@ -2663,13 +2682,13 @@ void R_HwPrepareWipe(player_t* player)
                     g_black, R_View().scaledviewwidth);
 }
 
-void R_HwBeginFrame(bool hardware)
+void HardwareRenderer::beginFrame(bool draws)
 {
-    if (!hardware)
+    if (!draws)
         g_frameHasScene = false;
     // The previous scene has been presented: its images may be purged.
     unlockImages();
-    prepareHud(hardware);
+    prepareHud(draws);
 }
 
 namespace {
@@ -2797,7 +2816,7 @@ void drawScene(player_t* player)
 
 } // namespace
 
-void R_HwRenderPlayerView(player_t* player)
+void HardwareRenderer::drawView(player_t* player)
 {
     drawScene(player);
 
@@ -2823,19 +2842,14 @@ void R_HwRenderPlayerView(player_t* player)
     g_frameHasScene = true;
 }
 
-void R_HwRedrawScene(player_t* player)
+void HardwareRenderer::redrawUnderWipe(player_t* player)
 {
-    R_HwBeginFrame(true);
+    beginFrame(true);
     drawScene(player);
     g_frameHasScene = true;
 }
 
-const byte* R_HwKeyRemap()
-{
-    return g_keyRemap;
-}
-
-int R_HwKey()
+int R_HardwareKey()
 {
     return g_key;
 }

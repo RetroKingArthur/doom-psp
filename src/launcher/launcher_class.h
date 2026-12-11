@@ -29,7 +29,7 @@
 #include "game/m_settings.h"
 #include "launcher/install/installation.h"
 #include "platform/Platform.h"
-#include "render/r_hw.h"
+#include "render/r_renderer.h"
 #include "render/v_buttons.h"
 #include "render/v_video.h"
 #include "sys/i_net.h"

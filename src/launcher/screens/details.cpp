@@ -17,7 +17,7 @@ auto Launcher::openDetails() -> void
     }
     finished_ = DR_Read(cacheName(entry()));
     cacheBytes_ = DC_GameBytes(cacheName(entry()));
-    cacheLevels_ = R_HwKeptLevels(cacheName(entry()));
+    cacheLevels_ = R_KeptLevels(cacheName(entry()));
 }
 
 auto Launcher::scanSaves(const CatalogEntry& e) -> void

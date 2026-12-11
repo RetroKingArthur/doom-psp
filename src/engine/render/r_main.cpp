@@ -34,7 +34,7 @@
 #include "core/m_bbox.h"
 
 #include "render/r_local.h"
-#include "render/r_hw.h"
+#include "render/r_renderer.h"
 #include "render/r_interp.h"
 #include "ui/m_menu.h"
 #include "render/r_sky.h"
@@ -632,7 +632,7 @@ void R_Init()
     I_Printf("\nR_InitSkyMap");
     R_InitTranslationTables();
     I_Printf("\nR_InitTranslationsTables");
-    R_HwInit();
+    R_InitRenderers();
 
     framecount = 0;
 }

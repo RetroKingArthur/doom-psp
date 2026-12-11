@@ -411,6 +411,28 @@ static void R_DrawVisSprite(vissprite_t* vis, int x1, int x2)
 }
 
 
+ThingPicture R_ThingPicture(const mobj_t* thing, const InterpPlace& place)
+{
+    constexpr ThingPicture kNone{-1, false};
+    // No picture (MBF's TNT1, a patch's new frames): nothing to draw.
+    if (static_cast<unsigned>(thing->sprite) >= static_cast<unsigned>(numsprites))
+        return kNone;
+    const spritedef_t& def = R_Data().sprites[thing->sprite];
+    if ((thing->frame & FF_FRAMEMASK) >= def.numframes)
+        return kNone;
+    const spriteframe_t& frame = def.spriteframes[thing->frame & FF_FRAMEMASK];
+    if (frame.rotate < 0)
+        return kNone; // (a frame the WADs have no picture for)
+    unsigned rot = 0; // a single rotation for all views
+    if (frame.rotate) {
+        // choose a different rotation based on player view
+        const angle_t ang = R_PointToAngle(place.x, place.y);
+        rot = (ang - place.angle + static_cast<unsigned>(ANG45 / 2) * 9) >> 29;
+    }
+    return {frame.lump[rot], frame.flip[rot] != 0};
+}
+
+
 //
 // R_ProjectSprite
 // Generates a vissprite for a thing
@@ -432,18 +454,13 @@ static void R_ProjectSprite(mobj_t* thing)
     int x1;
     int x2;
 
-    spritedef_t* sprdef;
-    spriteframe_t* sprframe;
     int lump;
-
-    unsigned rot;
     boolean flip;
 
     int index;
 
     vissprite_t* vis;
 
-    angle_t ang;
     fixed_t iscale;
 
     // (Between tics, FRAME RATE 60: part way along the last tic's move.)
@@ -473,31 +490,11 @@ static void R_ProjectSprite(mobj_t* thing)
         return;
 
     // decide which patch to use for sprite relative to player
-#ifdef RANGECHECK
-    if ((unsigned)thing->sprite >= numsprites)
-        I_Error("R_ProjectSprite: invalid sprite number %i ", thing->sprite);
-#endif
-    // No picture (MBF's TNT1, a patch's new frames): nothing to draw.
-    if (static_cast<unsigned>(thing->sprite) >= static_cast<unsigned>(numsprites))
+    const ThingPicture picture = R_ThingPicture(thing, place);
+    if (picture.lump < 0)
         return;
-    sprdef = &R_Data().sprites[thing->sprite];
-    if ((thing->frame & FF_FRAMEMASK) >= sprdef->numframes)
-        return;
-    sprframe = &sprdef->spriteframes[thing->frame & FF_FRAMEMASK];
-    if (sprframe->rotate < 0)
-        return; // (a frame the WADs have no picture for)
-
-    if (sprframe->rotate) {
-        // choose a different rotation based on player view
-        ang = R_PointToAngle(place.x, place.y);
-        rot = (ang - place.angle + (unsigned)(ANG45 / 2) * 9) >> 29;
-        lump = sprframe->lump[rot];
-        flip = (boolean)sprframe->flip[rot];
-    } else {
-        // use single rotation for all views
-        lump = sprframe->lump[0];
-        flip = (boolean)sprframe->flip[0];
-    }
+    lump = picture.lump;
+    flip = picture.flip;
 
     // calculate edges of the shape
     tx -= spriteoffset[lump];

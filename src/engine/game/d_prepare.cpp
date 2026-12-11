@@ -13,7 +13,7 @@
 #include "game/g_mapinfo.h"
 #include "game/g_session.h"
 #include "platform/Platform.h"
-#include "render/r_hw.h"
+#include "render/r_renderer.h"
 #include "render/v_buttons.h"
 #include "render/v_video.h"
 #include "sound/s_sound.h"
@@ -105,7 +105,7 @@ void D_PrepareCache()
 {
     I_SetPalette(W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
     S_SetMusicVolume(0); // (each level starts its music)
-    R_HwGeometryOnly(true);
+    R_KeepGeometryOnly();
     // What can no longer be read goes first (only preparing sweeps; PREPARE
     // ALL GAMES did as it began).
     auto& clock = platform::system();
