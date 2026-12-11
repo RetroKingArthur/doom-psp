@@ -50,12 +50,12 @@ const NamedFlag kFrameFlags[] = {
 const Field<mobjinfo_t> kThings[] = {
     {"mbf21 bits", Takes::Flags,
      [](mobjinfo_t& thing, long bits) { thing.flags2 = static_cast<int>(bits); }, kThingFlags2},
-    DEH_FIELD(mobjinfo_t, "infighting group", Number, infighting_group),
-    DEH_FIELD(mobjinfo_t, "projectile group", Number, projectile_group),
-    DEH_FIELD(mobjinfo_t, "splash group", Number, splash_group),
-    DEH_FIELD(mobjinfo_t, "rip sound", Number, ripsound),
-    DEH_FIELD(mobjinfo_t, "fast speed", Number, altspeed),
-    DEH_FIELD(mobjinfo_t, "melee range", Number, meleerange),
+    DEH_FIELD("infighting group", Number, infighting_group),
+    DEH_FIELD("projectile group", Number, projectile_group),
+    DEH_FIELD("splash group", Number, splash_group),
+    DEH_FIELD("rip sound", Number, ripsound),
+    DEH_FIELD("fast speed", Number, altspeed),
+    DEH_FIELD("melee range", Number, meleerange),
 };
 
 // Args1 to Args8, an action's arguments.

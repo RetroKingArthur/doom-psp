@@ -63,15 +63,15 @@ const Field<mobjinfo_t> kThings[] = {
     {"translation", Takes::Text, nullptr, {}, {}, &setTranslation},
     {"pickup message", Takes::Text, nullptr, {}, {}, &setPickupMessage},
     // What it leaves when it dies.
-    DEH_FIELD(mobjinfo_t, "dropped item", Thing, droppeditem),
-    DEH_FIELD(mobjinfo_t, "min respawn tics", Number, minrespawntics),
-    DEH_FIELD(mobjinfo_t, "respawn dice", Number, respawndice),
-    DEH_FIELD(mobjinfo_t, "pickup ammo type", Number, pickupammotype),
-    DEH_FIELD(mobjinfo_t, "pickup ammo category", Number, pickupammocategory),
-    DEH_FIELD(mobjinfo_t, "pickup weapon type", Number, pickupweapontype),
-    DEH_FIELD(mobjinfo_t, "pickup item type", Number, pickupitemtype),
-    DEH_FIELD(mobjinfo_t, "pickup bonus count", Number, pickupbonuscount),
-    DEH_FIELD(mobjinfo_t, "pickup sound", Number, pickupsound),
+    DEH_FIELD("dropped item", Thing, droppeditem),
+    DEH_FIELD("min respawn tics", Number, minrespawntics),
+    DEH_FIELD("respawn dice", Number, respawndice),
+    DEH_FIELD("pickup ammo type", Number, pickupammotype),
+    DEH_FIELD("pickup ammo category", Number, pickupammocategory),
+    DEH_FIELD("pickup weapon type", Number, pickupweapontype),
+    DEH_FIELD("pickup item type", Number, pickupitemtype),
+    DEH_FIELD("pickup bonus count", Number, pickupbonuscount),
+    DEH_FIELD("pickup sound", Number, pickupsound),
 };
 
 const Field<FrameEdit> kFrames[] = {

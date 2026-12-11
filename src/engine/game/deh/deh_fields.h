@@ -124,8 +124,8 @@ extern const List<NamedFlag> kBoomThingBits;
 actionf_t originalAction(long frame);
 
 // A field that is one member, set to the number given.
-#define DEH_FIELD(T, text, takes, member)                                                          \
+#define DEH_FIELD(text, takes, member)                                                             \
     {text, Takes::takes,                                                                           \
-     [](T& what, long value) { what.member = static_cast<decltype(what.member)>(value); }}
+     [](auto& what, long value) { what.member = static_cast<decltype(what.member)>(value); }}
 
 } // namespace engine::deh
