@@ -33,6 +33,7 @@
 #include "render/r_local.h"
 #include "render/r_sky.h"
 #include "render/r_internal.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -155,7 +156,7 @@ void R_RenderMaskedSegRange(drawseg_t* ds, int x1, int x2)
         dc.colormap = R_View().view.fixedcolormap;
 
     // Boom's translucent middle texture (260).
-    if (P_Level().boom && curline->linedef->translucent) {
+    if (P_Rules().boom && curline->linedef->translucent) {
         dc.tranmap = R_TranMap(curline->linedef->tranlump);
         colfunc = basecolfunc == R_DrawColumnLow ? R_DrawTLColumnLow : R_DrawTLColumn;
     }
@@ -363,7 +364,7 @@ void R_StoreWallRange(int start, int stop)
     // don't overflow and crash (the original games drop the wall; Boom
     // maps have more room)
     if (ds_p == drawsegs + R_DrawSegCapacity()) {
-        if (!P_Level().boom)
+        if (!P_Rules().boom)
             return;
         R_GrowDrawSegs();
     }

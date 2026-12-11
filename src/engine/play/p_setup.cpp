@@ -54,6 +54,7 @@
 #include "game/g_mapinfo.h"
 #include "game/g_session.h"
 #include "platform/Platform.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -1060,8 +1061,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
 
     P_LoadLineDefs(lumpnum + ML_LINEDEFS);
     I_BusyTick();
-    // (MBF21 games play all their maps by Boom's rules.)
-    g_level.boom = P_UsesBoomFeatures() || P_Mbf21Game();
+    P_DecideLevelRules(P_UsesBoomFeatures());
     if (P_HasExtendedNodes(lumpnum + ML_NODES)) {
         P_LoadExtendedNodes(lumpnum + ML_NODES);
     } else {

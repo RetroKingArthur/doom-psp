@@ -4,7 +4,7 @@
 // what a line moves (floor, ceiling, door, locked door, lift, stairs,
 // crusher), how it is triggered, and the movement's target, speed,
 // direction, delay and changes. As in Boom 2.02 (TeamTNT, 1998) and
-// PrBoom+'s complevel 9; for Boom maps (P_Level().boom).
+// PrBoom+'s complevel 9; for Boom maps (P_Rules().boom).
 //
 #include "play/p_genlin.h"
 
@@ -15,6 +15,7 @@
 #include "play/p_mbf.h"
 #include "render/r_state.h"
 #include "sound/s_sound.h"
+#include "play/p_rules.h"
 
 #include <cstring>
 
@@ -705,7 +706,7 @@ bool P_CrossGeneralizedLine(line_t* line, mobj_t* thing, bool bossAction)
         return false;
     const int special = static_cast<unsigned short>(line->special);
     // Boom forgot its walk-over crushers (MBF21 has them).
-    if (special < GenStairsBase && !P_Mbf21Game())
+    if (special < GenStairsBase && !P_Rules().mbf21)
         return true;
     LineFunc func = lineAction(line, thing, bossAction);
     if (!func)

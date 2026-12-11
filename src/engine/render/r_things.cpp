@@ -41,6 +41,7 @@
 #include "render/r_internal.h"
 #include "render/r_interp.h"
 #include "game/d_options.h"
+#include "play/p_rules.h"
 
 #include <vector>
 
@@ -295,7 +296,7 @@ static vissprite_t overflowsprite;
 static vissprite_t* R_NewVisSprite()
 {
     if (vissprite_p == vissprites + g_vissprites.size()) {
-        if (!P_Level().boom)
+        if (!P_Rules().boom)
             return &overflowsprite;
         const std::size_t used = g_vissprites.size();
         g_vissprites.resize(used * 2);

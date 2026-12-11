@@ -23,12 +23,14 @@
 
 
 #pragma once
+
+#include "play/p_rules.h"
 #include <vector>
 
 namespace engine {
 
 //
-// Boom maps (P_Level().boom) are played by Boom's rules (as Boom 2.02 and
+// Boom maps (P_Rules().boom) are played by Boom's rules (as Boom 2.02 and
 // PrBoom+'s complevel 9 do): their line specials past the original games'
 // and generalized ones, sector types with flag bits, and a sector's floor
 // and ceiling able to move at once. Other maps keep the original rules
@@ -54,7 +56,7 @@ inline void*& P_FloorData(sector_t* sec)
 }
 inline void*& P_CeilingData(sector_t* sec)
 {
-    return P_Level().boom ? sec->ceilingdata : sec->specialdata;
+    return P_Rules().boom ? sec->ceilingdata : sec->specialdata;
 }
 
 //

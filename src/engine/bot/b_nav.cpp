@@ -22,6 +22,7 @@
 #include "play/p_local.h"
 #include "render/r_main.h"
 #include "sys/i_system.h"
+#include "play/p_rules.h"
 
 #include <algorithm>
 #include <cmath>
@@ -196,7 +197,7 @@ bool avoided(const line_t& line)
     case 207:
     case 243:
     case 262:
-        return P_Level().boom;
+        return P_Rules().boom;
     default:
         return false;
     }
@@ -219,11 +220,11 @@ Teleporter teleporter(const line_t& line)
     case 97:
         return Teleporter::ToThing;
     case 208: // (silent)
-        return P_Level().boom ? Teleporter::ToThing : Teleporter::None;
+        return P_Rules().boom ? Teleporter::ToThing : Teleporter::None;
     case 244:
-        return P_Level().boom ? Teleporter::ToLine : Teleporter::None;
+        return P_Rules().boom ? Teleporter::ToLine : Teleporter::None;
     case 263:
-        return P_Level().boom ? Teleporter::ToLineReversed : Teleporter::None;
+        return P_Rules().boom ? Teleporter::ToLineReversed : Teleporter::None;
     default:
         return Teleporter::None;
     }
@@ -273,7 +274,7 @@ bool hurtsFloor(const sector_t& sector)
     case 16:
         return true;
     default:
-        return P_Level().boom && sector.special >= 32 && (sector.special & 0x60) != 0;
+        return P_Rules().boom && sector.special >= 32 && (sector.special & 0x60) != 0;
     }
 }
 

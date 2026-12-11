@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Boom's line specials (p_boom.cpp), for Boom maps (P_Level().boom; see
+// Boom's line specials (p_boom.cpp), for Boom maps (P_Rules().boom; see
 // p_spec.h). The original games' dispatchers (p_spec, p_switch) call
 // these for what they do not know.
 //

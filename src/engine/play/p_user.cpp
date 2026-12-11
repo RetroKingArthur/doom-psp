@@ -32,6 +32,7 @@
 #include "play/p_scroll.h"
 
 #include "core/doomstat.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -144,7 +145,7 @@ static void P_MovePlayer(player_t* player)
     onground = (player->mo->z <= player->mo->floorz);
 
     // Boom maps: steps push less on ice and mud.
-    const int movefactor = P_Level().boom ? P_GetMoveFactor(player->mo) : 2048;
+    const int movefactor = P_Rules().boom ? P_GetMoveFactor(player->mo) : 2048;
 
     if (cmd->forwardmove && onground)
         P_Thrust(player, player->mo->angle, cmd->forwardmove * movefactor);

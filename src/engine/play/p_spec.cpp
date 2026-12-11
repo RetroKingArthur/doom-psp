@@ -57,6 +57,7 @@
 #include "core/sounds.h"
 #include "game/d_options.h"
 #include "game/g_session.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -268,7 +269,7 @@ int twoSided(int sector, int line)
 {
     const line_t* l = P_Level().sectors[sector].lines[line];
     // Boom: a line with a back side, whatever its flag says.
-    if (P_Level().boom)
+    if (P_Rules().boom)
         return l->sidenum[1] != -1;
     return l->flags & ML_TWOSIDED;
 }
@@ -281,7 +282,7 @@ int twoSided(int sector, int line)
 //
 sector_t* getNextSector(line_t* line, sector_t* sec)
 {
-    if (P_Level().boom) {
+    if (P_Rules().boom) {
         // Boom: any line with a back side; one with this sector on both
         // sides has no other.
         if (line->frontsector == sec)
@@ -357,7 +358,7 @@ fixed_t P_FindHighestFloorSurrounding(sector_t* sec)
     int i;
     line_t* check;
     sector_t* other;
-    fixed_t floor = P_Level().boom ? -32000 * FRACUNIT : -500 * FRACUNIT;
+    fixed_t floor = P_Rules().boom ? -32000 * FRACUNIT : -500 * FRACUNIT;
 
     for (i = 0; i < sec->linecount; i++) {
         check = sec->lines[i];
@@ -390,7 +391,7 @@ fixed_t P_FindNextHighestFloor(sector_t* sec, int currentheight)
     sector_t* other;
     fixed_t height = currentheight;
 
-    if (P_Level().boom) // Boom: any number of neighbours
+    if (P_Rules().boom) // Boom: any number of neighbours
         return nearestAround(sec, currentheight, &sector_t::floorheight, true);
 
     fixed_t heightlist[MAX_ADJOINING_SECTORS];
@@ -435,7 +436,7 @@ fixed_t P_FindLowestCeilingSurrounding(sector_t* sec)
     int i;
     line_t* check;
     sector_t* other;
-    fixed_t height = P_Level().boom ? 32000 * FRACUNIT : MAXINT;
+    fixed_t height = P_Rules().boom ? 32000 * FRACUNIT : MAXINT;
 
     for (i = 0; i < sec->linecount; i++) {
         check = sec->lines[i];
@@ -459,7 +460,7 @@ fixed_t P_FindHighestCeilingSurrounding(sector_t* sec)
     int i;
     line_t* check;
     sector_t* other;
-    fixed_t height = P_Level().boom ? -32000 * FRACUNIT : 0;
+    fixed_t height = P_Rules().boom ? -32000 * FRACUNIT : 0;
 
     for (i = 0; i < sec->linecount; i++) {
         check = sec->lines[i];
@@ -641,7 +642,7 @@ void P_BossLineAction(mobj_t* boss, int special, int tag)
 static void crossSpecialLine(line_t* line, int side, mobj_t* thing)
 {
     int ok;
-    const bool boom = P_Level().boom;
+    const bool boom = P_Rules().boom;
 
     //	Triggers that other things can activate
     if (!thing->player && !spec_internal::bossAction) {
@@ -1122,7 +1123,7 @@ void P_ShootSpecialLine(mobj_t* thing, line_t* line)
 {
     int ok;
 
-    if (P_Level().boom && P_IsGeneralized(line->special)) {
+    if (P_Rules().boom && P_IsGeneralized(line->special)) {
         P_ShootGeneralizedLine(line, thing);
         return;
     }
@@ -1140,13 +1141,13 @@ void P_ShootSpecialLine(mobj_t* thing, line_t* line)
             return;
     }
 
-    if (P_Level().boom && !P_CheckTag(line))
+    if (P_Rules().boom && !P_CheckTag(line))
         return;
 
     switch (line->special) {
     case 24:
         // RAISE FLOOR
-        if (EV_DoFloor(line, raiseFloor) || !P_Level().boom)
+        if (EV_DoFloor(line, raiseFloor) || !P_Rules().boom)
             P_ChangeSwitchTexture(line, 0);
         break;
 
@@ -1158,12 +1159,12 @@ void P_ShootSpecialLine(mobj_t* thing, line_t* line)
 
     case 47:
         // RAISE FLOOR NEAR AND CHANGE
-        if (EV_DoPlat(line, raiseToNearestAndChange, 0) || !P_Level().boom)
+        if (EV_DoPlat(line, raiseToNearestAndChange, 0) || !P_Rules().boom)
             P_ChangeSwitchTexture(line, 0);
         break;
 
     default:
-        if (P_Level().boom)
+        if (P_Rules().boom)
             P_BoomShootLine(line, thing);
         break;
     }
@@ -1185,7 +1186,7 @@ void P_PlayerInSpecialSector(player_t* player)
     if (player->mo->z != sector->floorheight)
         return;
 
-    if (sector->special >= 32 && P_Mbf21Game() && (sector->special & DEATH_MASK)) {
+    if (sector->special >= 32 && P_Rules().mbf21 && (sector->special & DEATH_MASK)) {
         // MBF21's instant death: unless protected, everyone, or everyone
         // and the level ends.
         switch ((sector->special & DAMAGE_MASK) >> DAMAGE_SHIFT) {
@@ -1386,7 +1387,7 @@ int EV_DoDonut(line_t* line)
         if (P_FloorData(s1))
             continue;
 
-        const bool boom = P_Level().boom;
+        const bool boom = P_Rules().boom;
         s2 = getNextSector(s1->lines[0], s1);
         if (!s2)
             continue; // no pool around it (the original games crash)
@@ -1470,7 +1471,7 @@ void P_SpawnSpecials()
     }
 
     //	Init special SECTORs.
-    const bool boom = P_Level().boom;
+    const bool boom = P_Rules().boom;
     sector = P_Level().sectors;
     for (i = 0; i < P_Level().sectors.size(); i++, sector++) {
         if (!sector->special)

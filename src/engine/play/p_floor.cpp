@@ -31,6 +31,7 @@
 #include "render/r_state.h"
 // Data.
 #include "core/sounds.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -41,7 +42,7 @@ namespace engine {
 //
 // Move a plane (floor or ceiling) and check for crushing
 //
-// Boom's rules (P_Level().boom): a floor going down is never stopped by
+// Boom's rules (P_Rules().boom): a floor going down is never stopped by
 // what it carries, a floor going up stops at the ceiling and a ceiling
 // going down at the floor, and a crushing floor stops at what it crushes.
 //
@@ -50,7 +51,7 @@ result_e T_MovePlane(sector_t* sector, fixed_t speed, fixed_t dest, int crush, i
 {
     boolean flag;
     fixed_t lastpos;
-    const bool boom = P_Level().boom;
+    const bool boom = P_Rules().boom;
 
     switch (floorOrCeiling) {
     case 0:
@@ -265,7 +266,7 @@ void T_MoveFloor(floormove_t* floor)
             }
         }
         P_RemoveThinker(&floor->thinker);
-        if (P_Level().boom)
+        if (P_Rules().boom)
             unlockStairs(floor->sector);
 
         S_StartSound(&floor->sector->soundorg, sfx_pstop);
@@ -317,7 +318,7 @@ int EV_DoFloor(line_t* line, floor_e floortype)
     int i;
     sector_t* sec;
     floormove_t* floor;
-    const bool boom = P_Level().boom;
+    const bool boom = P_Rules().boom;
 
     secnum = -1;
     rtn = 0;
@@ -549,7 +550,7 @@ int EV_BuildStairs(line_t* line, stair_e type)
     fixed_t stairsize;
     fixed_t speed;
 
-    if (P_Level().boom)
+    if (P_Rules().boom)
         return buildBoomStairs(line, type);
 
     secnum = -1;

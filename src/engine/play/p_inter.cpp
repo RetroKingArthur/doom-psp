@@ -43,6 +43,7 @@
 #include "play/p_inter.h"
 #include "core/deh_misc.h"
 #include "game/g_session.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -109,7 +110,7 @@ static boolean P_GiveAmmo(player_t* player, ammotype_t ammo, int num)
     if (player->ammo[ammo] > player->maxammo[ammo])
         player->ammo[ammo] = player->maxammo[ammo];
 
-    if (P_Mbf21Game()) {
+    if (P_Rules().mbf21) {
         // MBF21: from a weapon that allows it, to the highest one the ammo
         // now makes usable (that it did not before).
         if ((weaponinfo[player->readyweapon].flags & WPF_AUTOSWITCHFROM) &&
@@ -902,7 +903,7 @@ void P_DamageMobj(mobj_t* target, mobj_t* inflictor, mobj_t* source, int damage)
     bool justhit = false;
     if ((P_Random() < target->info->painchance) && !(target->flags & MF_SKULLFLY)) {
         justhit = true;
-        if (!P_MbfFeatures())
+        if (!P_Rules().mbf)
             target->flags |= MF_JUSTHIT; // fight back!
 
         P_SetMobjState(target, static_cast<statenum_t>(target->info->painstate));
@@ -916,11 +917,11 @@ void P_DamageMobj(mobj_t* target, mobj_t* inflictor, mobj_t* source, int damage)
     if ((!target->threshold || (target->flags2 & MF2_NOTHRESHOLD)) && source && source != target &&
         !(source->flags2 & MF2_DMGIGNORED) &&
         // (MBF's infighting option: off, monsters only turn on the other side.)
-        (!P_MbfFeatures() || P_MbfOptions().monsterInfighting ||
+        (!P_Rules().mbf || P_Rules().options.monsterInfighting ||
          ((source->flags ^ target->flags) & MF_FRIEND)) &&
         !(group != IG_DEFAULT && source && group == mobjinfo[source->type].infighting_group)) {
         // MBF: remember the enemy it had, to go back to.
-        if (P_MbfFeatures() && P_MbfOptions().monstersRemember &&
+        if (P_Rules().mbf && P_Rules().options.monstersRemember &&
             (!target->lastenemy || target->lastenemy->health <= 0 ||
              (!((target->flags ^ target->lastenemy->flags) & MF_FRIEND) &&
               target->target != source)))
@@ -935,7 +936,7 @@ void P_DamageMobj(mobj_t* target, mobj_t* inflictor, mobj_t* source, int damage)
     }
 
     // MBF: fight back, unless hit by its own side while fighting a friend.
-    if (P_MbfFeatures() && justhit &&
+    if (P_Rules().mbf && justhit &&
         (target->target == source || !target->target ||
          !(target->flags & target->target->flags & MF_FRIEND)))
         target->flags |= MF_JUSTHIT;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Boom's moving surfaces and forces (p_scroll.cpp), for Boom maps
-// (P_Level().boom; see p_spec.h): scrollers, conveyors, friction, wind,
+// (P_Rules().boom; see p_spec.h): scrollers, conveyors, friction, wind,
 // currents and point pushers.
 //
 #pragma once

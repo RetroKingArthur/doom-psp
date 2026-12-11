@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Boom's view effects (r_boom.cpp), shared by the software and hardware
-// renderers, for Boom maps (P_Level().boom): fake floors and ceilings
+// renderers, for Boom maps (P_Rules().boom): fake floors and ceilings
 // (deep water, line special 242), lighting from another sector (213,
 // 261), per-sector skies (271, 272) and translucent middle textures (260).
 //

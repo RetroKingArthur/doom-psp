@@ -50,6 +50,7 @@
 #include "core/sounds.h"
 #include "game/d_options.h"
 #include "game/g_session.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -178,7 +179,7 @@ bool P_CheckMeleeRange(mobj_t* actor)
 }
 
 //
-// MBF's friends (see P_MbfFeatures)
+// MBF's friends (Rules::mbf)
 //
 
 // A friend whose shot at its target would hit another friend first.
@@ -284,7 +285,7 @@ static boolean PIT_FindTarget(mobj_t* mo)
 // in the blocks around it, then any.
 static bool lookForMonsters(mobj_t* actor, bool allaround)
 {
-    if (P_MbfOptions().monstersRemember && actor->lastenemy && actor->lastenemy->health > 0 &&
+    if (P_Rules().options.monstersRemember && actor->lastenemy && actor->lastenemy->health > 0 &&
         !(actor->lastenemy->flags & actor->flags & MF_FRIEND)) {
         actor->target = actor->lastenemy;
         actor->lastenemy = nullptr;
@@ -403,7 +404,7 @@ static boolean P_CheckMissileRange(mobj_t* actor)
         // the target just hit the enemy,
         // so fight back! (MBF: a friend hit by a friend only sometimes)
         actor->flags &= ~MF_JUSTHIT;
-        if (!P_MbfFeatures())
+        if (!P_Rules().mbf)
             return true;
         return !(actor->flags & MF_FRIEND) ||
                (actor->target->health > 0 &&
@@ -489,7 +490,7 @@ static boolean P_Move(mobj_t* actor)
     // MBF: on ice a monster's steps push it along; in mud they are short.
     int movefactor = ORIG_FRICTION_FACTOR;
     fixed_t friction = ORIG_FRICTION;
-    if (P_MbfFeatures() && P_MbfOptions().monsterFriction) {
+    if (P_Rules().mbf && P_Rules().options.monsterFriction) {
         friction = P_GetFriction(actor, &movefactor);
         movefactor = P_GetMoveFactor(actor);
     }
@@ -547,7 +548,7 @@ static boolean P_Move(mobj_t* actor)
         }
         // MBF: a monster at a door it opened sometimes turns away instead of
         // getting stuck in its track.
-        if (good && P_MbfFeatures() && !P_MbfOptions().compDoorstuck)
+        if (good && P_Rules().mbf && !P_Rules().options.compDoorstuck)
             return (P_Random() >= 230) ^ (which & 1);
         return good;
     } else {
@@ -576,9 +577,9 @@ static int underDamage(const mobj_t* actor)
 // it, and one under a crusher gets out.
 static boolean smartMove(mobj_t* actor)
 {
-    if (!P_MbfFeatures())
+    if (!P_Rules().mbf)
         return P_Move(actor);
-    const MbfOptions& opt = P_MbfOptions();
+    const MbfOptions& opt = P_Rules().options;
     mobj_t* target = actor->target;
     const bool stayOnLift = !opt.compStaylift && target && target->health > 0 &&
                             target->subsector->sector->tag == actor->subsector->sector->tag &&
@@ -690,12 +691,12 @@ static void newChaseDir(mobj_t* actor)
     deltax = actor->target->x - actor->x;
     deltay = actor->target->y - actor->y;
 
-    if (P_MbfFeatures()) {
+    if (P_Rules().mbf) {
         actor->strafecount = 0;
-        const MbfOptions& opt = P_MbfOptions();
+        const MbfOptions& opt = P_Rules().options;
         // MBF21: a monster standing at a drop it could fall from steps away
         // from it first.
-        if (P_Mbf21Game() && actor->floorz - actor->dropoffz > FRACUNIT * 24 &&
+        if (P_Rules().mbf21 && actor->floorz - actor->dropoffz > FRACUNIT * 24 &&
             actor->z <= actor->floorz && !(actor->flags & (MF_DROPOFF | MF_FLOAT)) &&
             avoidDropoff(actor)) {
             deltax = g_dropoffDx;
@@ -913,7 +914,7 @@ void A_Look(mobj_t* actor)
     actor->threshold = 0; // any shot will wake up
     targ = actor->subsector->sector->soundtarget;
 
-    if (P_MbfFeatures()) {
+    if (P_Rules().mbf) {
         // MBF: friends look for enemies first; others go by sound, then
         // sight of players and friends.
         actor->pursuecount = 0;
@@ -1014,7 +1015,7 @@ void A_Chase(mobj_t* actor)
 
     if (!actor->target || !(actor->target->flags & MF_SHOOTABLE)) {
         // look for a new target
-        if (P_MbfFeatures() ? lookForTargets(actor, true) : P_LookForPlayers(actor, true))
+        if (P_Rules().mbf ? lookForTargets(actor, true) : P_LookForPlayers(actor, true))
             return; // got a new target
 
         P_SetMobjState(actor, static_cast<statenum_t>(actor->info->spawnstate));
@@ -1036,7 +1037,7 @@ void A_Chase(mobj_t* actor)
 
         P_SetMobjState(actor, static_cast<statenum_t>(actor->info->meleestate));
         // (MBF: a melee-only monster checks its target again next.)
-        if (P_MbfFeatures() && !actor->info->missilestate)
+        if (P_Rules().mbf && !actor->info->missilestate)
             actor->flags |= MF_JUSTHIT;
         return;
     }
@@ -1058,11 +1059,11 @@ void A_Chase(mobj_t* actor)
     // ?
 nomissile:
     // possibly choose another target
-    if (P_MbfFeatures()) {
+    if (P_Rules().mbf) {
         // MBF: now and then a target is given up for another (MBF21's
         // pursuit: only once it dies); a melee friend returns to its player.
         if (!actor->threshold) {
-            if (P_MbfOptions().helpFriends && helpFriend(actor)) {
+            if (P_Rules().options.helpFriends && helpFriend(actor)) {
                 return;
             } else if (actor->pursuecount) {
                 actor->pursuecount--;
@@ -1071,9 +1072,9 @@ nomissile:
                 mobj_t* t = actor->target;
                 const bool keep =
                     t && t->health > 0 &&
-                    ((P_MbfOptions().compPursuit && !G_Session().netgame) ||
+                    ((P_Rules().options.compPursuit && !G_Session().netgame) ||
                      (((t->flags ^ actor->flags) & MF_FRIEND ||
-                       (!(actor->flags & MF_FRIEND) && P_MbfOptions().monsterInfighting)) &&
+                       (!(actor->flags & MF_FRIEND) && P_Rules().options.monsterInfighting)) &&
                       P_CheckSight(actor, t)));
                 if (!keep && lookForTargets(actor, true))
                     return;

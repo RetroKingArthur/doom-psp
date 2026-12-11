@@ -38,6 +38,7 @@
 #include "render/r_internal.h"
 
 #include "render/r_boom.h"
+#include "play/p_rules.h"
 
 #include <cstddef>
 #include <vector>
@@ -308,7 +309,7 @@ static void R_AddLine(seg_t* line)
         return;
 
     backsector = line->backsector;
-    if (backsector && P_Level().boom) {
+    if (backsector && P_Rules().boom) {
         static sector_t tempsec;
         backsector = R_FakeFlat(backsector, &tempsec, nullptr, nullptr, true);
     }
@@ -506,7 +507,7 @@ static void R_Subsector(int num)
     int ceilinglight = frontsector->lightlevel;
     int floorpic = frontsector->floorpic;
     int ceilingpic = frontsector->ceilingpic;
-    if (P_Level().boom) {
+    if (P_Rules().boom) {
         static sector_t tempsec;
         const int skyline = frontsector->skyline;
         frontsector = R_FakeFlat(frontsector, &tempsec, &floorlight, &ceilinglight, false);
@@ -542,7 +543,7 @@ static void R_Subsector(int num)
 
     // (Once per real sector; Boom lights things between floor and ceiling.)
     R_AddSprites(sub->sector,
-                 P_Level().boom ? (floorlight + ceilinglight) / 2 : frontsector->lightlevel);
+                 P_Rules().boom ? (floorlight + ceilinglight) / 2 : frontsector->lightlevel);
 
     while (count--) {
         R_AddLine(line);

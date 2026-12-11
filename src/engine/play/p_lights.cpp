@@ -30,6 +30,7 @@
 
 // State.
 #include "render/r_state.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -201,7 +202,7 @@ void EV_StartLightStrobing(line_t* line)
     while ((secnum = P_FindSectorFromLineTag(line, secnum)) >= 0) {
         sec = &P_Level().sectors[secnum];
         // (Boom keeps no light movers: a moving sector strobes too.)
-        if (!P_Level().boom && sec->specialdata)
+        if (!P_Rules().boom && sec->specialdata)
             continue;
 
         P_SpawnStrobeFlash(sec, SLOWDARK, 0);
@@ -260,7 +261,7 @@ void EV_LightTurnOn(line_t* line, int bright)
             // for highest light level
             // surrounding sector (for each sector on Boom maps; the
             // original games keep the first sector's)
-            if (P_Level().boom)
+            if (P_Rules().boom)
                 bright = requested;
             if (!bright) {
                 for (j = 0; j < sector->linecount; j++) {
