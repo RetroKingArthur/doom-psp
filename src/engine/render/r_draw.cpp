@@ -23,6 +23,7 @@
 //-----------------------------------------------------------------------------
 
 
+#include <algorithm>
 #include <cstdint>
 #include "core/doomdef.h"
 
@@ -407,6 +408,8 @@ void R_DrawTranslatedColumn()
 // Assumes a given structure of the PLAYPAL.
 // Could be read from a lump instead.
 //
+static void R_InitBloodTranslations();
+
 void R_InitTranslationTables()
 {
     int i;
@@ -427,6 +430,81 @@ void R_InitTranslationTables()
             translationtables[i] = translationtables[i + 256] = translationtables[i + 512] = i;
         }
     }
+    R_InitBloodTranslations();
+}
+
+namespace {
+
+// Blood colors 1-8: the WAD's own remap if it has one (DSDA-Doom's lumps,
+// 256 bytes each), else made here from the palette: its reds (what blood
+// is drawn in) moved to the colour, brightness kept; the rest as they are.
+struct BloodColor
+{
+    const char* lump;
+    int dark[3], bright[3]; // the colour's ramp, RGB
+};
+constexpr BloodColor kBloodColors[8] = {
+    {"CRGRAY", {0, 0, 0}, {200, 200, 200}},     {"CRGREEN", {0, 0, 0}, {100, 255, 90}},
+    {"CRBLUE2", {0, 0, 0}, {90, 90, 255}},      {"CRYELLOW", {0, 0, 0}, {255, 255, 60}},
+    {"CRBLACK", {0, 0, 0}, {70, 70, 70}},       {"CRPURPLE", {0, 0, 0}, {200, 60, 255}},
+    {"CRWHITE", {90, 90, 90}, {255, 255, 255}}, {"CRORANGE", {0, 0, 0}, {255, 140, 30}},
+};
+byte g_bloodTables[8][256];
+
+} // namespace
+
+static void R_InitBloodTranslations()
+{
+    const byte* palette = W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE);
+    auto nearest = [palette](int r, int g, int b) {
+        int best = 0;
+        int bestDistance = 1 << 30;
+        for (int i = 0; i < 256; ++i) {
+            const int dr = palette[i * 3] - r, dg = palette[i * 3 + 1] - g,
+                      db = palette[i * 3 + 2] - b;
+            const int distance = dr * dr + dg * dg + db * db;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+        return best;
+    };
+    for (int c = 0; c < 8; ++c) {
+        byte* table = g_bloodTables[c];
+        const int lump = W_CheckNumForName(kBloodColors[c].lump);
+        if (lump >= 0 && W_LumpLength(lump) == 256) {
+            W_ReadLumpPart(lump, 0, 256, table);
+            continue;
+        }
+        for (int i = 0; i < 256; ++i) {
+            const int r = palette[i * 3], g = palette[i * 3 + 1], b = palette[i * 3 + 2];
+            const bool red = r > g + g / 2 + 8 && r > b + b / 2 + 8;
+            if (!red) {
+                table[i] = static_cast<byte>(i);
+                continue;
+            }
+            // Its brightness along the colour's ramp; a pale red (some
+            // green and blue in it) paler there too.
+            const BloodColor& to = kBloodColors[c];
+            const int pale = std::max(g, b);
+            int rgb[3];
+            for (int k = 0; k < 3; ++k) {
+                const int along = to.dark[k] + (to.bright[k] - to.dark[k]) * r / 255;
+                rgb[k] = along + (255 - along) * pale / 255;
+            }
+            table[i] = static_cast<byte>(nearest(rgb[0], rgb[1], rgb[2]));
+        }
+    }
+}
+
+const byte* R_ThingTranslation(const mobj_t* thing)
+{
+    if (thing->flags & MF_TRANSLATION)
+        return translationtables + (((thing->flags & MF_TRANSLATION) >> MF_TRANSSHIFT) - 1) * 256;
+    if (thing->bloodcolor >= 1 && thing->bloodcolor <= 8)
+        return g_bloodTables[thing->bloodcolor - 1];
+    return thing->info->translation;
 }
 
 

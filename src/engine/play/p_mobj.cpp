@@ -876,12 +876,13 @@ void P_SpawnPuff(fixed_t x, fixed_t y, fixed_t z)
 //
 // P_SpawnBlood
 //
-void P_SpawnBlood(fixed_t x, fixed_t y, fixed_t z, int damage)
+void P_SpawnBlood(fixed_t x, fixed_t y, fixed_t z, int damage, const mobj_t* bleeder)
 {
     mobj_t* th;
 
     z += ((P_Random() - P_Random()) << 10);
     th = P_SpawnMobj(x, y, z, MT_BLOOD);
+    th->bloodcolor = bleeder ? bleeder->info->bloodcolor : 0;
     th->momz = FRACUNIT * 2;
     th->tics -= P_Random() & 3;
 

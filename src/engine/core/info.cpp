@@ -4813,6 +4813,7 @@ void setMbf21Defaults(mobjinfo_t& info)
     info.pickupsound = -1;
     info.translation = nullptr;
     info.droppeditem = -1;
+    info.bloodcolor = 0;
 }
 
 bool g_initialized = false;

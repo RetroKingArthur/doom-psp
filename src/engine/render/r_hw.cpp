@@ -2085,13 +2085,7 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
 const byte* spriteRemap(const mobj_t* thing)
 {
     const byte* colormap = colormapRemap(R_SectorColormap(thing->subsector->sector));
-    // A player's colours, or an ID24 thing's translation.
-    const byte* translation = nullptr;
-    if (thing->flags & MF_TRANSLATION)
-        translation =
-            translationtables + (((thing->flags & MF_TRANSLATION) >> MF_TRANSSHIFT) - 1) * 256;
-    else
-        translation = thing->info->translation;
+    const byte* translation = R_ThingTranslation(thing);
     if (!translation)
         return colormap;
     if (!colormap)

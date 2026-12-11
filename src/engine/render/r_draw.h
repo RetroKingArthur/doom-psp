@@ -96,6 +96,10 @@ void R_InitBuffer(int width, int height);
 // Initialize color translation tables,
 //  for player rendering etc.
 void R_InitTranslationTables();
+// The colours a thing is drawn in, remapped (256 entries), or null: as its
+// sprite has them. A player's colours, blood's (DSDA-Doom's Blood color),
+// or an ID24 thing's translation. Both renderers draw things through it.
+const byte* R_ThingTranslation(const mobj_t* thing);
 
 
 // Rendering function.

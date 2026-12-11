@@ -115,7 +115,8 @@ unsigned P_ThingsGeneration();
 
 
 void P_SpawnPuff(fixed_t x, fixed_t y, fixed_t z);
-void P_SpawnBlood(fixed_t x, fixed_t y, fixed_t z, int damage);
+// `bleeder`: whose blood (its Blood color); null: red.
+void P_SpawnBlood(fixed_t x, fixed_t y, fixed_t z, int damage, const mobj_t* bleeder);
 mobj_t* P_SpawnMissile(mobj_t* source, mobj_t* dest, mobjtype_t type);
 // A thing for a missing one: a dummy at 0,0,0, as Chocolate Doom does where
 // vanilla read through a null pointer (a target lost to a loaded save).

@@ -517,10 +517,7 @@ static void R_ProjectSprite(mobj_t* thing)
     // store information in a vissprite
     vis = R_NewVisSprite();
     vis->mobjflags = thing->flags;
-    vis->translation =
-        (thing->flags & MF_TRANSLATION)
-            ? translationtables - 256 + ((thing->flags & MF_TRANSLATION) >> (MF_TRANSSHIFT - 8))
-            : thing->info->translation;
+    vis->translation = R_ThingTranslation(thing);
     vis->tranmap = thing->state->tranmap >= 0        ? thing->state->tranmap
                    : (thing->flags & MF_TRANSLUCENT) ? -1
                                                      : -2;

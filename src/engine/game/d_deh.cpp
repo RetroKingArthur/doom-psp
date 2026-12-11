@@ -787,6 +787,12 @@ private:
             if (isFrame && (v < 0 || v >= kMaxIndex))
                 return warn("no frame " + value);
             const int f = isFrame ? frameIndex(v) : 0;
+            if (name == "blood color") {
+                // DSDA-Doom's: the colour of the blood it sheds (1-8; 0 and
+                // anything else red, as DSDA-Doom takes them).
+                info().bloodcolor = v >= 1 && v <= 8 ? static_cast<int>(v) : 0;
+                return;
+            }
             if (name == "dropped item") {
                 // ID24: what it leaves when it dies, by DeHackEd's number (0:
                 // nothing). (thingNumber may grow the table: the thing is

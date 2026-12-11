@@ -350,7 +350,7 @@ static boolean PIT_CheckThing(mobj_t* thing)
             // MBF21's ripper: hurts and flies on through.
             damage = ((P_Random() & 3) + 2) * tmthing->info->damage;
             if (!(thing->flags & MF_NOBLOOD))
-                P_SpawnBlood(tmthing->x, tmthing->y, tmthing->z, damage);
+                P_SpawnBlood(tmthing->x, tmthing->y, tmthing->z, damage, thing);
             if (tmthing->info->ripsound)
                 S_StartSound(tmthing, tmthing->info->ripsound);
             P_DamageMobj(thing, tmthing, tmthing->target, damage);
@@ -1090,7 +1090,7 @@ static boolean PTR_ShootTraverse(intercept_t* in)
     if (in->d.thing->flags & MF_NOBLOOD)
         P_SpawnPuff(x, y, z);
     else
-        P_SpawnBlood(x, y, z, la_damage);
+        P_SpawnBlood(x, y, z, la_damage, in->d.thing);
 
     if (la_damage)
         P_DamageMobj(th, shootthing, shootthing, la_damage);
@@ -1381,6 +1381,7 @@ static boolean PIT_ChangeSector(mobj_t* thing)
 
         // spray blood in a random direction
         mo = P_SpawnMobj(thing->x, thing->y, thing->z + thing->height / 2, MT_BLOOD);
+        mo->bloodcolor = thing->info->bloodcolor;
 
         mo->momx = (P_Random() - P_Random()) << 12;
         mo->momy = (P_Random() - P_Random()) << 12;

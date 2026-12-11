@@ -315,6 +315,11 @@ struct mobj_t
     fixed_t drawfromz;
     angle_t drawfromangle;
     unsigned drawtic;
+
+    // Drawing only, as those: blood's colour, its bleeder's Blood color
+    // (mobjinfo_t::bloodcolor; 0: red, as drawn). Not saved: blood lasts
+    // under a second.
+    int bloodcolor;
 };
 
 } // namespace engine
