@@ -132,6 +132,7 @@ extern int detailshift;
 extern void (*colfunc)();
 extern void (*basecolfunc)();
 extern void (*fuzzcolfunc)();
+extern void (*transcolfunc)();
 extern void (*spanfunc)();
 
 // r_sky.cpp
