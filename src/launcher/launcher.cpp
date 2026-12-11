@@ -93,7 +93,10 @@ Launcher::Launcher(const Catalog& catalog) : catalog_(catalog)
         for (const CatalogEntry& e : g.entries)
             plain_.emplace(e.key, e);
     modChoices_.load();
-    playing_ = movedKey(keyIn(playingPath()));
+    const std::string marked = keyIn(playingPath());
+    playing_ = movedKey(marked);
+    if (playing_ != marked) // (the game it is on now, kept so)
+        M_WriteFile(playingPath().c_str(), playing_.data(), static_cast<int>(playing_.size()));
     const std::string remembered = movedKey(rememberedKey());
     for (const auto& game : plain_)
         applyMods(game.first);
