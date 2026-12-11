@@ -40,7 +40,7 @@ enum
 
 int wipe_StartScreen(int x, int y, int width, int height);
 // Passes the captured start screen through a colour remap table (the
-// hardware renderer's: see R_HwKeyRemap).
+// hardware renderer's: see ViewRenderer::wipeRemap).
 void wipe_RemapStartScreen(const byte* remap);
 
 

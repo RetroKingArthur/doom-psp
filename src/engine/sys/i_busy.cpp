@@ -5,7 +5,7 @@
 #include "core/m_argv.h"
 #include "core/z_zone.h"
 #include "platform/Platform.h"
-#include "render/r_hw.h"
+#include "render/r_renderer.h"
 #include "render/v_video.h"
 #include "sys/i_video.h"
 #include "wad/w_wad.h"
@@ -136,8 +136,7 @@ void keepFrame()
 {
     const std::size_t size = static_cast<std::size_t>(SCREENWIDTH) * SCREENHEIGHT;
     g_under.assign(screens[0], screens[0] + size);
-    if (R_HwShouldRender()) {
-        const byte key = static_cast<byte>(R_HwKey());
+    if (const int key = R_SeeThroughIndex(); key >= 0) {
         for (byte& pixel : g_under)
             if (pixel == key)
                 pixel = g_black;

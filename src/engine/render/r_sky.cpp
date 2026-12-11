@@ -38,7 +38,7 @@
 #include "core/m_json.h"
 #include "core/m_random.h"
 #include "core/z_zone.h"
-#include "render/r_hw.h"
+#include "render/r_renderer.h"
 #include "render/r_state.h"
 #include "sys/i_system.h"
 #include "wad/w_wad.h"
@@ -165,7 +165,7 @@ void updateFire()
     const std::size_t cells = g_fire.heat.size();
     for (std::size_t i = 0; i < cells; ++i)
         pixels[i] = palette[std::min<std::size_t>(g_fire.heat[i], last)];
-    R_HwTextureChanged(g_fire.texture);
+    R_TextureChanged(g_fire.texture);
 }
 
 SkyTexDef readSkyTex(const JsonValue& json)

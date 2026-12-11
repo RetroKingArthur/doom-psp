@@ -21,9 +21,20 @@
 
 #pragma once
 
+#include "render/r_interp.h"
+
 namespace engine {
 
 constexpr auto MAXVISSPRITES = 128;
+
+// The picture a thing shows the view from its place this frame: its
+// sprite's frame, turned as it is seen. Both renderers draw things by it.
+struct ThingPicture
+{
+    int lump; // the sprite lump, counted from the first; -1: none, not drawn
+    bool flip;
+};
+ThingPicture R_ThingPicture(const mobj_t* thing, const InterpPlace& place);
 
 
 // Constant arrays used for psprite clipping

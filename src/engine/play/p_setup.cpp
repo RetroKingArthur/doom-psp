@@ -42,7 +42,7 @@
 #include "core/doomdef.h"
 #include "play/p_local.h"
 #include "play/p_mbf.h"
-#include "render/r_hw.h"
+#include "render/r_renderer.h"
 #include "render/r_interp.h"
 #include "sys/i_busy.h"
 #include "render/r_sky.h"
@@ -1104,9 +1104,9 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     if (G_Session().precache)
         R_PrecacheLevel();
 
-    // the hardware renderer rebuilds its level geometry
+    // (the hardware renderer builds its level geometry)
     const int texturesMs = since();
-    R_HwLevelLoaded();
+    R_LevelLoaded();
     // (Frames between tics start again once the level has run a tic.)
     R_InterpLevelLoaded();
     const int geometryMs = since();
