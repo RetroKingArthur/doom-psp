@@ -25,6 +25,7 @@
 
 
 #include <algorithm>
+#include <deque>
 #include <array>
 #include <cctype>
 #include <cstdint>
@@ -117,6 +118,7 @@ static void D_DoomLoop();
 
 
 static char* wadfiles[MAXWADFILES];
+static std::deque<std::string> g_wadPaths; // (what they point into)
 
 
 //extern int soundVolume;
@@ -770,10 +772,8 @@ static void D_AddFile(const char* file)
         I_Error("D_AddFile: too many files");
 
     // Relative names are looked up in the data directory.
-    if (M_IsAbsolutePath(file))
-        wadfiles[numwadfiles] = strdup(file);
-    else
-        wadfiles[numwadfiles] = strdup((platform::fileSystem().dataDirectory() + file).c_str());
+    std::string path = M_IsAbsolutePath(file) ? "" : platform::fileSystem().dataDirectory();
+    wadfiles[numwadfiles] = g_wadPaths.emplace_back(path + file).data();
 }
 
 //
@@ -1161,6 +1161,7 @@ void D_DoomMain()
 
 // A game's, gone with it (core/per_game.h).
 PER_GAME(g_demoLoop, g_demoLoopAt, g_demoLoopWipe, eventqueue, demosequence, g_inputEvents,
-         g_fileArguments, g_loadedPatches, advancedemoPending, title, pagetic, pagename, wadfiles);
+         g_fileArguments, g_loadedPatches, advancedemoPending, title, pagetic, pagename, wadfiles,
+         g_wadPaths);
 
 } // namespace engine

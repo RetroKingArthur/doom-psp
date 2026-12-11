@@ -9,8 +9,8 @@
 //
 //   PER_GAME(g_things, g_count);
 //
-// Leaving a game puts each back as the program started it: a copy of its
-// first value, or a new one (what cannot be copied); what it held is freed.
+// Leaving a game puts each back as the program started it: plain data as it
+// was, an object as a new one; what it held is freed.
 // In a function, for its static variables, the same (their first value is
 // the one at the function's first run).
 //
@@ -33,18 +33,12 @@
 
 namespace engine {
 
-// Whether T can be copied; for a container, its elements too (a vector of
-// what cannot be copied says it can).
 template <typename T, typename = void>
-struct CanCopy : std::is_copy_constructible<T>
+struct IsContainer : std::false_type
 {};
 template <typename T>
-struct CanCopy<T, std::void_t<typename T::value_type>>
-    : std::bool_constant<std::is_copy_constructible_v<T> && CanCopy<typename T::value_type>::value>
-{};
-template <typename A, typename B>
-struct CanCopy<std::pair<A, B>>
-    : std::bool_constant<CanCopy<std::remove_const_t<A>>::value && CanCopy<B>::value>
+struct IsContainer<T, std::void_t<typename T::value_type, decltype(std::declval<T>().empty())>>
+    : std::true_type
 {};
 
 class PerGame
@@ -59,71 +53,44 @@ public:
     PerGame& operator=(const PerGame&) = delete;
 
     // Every variable named, as the program started it. (The last named
-    // first. Nothing may be using them: see D_UnloadGame.)
+    // first. Nothing may be using them: see d_session.)
     static void resetAll();
     static int count();
 
-
 private:
-    struct Entry
-    {
-        virtual ~Entry() = default;
-        virtual void reset() = 0;
-        std::unique_ptr<Entry> next;
-    };
-
-    // Plain data, arrays of it too: its bytes (none kept when all are 0).
-    struct Bytes final : Entry
-    {
-        Bytes(void* variable, std::size_t size);
-        void reset() override;
-
-        void* variable;
-        std::size_t size;
-        std::unique_ptr<unsigned char[]> first;
-    };
-
+    // A variable that is not plain data is ended and made anew, as its type
+    // starts. (One with a first value of its own is remade by its file:
+    // PER_GAME_REMADE.)
+    using Remake = void (*)(void* variable);
     template <typename T>
-    struct Copied final : Entry
+    static void remake(void* variable)
     {
-        explicit Copied(T& v) : variable(v), first(v) {}
-        void reset() override
-        {
-            std::destroy_at(&variable);
-            ::new (static_cast<void*>(&variable)) T(first);
-        }
-        T& variable;
-        const T first;
-    };
-
-    template <typename T>
-    struct Fresh final : Entry
-    {
-        explicit Fresh(T& v) : variable(v) {}
-        void reset() override
-        {
-            std::destroy_at(&variable);
-            ::new (static_cast<void*>(&variable)) T();
-        }
-        T& variable;
-    };
+        std::destroy_at(static_cast<T*>(variable));
+        ::new (variable) T();
+    }
 
     template <typename T>
     static void add(T& variable)
     {
         static_assert(!std::is_const_v<T>, "a constant is not a game's");
         if constexpr (std::is_trivially_copyable_v<T>)
-            push(std::make_unique<Bytes>(&variable, sizeof variable));
+            addBytes(&variable, sizeof variable);
         else if constexpr (std::is_array_v<T>)
             for (auto& element : variable)
                 add(element);
-        else if constexpr (CanCopy<T>::value)
-            push(std::make_unique<Copied<T>>(variable));
-        else
-            push(std::make_unique<Fresh<T>>(variable));
+        else {
+            if constexpr (IsContainer<T>::value)
+                if (!variable.empty())
+                    notEmpty(__PRETTY_FUNCTION__);
+            addObject(&variable, &remake<T>);
+        }
     }
 
-    static void push(std::unique_ptr<Entry> entry);
+    // (Out of line: hundreds of variables go through them. What is kept is
+    // the program's, never freed.)
+    static void addBytes(void* variable, std::size_t size);
+    static void addObject(void* variable, Remake remake);
+    [[noreturn]] static void notEmpty(const char* what);
 };
 
 // See PER_GAME_REMADE.

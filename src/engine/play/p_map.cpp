@@ -1415,9 +1415,10 @@ boolean P_ChangeSector(sector_t* sector, boolean crunch)
 
 // A game's, gone with it (core/per_game.h).
 PER_GAME(secondslidefrac, secondslideline, linetarget, numspechit, attackrange, ceilingline,
-         floatok, spechit, tmfloorz, blockline, bombdamage, bombsource, shootthing, tmceilingz,
-         tmdropoffz, crushchange, g_torqueBox, bombdistance, bestslidefrac, bestslideline,
-         g_torqueThing, tmx, tmy, nofit, shootz, tmbbox, slidemo, tmflags, tmthing, tmxmove,
-         tmymove, aimslope, bombspot, usething, g_aimSkip, la_damage);
+         floatok, tmfloorz, blockline, bombdamage, bombsource, shootthing, tmceilingz, tmdropoffz,
+         crushchange, g_torqueBox, bombdistance, bestslidefrac, bestslideline, g_torqueThing, tmx,
+         tmy, nofit, shootz, tmbbox, slidemo, tmflags, tmthing, tmxmove, tmymove, aimslope,
+         bombspot, usething, g_aimSkip, la_damage);
+PER_GAME_REMADE([] { std::vector<line_t*>(MAXSPECIALCROSS).swap(spechit); });
 
 } // namespace engine

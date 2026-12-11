@@ -884,6 +884,7 @@ const CacheStats& DC_Stats()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_background, g_game, g_used, g_stats);
+PER_GAME(g_background, g_used, g_stats);
+PER_GAME_REMADE([] { std::string("GAME").swap(g_game); });
 
 } // namespace engine

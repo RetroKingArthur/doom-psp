@@ -90,6 +90,6 @@ void DR_Finished(int skill, const std::string& map)
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_game);
+PER_GAME_REMADE([] { std::string("GAME").swap(g_game); });
 
 } // namespace engine

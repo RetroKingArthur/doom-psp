@@ -27,6 +27,7 @@
 #include "core/sounds.h"
 
 #include <cstdio>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -57,7 +58,7 @@ musicinfo_t S_music[] = {
 //
 
 namespace {
-std::vector<sfxinfo_t> g_sfx = {
+const sfxinfo_t kSfx[] = {
     // S_sfx[0] needs to be a dummy for odd reasons.
     {"none", false, 0, nullptr, -1, -1, nullptr},
 
@@ -170,6 +171,9 @@ std::vector<sfxinfo_t> g_sfx = {
     {"skeatk", false, 70, nullptr, -1, -1, nullptr},
     {"radio", false, 60, nullptr, -1, -1, nullptr}};
 
+// The table in use: patches extend it.
+std::vector<sfxinfo_t> g_sfx(std::begin(kSfx), std::end(kSfx));
+
 // The chaingun is the pistol played at another pitch.
 std::vector<sfxinfo_t>& linked()
 {
@@ -192,9 +196,8 @@ void DEH_GrowSounds(int count)
     // MBF's dog sounds and DEHEXTRA's fre000-fre199 at 500, as other ports
     // number them.
     static const char* const kDog[] = {"dgsit", "dgatk", "dgact", "dgdth", "dgpain"};
-    static std::vector<std::string> extra = [] {
+    static const std::vector<std::string> extra = [] {
         std::vector<std::string> v;
-        PER_GAME(extra);
         for (int i = 0; i < 200; ++i) {
             char n[8];
             std::snprintf(n, sizeof(n), "fre%03d", i);
@@ -216,9 +219,10 @@ void DEH_GrowSounds(int count)
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_sfx, S_music);
+PER_GAME(S_music);
 static void originalSounds()
 {
+    std::vector<sfxinfo_t>(std::begin(kSfx), std::end(kSfx)).swap(g_sfx);
     S_sfx = linked().data();
     numsfx = NUMSFX;
 }

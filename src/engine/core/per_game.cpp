@@ -2,20 +2,28 @@
 #include "core/per_game.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <utility>
 #include <vector>
 
 namespace engine {
 
 namespace {
 
-// (Filled by static initializers, in any order: made at its first use.)
-template <typename Entry>
-std::unique_ptr<Entry>& list()
+struct Variable
 {
-    static std::unique_ptr<Entry> first;
-    return first;
+    void* at;
+    std::size_t size;               // plain data's
+    const void* first;              // its first value (null, plain data: all 0)
+    void (*remake)(void* variable); // null: plain data
+};
+
+// (Filled by static initializers, in any order: made at their first use.)
+std::vector<Variable>& variables()
+{
+    static std::vector<Variable> list;
+    return list;
 }
 
 std::vector<void (*)()>& remade()
@@ -24,8 +32,6 @@ std::vector<void (*)()>& remade()
     return functions;
 }
 
-int g_count = 0;
-
 } // namespace
 
 PerGameRemade::PerGameRemade(void (*make)())
@@ -33,41 +39,47 @@ PerGameRemade::PerGameRemade(void (*make)())
     remade().push_back(make);
 }
 
-PerGame::Bytes::Bytes(void* v, std::size_t bytes) : variable(v), size(bytes)
+void PerGame::addBytes(void* variable, std::size_t size)
 {
-    const auto* from = static_cast<const unsigned char*>(v);
-    if (std::all_of(from, from + size, [](unsigned char b) { return b == 0; }))
-        return;
-    first = std::make_unique<unsigned char[]>(size);
-    std::memcpy(first.get(), from, size);
+    const auto* from = static_cast<const unsigned char*>(variable);
+    unsigned char* first = nullptr;
+    if (std::any_of(from, from + size, [](unsigned char b) { return b != 0; })) {
+        first = new unsigned char[size];
+        std::memcpy(first, from, size);
+    }
+    variables().push_back({variable, size, first, nullptr});
 }
 
-void PerGame::Bytes::reset()
+void PerGame::addObject(void* variable, Remake remake)
 {
-    if (first)
-        std::memcpy(variable, first.get(), size);
-    else
-        std::memset(variable, 0, size);
+    variables().push_back({variable, 0, nullptr, remake});
 }
 
-void PerGame::push(std::unique_ptr<Entry> entry)
+void PerGame::notEmpty(const char* what)
 {
-    entry->next = std::move(list<Entry>());
-    list<Entry>() = std::move(entry);
-    ++g_count;
+    std::printf(
+        "PER_GAME: a container with something in it at the start wants PER_GAME_REMADE: %s\n",
+        what);
+    std::abort();
 }
 
 void PerGame::resetAll()
 {
-    for (Entry* e = list<Entry>().get(); e; e = e->next.get())
-        e->reset();
+    for (auto v = variables().rbegin(); v != variables().rend(); ++v) {
+        if (v->remake)
+            v->remake(v->at);
+        else if (v->first)
+            std::memcpy(v->at, v->first, v->size);
+        else
+            std::memset(v->at, 0, v->size);
+    }
     for (void (*make)() : remade())
         make();
 }
 
 int PerGame::count()
 {
-    return g_count;
+    return static_cast<int>(variables().size());
 }
 
 } // namespace engine

@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <deque>
 
 
 #include "core/doomdef.h"
@@ -241,13 +242,16 @@ int defaultsMissing = 0;
 // not; on the PSP every write is the Memory Stick's.)
 std::string savedDefaults;
 
+// The texts read from the file: the settings point into them.
+std::deque<std::string> g_texts;
+
 void ApplySetting(const std::string& name, const std::string& value)
 {
     if (!value.empty() && value.front() == '"') {
         const std::string text = value.substr(1, value.find('"', 1) - 1);
         for (const StringSetting& setting : stringSettings)
             if (name == setting.name)
-                *setting.location = strdup(text.c_str()); // intentionally kept
+                *setting.location = g_texts.emplace_back(text).c_str();
         return;
     }
 
@@ -510,6 +514,7 @@ void M_ScreenShot()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(defaultfile, defaultsFound, savedDefaults, defaultsMissing, usejoystick, usemouse);
+PER_GAME(g_texts, defaultfile, defaultsFound, savedDefaults, defaultsMissing, usejoystick,
+         usemouse);
 
 } // namespace engine

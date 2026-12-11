@@ -1574,7 +1574,8 @@ void P_SpawnSpecials()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(spec_internal::bossAction, levelTimer, levelTimeCount, linespeciallist, numlinespecials,
-         anims, g_anims, animdefs, lastanim);
+PER_GAME(spec_internal::bossAction, levelTimer, levelTimeCount, numlinespecials, anims, g_anims,
+         animdefs, lastanim);
+PER_GAME_REMADE([] { std::vector<line_t*>(MAXLINEANIMS).swap(linespeciallist); });
 
 } // namespace engine
