@@ -25,6 +25,7 @@
 
 
 #include <algorithm>
+#include <climits>
 #include <deque>
 #include <array>
 #include <cctype>
@@ -897,10 +898,17 @@ void D_DoomMain(const Launch& launch)
             g_fileArguments.emplace_back(myargv[p]);
         }
     }
-    // The launcher's add-on or mod.
+    // The launcher's add-on or level pack, then its gameplay mods: where
+    // each mod's WADs begin (their patches apply over the game's).
     for (const std::string& file : launch.files) {
         D_EditOptions().modifiedgame = true;
         D_AddFile(file.c_str());
+    }
+    for (const Launch::Mod& mod : launch.mods) {
+        for (const std::string& file : mod.files) {
+            D_EditOptions().modifiedgame = true;
+            D_AddFile(file.c_str());
+        }
     }
 
     p = M_CheckParm("-playdemo");
@@ -992,13 +1000,33 @@ void D_DoomMain(const Launch& launch)
     W_InitMultipleFiles(wadfiles);
 
     // DEHACKED patches: the WADs' lumps in load order (the IWAD's first:
-    // Freedoom has one), the launcher's mod's .deh files, then -deh files.
-    DEH_LoadLumps();
-    for (const std::string& deh : launch.deh) {
-        if (DEH_LoadFile(deh))
-            g_loadedPatches.push_back(deh);
-        else
-            I_Printf("DEHACKED: cannot read %s\n", deh.c_str());
+    // Freedoom has one), the launcher's level pack's .deh files; then each
+    // gameplay mod's lumps and files, over them; then -deh files.
+    auto loadPatches = [](const std::vector<std::string>& files) {
+        for (const std::string& deh : files) {
+            if (DEH_LoadFile(deh))
+                g_loadedPatches.push_back(deh);
+            else
+                I_Printf("DEHACKED: cannot read %s\n", deh.c_str());
+        }
+    };
+    // (Each mod's first WAD loaded: where its lumps begin, by its path.)
+    std::vector<int> modStarts;
+    for (std::size_t m = 0; m < launch.mods.size(); ++m) {
+        int start = W_NumSources();
+        for (int s = W_NumSources() - 1; s >= 0; --s)
+            for (std::size_t later = m; later < launch.mods.size(); ++later)
+                for (const std::string& file : launch.mods[later].files)
+                    if (W_SourcePath(s) == file)
+                        start = s;
+        modStarts.push_back(start);
+    }
+    modStarts.push_back(INT_MAX);
+    DEH_LoadLumps(0, modStarts.front());
+    loadPatches(launch.deh);
+    for (std::size_t m = 0; m < launch.mods.size(); ++m) {
+        DEH_LoadLumps(modStarts[m], modStarts[m + 1]);
+        loadPatches(launch.mods[m].deh);
     }
     p = M_CheckParm("-deh");
     if (p) {

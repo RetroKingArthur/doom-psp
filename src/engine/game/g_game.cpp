@@ -506,7 +506,7 @@ static void G_SetSky()
 }
 
 // Whether this game's levels count as finished (d_records: GAME DETAILS'
-// LEVELS FINISHED): a game started from NEW GAME or the title screen, not
+// PROGRESS): a game started from NEW GAME or the title screen, not
 // at a level chosen (-warp, IDCLEV, GAME DETAILS' LEVEL), no cheat used
 // since (typed, or GAME DETAILS': D_Options().startcheats), with monsters;
 // kept in a save. A demo played, a deathmatch: never.

@@ -32,7 +32,7 @@
 namespace engine {
 
 
-constexpr auto MAXWADFILES = 20;
+constexpr auto MAXWADFILES = 40; // (a game, its level pack and its mods)
 
 
 //

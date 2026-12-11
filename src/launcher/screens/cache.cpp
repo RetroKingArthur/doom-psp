@@ -103,7 +103,10 @@ auto Launcher::handleCache(const Input& in) -> const CatalogEntry*
         std::vector<std::string> games;
         for (const Row& row : allRows_)
             for (const CatalogEntry* e : row.versions) {
+                // (Its caches with mods too: kept for when they are on.)
                 games.push_back(cacheName(*e));
+                eachVariant(plainOf(e->key),
+                            [&games](const CatalogEntry& v) { games.push_back(cacheName(v)); });
                 if (!e->needs && std::find(keys.begin(), keys.end(), e->key) == keys.end())
                     keys.push_back(e->key);
             }

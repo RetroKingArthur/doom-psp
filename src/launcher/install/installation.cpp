@@ -49,6 +49,11 @@ std::string Installation::botsFile()
     return files().saveDirectory() + "bots.txt";
 }
 
+std::string Installation::modsFile()
+{
+    return files().saveDirectory() + "mods.txt";
+}
+
 std::string Installation::iconsFolder()
 {
     return files().saveDirectory() + "icons/";

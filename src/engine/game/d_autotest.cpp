@@ -343,7 +343,7 @@ void runCommand(const Command& c)
         G_NextGameNotCounted(); // (a level chosen)
     } else if (c.verb == "newgame" && (c.args.size() == 1 || c.args.size() == 2)) {
         // newgame <skill 1-5> [episode]: as the menu's NEW GAME (its levels
-        // count as finished: GAME DETAILS' LEVELS FINISHED).
+        // count as finished: GAME DETAILS' PROGRESS).
         const int skill = static_cast<int>(std::strtol(c.args[0].c_str(), nullptr, 10));
         const int episode =
             c.args.size() == 2 ? static_cast<int>(std::strtol(c.args[1].c_str(), nullptr, 10)) : 1;

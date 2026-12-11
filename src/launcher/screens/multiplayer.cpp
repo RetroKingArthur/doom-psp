@@ -253,7 +253,8 @@ auto Launcher::drawMultiplayer(const Look& look, const std::string& ok, const st
     const std::string heading = setUp ? "SET UP THE GAME" : "HOST A GAME";
     drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const std::string game =
-        fit(look, e.title + (e.version.empty() ? "" : " (" + e.version + ")"), SCREENWIDTH - 24);
+        fit(look, D_EntryTitle(e) + (e.version.empty() ? "" : " (" + e.version + ")"),
+            SCREENWIDTH - 24);
     drawText(look, (SCREENWIDTH - textWidth(look, game)) / 2, kTabsTop, game, look.white);
 
     const std::vector<NetRow> rows = netRows();
