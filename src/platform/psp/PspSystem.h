@@ -49,6 +49,7 @@ public:
     void finishBackground() override;
     bool startAnimation(void (*frame)(), int periodMs) override;
     void stopAnimation() override;
+    void keepAwake(bool awake) override;
 
     void log(const char* message) override;
     void flushLog() override;
@@ -65,6 +66,7 @@ private:
 
     static std::atomic<bool> quitRequested_;
     static std::atomic<unsigned> resumeGeneration_;
+    bool keptAwake_ = false; // keepAwake's (scePowerLock held)
     void openLog();
     std::unique_ptr<platform::File> logFile_;
     platform::FileSystem* logFiles_ = nullptr;

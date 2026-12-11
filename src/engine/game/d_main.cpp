@@ -529,6 +529,9 @@ static void D_DoomLoop()
         const std::uint64_t displayStart = platform::system().microseconds();
         D_Display();
         PERF_AddDisplayMicros(platform::system().microseconds() - displayStart);
+        // A frame the player acts on: loading is over (I_BusyBegin).
+        if (!I_BusyActive())
+            platform::system().keepAwake(false);
         AT_Frame();
         SL_Frame();
 

@@ -342,6 +342,9 @@ void animate()
 
 void I_BusyBegin(BusyLook look)
 {
+    // Loading: no sleep until the player can act again (D_DoomLoop, the
+    // launcher's screens).
+    platform::system().keepAwake(true);
     if (g_depth++ > 0)
         return;
     // Making a game's cache (-precache): its own progress screen shows what
@@ -417,6 +420,11 @@ void I_BusyTick()
     g_drawnAt = t;
     compose(t);
     show();
+}
+
+bool I_BusyActive()
+{
+    return g_depth > 0;
 }
 
 void I_BusyEnd()

@@ -697,9 +697,8 @@ public:
     // Calls `frame` every `periodMs` on a thread of its own, above the
     // game's priority (a loading screen moving whatever the game is busy
     // with), until stopAnimation, which waits for a frame being drawn to
-    // end. Meanwhile the console does not sleep (the PSP: put to sleep, it
-    // does when loading is over). false: the backend has no such thread
-    // (the caller draws its frames itself).
+    // end. false: the backend has no such thread (the caller draws its
+    // frames itself).
     virtual bool startAnimation(void (*frame)(), int periodMs)
     {
         (void)frame;
@@ -707,6 +706,13 @@ public:
         return false;
     }
     virtual void stopAnimation() {}
+
+    // true: work under way between two screens the player acts on (a game
+    // or a level loading, the launcher starting): the console does not
+    // sleep meanwhile (the PSP: put to sleep, it does once this is false).
+    // false again when the player can act. Set as it changes, any number
+    // of times (not counted).
+    virtual void keepAwake(bool /*awake*/) {}
 
     // Debug log sink. A backend may hold messages in memory (a log file on
     // flash memory is not written line by line during play)...

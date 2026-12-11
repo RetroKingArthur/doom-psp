@@ -267,8 +267,10 @@ auto Launcher::run() -> const CatalogEntry&
             chosen = handleList(in);
             break;
         }
-        if (chosen)
+        if (chosen) {
+            platform::system().keepAwake(true); // (the game loads next)
             return *chosen;
+        }
 
         // Doom's menu sounds: a screen opening or closing, a move.
         const bool sideways =
@@ -284,6 +286,7 @@ auto Launcher::run() -> const CatalogEntry&
         draw();
         platform::video().present(screens[0]);
         AT_Frame();
+        platform::system().keepAwake(false); // (its screens: the player acts)
         platform::system().sleepMicroseconds(15000);
     }
 }
