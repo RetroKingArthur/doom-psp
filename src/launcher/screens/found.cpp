@@ -19,6 +19,7 @@ auto Launcher::startBrowse(platform::PadButton cancel) -> void
         for (const CatalogEntry* e : row.versions)
             if (!e->needs)
                 fingerprintOf(*e);
+    variantFor(0); // (and the games' with mods)
 
     // What SERVER says to ask (a server from the list moves up: the last
     // used first); nothing to ask: why, on ONLINE.
@@ -127,11 +128,14 @@ auto Launcher::entryForFound(const NetFound& found) -> const CatalogEntry*
         const int release = e.version == "2024" ? 2 : e.version == "BFG EDITION" ? 1 : 0;
         return (e.freedoom ? 10 : 0) + release;
     };
+    // (Each game as it is without mods: Chocolate Doom has none.)
     for (const Row& row : allRows_)
-        for (const CatalogEntry* e : row.versions)
+        for (const CatalogEntry* listed : row.versions) {
+            const CatalogEntry* e = &plainOf(listed->key);
             if (!e->needs && e->files.empty() && e->dehFiles.empty() && e->mode == found.gamemode &&
                 e->mission == found.gamemission && (!best || rank(*e) < rank(*best)))
                 best = e;
+        }
     return best;
 }
 
@@ -229,7 +233,9 @@ auto Launcher::entryFor(std::uint32_t fingerprint) -> const CatalogEntry*
         for (const CatalogEntry* e : row.versions)
             if (!e->needs && fingerprintOf(*e) == fingerprint)
                 return e;
-    return nullptr;
+    // The host's game with other mods than those on here: played with
+    // the host's (yours unchanged).
+    return variantFor(fingerprint);
 }
 
 auto Launcher::foundMap(const NetGameInfo& info) -> std::string
@@ -320,12 +326,11 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
         // (A Chocolate Doom server by its name; ours by the game, and
         // SAVE: first when it continues a saved game.)
         const std::string title =
-            g.chocolate
-                ? g.info.title // (empty: PLAYERS 0/n, START PLAY)
-                : std::string(g.info.saved ? "SAVE: " : "") +
-                      (mine
-                           ? mine->title + (mine->version.empty() ? "" : " (" + mine->version + ")")
-                           : g.info.title);
+            g.chocolate ? g.info.title // (empty: PLAYERS 0/n, START PLAY)
+                        : std::string(g.info.saved ? "SAVE: " : "") +
+                              (mine ? D_EntryTitle(*mine) +
+                                          (mine->version.empty() ? "" : " (" + mine->version + ")")
+                                    : g.info.title);
         // Gold: one to join; red: joinable, but maybe not in sync; grey:
         // cannot be joined.
         drawText(look, kColName, y, fit(look, title, rightX - 6 - kColName),

@@ -18,6 +18,14 @@ struct Launch
     std::vector<std::string> files;
     std::vector<std::string> deh;
     int firstMap = 1;
+    // Gameplay mods on top (game/d_mods), in order: each one's WADs and
+    // patches, loaded after the game's own.
+    struct Mod
+    {
+        std::vector<std::string> files;
+        std::vector<std::string> deh;
+    };
+    std::vector<Mod> mods;
 };
 
 // Plays it. Returns once the game is left, with nothing of it kept: its

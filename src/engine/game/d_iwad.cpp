@@ -3,6 +3,7 @@
 #include "core/per_game.h"
 #include "game/d_records.h"
 #include "game/d_iwad.h"
+#include "game/d_mods.h"
 #include "game/d_catalog.h"
 
 #include "core/doomstat.h"
@@ -90,8 +91,8 @@ std::string D_GameTitle()
 {
     if (!g_launch)
         return g_iwadTitle;
-    return g_launch->version.empty() ? g_launch->title
-                                     : g_launch->title + " (" + g_launch->version + ")";
+    const std::string title = D_EntryTitle(*g_launch);
+    return g_launch->version.empty() ? title : title + " (" + g_launch->version + ")";
 }
 
 std::string D_IdentifyGame()
@@ -139,7 +140,7 @@ std::string D_IdentifyGame()
         g_game.language = french;
         I_Printf("French version\n");
     }
-    platform::saveStorage().setGame(g_launch->saveId, g_launch->title);
+    platform::saveStorage().setGame(g_launch->saveId, D_EntryTitle(*g_launch));
     DC_SetGame(g_launch->saveId.empty() ? g_launch->title : g_launch->saveId);
     DR_SetGame(g_launch->saveId.empty() ? g_launch->title : g_launch->saveId);
     return g_launch->iwad;

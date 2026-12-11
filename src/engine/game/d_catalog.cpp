@@ -229,27 +229,31 @@ class Builder
 public:
     explicit Builder(CatalogProgress progress) : progress_(std::move(progress)) { readKept(); }
 
-    std::vector<CatalogGroup> build()
+    Catalog build()
     {
         collect();
         for (const Found& f : found_)
             if (f.scan.iwad && f.scan.doomData && !f.scan.maps.empty())
                 addGame(f);
         // Other IWADs (Heretic, Hexen, Strife...) are not Doom games.
+        // (A WAD without maps at the top: a gameplay mod, as addMod sees.)
         for (const Found& f : found_)
-            if (!f.scan.iwad && !f.scan.maps.empty())
+            if (!f.scan.iwad && (!f.scan.maps.empty() || (f.folder.empty() && f.scan.lumpCount)))
                 addAddOn(f);
         addFolderMods();
         nameVersions();
 
-        std::vector<CatalogGroup> groups;
+        Catalog catalog;
         for (const char* title :
-             {"DOOM", "DOOM II", "FINAL DOOM", "MASTER LEVELS", "FREEDOOM", "MODS"}) {
+             {"DOOM", "DOOM II", "FINAL DOOM", "MASTER LEVELS", "FREEDOOM", "LEVEL PACKS"}) {
             auto it = groups_.find(title);
             if (it != groups_.end() && !it->second.empty())
-                groups.push_back({title, it->second});
+                catalog.groups.push_back({title, it->second});
         }
-        return groups;
+        std::sort(mods_.begin(), mods_.end(),
+                  [](const CatalogMod& a, const CatalogMod& b) { return a.title < b.title; });
+        catalog.mods = std::move(mods_);
+        return catalog;
     }
 
 private:
@@ -601,6 +605,12 @@ private:
     // A subfolder's mods load together as one.
     void addFolderMods()
     {
+        // (A folder holding a game, as a release unpacks, is no mod: its
+        // other WADs are the release's own extras.)
+        std::set<std::string> games;
+        for (const Found& f : found_)
+            if (f.scan.iwad)
+                games.insert(f.folder);
         std::map<std::string, std::vector<const Found*>> folders;
         for (const Found& f : found_) {
             if (f.folder.empty() || f.scan.iwad)
@@ -612,8 +622,8 @@ private:
         for (auto& [folder, files] : folders) {
             const bool anyMaps = std::any_of(files.begin(), files.end(),
                                              [](const Found* f) { return !f->scan.maps.empty(); });
-            if (!anyMaps)
-                continue;
+            if (!anyMaps && games.count(folder))
+                continue; // (maps: a mod for the game beside it, as before)
             // Named after the folder holding it (its last part).
             std::string title = upper(baseName(folder.substr(0, folder.size() - 1)));
             // Loaded in name order, the WADs with maps first: the map sets,
@@ -641,18 +651,54 @@ private:
         std::vector<std::string> maps;
         for (const Found* f : files)
             maps.insert(maps.end(), f->scan.maps.begin(), f->scan.maps.end());
-        CatalogEntry e = onBase(family, episode4, paths, std::move(title), key, maps);
         // A folder mod's .deh/.bex files, in name order.
+        std::vector<std::string> patches;
         if (!files.empty() && !files.front()->folder.empty()) {
             auto deh = dehFiles_.find(files.front()->folder);
             if (deh != dehFiles_.end()) {
-                e.dehFiles = deh->second;
-                std::sort(e.dehFiles.begin(), e.dehFiles.end());
+                patches = deh->second;
+                std::sort(patches.begin(), patches.end());
             }
         }
+        if (isGameplayMod(files)) {
+            CatalogMod m;
+            m.title = std::move(title);
+            m.key = key;
+            m.files = std::move(paths);
+            m.dehFiles = std::move(patches);
+            m.fits = maps.empty()              ? ModFits::Any
+                     : family == Family::Doom2 ? ModFits::Doom2
+                                               : ModFits::Doom;
+            m.needs = needs;
+            // (Where it was listed before, with maps: a game of its own on
+            // the best base, its saves under this id.)
+            if (const Game* base = maps.empty() ? nullptr : baseFor(family, episode4)) {
+                m.home = base->entry.key;
+                m.homeSaveId = saveIdFor(m.title, key);
+            }
+            mods_.push_back(std::move(m));
+            return;
+        }
+        CatalogEntry e = onBase(family, episode4, paths, std::move(title), key, maps);
+        e.dehFiles = std::move(patches);
         e.saveId = saveIdFor(e.title, key);
         e.needs |= needs;
-        groups_["MODS"].push_back(e);
+        groups_["LEVEL PACKS"].push_back(e);
+    }
+
+    // No level a game plays through (MAP01-MAP32, E1M1-E9M9; maps past
+    // those, as Crispy n Brutal's test map, are no levels), and no UMAPINFO
+    // to make some: the mod changes how the game plays, not where.
+    static bool isGameplayMod(const std::vector<const Found*>& files)
+    {
+        for (const Found* f : files) {
+            if (f->scan.umapinfo && !f->scan.maps.empty())
+                return false;
+            for (const std::string& m : f->scan.maps)
+                if (m[0] == 'E' || std::atoi(m.c_str() + 3) <= 32)
+                    return false;
+        }
+        return true;
     }
 
     std::vector<Found> found_;
@@ -660,6 +706,7 @@ private:
     std::map<std::string, std::vector<std::string>> dehFiles_; // by folder
     std::vector<Game> games_;
     std::map<std::string, std::vector<CatalogEntry>> groups_;
+    std::vector<CatalogMod> mods_;
     std::map<std::string, int> versions_; // a game's (by key): 0 original, 1 BFG, 2 2024
 
     // --- The WADs' scans, kept (catalog.cache in the save directory) ----------
@@ -883,9 +930,14 @@ std::string D_ListedIdentity(const std::string& path)
     return found != g_listed.end() ? found->second : D_FileIdentity(path);
 }
 
-std::vector<CatalogGroup> D_BuildCatalog(const CatalogProgress& progress)
+Catalog D_BuildCatalog(const CatalogProgress& progress)
 {
     return Builder(progress).build();
+}
+
+std::string D_SaveIdFor(const std::string& name, const std::string& key)
+{
+    return saveIdFor(name, key);
 }
 
 std::string D_DescribeNeeds(unsigned needs)
@@ -1033,7 +1085,12 @@ std::uint32_t D_EntryFingerprint(const CatalogEntry& entry)
 {
     std::vector<std::string> wads{entry.iwad};
     wads.insert(wads.end(), entry.files.begin(), entry.files.end());
-    return D_FilesFingerprint(wads, entry.dehFiles);
+    std::vector<std::string> patches = entry.dehFiles;
+    for (const CatalogMod& m : entry.mods) {
+        wads.insert(wads.end(), m.files.begin(), m.files.end());
+        patches.insert(patches.end(), m.dehFiles.begin(), m.dehFiles.end());
+    }
+    return D_FilesFingerprint(wads, patches);
 }
 
 // A game's, gone with it (core/per_game.h).

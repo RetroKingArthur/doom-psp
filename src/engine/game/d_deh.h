@@ -5,6 +5,7 @@
 //
 #pragma once
 
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -31,8 +32,9 @@ std::uint32_t DEH_Fingerprint();
 // A .deh or .bex file; false if it cannot be read.
 bool DEH_LoadFile(const std::string& path);
 
-// Every DEHACKED lump of the loaded WADs, in load order.
-void DEH_LoadLumps();
+// Every DEHACKED lump of the loaded WADs, in load order: of the WADs
+// numbered `from` up to (not including) `to` (lumpinfo_t::source).
+void DEH_LoadLumps(int from = 0, int to = INT_MAX);
 
 // What patches had that this engine does not support (unknown sections,
 // MBF code pointers, ...): "what (source, line n)".

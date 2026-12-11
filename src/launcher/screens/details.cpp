@@ -51,13 +51,15 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
 {
     const CatalogEntry& e = entry();
     // Its pages, L/R: the one shown gold and underlined.
-    static constexpr const char* kPages[] = {"GAME DETAILS", "LEVELS FINISHED"};
-    constexpr int kPageGap = 24;
-    int x = (SCREENWIDTH - textWidth(look, kPages[0]) - kPageGap - textWidth(look, kPages[1])) / 2;
-    for (int page = 0; page < 2; ++page) {
+    constexpr int kPageGap = 20;
+    int x = SCREENWIDTH + kPageGap;
+    for (const char* page : kDetailsPages)
+        x -= textWidth(look, page) + kPageGap;
+    x /= 2;
+    for (int page = 0; page < kDetailsPageCount; ++page) {
         const bool shown = page == detailsPage_;
-        const int width = textWidth(look, kPages[page]);
-        drawText(look, x, 6, kPages[page], shown ? look.gold : look.grey);
+        const int width = textWidth(look, kDetailsPages[page]);
+        drawText(look, x, 6, kDetailsPages[page], shown ? look.gold : look.grey);
         if (shown)
             for (int ux = x; ux < x + width; ++ux)
                 screens[0][(6 + 9) * SCREENWIDTH + ux] = look.whiteIndex;
@@ -69,8 +71,12 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
     V_DrawButton(SCREENWIDTH - 4 - shoulder, 6, V_ButtonChar(PadGlyph::R), pal, true);
     const std::string title = fit(look, e.title, SCREENWIDTH - 24);
     drawText(look, (SCREENWIDTH - textWidth(look, title)) / 2, kTabsTop, title, look.white);
-    if (detailsPage_ == 1) {
+    if (detailsPage_ == kDetailsProgress) {
         drawLevelsFinished(look, e);
+        return;
+    }
+    if (detailsPage_ == kDetailsMods) {
+        drawMods(look, e);
         return;
     }
 
@@ -105,6 +111,12 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
         rows.emplace_back("MOD FILES", list(e.files));
     if (!e.dehFiles.empty())
         rows.emplace_back("PATCHES", list(e.dehFiles));
+    if (!e.mods.empty()) {
+        std::string mods;
+        for (const CatalogMod& m : e.mods)
+            mods += (mods.empty() ? "" : ", ") + m.title;
+        rows.emplace_back("MODS", mods);
+    }
     rows.emplace_back("STATUS", e.needs             ? D_DescribeNeeds(e.needs)
                                 : e.key == playing_ ? "CURRENTLY PLAYING"
                                                     : "READY TO PLAY");
@@ -319,8 +331,9 @@ auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
     const std::string setByHost = "SET BY ITS HOST";
     const std::string where = g->address.empty() ? "NEARBY (AD-HOC)" : g->address;
     const std::pair<const char*, std::string> rows[] = {
-        {"YOUR GAME", mine ? mine->title + (mine->version.empty() ? "" : " (" + mine->version + ")")
-                           : "NOT INSTALLED"},
+        {"YOUR GAME",
+         mine ? D_EntryTitle(*mine) + (mine->version.empty() ? "" : " (" + mine->version + ")")
+              : "NOT INSTALLED"},
         {"MODE", g->chocolate ? setByHost : kModeNames[std::clamp(g->info.mode, 0, 2)]},
         {"SKILL", g->chocolate ? setByHost : kSkillNames[std::clamp(g->info.skill, 0, 4)]},
         {"START MAP", g->chocolate ? setByHost : foundMap(g->info)},
@@ -369,13 +382,19 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
     // prepared instead. Triangle is not BACK here.)
     // Up/down: LEVEL, SKILL and the cheats, left/right
     // changing them (for this game, played from here only).
-    if (in.down(platform::PadButton::LShoulder) || in.down(platform::PadButton::RShoulder)) {
-        detailsPage_ = 1 - detailsPage_;
+    const int page = in.down(platform::PadButton::RShoulder)   ? 1
+                     : in.down(platform::PadButton::LShoulder) ? -1
+                                                               : 0;
+    if (page) {
+        detailsPage_ = (detailsPage_ + page + kDetailsPageCount) % kDetailsPageCount;
         sound("DSPSTOP");
     }
-    if (detailsPage_ == 1) {
-        // LEVELS FINISHED: up/down, the skill shown.
+    if (detailsPage_ == kDetailsProgress) {
+        // PROGRESS: up/down, the skill shown.
         finishedSkill_ = std::clamp(finishedSkill_ + in.upDown, 0, kRecordSkills - 1);
+    } else if (detailsPage_ == kDetailsMods) {
+        if (!page)
+            handleMods(in);
     } else if (!entry().needs) {
         const std::vector<StartRow> rows = startRows();
         startRow_ = std::clamp(startRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
@@ -394,7 +413,8 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
         netArgs_ = startArguments(entry());
         showStarting(entry());
         return &entry();
-    } else if (in.down(platform::PadButton::North) && !entry().needs && detailsPage_ == 0) {
+    } else if (in.down(platform::PadButton::North) && !entry().needs &&
+               detailsPage_ == kDetailsGame) {
         return &prepare(&entry());
     } else if (in.down(platform::PadButton::West) && !entry().needs) {
         openMultiplayer(true);

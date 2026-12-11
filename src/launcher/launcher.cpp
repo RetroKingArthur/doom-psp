@@ -64,10 +64,10 @@ namespace {
 
 namespace launcher {
 
-Launcher::Launcher(const std::vector<CatalogGroup>& catalog)
+Launcher::Launcher(const Catalog& catalog) : catalog_(catalog)
 {
     Tab all{"ALL", {}};
-    for (const CatalogGroup& g : catalog) {
+    for (const CatalogGroup& g : catalog_.groups) {
         if (g.entries.empty())
             continue;
         Tab tab{g.title, {}};
@@ -88,7 +88,15 @@ Launcher::Launcher(const std::vector<CatalogGroup>& catalog)
     }
     allRows_ = all.rows;
     tabs_.insert(tabs_.begin(), std::move(all));
-    playing_ = keyIn(playingPath());
+    // Each game as listed, without mods; then with those on for it.
+    for (const CatalogGroup& g : catalog_.groups)
+        for (const CatalogEntry& e : g.entries)
+            plain_.emplace(e.key, e);
+    modChoices_.load();
+    playing_ = movedKey(keyIn(playingPath()));
+    const std::string remembered = movedKey(rememberedKey());
+    for (const auto& game : plain_)
+        applyMods(game.first);
     showPlaying();
     // The fallback look: the first game that has one.
     for (const Row& r : tabs_[0].rows)
@@ -101,7 +109,7 @@ Launcher::Launcher(const std::vector<CatalogGroup>& catalog)
     // one chosen last time, or else its first playable game (else its
     // first); the launcher opens on ALL, where the marked game is the
     // first.
-    const std::string key = playingRow_ >= 0 ? playing_ : rememberedKey();
+    const std::string key = playingRow_ >= 0 ? playing_ : remembered;
     for (Tab& tab : tabs_) {
         int first = -1;
         int playable = -1;
@@ -473,7 +481,14 @@ auto Launcher::draw() -> void
             drawText(*look, x, y, version, isSelected ? look->white : look->grey);
             titleWidth = x - 8 - 28;
         }
-        drawText(*look, 28, y, fit(*look, e.title, titleWidth), color);
+        // + MODS after the title: gameplay mods are on for it (MODS, in
+        // its GAME DETAILS).
+        const std::string mark = e.mods.empty() ? "" : " + MODS";
+        const std::string title =
+            fit(*look, e.title, titleWidth - (mark.empty() ? 0 : textWidth(*look, mark)));
+        drawText(*look, 28, y, title, color);
+        if (!mark.empty())
+            drawText(*look, 28 + textWidth(*look, title), y, mark, look->gold);
     }
     if (t.top > 0)
         drawText(*look, SCREENWIDTH - 16, kListTop, "^", look->grey);
@@ -503,17 +518,16 @@ auto Launcher::draw() -> void
 
 } // namespace launcher
 
-bool D_CatalogPlayable(const std::vector<CatalogGroup>& catalog)
+bool D_CatalogPlayable(const Catalog& catalog)
 {
-    for (const CatalogGroup& g : catalog)
+    for (const CatalogGroup& g : catalog.groups)
         for (const CatalogEntry& e : g.entries)
             if (!e.needs)
                 return true;
     return false;
 }
 
-CatalogEntry D_RunLauncher(const std::vector<CatalogGroup>& catalog,
-                           std::vector<std::string>& netArgs)
+CatalogEntry D_RunLauncher(const Catalog& catalog, std::vector<std::string>& netArgs)
 {
     L_Loader().tick();
     auto launcher = std::make_unique<Launcher>(catalog);

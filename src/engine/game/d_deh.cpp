@@ -692,10 +692,11 @@ bool DEH_LoadFile(const std::string& path)
     return true;
 }
 
-void DEH_LoadLumps()
+void DEH_LoadLumps(int from, int to)
 {
     for (int lump = 0; lump < W_NumLumps(); ++lump) {
-        if (strncasecmp(lumpinfo[lump].name, "DEHACKED", 8) != 0)
+        if (strncasecmp(lumpinfo[lump].name, "DEHACKED", 8) != 0 || lumpinfo[lump].source < from ||
+            lumpinfo[lump].source >= to)
             continue;
         auto* data = W_CacheLumpNumAs<char>(lump, PU_STATIC);
         const std::size_t before = g_warnings.size();

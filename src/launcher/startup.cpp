@@ -9,6 +9,7 @@
 #include "game/d_cache.h"
 #include "game/d_catalog.h"
 #include "game/d_iwad.h"
+#include "game/d_mods.h"
 #include "game/d_synclog.h"
 #include "game/m_misc.h"
 #include "game/m_settings.h"
@@ -38,8 +39,7 @@ Launch choose()
     if (DC_PrepareLeft() == 0)
         L_Loader().begin();
     const std::uint64_t began = platform::system().microseconds();
-    const std::vector<CatalogGroup> catalog =
-        D_BuildCatalog([](int /*done*/, int /*total*/) { L_Loader().tick(); });
+    const Catalog catalog = D_BuildCatalog([](int /*done*/, int /*total*/) { L_Loader().tick(); });
     const CatalogCacheUse use = D_CatalogCacheUse();
     I_Printf("catalog: %d WADs, %d read, %d unchanged (catalog.cache), in %d ms\n", use.wads,
              use.read, use.wads - use.read,
@@ -57,7 +57,9 @@ Launch choose()
     launch.files = entry.files;
     launch.deh = entry.dehFiles;
     launch.firstMap = entry.firstMap;
-    I_Printf("launcher: %s%s%s\n", entry.title.c_str(), entry.version.empty() ? "" : " ",
+    for (const CatalogMod& mod : entry.mods)
+        launch.mods.push_back({mod.files, mod.dehFiles});
+    I_Printf("launcher: %s%s%s\n", D_EntryTitle(entry).c_str(), entry.version.empty() ? "" : " ",
              entry.version.c_str());
     return launch;
 }

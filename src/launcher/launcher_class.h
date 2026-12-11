@@ -7,6 +7,7 @@
 
 #include "launcher/model/arguments.h"
 #include "launcher/model/bots.h"
+#include "launcher/model/mods.h"
 #include "launcher/model/servers.h"
 #include "launcher/model/wad_scan.h"
 #include "launcher/model/text.h"
@@ -21,6 +22,7 @@
 #include "game/d_autotest.h"
 #include "game/d_cache.h"
 #include "game/d_icon.h"
+#include "game/d_mods.h"
 #include "game/d_player.h"
 #include "game/d_records.h"
 #include "game/g_game.h"
@@ -44,6 +46,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -86,7 +89,7 @@ class Launcher
                                                    "ALL WEAPONS", "INFINITE AMMO", "NO CLIPPING"};
 
 public:
-    explicit Launcher(const std::vector<CatalogGroup>& catalog);
+    explicit Launcher(const Catalog& catalog);
 
     const CatalogEntry& run();
 
@@ -520,10 +523,34 @@ private:
     // GAME DETAILS: what the chosen entry is made of, and whether it plays.
     void drawGameDetails(const Look& look, const std::string& backKey);
 
-    // GAME DETAILS' LEVELS FINISHED: each skill's count, and the levels of
+    // GAME DETAILS' PROGRESS: each skill's levels finished, and those of
     // the one chosen (finished white, the others grey). Only a game played
     // fairly counts them (g_game: from NEW GAME, no level chosen, no cheat).
     void drawLevelsFinished(const Look& look, const CatalogEntry& e);
+    // --- GAME DETAILS' MODS: gameplay mods on a game (screens/mods) ----------
+    // The game (by key), as listed and without mods: what mods go on.
+    const CatalogEntry& plainOf(const std::string& key) const;
+    // Its entry in the list, to change (its mods).
+    CatalogEntry* editable(const std::string& key);
+    const CatalogMod* findMod(const std::string& key) const;
+    // The game made again with the mods mods.txt has on for it.
+    void applyMods(const std::string& key);
+    // A mod's key, from when mods were games of their own (launch.txt,
+    // playing.txt): the game it ran on, the mod turned on there (unless a
+    // choice was made for that game since); any other key as it is.
+    std::string movedKey(const std::string& key);
+    // MODS' rows: every gameplay mod, those that fit the game first.
+    std::vector<const CatalogMod*> modRows(const CatalogEntry& game) const;
+    // Why a mod cannot go on the game ("" it can).
+    static std::string whyNot(const CatalogMod& mod, const CatalogEntry& game);
+    void drawMods(const Look& look, const CatalogEntry& e);
+    // The game with these mods' variants others may host: none, each one,
+    // each two (both orders), and those on here.
+    void eachVariant(const CatalogEntry& plain,
+                     const std::function<void(const CatalogEntry&)>& visit) const;
+    // A host's game by its fingerprint, among the variants of the games
+    // here (made once, before a search); null if none.
+    const CatalogEntry* variantFor(std::uint32_t fingerprint);
 
     // GAME DETAILS' rows choosing how PLAY starts the game (SKILL only
     // with a level chosen: from the title screen, NEW GAME asks).
@@ -596,8 +623,12 @@ private:
     // GAME DETAILS: how PLAY starts the game (StartSetup, model/arguments).
     StartSetup start_;
     int startRow_ = 0;
-    // GAME DETAILS' pages (L/R): DETAILS, LEVELS FINISHED (d_records: the
-    // game's levels finished at each skill, read as it opens).
+    // GAME DETAILS' pages (L/R): DETAILS, PROGRESS (d_records: the game's
+    // levels finished at each skill, read as it opens), MODS.
+    static constexpr int kDetailsGame = 0, kDetailsProgress = 1, kDetailsMods = 2;
+    static constexpr int kDetailsPageCount = 3;
+    static constexpr const char* kDetailsPages[kDetailsPageCount] = {"GAME DETAILS", "PROGRESS",
+                                                                     "MODS"};
     int detailsPage_ = 0;
     int finishedSkill_ = 2; // the skill whose levels are shown (HURT ME PLENTY)
     std::array<std::vector<std::string>, kRecordSkills> finished_;
@@ -689,6 +720,20 @@ private:
     int binding_ = 0; // the KEY BINDINGS row chosen
     std::vector<Tab> tabs_;
     int tab_ = 0;
+    Catalog catalog_;                           // the games (their mods applied) and mods
+    std::map<std::string, CatalogEntry> plain_; // each game without mods, by key
+    ModChoices modChoices_;                     // mods.txt
+    int modRow_ = 0;                            // MODS' row
+    // ONLINE: every variant's fingerprint (eachVariant: its game and mods),
+    // and those made for a host's game, kept while the launcher runs.
+    struct Variant
+    {
+        std::string game;
+        std::vector<std::string> mods;
+    };
+    std::map<std::uint32_t, Variant> variants_;
+    bool variantsKnown_ = false;
+    std::map<std::uint32_t, CatalogEntry> joinable_;
     std::vector<Row> allRows_; // ALL's rows, without CURRENTLY PLAYING
     std::string playing_;      // the marked game's key (empty: none)
     int playingRow_ = -1;      // its row in ALL (-1: not shown)
@@ -716,6 +761,8 @@ private:
     // Each screen's buttons, once a frame (run): the entry chosen (the
     // launcher ends, playing it), else null.
     const CatalogEntry* handleMultiplayer(const Input& in);
+    // (GAME DETAILS' MODS page: up/down the mod, a mod on or off.)
+    void handleMods(const Input& in);
     const CatalogEntry* handleFound(const Input& in);
     const CatalogEntry* handleOptions(const Input& in);
     const CatalogEntry* handleHelp(const Input& in);
