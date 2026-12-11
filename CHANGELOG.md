@@ -165,3 +165,7 @@ Each section is a pull request; its lines are its commits.
 
 - A level pack goes on the games of its kind (DOOM's, DOOM II's or Final DOOM's) that have the textures and flats its maps use: one made for Plutonia on Plutonia, a DOOM II one on DOOM II, Freedoom and Plutonia (which has DOOM II's textures); read once a WAD, kept in catalog.cache
 - A mod's folder may say what it is in doompsp.txt: title, kind (mod or maps) and games (doom, doom2, tnt, plutonia, freedoom1, freedoom2, freedm)
+
+## Release 1.4.0
+
+- Release 1.4.0: VERSION, the site's changelog, mods and pictures, README
