@@ -2,6 +2,10 @@
 
 Each section is a pull request; its lines are its commits.
 
+## Levels load fast with big mods
+
+- Levels load fast with big mods: the zone keeps its free total, not walked for every image
+
 ## Sound comes back after the PSP sleeps
 
 - Sound after sleep: the Media Engine held in reset while the PSP sleeps, its code copied back and restarted on waking
