@@ -33,7 +33,8 @@ bool D_ModMadeForOther(const CatalogMod& mod, const CatalogEntry& game);
 
 // `game` (as listed: no pack, no mods) with this level pack (null: none)
 // and these mods on top, in this order: the game, the pack's files and
-// patches, then each mod's; its own saves.
+// patches, then each mod's; its own saves; its levels the pack's and those
+// of the game's it does not replace (all played).
 CatalogEntry D_GameWith(const CatalogEntry& game, const CatalogMaps* maps,
                         std::vector<CatalogMod> mods);
 

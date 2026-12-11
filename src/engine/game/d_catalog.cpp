@@ -702,6 +702,8 @@ private:
         pack.maps = e.maps;
         pack.fits = family == Family::Doom2 ? ModFits::Doom2 : ModFits::Doom;
         pack.episode4 = episode4;
+        pack.ownOrder = std::any_of(files.begin(), files.end(),
+                                    [](const Found* f) { return f->scan.umapinfo; });
         pack.needs = needs;
         // (Where it was listed before: a game of its own on the best base.)
         pack.home = baseFor(family, episode4)->entry.key;
@@ -957,6 +959,11 @@ std::string D_ListedIdentity(const std::string& path)
 Catalog D_BuildCatalog(const CatalogProgress& progress)
 {
     return Builder(progress).build();
+}
+
+std::vector<std::string> D_LevelsInOrder(std::vector<std::string> maps)
+{
+    return levelsInOrder(std::move(maps));
 }
 
 std::string D_SaveIdFor(const std::string& name, const std::string& key)

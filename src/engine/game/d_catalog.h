@@ -83,7 +83,10 @@ struct CatalogMaps
     std::vector<std::string> maps;     // its levels, in order
     ModFits fits = ModFits::Doom2;     // Doom or Doom2
     bool episode4 = false;             // it has E4 maps (not on the registered game)
-    unsigned needs = 0;                // WadNeeds (made for GZDoom...): cannot be chosen
+    // UMAPINFO: its levels are all there are (without it, the game's own
+    // ones it does not replace are played too: D_GameWith)
+    bool ownOrder = false;
+    unsigned needs = 0; // WadNeeds (made for GZDoom...): cannot be chosen
     // As for CatalogMod: the game it ran on when level packs were games of
     // their own, and its saves' id there.
     std::string home;
@@ -140,6 +143,9 @@ struct Catalog
     std::vector<CatalogMod> mods;  // the gameplay mods, by title
 };
 Catalog D_BuildCatalog(const CatalogProgress& progress = {});
+
+// Map names (E1M1, MAP01...) in the order a game plays them, each once.
+std::vector<std::string> D_LevelsInOrder(std::vector<std::string> maps);
 
 // A save directory's id for a name and a key (at most 12 characters,
 // letters and digits): the name's first letters, a hash of the key.
