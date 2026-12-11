@@ -2,6 +2,10 @@
 
 Each section is a pull request; its lines are its commits.
 
+## Sound comes back after the PSP sleeps
+
+- Sound after sleep: the Media Engine held in reset while the PSP sleeps, its code copied back and restarted on waking
+
 ## First start writes doomargs.txt and default.cfg
 
 - doomargs.txt: # begins a comment, to the end of its line
