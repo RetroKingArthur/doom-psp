@@ -4812,6 +4812,8 @@ void setMbf21Defaults(mobjinfo_t& info)
     info.pickupbonuscount = 6; // BONUSADD
     info.pickupsound = -1;
     info.translation = nullptr;
+    info.droppeditem = -1;
+    info.bloodcolor = 0;
 }
 
 bool g_initialized = false;
@@ -4853,6 +4855,10 @@ void INFO_Init()
     g_mobjinfo[MT_BABY].flags2 = MF2_MAP07BOSS2;
     g_mobjinfo[MT_BRUISER].flags2 = MF2_E1M8BOSS;
     g_mobjinfo[MT_UNDEAD].flags2 = MF2_LONGMELEE | MF2_RANGEHALF;
+    g_mobjinfo[MT_WOLFSS].droppeditem = MT_CLIP;
+    g_mobjinfo[MT_POSSESSED].droppeditem = MT_CLIP;
+    g_mobjinfo[MT_SHOTGUY].droppeditem = MT_SHOTGUN;
+    g_mobjinfo[MT_CHAINGUY].droppeditem = MT_CHAINGUN;
     g_mobjinfo[MT_BRUISER].projectile_group = PG_BARON;
     g_mobjinfo[MT_KNIGHT].projectile_group = PG_BARON;
     g_mobjinfo[MT_BRUISERSHOT].altspeed = 20 * FRACUNIT;

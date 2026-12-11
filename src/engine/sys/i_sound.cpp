@@ -6,6 +6,7 @@
 #include "sys/i_sound.h"
 
 #include "sound/audio/MusicPlayer.h"
+#include "sound/audio/SoundLump.h"
 #include "sound/audio/SoundMixer.h"
 #include "sys/i_system.h"
 #include "core/m_argv.h"
@@ -29,6 +30,7 @@ static void I_InitMusic();
 
 namespace {
 
+using engine::audio::decodeSoundLump;
 using engine::audio::MusicPlayer;
 using engine::audio::SoundMixer;
 using engine::audio::SoundSample;
@@ -43,38 +45,15 @@ bool g_audioRunning = false;
 // (the whole set is ~1.5 MB for Doom II).
 std::vector<SoundSample> g_samples;
 std::vector<bool> g_sampleLoaded;
+// A WAV sound's samples as the mixer plays them (converted), by id; DMX
+// sounds play from their lumps.
+std::vector<std::vector<std::uint8_t>> g_converted;
 
 // The engine works with volumes 0..15 (menu slider steps); the mixer
 // expects 0..127, which is what DMX received on DOS.
 int toMixerVolume(int vol)
 {
     return std::clamp(vol * 8, 0, 127);
-}
-
-// Parses a DMX sound lump: u16 format(3), u16 rate, u32 length, then
-// 16 pad bytes, the samples and 16 pad bytes (pads excluded here).
-// A DMX sound lump's samples (a view of `data`); empty if it is not one.
-SoundSample decodeDmx(const byte* data, int size)
-{
-    SoundSample sample;
-    if (size < 8 || (data[0] | (data[1] << 8)) != 3)
-        return sample;
-
-    const std::uint32_t rate = data[2] | (data[3] << 8);
-    std::uint32_t length =
-        data[4] | (data[5] << 8) | (data[6] << 16) | (static_cast<std::uint32_t>(data[7]) << 24);
-    length = std::min<std::uint32_t>(length, static_cast<std::uint32_t>(size - 8));
-
-    const byte* pcm = data + 8;
-    // Strip the 16-byte DMX padding when present.
-    if (length > 32) {
-        pcm += 16;
-        length -= 32;
-    }
-    sample.data = pcm;
-    sample.length = length;
-    sample.rate = rate ? rate : 11025;
-    return sample;
 }
 
 SoundSample loadSample(int id)
@@ -85,7 +64,8 @@ SoundSample loadSample(int id)
     const int lump = I_GetSfxLumpNum(sfx);
     if (lump < 0)
         return {};
-    return decodeDmx(W_CacheLumpNumAs<const byte>(lump, PU_STATIC), W_LumpLength(lump));
+    return decodeSoundLump(W_CacheLumpNumAs<const byte>(lump, PU_STATIC),
+                           static_cast<std::size_t>(W_LumpLength(lump)), g_converted[id]);
 }
 
 const SoundSample& sampleFor(int id)
@@ -93,6 +73,7 @@ const SoundSample& sampleFor(int id)
     if (g_samples.size() < static_cast<std::size_t>(numsfx)) {
         g_samples.resize(static_cast<std::size_t>(numsfx));
         g_sampleLoaded.resize(static_cast<std::size_t>(numsfx));
+        g_converted.resize(static_cast<std::size_t>(numsfx));
     }
     if (!g_sampleLoaded[id]) {
         g_samples[id] = loadSample(id);
@@ -304,8 +285,11 @@ void I_PlayLauncherSound(const std::uint8_t* dmx, std::size_t length)
 {
     if (!g_audioRunning || !dmx)
         return;
-    const SoundSample sample = decodeDmx(dmx, static_cast<int>(length));
-    if (!sample.data)
+    // (The game's own sounds, DMX: one converted from WAV would need
+    // keeping while it plays.)
+    std::vector<std::uint8_t> converted;
+    const SoundSample sample = decodeSoundLump(dmx, length, converted);
+    if (!sample.data || !converted.empty())
         return;
     platform::AudioLock lock(platform::audio());
     const int handle =

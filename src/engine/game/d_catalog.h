@@ -109,6 +109,9 @@ struct WadScan
     std::uint32_t directoryOffset = 0, lumpCount = 0; // with the name: the same file
     bool tnt = false, plutonia = false;
     bool dehacked = false, umapinfo = false, zdoom = false;
+    // A DECORATE lump: new actors for ZDoom-family ports; with a DEHACKED
+    // patch beside it, an extra for them (the patch is the mod).
+    bool decorate = false;
 };
 WadScan D_ScanWad(const std::string& path);
 // What tells a file from another without opening it: its size and when it

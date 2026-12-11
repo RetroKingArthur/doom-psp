@@ -776,26 +776,12 @@ static void P_KillMobj(mobj_t* source, mobj_t* target)
     //	I_StartSound (&actor->r, actor->info->deathsound);
 
 
-    // Drop stuff.
-    // This determines the kind of object spawned
-    // during the death frame of a thing.
-    switch (target->type) {
-    case MT_WOLFSS:
-    case MT_POSSESSED:
-        item = MT_CLIP;
-        break;
-
-    case MT_SHOTGUY:
-        item = MT_SHOTGUN;
-        break;
-
-    case MT_CHAINGUY:
-        item = MT_CHAINGUN;
-        break;
-
-    default:
+    // Drop stuff: what the thing leaves when it dies (the original games'
+    // four droppers, or a patch's Dropped item).
+    const int dropped = target->info->droppeditem;
+    if (dropped < 0 || dropped >= nummobjtypes)
         return;
-    }
+    item = static_cast<mobjtype_t>(dropped);
 
     mo = P_SpawnMobj(target->x, target->y, ONFLOORZ, item);
     mo->flags |= MF_DROPPED; // special versions of items

@@ -517,7 +517,7 @@ private:
         // DEHACKED, UMAPINFO (d_deh, g_mapinfo) and Boom's map features
         // (p_boom, p_genlin, p_scroll, r_boom) are supported.
         unsigned needs = 0;
-        if (w.zdoom)
+        if (w.zdoom || (w.decorate && !w.dehacked))
             needs |= kNeedsZdoom;
         return needs;
     }
@@ -615,6 +615,11 @@ private:
                 continue;
             // Named after the folder holding it (its last part).
             std::string title = upper(baseName(folder.substr(0, folder.size() - 1)));
+            // Loaded in name order, the WADs with maps first: the map sets,
+            // then what goes on top of them (a gameplay mod's add-ons, as
+            // Crispy and Brutal's weapons, after the mod they change).
+            std::stable_partition(files.begin(), files.end(),
+                                  [](const Found* f) { return !f->scan.maps.empty(); });
             addMod(files, title, "mod:" + lower(folder));
         }
     }
@@ -661,7 +666,11 @@ private:
     // Reading each WAD's directory is most of the catalogue's time (every
     // start, the launcher's return too): a WAD unchanged since (its size and
     // when it last changed the same) is taken as it was. One a line:
-    // path<TAB>identity<TAB>flags<TAB>lumps<TAB>directory<TAB>maps.
+    // path<TAB>identity<TAB>flags<TAB>lumps<TAB>directory<TAB>maps, under a
+    // first line naming the format (kKeptFormat): a file of another format
+    // (what a scan records changed) is read again whole, once.
+
+    static constexpr const char* kKeptFormat = "# catalog.cache 2";
 
     static std::string keptPath()
     {
@@ -677,8 +686,9 @@ private:
 
     static unsigned flagsOf(const WadScan& w)
     {
-        const bool bits[] = {w.valid,     w.iwad, w.doomData, w.freedoom, w.freedm,   w.bfg,
-                             w.rerelease, w.tnt,  w.plutonia, w.dehacked, w.umapinfo, w.zdoom};
+        const bool bits[] = {w.valid,    w.iwad,      w.doomData, w.freedoom, w.freedm,
+                             w.bfg,      w.rerelease, w.tnt,      w.plutonia, w.dehacked,
+                             w.umapinfo, w.zdoom,     w.decorate};
         unsigned flags = 0;
         for (std::size_t b = 0; b < std::size(bits); ++b)
             flags |= bits[b] ? 1u << b : 0u;
@@ -687,8 +697,9 @@ private:
 
     static void setFlags(WadScan& w, unsigned flags)
     {
-        bool* bits[] = {&w.valid,     &w.iwad, &w.doomData, &w.freedoom, &w.freedm,   &w.bfg,
-                        &w.rerelease, &w.tnt,  &w.plutonia, &w.dehacked, &w.umapinfo, &w.zdoom};
+        bool* bits[] = {&w.valid,    &w.iwad,      &w.doomData, &w.freedoom, &w.freedm,
+                        &w.bfg,      &w.rerelease, &w.tnt,      &w.plutonia, &w.dehacked,
+                        &w.umapinfo, &w.zdoom,     &w.decorate};
         for (std::size_t b = 0; b < std::size(bits); ++b)
             *bits[b] = (flags >> b & 1u) != 0;
     }
@@ -701,7 +712,10 @@ private:
         std::string text(static_cast<std::size_t>(file->size()), '\0');
         if (!file->readExact(text.data(), text.size()))
             return;
-        std::size_t start = 0;
+        const std::size_t first = text.find('\n');
+        if (text.compare(0, first, kKeptFormat) != 0)
+            return; // (another format: every WAD read again)
+        std::size_t start = first + 1;
         while (start < text.size()) {
             std::size_t end = text.find('\n', start);
             if (end == std::string::npos)
@@ -734,7 +748,7 @@ private:
 
     void writeKept() const
     {
-        std::string text;
+        std::string text = std::string(kKeptFormat) + "\n";
         for (const auto& [rel, k] : kept_) {
             if (!k.used)
                 continue;
@@ -838,11 +852,14 @@ WadScan D_ScanWad(const std::string& path)
             w.umapinfo = true;
         else if (!std::strcmp(name, "GAMECONF"))
             w.rerelease = true;
-        // Hexen-format or UDMF maps, new actors: only ZDoom-family ports.
-        // (A MAPINFO or ZMAPINFO alone is an extra for those ports.)
+        // Hexen-format or UDMF maps, ZScript: only ZDoom-family ports. (A
+        // MAPINFO or ZMAPINFO alone is an extra for those ports; DECORATE
+        // too, beside a DEHACKED patch: needsOf.)
         else if (!std::strcmp(name, "BEHAVIOR") || !std::strcmp(name, "TEXTMAP") ||
-                 !std::strcmp(name, "DECORATE") || !std::strcmp(name, "ZSCRIPT"))
+                 !std::strcmp(name, "ZSCRIPT"))
             w.zdoom = true;
+        else if (!std::strcmp(name, "DECORATE"))
+            w.decorate = true;
     }
     w.doomData = stbar && playpal;
     return w;

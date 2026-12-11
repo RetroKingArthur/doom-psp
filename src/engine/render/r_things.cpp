@@ -221,10 +221,11 @@ static void R_InitSpriteDefs(const char* const* namelist)
         for (frame = 0; frame < maxframe; frame++) {
             switch ((int)sprtemp[frame].rotate) {
             case -1:
-                // no rotations were found for that frame at all
-                I_Error("R_InitSprites: No patches found "
-                        "for %s frame %c",
-                        namelist[i], frame + 'A');
+                // No rotations were found for that frame at all: as the
+                // MBF21 ports, a frame with nothing to draw (Crispy and
+                // Brutal's PUNS has B to M), not the end of the game.
+                I_Printf("R_InitSprites: no patches found for %s frame %c: drawn as nothing\n",
+                         namelist[i], frame + 'A');
                 break;
 
             case 0:
@@ -483,6 +484,8 @@ static void R_ProjectSprite(mobj_t* thing)
     if ((thing->frame & FF_FRAMEMASK) >= sprdef->numframes)
         return;
     sprframe = &sprdef->spriteframes[thing->frame & FF_FRAMEMASK];
+    if (sprframe->rotate < 0)
+        return; // (a frame the WADs have no picture for)
 
     if (sprframe->rotate) {
         // choose a different rotation based on player view
@@ -514,10 +517,7 @@ static void R_ProjectSprite(mobj_t* thing)
     // store information in a vissprite
     vis = R_NewVisSprite();
     vis->mobjflags = thing->flags;
-    vis->translation =
-        (thing->flags & MF_TRANSLATION)
-            ? translationtables - 256 + ((thing->flags & MF_TRANSLATION) >> (MF_TRANSSHIFT - 8))
-            : thing->info->translation;
+    vis->translation = R_ThingTranslation(thing);
     vis->tranmap = thing->state->tranmap >= 0        ? thing->state->tranmap
                    : (thing->flags & MF_TRANSLUCENT) ? -1
                                                      : -2;
@@ -629,6 +629,8 @@ static void R_DrawPSprite(pspdef_t* psp)
     if ((psp->state->frame & FF_FRAMEMASK) >= sprdef->numframes)
         return; // no picture
     sprframe = &sprdef->spriteframes[psp->state->frame & FF_FRAMEMASK];
+    if (sprframe->rotate < 0)
+        return; // (a frame the WADs have no picture for)
 
     lump = sprframe->lump[0];
     flip = (boolean)sprframe->flip[0];

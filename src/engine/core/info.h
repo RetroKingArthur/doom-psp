@@ -1371,6 +1371,14 @@ struct mobjinfo_t
     int pickupbonuscount;             // the screen's flash
     int pickupsound;                  // -1: the item's usual
     const unsigned char* translation; // ID24: its colours remapped (256 entries), or null
+    // What it leaves when it dies (a clip, a shotgun...), or -1: nothing.
+    // The original games' four, as their switch had them; ID24's Dropped
+    // item.
+    int droppeditem;
+    // DSDA-Doom's Blood color: the blood it sheds recoloured, 1 grey, 2
+    // green, 3 blue, 4 yellow, 5 black, 6 purple, 7 white, 8 orange (0, or
+    // anything else: red, as drawn).
+    int bloodcolor;
 };
 
 // ID24 Bits (mobjinfo_t::id24flags).

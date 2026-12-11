@@ -103,3 +103,9 @@ Each section is a pull request; its lines are its commits.
 - Frames between tics: what moves drawn part way (video_interpolate)
 - FRAME RATE: 35 FPS or 60 FPS, in CONTROLS & DISPLAY and SETTINGS
 - PSP: FRAME RATE 60 paced by the display, a missed refresh not waited out
+
+## Crispy n Brutal plays: far DEHACKED numbers, blood colours, WAV sounds
+
+- Crispy and Brutal plays: DSDHacked numbers kept compact, missing sprite frames, Dropped item
+- WAV sounds play: PCM, 8- or 16-bit, mono or stereo, converted for the mixer
+- Blood color: blood in its bleeder's colour (DSDA-Doom's DEHACKED field); one function says how a thing is coloured

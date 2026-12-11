@@ -75,6 +75,53 @@ actionf_t originalAction(long n)
 // past the original tables (they grow), up to this.
 constexpr long kMaxIndex = 1 << 20;
 
+// A frame's place in the table, from the number a patch gives it. Up to
+// kDenseFrames a number is its own place (the original frames, DEHEXTRA's
+// 1089-3999). Past it, a number gets the table's next place the first time
+// a patch names it: patches number new frames anywhere (Crispy and Brutal's
+// from 70001, its add-ons' up to 120292), and filling the table up to them
+// would take megabytes of the PSP's memory (72 bytes a frame). Every frame
+// a patch names goes through here: its section, Next frame, things' and
+// weapons' frames, [CODEPTR], and the frames actions jump to
+// (translateFrameArgs).
+constexpr long kDenseFrames = 4000;
+std::unordered_map<long, int> g_frameIndex;
+
+int frameIndex(long number)
+{
+    if (number < kDenseFrames) {
+        if (number >= numstates)
+            DEH_GrowStates(static_cast<int>(number + 1));
+        return static_cast<int>(number);
+    }
+    const auto [it, added] = g_frameIndex.try_emplace(number, numstates);
+    if (added)
+        DEH_GrowStates(numstates + 1);
+    return it->second;
+}
+
+// The same for things, by DeHackEd's numbers (1 the player; the table's
+// place is one less). Crispy and Brutal's new things are 70001-70127: a
+// table up to them would take 11.5 MB (164 bytes a thing), and every map
+// thing placed would be looked for through all of it. Every thing a patch
+// names goes through here: its section, Dropped item, and the things
+// actions spawn (translateFrameArgs).
+constexpr long kDenseThings = 1000;
+std::unordered_map<long, int> g_thingNumber;
+
+int thingNumber(long number)
+{
+    if (number <= kDenseThings) {
+        if (number > nummobjtypes)
+            DEH_GrowMobjInfo(static_cast<int>(number));
+        return static_cast<int>(number);
+    }
+    const auto [it, added] = g_thingNumber.try_emplace(number, nummobjtypes + 1);
+    if (added)
+        DEH_GrowMobjInfo(nummobjtypes + 1);
+    return it->second;
+}
+
 // The original sprite, sound and music names (Text blocks match them).
 struct OriginalNames
 {
@@ -304,6 +351,74 @@ const ActionDefaults kActionDefaults[] = {
 // Which frames' args a patch set (bit per arg), so that the defaults go
 // to the others.
 std::vector<unsigned char> g_argsSet;
+
+// The numbers patches gave frames' Args1 and Unknown 1, as written: for the
+// actions that jump, a frame's number (frameIndex), read afresh after each
+// patch, as a later one may set the action or the number.
+struct RawFrameArgs
+{
+    bool arg0 = false, misc1 = false;
+    long arg0Value = 0, misc1Value = 0;
+};
+std::vector<RawFrameArgs> g_rawArgs; // by the frame's place
+
+RawFrameArgs& rawArgs(long index)
+{
+    if (g_rawArgs.size() <= static_cast<std::size_t>(index))
+        g_rawArgs.resize(static_cast<std::size_t>(index) + 1);
+    return g_rawArgs[static_cast<std::size_t>(index)];
+}
+
+// The actions whose first argument is a thing to spawn, by DeHackEd's
+// number (MBF21), and MBF's A_Spawn, whose Unknown 1 is.
+bool spawnsByArg(const actionf_t& a)
+{
+    return a.mobj == A_SpawnObject || a.mobj == A_MonsterProjectile || a.psp == A_WeaponProjectile;
+}
+
+// The actions whose first argument is a frame to go to (MBF21), and MBF's
+// A_RandomJump, whose Unknown 1 is.
+bool jumpsByArg(const actionf_t& a)
+{
+    static const actionf_t kJumps[] = {
+        actionf_t(A_HealChase),           actionf_t(A_JumpIfHealthBelow),
+        actionf_t(A_JumpIfTargetInSight), actionf_t(A_JumpIfTargetCloser),
+        actionf_t(A_JumpIfTracerInSight), actionf_t(A_JumpIfTracerCloser),
+        actionf_t(A_JumpIfFlagsSet),      actionf_t(A_WeaponJump),
+        actionf_t(A_CheckAmmo),           actionf_t(A_RefireTo),
+        actionf_t(A_GunFlashTo)};
+    for (const actionf_t& j : kJumps)
+        if (a.mobj == j.mobj && a.psp == j.psp)
+            return true;
+    return false;
+}
+
+void translateFrameArgs()
+{
+    const auto inRange = [](long v) { return v >= 1 && v < kMaxIndex; };
+    for (std::size_t i = 0; i < g_rawArgs.size(); ++i) {
+        const RawFrameArgs raw = g_rawArgs[i];
+        const actionf_t action = DEH_EditStates()[i].action;
+        // (frameIndex and thingNumber may grow the tables: the frame is
+        // looked up after.)
+        if (raw.arg0) {
+            long v = raw.arg0Value;
+            if (jumpsByArg(action) && (v == 0 || inRange(v)))
+                v = frameIndex(v);
+            else if (spawnsByArg(action) && inRange(v))
+                v = thingNumber(v);
+            DEH_EditStates()[i].args[0] = v;
+        }
+        if (raw.misc1) {
+            long v = raw.misc1Value;
+            if (action.mobj == A_RandomJump && (v == 0 || inRange(v)))
+                v = frameIndex(v);
+            else if (action.mobj == A_Spawn && inRange(v))
+                v = thingNumber(v);
+            DEH_EditStates()[i].misc1 = v;
+        }
+    }
+}
 
 void applyArgDefaults()
 {
@@ -623,20 +738,20 @@ private:
             warn("no thing " + std::to_string(number));
             return fields([](const std::string&, const std::string&) {});
         }
-        if (number > nummobjtypes)
-            DEH_GrowMobjInfo(static_cast<int>(number)); // DSDHacked
-        mobjinfo_t& info = DEH_EditMobjInfo()[number - 1];
+        const int place = thingNumber(number) - 1; // (DSDHacked: its place)
+        // (Looked up each time: Dropped item may grow the table.)
+        auto info = [place]() -> mobjinfo_t& { return DEH_EditMobjInfo()[place]; };
         fields([&](const std::string& name, const std::string& value) {
             if (name == "bits") {
-                flagsField(value, kFlags, info.flags);
-                if (info.flags & (MF_TOUCHY | MF_BOUNCES | MF_FRIEND))
+                flagsField(value, kFlags, info().flags);
+                if (info().flags & (MF_TOUCHY | MF_BOUNCES | MF_FRIEND))
                     g_usesMbfFlags = true;
                 return;
             }
             if (name == "mbf21 bits")
-                return flagsField(value, kThingFlags2, info.flags2);
+                return flagsField(value, kThingFlags2, info().flags2);
             if (name == "id24 bits")
-                return flagsField(value, kId24Flags, info.id24flags);
+                return flagsField(value, kId24Flags, info().id24flags);
             if (name == "translation") {
                 // ID24: a 256-entry colour remap lump for its sprites.
                 const int lump = W_CheckNumForName(value.c_str());
@@ -645,7 +760,7 @@ private:
                 static std::deque<std::array<unsigned char, 256>> tables;
                 tables.emplace_back();
                 W_ReadLumpPart(lump, 0, 256, tables.back().data());
-                info.translation = tables.back().data();
+                info().translation = tables.back().data();
                 return;
             }
             if (name == "pickup message") {
@@ -656,7 +771,7 @@ private:
                     std::begin(kStrings), std::end(kStrings),
                     [&](const NamedString& ns) { return strcasecmp(ns.name, value.c_str()) == 0; });
                 if (s != std::end(kStrings))
-                    info.pickupmessage = s->text;
+                    info().pickupmessage = s->text;
                 else if (strncasecmp(value.c_str(), "ID24_", 5) != 0)
                     warn("no string named " + value);
                 return;
@@ -667,78 +782,99 @@ private:
                 return;
             }
             const auto i = static_cast<int>(v);
+            // (A frame by its number: its place in the table.)
+            const bool isFrame = name.size() > 6 && name.compare(name.size() - 6, 6, " frame") == 0;
+            if (isFrame && (v < 0 || v >= kMaxIndex))
+                return warn("no frame " + value);
+            const int f = isFrame ? frameIndex(v) : 0;
+            if (name == "blood color") {
+                // DSDA-Doom's: the colour of the blood it sheds (1-8; 0 and
+                // anything else red, as DSDA-Doom takes them).
+                info().bloodcolor = v >= 1 && v <= 8 ? static_cast<int>(v) : 0;
+                return;
+            }
+            if (name == "dropped item") {
+                // ID24: what it leaves when it dies, by DeHackEd's number (0:
+                // nothing). (thingNumber may grow the table: the thing is
+                // looked up after.)
+                if (v < 0 || v >= kMaxIndex)
+                    return warn("no thing " + value);
+                const int dropped = v == 0 ? -1 : thingNumber(v) - 1;
+                DEH_EditMobjInfo()[place].droppeditem = dropped;
+                return;
+            }
             if (name == "id #")
-                info.doomednum = i;
+                info().doomednum = i;
             else if (name == "initial frame")
-                info.spawnstate = i;
+                info().spawnstate = f;
             else if (name == "hit points")
-                info.spawnhealth = i;
+                info().spawnhealth = i;
             else if (name == "first moving frame")
-                info.seestate = i;
+                info().seestate = f;
             else if (name == "alert sound")
-                info.seesound = i;
+                info().seesound = i;
             else if (name == "reaction time")
-                info.reactiontime = i;
+                info().reactiontime = i;
             else if (name == "attack sound")
-                info.attacksound = i;
+                info().attacksound = i;
             else if (name == "injury frame")
-                info.painstate = i;
+                info().painstate = f;
             else if (name == "pain chance")
-                info.painchance = i;
+                info().painchance = i;
             else if (name == "pain sound")
-                info.painsound = i;
+                info().painsound = i;
             else if (name == "close attack frame")
-                info.meleestate = i;
+                info().meleestate = f;
             else if (name == "far attack frame")
-                info.missilestate = i;
+                info().missilestate = f;
             else if (name == "death frame")
-                info.deathstate = i;
+                info().deathstate = f;
             else if (name == "exploding frame")
-                info.xdeathstate = i;
+                info().xdeathstate = f;
             else if (name == "death sound")
-                info.deathsound = i;
+                info().deathsound = i;
             else if (name == "speed")
-                info.speed = i;
+                info().speed = i;
             else if (name == "width")
-                info.radius = i;
+                info().radius = i;
             else if (name == "height")
-                info.height = i;
+                info().height = i;
             else if (name == "mass")
-                info.mass = i;
+                info().mass = i;
             else if (name == "missile damage")
-                info.damage = i;
+                info().damage = i;
             else if (name == "action sound")
-                info.activesound = i;
+                info().activesound = i;
             else if (name == "respawn frame")
-                info.raisestate = i;
+                info().raisestate = f;
             else if (name == "infighting group")
-                info.infighting_group = i;
+                info().infighting_group = i;
             else if (name == "projectile group")
-                info.projectile_group = i;
+                info().projectile_group = i;
             else if (name == "splash group")
-                info.splash_group = i;
+                info().splash_group = i;
             else if (name == "rip sound")
-                info.ripsound = i;
+                info().ripsound = i;
             else if (name == "fast speed")
-                info.altspeed = i;
+                info().altspeed = i;
             else if (name == "melee range")
-                info.meleerange = i;
+                info().meleerange = i;
             else if (name == "min respawn tics")
-                info.minrespawntics = i;
+                info().minrespawntics = i;
             else if (name == "respawn dice")
-                info.respawndice = i;
+                info().respawndice = i;
             else if (name == "pickup ammo type")
-                info.pickupammotype = i;
+                info().pickupammotype = i;
             else if (name == "pickup ammo category")
-                info.pickupammocategory = i;
+                info().pickupammocategory = i;
             else if (name == "pickup weapon type")
-                info.pickupweapontype = i;
+                info().pickupweapontype = i;
             else if (name == "pickup item type")
-                info.pickupitemtype = i;
+                info().pickupitemtype = i;
             else if (name == "pickup bonus count")
-                info.pickupbonuscount = i;
+                info().pickupbonuscount = i;
             else if (name == "pickup sound")
-                info.pickupsound = i;
+                info().pickupsound = i;
             else
                 warn("thing field '" + name + "' is not supported");
         });
@@ -784,9 +920,7 @@ private:
             warn("no frame " + std::to_string(number));
             return fields([](const std::string&, const std::string&) {});
         }
-        if (number >= numstates)
-            DEH_GrowStates(static_cast<int>(number + 1)); // DSDHacked
-        const long index = number;
+        const long index = frameIndex(number); // (DSDHacked: its place)
         auto st = [index]() -> state_t& { return DEH_EditStates()[index]; };
         fields([&](const std::string& name, const std::string& value) {
             if (name == "mbf21 bits")
@@ -817,18 +951,23 @@ private:
                 st().tics = v;
             else if (name == "next frame") {
                 if (v >= 0 && v < kMaxIndex) {
-                    if (v >= numstates)
-                        DEH_GrowStates(static_cast<int>(v + 1));
-                    st().nextstate = static_cast<statenum_t>(v);
+                    const int next = frameIndex(v);
+                    st().nextstate = static_cast<statenum_t>(next);
                 } else
                     warn("no frame " + value);
-            } else if (name == "unknown 1")
+            } else if (name == "unknown 1") {
                 st().misc1 = v;
-            else if (name == "unknown 2")
+                rawArgs(index).misc1 = true; // (a frame, for A_RandomJump)
+                rawArgs(index).misc1Value = v;
+            } else if (name == "unknown 2")
                 st().misc2 = v;
             else if (startsWith(name, "args") && name.size() == 5 && name[4] >= '1' &&
                      name[4] <= '8') {
                 st().args[name[4] - '1'] = v;
+                if (name[4] == '1') {
+                    rawArgs(index).arg0 = true; // (a frame, for the actions that jump)
+                    rawArgs(index).arg0Value = v;
+                }
                 if (g_argsSet.size() <= static_cast<std::size_t>(index))
                     g_argsSet.resize(static_cast<std::size_t>(index) + 1);
                 g_argsSet[static_cast<std::size_t>(index)] |=
@@ -860,11 +999,12 @@ private:
             long v = 0;
             if (name != "codep frame" || !parseInt(value, v))
                 return;
-            if (target < 0 || target >= numstates || v < 0 || v >= kMaxIndex) {
+            if (target < 0 || target >= kMaxIndex || v < 0 || v >= kMaxIndex) {
                 warn("bad code pointer: frame " + std::to_string(target) + " = " + value);
                 return;
             }
-            DEH_EditStates()[target].action = originalAction(v);
+            const int place = frameIndex(target);
+            DEH_EditStates()[place].action = originalAction(v);
         });
     }
 
@@ -886,19 +1026,24 @@ private:
                 return;
             }
             const auto i = static_cast<int>(v);
+            // (A frame by its number: its place in the table.)
+            const bool isFrame = name.size() > 6 && name.compare(name.size() - 6, 6, " frame") == 0;
+            if (isFrame && (v < 0 || v >= kMaxIndex))
+                return warn("no frame " + value);
+            const int f = isFrame ? frameIndex(v) : 0;
             if (name == "ammo type")
                 w.ammo = static_cast<ammotype_t>(i);
             // DeHackEd's names for these two are swapped (Chocolate Doom).
             else if (name == "deselect frame")
-                w.upstate = i;
+                w.upstate = f;
             else if (name == "select frame")
-                w.downstate = i;
+                w.downstate = f;
             else if (name == "bobbing frame")
-                w.readystate = i;
+                w.readystate = f;
             else if (name == "shooting frame")
-                w.atkstate = i;
+                w.atkstate = f;
             else if (name == "firing frame")
-                w.flashstate = i;
+                w.flashstate = f;
             else if (name == "ammo per shot") {
                 w.ammopershot = i;
                 w.ammopershotSet = true;
@@ -1083,8 +1228,7 @@ private:
             const long frameNumber = n.size() == 1 ? n[0] : -1;
             if (frameNumber < 0 || frameNumber >= kMaxIndex)
                 return warn("bad code pointer: " + line);
-            if (frameNumber >= numstates)
-                DEH_GrowStates(static_cast<int>(frameNumber + 1));
+            const int place = frameIndex(frameNumber); // (DSDHacked: its place)
             std::string name = trim(line.substr(eq + 1));
             if (startsWith(name, "A_"))
                 name = name.substr(2);
@@ -1094,7 +1238,7 @@ private:
                 });
             if (a == std::end(kActions))
                 return warn("code pointer A_" + name + " is not supported");
-            DEH_EditStates()[frameNumber].action = a->action;
+            DEH_EditStates()[place].action = a->action;
         });
     }
 
@@ -1243,6 +1387,7 @@ void DEH_Apply(const char* text, std::size_t length, const char* source)
         g_fingerprint = (g_fingerprint ^ static_cast<unsigned char>(text[i])) * 16777619u;
     Patch(text, length, source).apply();
     applyArgDefaults();
+    translateFrameArgs();
 }
 
 std::uint32_t DEH_Fingerprint()
@@ -1260,7 +1405,7 @@ bool DEH_LoadFile(const std::string& path)
         return false;
     const std::size_t before = g_warnings.size();
     DEH_Apply(text.data(), text.size(), path.c_str());
-    I_Printf("DEHACKED: %s\n", path.c_str());
+    I_Printf("DEHACKED: %s (frames: %d)\n", path.c_str(), numstates);
     report(path.c_str(), before);
     return true;
 }
@@ -1275,7 +1420,7 @@ void DEH_LoadLumps()
         char source[64];
         std::snprintf(source, sizeof(source), "lump %d", lump);
         DEH_Apply(data, static_cast<std::size_t>(W_LumpLength(lump)), source);
-        I_Printf("DEHACKED: lump %d\n", lump);
+        I_Printf("DEHACKED: lump %d (frames: %d)\n", lump, numstates);
         report(source, before);
         Z_ChangeTag(data, PU_CACHE);
     }
