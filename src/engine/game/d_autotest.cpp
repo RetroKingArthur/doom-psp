@@ -446,8 +446,8 @@ void AT_Frame()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_round, g_countTics, g_waitLevel, g_waitPlayers, g_captureDisplay, g_pad, g_frame, g_active,
-         g_script, g_tapped, g_lastTic);
+PER_GAME(g_round, g_countTics, g_waitLevel, g_waitPlayers, g_captureDisplay, g_pad, g_frame,
+         g_active, g_script, g_tapped, g_lastTic);
 PER_GAME_REMADE([] { g_typed = "AUTOTEST"; });
 
 } // namespace engine
