@@ -37,6 +37,7 @@ public:
     std::uint64_t microseconds() const override;
     void sleepMicroseconds(std::uint32_t us) override;
     void* allocateZone(std::size_t& size) override;
+    void freeZone(void* zone) override;
     std::size_t largestHeapBlock() override;
     bool quitRequested() const override { return quitRequested_.load(); }
     bool hardwareAddress(std::uint8_t (&address)[6]) override;

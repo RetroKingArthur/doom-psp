@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/d_player.h"
+#include "core/per_game.h"
 
 #include "launcher/install/installation.h"
 #include "game/m_misc.h"
@@ -155,6 +156,7 @@ std::string D_PlayerName()
 NetIconStore& D_IconStore()
 {
     static StickStore store;
+    PER_GAME(store);
     return store;
 }
 

@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "core/m_argv.h"
+#include "core/per_game.h"
 #include "core/z_zone.h"
 
 #include "core/m_swap.h"
@@ -701,7 +702,7 @@ static void P_LoadBlockMap(int lump)
     Z_Free(words);
     // (-blockmap, as PrBoom+'s: rebuilt whatever the map's; tests the
     // rebuilt ones' cache.)
-    static const bool rebuildAll = M_CheckParm("-blockmap") != 0;
+    const bool rebuildAll = M_CheckParm("-blockmap") != 0;
     if (rebuildAll || count >= 0x10000 || !P_BlockMapValid(blockmaplump, count)) {
         Z_Free(blockmaplump);
         auto& clock = platform::system();
@@ -1130,5 +1131,9 @@ void P_Init()
     P_InitPicAnims();
     R_InitSprites(sprnames);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(blocklinks, bmapheight, blockmaplump, rejectmatrix, level_internal::g_levelState,
+         level_internal::g_level, blockmap, bmapwidth);
 
 } // namespace engine

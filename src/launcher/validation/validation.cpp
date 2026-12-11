@@ -186,6 +186,8 @@ const std::vector<Validation::Option>& Validation::options()
             {"-devparm", Value::None},
             {"-singletics", Value::None},
             {"-nodraw", Value::None},
+            {"-tolauncher", Value::None},
+            {"-relaunch", Value::None},
             {"-autotest", Value::Text},
             {"-synclog", Value::Text},
             {"-dumpframe", Value::Number, 0, 1 << 30},

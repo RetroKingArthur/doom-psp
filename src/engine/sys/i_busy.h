@@ -27,16 +27,17 @@ enum class BusyLook
     // does (a game started from the launcher); I_BusyEnd waits for the melt
     // to end. (A frame of one colour: nothing to melt.)
     Melt,
-    // The same melt onto plain black, no wheel: the program is about to
-    // start again (QUIT GAME), its own wheel next; the PSP shows nothing
-    // while it loads, so a wheel here would only vanish and come back.
+    // The same melt onto plain black, no wheel: the game is being left
+    // (QUIT GAME), the launcher's own wheel next.
     MeltAway,
 };
 void I_BusyBegin(BusyLook look = BusyLook::Delayed);
 void I_BusyTick();
 void I_BusyEnd();
-// A melt (BusyLook::Melt) seen through, the wheel left turning (before a
-// restart: the program starts again on the wheel). Drawn by ticks: nothing.
+// A melt (BusyLook::Melt) seen through. Drawn by ticks: nothing.
 void I_BusyWaitMelt();
+// The game is being left, whatever was under way: a melt seen through, then
+// nothing drawn any more (the last picture stays).
+void I_BusyStop();
 
 } // namespace engine

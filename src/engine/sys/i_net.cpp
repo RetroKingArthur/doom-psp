@@ -9,6 +9,7 @@
 // i_net.h); its game browser asks for games with the protocol's queries.
 //
 #include "sys/i_net.h"
+#include "core/per_game.h"
 
 #include "launcher/install/installation.h"
 #include "bot/b_bot.h"
@@ -22,6 +23,7 @@
 #include "core/z_zone.h"
 #include "game/d_autotest.h"
 #include "game/d_main.h"
+#include "game/d_session.h"
 #include "game/d_options.h"
 #include "game/d_player.h"
 #include "game/g_session.h"
@@ -440,6 +442,7 @@ void drawPlayerPicture(int player, int x, int y)
 const patch_t* playerIcon(int player)
 {
     static std::map<int, std::vector<std::uint8_t>> made; // (by player and icon hash)
+    PER_GAME(made);
     if (const std::vector<std::uint8_t>* packed = g_extras.iconOf(player)) {
         const int key =
             player * 1000003 + static_cast<int>(NetPlayerInfo::hashOf(*packed) % 1000003);
@@ -510,6 +513,7 @@ void drawWaitingRoom(const std::vector<std::string>& top, const NetWaitData& wai
 std::uint32_t pressedButtons()
 {
     static std::uint32_t previous = ~0u; // nothing counts until released once
+    PER_GAME(previous);
     const std::uint32_t buttons = platform::input().poll().buttons;
     const std::uint32_t pressed = buttons & ~previous;
     previous = buttons;
@@ -589,7 +593,7 @@ void leave()
     // started directly: the host build), an error.
     if (!M_CheckParm("-iwad")) {
         I_ShutdownNetwork();
-        platform::system().restart();
+        D_ToLauncher();
     }
     I_Error("Network game: %s", why.c_str());
 }
@@ -819,6 +823,7 @@ void runNetwork(std::uint32_t now)
     g_extras.run(now);
     // (Each player's icon logged as it comes, once.)
     static std::uint32_t logged = 0;
+    PER_GAME(logged);
     for (int p = 0; p < MAXPLAYERS; ++p)
         if (!(logged & (1u << p)) && g_extras.iconOf(p)) {
             logged |= 1u << p;
@@ -1784,6 +1789,7 @@ std::vector<std::string> I_NetStats()
     // Packets a second: counted over each second gone.
     static std::uint32_t since = 0, sentThen = 0, receivedThen = 0;
     static unsigned in = 0, out = 0;
+    PER_GAME(since, sentThen, receivedThen, in, out);
     const std::uint32_t now = nowMs();
     if (now - since >= 1000) {
         const std::uint32_t span = std::max<std::uint32_t>(now - since, 1);
@@ -1820,6 +1826,7 @@ std::vector<std::string> I_NetStats()
 const char* I_NetPlayerName(int player)
 {
     static std::string names[MAXPLAYERS];
+    PER_GAME(names);
     if (!G_Session().netgame || player < 0 || player >= MAXPLAYERS)
         return nullptr;
     names[player] = D_CleanName(g_names[player]);
@@ -1836,6 +1843,7 @@ patch_t* I_NetPlayerIcon(int player)
 {
     // Made once each, once whole (they arrive in the game's first seconds).
     static std::map<int, std::vector<std::uint8_t>> patches;
+    PER_GAME(patches);
     if (!G_Session().netgame || player < 0 || player >= MAXPLAYERS)
         return nullptr;
     auto& patch = patches[player];
@@ -1843,6 +1851,7 @@ patch_t* I_NetPlayerIcon(int player)
         const std::vector<std::uint8_t>* packed = g_extras.iconOf(player);
         // Offline (none come): a bot's own, this player's (YOUR ICON).
         static std::map<int, std::vector<std::uint8_t>> local;
+        PER_GAME(local);
         if (!packed && (BOT_Icon(player) || player == G_Session().consoleplayer)) {
             const auto [made, first] = local.try_emplace(player); // (tried once)
             if (first)
@@ -1856,5 +1865,11 @@ patch_t* I_NetPlayerIcon(int player)
     }
     return reinterpret_cast<patch_t*>(patch.data());
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_browseAt, g_browsing, g_loopback, g_noMaster, g_askedOnce, g_lastAsked, g_nextOrder,
+         g_savedGame, g_wifiTrying, g_browseLocal, g_searchStart, g_extrasServer, g_wifiPreparing,
+         g_browseInternet, g_wifiPrepareFailed, g_names, g_client, g_extras, g_master, g_server,
+         g_socket, g_browsed, g_hosting, g_listing, g_netBots, g_playing);
 
 } // namespace engine

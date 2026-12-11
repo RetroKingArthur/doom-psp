@@ -3,6 +3,7 @@
 // System interface implemented over the platform services.
 //
 #include "sys/i_system.h"
+#include "core/per_game.h"
 #include "game/g_demo.h"
 
 #include "game/d_net.h"
@@ -56,6 +57,7 @@ namespace {
 std::uint64_t ticMicros()
 {
     static std::uint64_t base = 0;
+    PER_GAME(base);
     const std::uint64_t now = platform::system().microseconds();
     if (base == 0)
         base = now;
@@ -167,5 +169,8 @@ void I_Error(const char* error, ...)
     platform::system().fatalError(full);
     __builtin_unreachable();
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_emptyCmd, g_inError);
 
 } // namespace engine

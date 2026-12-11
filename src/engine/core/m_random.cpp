@@ -21,6 +21,7 @@
 //-----------------------------------------------------------------------------
 
 #include "core/m_random.h"
+#include "core/per_game.h"
 
 namespace engine {
 
@@ -50,5 +51,8 @@ RandomStream g_misc;
 } // namespace random_internal
 
 // Which one is deterministic?
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(random_internal::g_misc, random_internal::g_playsim);
 
 } // namespace engine

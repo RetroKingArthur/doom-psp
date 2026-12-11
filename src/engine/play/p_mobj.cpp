@@ -21,6 +21,7 @@
 //-----------------------------------------------------------------------------
 
 #include "sys/i_system.h"
+#include "core/per_game.h"
 #include "core/z_zone.h"
 #include "core/m_random.h"
 
@@ -1025,5 +1026,8 @@ mobj_t* P_SpawnPlayerMissile(mobj_t* source, mobjtype_t type)
     P_CheckMissileSpawn(th);
     return th;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(iquehead, iquetail, itemrespawnque, itemrespawntime);
 
 } // namespace engine

@@ -6,6 +6,7 @@
 // for see-through middle textures (260). As in Boom 2.02 and PrBoom+.
 //
 #include "render/r_boom.h"
+#include "core/per_game.h"
 
 #include "core/doomdef.h"
 #include "core/z_zone.h"
@@ -177,5 +178,8 @@ SkyTransfer R_SkyTransfer(int line)
     return {R_Data().texturetranslation[side.toptexture], side.textureoffset, side.rowoffset,
             l.special != 272};
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_main);
 
 } // namespace engine

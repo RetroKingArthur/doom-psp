@@ -7,6 +7,7 @@
 // picture and the menu font of the selected entry's game.
 //
 #include "launcher/launcher.h"
+#include "core/per_game.h"
 #include "launcher/bindings.h"
 #include "launcher/choice.h"
 #include "launcher/launcher_class.h"
@@ -517,6 +518,7 @@ const CatalogEntry& D_RunLauncher(const std::vector<CatalogGroup>& catalog,
                                   std::vector<std::string>& netArgs)
 {
     static std::unique_ptr<Launcher> launcher;
+    PER_GAME(launcher);
     L_Loader().tick();
     launcher = std::make_unique<Launcher>(catalog);
     const CatalogEntry& chosen = launcher->run();

@@ -23,6 +23,7 @@
 
 // Data.
 #include "core/deh_tables.h"
+#include "core/per_game.h"
 #include "core/doomdef.h"
 #include "core/dstrings.h"
 #include "core/sounds.h"
@@ -689,6 +690,7 @@ void P_TouchSpecialThing(mobj_t* special, mobj_t* toucher)
         // (The original games stop here; a patch's own pickup without ID24's
         // fields does nothing, as in Woof.)
         static int warned = -1;
+        PER_GAME(warned);
         if (warned != special->type) {
             warned = special->type;
             I_Printf("P_TouchSpecialThing: thing %d is no pickup this game knows\n", special->type);
@@ -938,5 +940,8 @@ void P_DamageMobj(mobj_t* target, mobj_t* inflictor, mobj_t* source, int damage)
          !(target->flags & target->target->flags & MF_FRIEND)))
         target->flags |= MF_JUSTHIT;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(clipammo, g_maxammo);
 
 } // namespace engine

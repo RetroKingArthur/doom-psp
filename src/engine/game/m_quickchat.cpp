@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/m_quickchat.h"
+#include "core/per_game.h"
 
 #include "launcher/install/installation.h"
 #include "game/d_player.h"
@@ -74,5 +75,8 @@ void M_SaveQuickChat()
     const std::string text = M_QuickChatText();
     M_WriteFile(path().c_str(), text.data(), static_cast<int>(text.size()));
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_read, g_lists);
 
 } // namespace engine

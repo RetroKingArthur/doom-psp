@@ -22,6 +22,7 @@
 //-----------------------------------------------------------------------------
 
 #include "core/deh_misc.h"
+#include "core/per_game.h"
 #include "core/doomdef.h"
 #include "core/d_event.h"
 
@@ -890,5 +891,8 @@ void A_GunFlashTo(player_t* player, pspdef_t* psp)
         P_SetMobjState(player->mo, S_PLAY_ATK2);
     P_SetPsprite(player, ps_flash, static_cast<statenum_t>(arg(psp, 0)));
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(bulletslope);
 
 } // namespace engine

@@ -22,6 +22,7 @@
 
 
 #include "core/doomdef.h"
+#include "core/per_game.h"
 
 #include "core/m_bbox.h"
 
@@ -581,5 +582,12 @@ void R_RenderBSPNode(int bspnum)
     if (R_CheckBBox(bsp->bbox[side ^ 1]))
         R_RenderBSPNode(bsp->children[side ^ 1]);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(backsector, frontsector, ds_p, curline, linedef, sidedef, newend, solidsegs);
+PER_GAME_REMADE([] {
+    std::vector<drawseg_t>(MAXDRAWSEGS).swap(g_drawsegs);
+    drawsegs = g_drawsegs.data();
+});
 
 } // namespace engine

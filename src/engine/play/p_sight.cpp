@@ -21,6 +21,7 @@
 //-----------------------------------------------------------------------------
 
 #include "core/doomdef.h"
+#include "core/per_game.h"
 #include "game/d_perf.h"
 #include "platform/Platform.h"
 
@@ -338,5 +339,8 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2)
     // the head node is the last node output
     return P_CrossBSPNode(P_Level().nodes.size() - 1);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(bottomslope, topslope, sightcounts, sightzstart, t2x, t2y, strace);
 
 } // namespace engine

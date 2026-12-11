@@ -20,6 +20,7 @@
 //-----------------------------------------------------------------------------
 
 #include "game/g_mapinfo.h"
+#include "core/per_game.h"
 
 #include <string>
 #include "game/d_deh.h"
@@ -152,6 +153,7 @@ static const char* HU_OriginalLevelName()
 
     // Maps past the original ones (UMAPINFO, E5M1, MAP33): just the name.
     static std::string beyond;
+    PER_GAME(beyond);
     const bool doom1 = D_Game().gamemode != commercial;
     if (doom1 ? session.gameepisode < 1 || session.gameepisode > 4 || session.gamemap < 1 ||
                     session.gamemap > 9
@@ -183,6 +185,7 @@ static const char* HU_LevelName()
     const MapInfo* info = G_MapInfo(G_Session().gameepisode, G_Session().gamemap);
     if (info && !info->levelName.empty()) {
         static std::string title;
+        PER_GAME(title);
         title.clear();
         if (!info->labelClear) {
             title = info->label.empty() ? G_MapName(G_Session().gameepisode, G_Session().gamemap)
@@ -433,6 +436,7 @@ void drawQuickChat()
 void HU_SendChatMacro(int index)
 {
     static char sent[HU_MAXLINELENGTH + 1];
+    PER_GAME(sent);
     const auto& list = quickChatList();
     if (index < 0 || index >= static_cast<int>(list.size()))
         return;
@@ -536,6 +540,7 @@ void HU_Ticker()
                              chat_dest[i] == HU_BROADCAST)) {
                             // "NAME: " (theirs, once known), else "Green: ".
                             static std::string prefix;
+                            PER_GAME(prefix);
                             const char* name = I_NetPlayerName(i);
                             prefix = name ? std::string(name) + ": " : player_names[i];
                             HUlib_addMessageToSText(&w_message, prefix.c_str(),
@@ -594,10 +599,12 @@ char HU_dequeueChatChar()
 boolean HU_Responder(event_t* ev)
 {
     static char lastmessage[HU_MAXLINELENGTH + 1];
+    PER_GAME(lastmessage);
     const char* macromessage;
     boolean eatkey = false;
     static boolean shiftdown = false;
     static boolean altdown = false;
+    PER_GAME(shiftdown, altdown);
     unsigned char c;
     int i;
     int numplayers;
@@ -606,6 +613,7 @@ boolean HU_Responder(event_t* ev)
                                                 HUSTR_KEYRED};
 
     static int num_nobrainers = 0;
+    PER_GAME(num_nobrainers);
 
     numplayers = 0;
     for (i = 0; i < MAXPLAYERS; i++)
@@ -779,5 +787,11 @@ void HU_DrawPerf(const PerfReport& r)
     // (No sound line: it is always the Media Engine's, and doom.log's perf
     // lines say how busy.)
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_quickChat, g_quickChatItem, always_off, message_on, shiftxform, headsupactive,
+         messageSerial, w_inputbuffer, message_counter, message_dontfuckwithme,
+         message_nottobefuckedwith, plr, head, tail, w_chat, chat_on, hu_font, w_title, chat_dest,
+         chatchars, w_message);
 
 } // namespace engine

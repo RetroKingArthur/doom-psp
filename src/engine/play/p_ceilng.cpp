@@ -20,6 +20,7 @@
 //-----------------------------------------------------------------------------
 
 #include "core/z_zone.h"
+#include "core/per_game.h"
 #include "core/doomdef.h"
 #include "play/p_local.h"
 
@@ -347,5 +348,8 @@ int EV_CeilingCrushStop(line_t* line)
     }
     return rtn;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(activeceilings);
 
 } // namespace engine

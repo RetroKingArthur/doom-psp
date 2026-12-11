@@ -3,6 +3,7 @@
 // UMAPINFO: see g_mapinfo.h.
 //
 #include "game/g_mapinfo.h"
+#include "core/per_game.h"
 
 #include "core/doomstat.h"
 #include "core/info.h"
@@ -477,5 +478,8 @@ void G_ClearUmapinfo()
     g_episodesReplace = false;
     g_loaded = false;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_episodes, g_episodesReplace, g_maps, g_loaded);
 
 } // namespace engine

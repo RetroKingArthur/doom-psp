@@ -7,6 +7,7 @@
 // implementation) define them.
 //
 #include "play/p_level.h"
+#include "core/per_game.h"
 #include "play/p_mbf.h"
 
 #include "core/info_actions.h"
@@ -387,6 +388,7 @@ void A_LineEffect(mobj_t* mo)
     junk.tag = static_cast<short>(mo->state->misc2);
     // As a player with health, so that the line acts for it.
     static player_t player;
+    PER_GAME(player);
     player_t* const oldplayer = mo->player;
     mo->player = &player;
     P_ThingsChanged();
@@ -650,5 +652,8 @@ void A_RemoveFlags(mobj_t* actor)
 {
     changeFlags(actor, static_cast<int>(arg(actor, 0)), static_cast<int>(arg(actor, 1)), false);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_mbfFeatures, g_mbf21, g_options);
 
 } // namespace engine

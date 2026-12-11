@@ -27,6 +27,7 @@
 
 
 #include "core/doomdef.h"
+#include "core/per_game.h"
 #include "core/m_swap.h"
 
 #include "sys/i_system.h"
@@ -745,6 +746,7 @@ static void R_SortVisSprites()
     vissprite_t* ds;
     vissprite_t* best;
     static vissprite_t unsorted; // static: list nodes point at it
+    PER_GAME(unsorted);
     fixed_t bestscale;
 
     count = vissprite_p - vissprites;
@@ -908,5 +910,15 @@ void R_DrawMasked()
     if (!R_View().viewangleoffset)
         R_DrawPlayerSprites();
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(mfloorclip, numsprites, negonearray, mceilingclip, pspritescale, sprtopscreen,
+         pspriteiscale, screenheightarray, spryscale, spritename, spritelights, overflowsprite,
+         vsprsortedhead, sprtemp, maxframe);
+PER_GAME_REMADE([] {
+    std::vector<vissprite_t>(MAXVISSPRITES).swap(g_vissprites);
+    vissprites = g_vissprites.data();
+    vissprite_p = nullptr;
+});
 
 } // namespace engine

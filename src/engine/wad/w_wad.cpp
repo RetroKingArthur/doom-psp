@@ -8,6 +8,7 @@
 //
 
 #include "wad/w_wad.h"
+#include "core/per_game.h"
 
 #include "core/doomtype.h"
 #include "sys/i_system.h"
@@ -393,5 +394,9 @@ void* W_CacheLumpName(const char* name, int tag)
 {
     return W_CacheLumpNum(W_GetNumForName(name), tag);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_hashHeads, g_readStats, g_sourcePaths, g_cache, g_lumps, g_sources, lumpDirectory,
+         numlumps, lumpcache);
 
 } // namespace engine

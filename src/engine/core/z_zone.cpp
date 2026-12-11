@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cstdint>
 #include "core/z_zone.h"
+#include "platform/Platform.h"
 #include "sys/i_system.h"
 #include "core/doomdef.h"
 
@@ -91,7 +92,7 @@ static memblock_t* blockAt(void* base, std::size_t offset)
 //
 int Z_ZoneSize()
 {
-    return mainzone->size;
+    return mainzone ? mainzone->size : 0;
 }
 
 void Z_Init()
@@ -117,6 +118,15 @@ void Z_Init()
 
     block->size = mainzone->size - sizeof(memzone_t);
     g_takeable = block->size;
+}
+
+
+void Z_Shutdown()
+{
+    if (mainzone)
+        platform::system().freeZone(mainzone);
+    mainzone = nullptr;
+    g_takeable = 0;
 }
 
 

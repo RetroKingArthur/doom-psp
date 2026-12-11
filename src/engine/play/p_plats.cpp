@@ -21,6 +21,7 @@
 //-----------------------------------------------------------------------------
 
 #include "sys/i_system.h"
+#include "core/per_game.h"
 #include "core/z_zone.h"
 #include "core/m_random.h"
 
@@ -321,5 +322,8 @@ static void P_RemoveActivePlat(plat_t* plat)
         }
     I_Error("P_RemoveActivePlat: can't find plat!");
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(activeplats);
 
 } // namespace engine

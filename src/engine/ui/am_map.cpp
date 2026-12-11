@@ -25,6 +25,7 @@
 
 
 #include "core/z_zone.h"
+#include "core/per_game.h"
 #include "game/g_demo.h"
 #include "game/g_game.h"
 #include "core/doomdef.h"
@@ -520,6 +521,7 @@ void AM_Stop()
 static void AM_Start()
 {
     static int lastlevel = -1, lastepisode = -1;
+    PER_GAME(lastlevel, lastepisode);
 
     if (!stopped)
         AM_Stop();
@@ -562,6 +564,7 @@ boolean AM_Responder(event_t* ev)
     static int cheatstate = 0;
     static int bigstate = 0;
     static char buffer[20];
+    PER_GAME(cheatstate, bigstate, buffer);
 
     rc = false;
 
@@ -1206,5 +1209,12 @@ void AM_Drawer()
 
     V_MarkRect(f_x, f_y, f_w, f_h);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(leveljuststarted, finit_height, max_w, max_h, min_w, min_h, cheat_amap, markpoints,
+         scale_ftom, scale_mtof, followplayer, ftom_zoommul, markpointnum, mtof_zoommul,
+         automapactive, cheat_amap_seq, max_scale_mtof, min_scale_mtof, fb, f_h, f_w, f_x, f_y, m_h,
+         m_w, m_x, m_y, plr, grid, m_x2, m_y2, max_x, max_y, min_x, min_y, amclock, old_m_h,
+         old_m_w, old_m_x, old_m_y, stopped, cheating, f_oldloc, lightlev, m_paninc, marknums);
 
 } // namespace engine

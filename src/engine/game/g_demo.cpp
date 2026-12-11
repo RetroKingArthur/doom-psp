@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/g_demo.h"
+#include "core/per_game.h"
+#include "game/d_session.h"
 
 #include "core/doomdef.h"
 #include "core/doomstat.h"
@@ -299,6 +301,14 @@ void G_TimeDemo(const char* name)
 =================== 
 */
 
+// The run's end: the program's; with -tolauncher (tests) the game's only.
+[[noreturn]] static void endRun()
+{
+    if (M_CheckParm("-tolauncher"))
+        D_ToLauncher();
+    I_Quit();
+}
+
 boolean G_CheckDemoStatus()
 {
     int endtime;
@@ -312,12 +322,12 @@ boolean G_CheckDemoStatus()
         const int realtics = endtime - starttime;
         I_Printf("timed %i gametics in %i realtics (%.1f fps)\n", G_Session().gametic, realtics,
                  realtics > 0 ? G_Session().gametic * (double)TICRATE / realtics : 0.0);
-        I_Quit();
+        endRun();
     }
 
     if (demoplayback) {
         if (singledemo)
-            I_Quit();
+            endRun();
 
         Z_ChangeTag(demobuffer, PU_CACHE);
         demoplayback = false;
@@ -345,5 +355,9 @@ boolean G_CheckDemoStatus()
 
     return false;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(kexdemo, kexDeadTics, demobuffer, singledemo, timingdemo, defdemoname, demoplayback,
+         demorecording, demo_p, demoend, netdemo, demoname, starttime);
 
 } // namespace engine

@@ -71,6 +71,11 @@ void I_UpdateSoundParams(int handle, int vol, int sep, int pitch);
 //
 
 void I_ShutdownMusic();
+
+// The game is being left: nothing plays any more and its sounds are freed;
+// the audio device runs on, for the launcher.
+void I_UnloadSounds();
+
 // Volume.
 void I_SetMusicVolume(int volume);
 // PAUSE game handling.

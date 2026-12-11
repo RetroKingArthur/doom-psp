@@ -62,6 +62,10 @@ int M_StringWidth(const char* string, int scale = 1);
 // does nothing if menu is already up.
 void M_StartControlPanel();
 
+// Back to the launcher (QUIT GAME): the settings saved, the others of a
+// network game told, then the game is left (game/d_session). Never returns.
+void M_ToLauncher();
+
 // Whether a menu (or a menu message) is up, and whether it is a help or
 // "read this" screen.
 bool M_MenuActive();

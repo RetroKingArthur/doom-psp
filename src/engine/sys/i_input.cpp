@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "sys/i_input.h"
+#include "core/per_game.h"
 
 #include "core/d_event.h"
 #include "game/d_main.h"
@@ -235,6 +236,7 @@ void I_PollInput()
     // Buttons already held as the game starts (the one that picked it in
     // the launcher) wait to be released: not a press on the title screen.
     static bool started = false;
+    PER_GAME(started);
     if (!started) {
         started = true;
         for (int i = 0; i < platform::kPadButtonCount; ++i)
@@ -281,5 +283,8 @@ bool I_EditText(const char* title, char* buffer, int maxLength)
     buffer[maxLength] = '\0';
     return true;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_lastContext, g_stickMenuKey, g_stickHeldTics, g_buttons);
 
 } // namespace engine

@@ -134,6 +134,11 @@ void* PspSystem::allocateZone(std::size_t& size)
     return block;
 }
 
+void PspSystem::freeZone(void* zone)
+{
+    std::free(zone);
+}
+
 std::size_t PspSystem::largestHeapBlock()
 {
     return largestAllocatable(64u * 1024 * 1024);

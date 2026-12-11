@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/d_autotest.h"
+#include "core/per_game.h"
 #include "game/d_cache.h"
 #include "game/d_iwad.h"
 #include "wad/w_wad.h"
@@ -340,6 +341,10 @@ void runCommand(const Command& c)
             ev.type = ev_keyup;
             D_PostEvent(&ev);
         }
+    } else if (c.verb == "launcher") {
+        // QUIT GAME: the game left, back to the launcher.
+        I_Printf("autotest: back to the launcher at frame %d\n", g_frame);
+        M_ToLauncher();
     } else if (c.verb == "quit") {
         // (What the run read from the cache and kept in it: tools/cachetest.sh.)
         const CacheStats& cache = DC_Stats();
@@ -423,5 +428,9 @@ void AT_Frame()
         runCommand(it->second);
     ++g_frame;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_countTics, g_waitLevel, g_waitPlayers, g_captureDisplay, g_pad, g_frame, g_typed,
+         g_active, g_script, g_tapped, g_lastTic);
 
 } // namespace engine

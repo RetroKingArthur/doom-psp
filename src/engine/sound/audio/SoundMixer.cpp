@@ -129,6 +129,12 @@ void SoundMixer::stop(int handle)
         v->data = nullptr;
 }
 
+void SoundMixer::stopAll()
+{
+    for (Voice& v : voices_)
+        v.data = nullptr;
+}
+
 bool SoundMixer::isPlaying(int handle) const
 {
     return find(handle) != nullptr;

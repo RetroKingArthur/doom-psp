@@ -34,6 +34,7 @@
 
 
 #include "core/doomdef.h"
+#include "core/per_game.h"
 
 #include "launcher/install/installation.h"
 #include "core/z_zone.h"
@@ -507,5 +508,8 @@ void M_ScreenShot()
     M_ScreenShotTo(lbmname);
     players[G_Session().consoleplayer].message = "screen shot";
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(defaultfile, defaultsFound, savedDefaults, defaultsMissing, usejoystick, usemouse);
 
 } // namespace engine

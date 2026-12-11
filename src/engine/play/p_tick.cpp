@@ -22,6 +22,7 @@
 //-----------------------------------------------------------------------------
 
 #include "core/z_zone.h"
+#include "core/per_game.h"
 #include "game/g_demo.h"
 #include "play/p_local.h"
 #include "play/p_scroll.h"
@@ -262,5 +263,8 @@ void P_Ticker()
     // for par times
     P_EditLevelState().leveltime++;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(thinker_internal::g_thinkercap, g_thingsGeneration);
 
 } // namespace engine

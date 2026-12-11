@@ -22,6 +22,7 @@
 
 
 #include "core/z_zone.h"
+#include "core/per_game.h"
 #include "sys/i_video.h"
 #include "render/v_video.h"
 #include "core/m_random.h"
@@ -247,5 +248,8 @@ int wipe_ScreenWipe(int wipeno, int x, int y, int width, int height, int ticks)
 
     return !go;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(wipe_scr_end, wipe_scr_start, y, go, wipe_scr);
 
 } // namespace engine

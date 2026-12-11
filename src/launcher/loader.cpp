@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "launcher/loader.h"
+#include "core/per_game.h"
 
 #include "core/doomdef.h"
 #include "platform/Platform.h"
@@ -47,6 +48,7 @@ void firePalette(byte* palette)
 Loader& L_Loader()
 {
     static Loader loader;
+    PER_GAME(loader);
     return loader;
 }
 

@@ -4,6 +4,7 @@
 // extensions, such as widgets and minimaps, left out).
 
 #include "ui/st_sbardef.h"
+#include "core/per_game.h"
 
 #include "core/d_items.h"
 #include "core/doomdef.h"
@@ -802,5 +803,8 @@ bool SB_DrawFullscreen(const player_t* player)
         }
     return false;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_bars, g_fonts, g_active);
 
 } // namespace engine

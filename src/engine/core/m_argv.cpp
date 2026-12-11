@@ -20,6 +20,7 @@
 //-----------------------------------------------------------------------------
 
 #include "core/m_argv.h"
+#include "core/per_game.h"
 
 #include <cerrno>
 #include <climits>
@@ -84,5 +85,8 @@ int M_ParmInt(const char* check, int fallback)
         return value;
     return fallback;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_argc, g_argv);
 
 } // namespace engine

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/d_synclog.h"
+#include "core/per_game.h"
 
 #include "core/doomdef.h"
 #include "game/m_misc.h"
@@ -205,5 +206,8 @@ bool SL_NeedsSoftwareFrames()
 {
     return !g_logPath.empty() || g_dumpFrameTic >= 0;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_dumpFrameTic, g_roundTripTic, g_log, g_logPath);
 
 } // namespace engine

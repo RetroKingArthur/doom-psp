@@ -2,6 +2,7 @@
 //
 // The cache on the Memory Stick (d_cache.h).
 #include "game/d_cache.h"
+#include "core/per_game.h"
 
 #include "launcher/install/installation.h"
 #include "game/m_settings.h"
@@ -254,6 +255,7 @@ std::vector<std::pair<std::string, std::string>> g_used; // (name, label)
 void sweep(std::vector<Entry>& order)
 {
     static bool swept = false;
+    PER_GAME(swept);
     if (swept)
         return;
     swept = true;
@@ -381,6 +383,7 @@ std::uint64_t DC_GameKey()
     // (Made once a run: the files do not change while the game runs.)
     static std::uint64_t key = 0;
     static int lumps = -1;
+    PER_GAME(key, lumps);
     if (lumps == W_NumLumps())
         return key;
     std::uint64_t h = kFnvBasis;
@@ -630,7 +633,7 @@ bool CacheWriter::open(std::uint64_t key, const char* kind, std::string label, b
 // raised).
 static bool digestsLogged()
 {
-    static const bool logged = M_CheckParm("-cachedigest") != 0;
+    const bool logged = M_CheckParm("-cachedigest") != 0;
     return logged;
 }
 
@@ -879,5 +882,8 @@ const CacheStats& DC_Stats()
 {
     return g_stats;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_background, g_game, g_used, g_stats);
 
 } // namespace engine

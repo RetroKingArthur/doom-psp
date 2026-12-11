@@ -25,6 +25,7 @@
 #include <cstdlib>
 
 #include "game/g_mapinfo.h"
+#include "core/per_game.h"
 
 #include <algorithm>
 #include <vector>
@@ -299,6 +300,7 @@ static bool lookForMonsters(mobj_t* actor, bool allaround)
     static std::vector<mobj_t*> sides[2]; // [0] not friends, [1] friends
     static unsigned madeFor = 0;
     static int madeAt = -1;
+    PER_GAME(sides, madeFor, madeAt);
     if (madeFor != P_ThingsGeneration() || madeAt != P_LevelState().leveltime) {
         sides[0].clear();
         sides[1].clear();
@@ -2155,6 +2157,7 @@ void A_BrainSpit(mobj_t* mo)
     mobj_t* newmobj;
 
     static int easy = 0;
+    PER_GAME(easy);
 
     easy ^= 1;
     if (G_Session().gameskill <= sk_easy && (!easy))
@@ -2252,5 +2255,10 @@ void A_PlayerScream(mobj_t* mo)
 
     S_StartSound(mo, sound);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(vileobj, g_dropoffDx, g_dropoffDy, soundtarget, braintargets, g_dropoffBox, g_healRadius,
+         braintargeton, g_dropoffFloor, g_seekAllAround, numbraintargets, g_seeker, viletryx,
+         viletryy, corpsehit);
 
 } // namespace engine

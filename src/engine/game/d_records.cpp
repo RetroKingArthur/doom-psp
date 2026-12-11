@@ -2,6 +2,7 @@
 //
 // The levels finished at each skill (d_records.h).
 #include "game/d_records.h"
+#include "core/per_game.h"
 
 #include "launcher/install/installation.h"
 #include "game/d_cache.h"
@@ -87,5 +88,8 @@ void DR_Finished(int skill, const std::string& map)
     I_Printf("records: %s finished at skill %d%s\n", map.c_str(), skill + 1,
              ok ? "" : " (could not be kept)");
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_game);
 
 } // namespace engine

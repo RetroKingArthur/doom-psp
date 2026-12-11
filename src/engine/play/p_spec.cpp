@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "core/doomdef.h"
+#include "core/per_game.h"
 #include "core/doomstat.h"
 
 #include "sys/i_system.h"
@@ -1571,5 +1572,9 @@ void P_SpawnSpecials()
     // UNUSED: no horizonal sliders.
     //	P_InitSlidingDoorFrames();
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(spec_internal::bossAction, levelTimer, levelTimeCount, linespeciallist, numlinespecials,
+         anims, g_anims, animdefs, lastanim);
 
 } // namespace engine

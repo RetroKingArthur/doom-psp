@@ -654,6 +654,8 @@ public:
 
     // Main heap block for the zone allocator. Returns the size obtained.
     virtual void* allocateZone(std::size_t& size) = 0;
+    // Gives it back (the game is left).
+    virtual void freeZone(void* zone) = 0;
 
     // The largest block the heap could give now (0: not known). For the
     // log, where something big does not fit.
@@ -684,8 +686,9 @@ public:
     // Normal termination. Never returns.
     [[noreturn]] virtual void exit() = 0;
 
-    // Starts the game again from scratch (used to enter a network game,
-    // which the engine sets up at startup). Never returns.
+    // Starts the program again from scratch: the way back to the launcher
+    // when the memory is too broken up for another game (game/d_session).
+    // Never returns.
     [[noreturn]] virtual void restart() = 0;
 
     // Runs `job` while the program goes on: on a thread of its own where

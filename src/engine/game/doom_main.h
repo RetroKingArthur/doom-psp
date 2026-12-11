@@ -7,6 +7,7 @@
 
 namespace engine {
 
-int run(int argc, char** argv);
+// Never returns. `nextArguments` (tests): see D_PlayGames.
+int run(int argc, char** argv, bool (*nextArguments)(int&, char**&) = nullptr);
 
 } // namespace engine

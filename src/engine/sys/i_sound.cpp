@@ -4,6 +4,7 @@
 // portable mixer and music player, which are streamed by platform::Audio.
 //
 #include "sys/i_sound.h"
+#include "core/per_game.h"
 
 #include "sound/audio/MusicPlayer.h"
 #include "sound/audio/SoundLump.h"
@@ -124,6 +125,17 @@ void I_ShutdownSound()
         platform::audio().stop();
         g_audioRunning = false;
     }
+}
+
+void I_UnloadSounds()
+{
+    {
+        platform::AudioLock lock(platform::audio());
+        g_music.unload();
+        g_music.setInstrumentBank(nullptr, 0);
+        g_mixer.stopAll();
+    }
+    // (Freed with the game's variables: nothing reads them now.)
 }
 
 void I_SetChannels() {}
@@ -310,5 +322,8 @@ void I_StopLauncherAudio()
         g_mixer.stop(handle);
     g_launcherVoices.clear();
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_converted, g_sampleLoaded, g_launcherVoices, g_samples);
 
 } // namespace engine

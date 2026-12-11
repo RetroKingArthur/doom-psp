@@ -40,6 +40,7 @@ public:
     // Returns a non-zero handle identifying the voice.
     int start(int soundId, const SoundSample& sample, int volume, int separation, int pitch);
     void stop(int handle);
+    void stopAll();
     bool isPlaying(int handle) const;
     void update(int handle, int volume, int separation, int pitch);
 

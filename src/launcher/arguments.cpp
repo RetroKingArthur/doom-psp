@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "launcher/arguments.h"
+#include "core/per_game.h"
 
 #include "core/m_argv.h"
 #include "game/m_misc.h"
@@ -156,5 +157,8 @@ void L_AddArguments(const std::vector<std::string>& args)
         line += " " + arg;
     I_Printf("launcher: arguments:%s\n", line.c_str());
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_argStorage, g_argv);
 
 } // namespace engine

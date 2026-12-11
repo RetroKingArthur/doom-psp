@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <cstdint>
 #include "core/doomdef.h"
+#include "core/per_game.h"
 
 #include "sys/i_system.h"
 #include "core/z_zone.h"
@@ -784,5 +785,8 @@ void R_DrawViewBorder()
     // ?
     V_MarkRect(0, 0, SCREENWIDTH, SCREENHEIGHT - SBARHEIGHT);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_bloodTables, translationtables, dc, span, fuzzpos, ylookup, columnofs);
 
 } // namespace engine

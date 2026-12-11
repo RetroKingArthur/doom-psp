@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "platform/Platform.h"
+#include "core/per_game.h"
 #include "game/g_demo.h"
 #include "game/d_autotest.h"
 #include "game/d_synclog.h"
@@ -209,6 +210,7 @@ static bool displayUnchanged()
     static Key last{};
     static bool valid = false;
     static int skipped = 0;
+    PER_GAME(last, valid, skipped);
 
     const Key key = {
         G_Session().gamestate,
@@ -252,6 +254,8 @@ static void D_Display()
     static boolean fullscreen = false;
     static int oldgamestate = -1; // gamestate_t or -1
     static int borderdrawcount;
+    PER_GAME(viewactivestate, menuactivestate, inhelpscreensstate, fullscreen, oldgamestate,
+             borderdrawcount);
     int nowtime;
     int tics;
     int wipestart;
@@ -444,6 +448,7 @@ static void D_DrawCrosshair()
     // The game's palette's nearest (worked out once a colour).
     static int nearest[kCrosshairChoices] = {-1, -1, -1, -1, -1, -1};
     static int black = -1;
+    PER_GAME(nearest, black);
     const byte* playpal = W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE);
     auto closest = [playpal](const Rgb& c) {
         int best = 0, bestDist = 1 << 30;
@@ -629,7 +634,7 @@ void D_LoadDemoLoop()
 bool D_TitleDemos()
 {
     constexpr int kDemoZone = 20 * 1024 * 1024;
-    static const bool play = Z_ZoneSize() >= kDemoZone;
+    const bool play = Z_ZoneSize() >= kDemoZone;
     return play;
 }
 
@@ -649,6 +654,7 @@ bool D_AdvanceDemoLoop()
         return true;
     }
     static std::string page;
+    PER_GAME(page);
     page = entry.lump;
     pagename = page.c_str();
     pagetic = entry.tics;
@@ -965,6 +971,7 @@ void D_DoomMain()
     // the emulator has free (a real PSP-1000-sized one's zone: 13312 KiB).
     if (M_CheckParm("-psp1000")) {
         static std::vector<char> held;
+        PER_GAME(held);
         held.resize(std::size_t{28} * 1024 * 1024 + std::size_t{4480} * 1024);
         I_Printf("Z_Init: %zu KiB held, as a real PSP-1000\n", held.size() / 1024);
     }
@@ -977,6 +984,7 @@ void D_DoomMain()
     // the zone, against 16 MB).
     if (const int reserve = M_ParmInt("-reserve", 0); reserve > 0) {
         static std::vector<char> reserved;
+        PER_GAME(reserved);
         reserved.resize(static_cast<std::size_t>(reserve) * 1024);
         I_Printf("Z_Init: %d KiB of the heap reserved\n", reserve);
     }
@@ -1150,5 +1158,9 @@ void D_DoomMain()
 
     D_DoomLoop(); // never returns
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_demoLoop, g_demoLoopAt, g_demoLoopWipe, eventqueue, demosequence, g_inputEvents,
+         g_fileArguments, g_loadedPatches, advancedemoPending, title, pagetic, pagename, wadfiles);
 
 } // namespace engine

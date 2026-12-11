@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "core/z_zone.h"
+#include "core/per_game.h"
 #include "wad/w_wad.h"
 #include "sys/i_system.h"
 #include "core/doomdef.h"
@@ -666,5 +667,8 @@ boolean P_UseSpecialLine(mobj_t* thing, line_t* line, int side)
 
     return true;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(buttonlist, switchlist, numswitches, alphSwitchList);
 
 } // namespace engine

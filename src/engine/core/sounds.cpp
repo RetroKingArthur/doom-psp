@@ -23,6 +23,7 @@
 
 
 #include "core/doomtype.h"
+#include "core/per_game.h"
 #include "core/sounds.h"
 
 #include <cstdio>
@@ -193,6 +194,7 @@ void DEH_GrowSounds(int count)
     static const char* const kDog[] = {"dgsit", "dgatk", "dgact", "dgdth", "dgpain"};
     static std::vector<std::string> extra = [] {
         std::vector<std::string> v;
+        PER_GAME(extra);
         for (int i = 0; i < 200; ++i) {
             char n[8];
             std::snprintf(n, sizeof(n), "fre%03d", i);
@@ -212,5 +214,14 @@ void DEH_GrowSounds(int count)
     S_sfx = g_sfx.data();
     numsfx = count;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_sfx, S_music);
+static void originalSounds()
+{
+    S_sfx = linked().data();
+    numsfx = NUMSFX;
+}
+PER_GAME_REMADE(&originalSounds);
 
 } // namespace engine
