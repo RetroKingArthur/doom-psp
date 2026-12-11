@@ -7,6 +7,7 @@
 // third_party/psp-me-core (MIT, mcidclan). me-core.h defines the Media
 // Engine's start-up handler, so it is included in this file only.
 #include <me-core.h>
+#include <kernel/kcall.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -309,6 +310,42 @@ bool start(platform::AudioSource& source, const char*& error)
     return false;
 }
 
+namespace {
+
+// In kernel mode (through the kernel bridge): meLibReset copies the Media
+// Engine's code back to its own memory and lets it out of reset.
+int resetInKernel()
+{
+    meLibReset();
+    return 0;
+}
+
+} // namespace
+
+bool restart(const char*& error)
+{
+    volatile Shared* s = shared();
+    // Held in reset since the console slept: whatever it was doing is gone,
+    // the lock included (it may have held it when it stopped).
+    s->alive = 0;
+    s->want[kMediaEngine] = 0;
+    s->requestSeq = g_requested;
+    s->doneSeq = g_requested;
+    s->stage = 0;
+    meLibSync();
+    if (kcall(resetInKernel, 0) < 0) {
+        error = "the kernel bridge refused";
+        return false;
+    }
+    for (int waited = 0; waited < 500; ++waited) {
+        if (s->alive)
+            return true;
+        sceKernelDelayThread(1000);
+    }
+    error = "it did not respond";
+    return false;
+}
+
 void request(int index)
 {
     volatile Shared* s = shared();
@@ -373,6 +410,19 @@ void describe(char* text, std::size_t size)
 }
 
 } // namespace psp::mediaengine
+
+// The system's sleep event, in kernel mode on the main CPU (the Media
+// Engine's own event handler, which psp-me-core's replaces; see
+// KernelCall.c): hold the Media Engine in reset, so it is not left running
+// whatever its wiped memory holds when the console wakes. It stays in reset
+// until restart() (psp-me-core's own wake hook does nothing). It runs with
+// the system's $gp, so it reads no globals of ours: 0x14 is psp-me-core's
+// SC_HW_RESET, written as it stands.
+extern "C" __attribute__((noinline, aligned(4))) void meLibOnSleep()
+{
+    HW_SYS_RESET_ENABLE = 0x14;
+    meLibSync();
+}
 
 // Entry point on the Media Engine (called by psp-me-core's handler).
 void meLibOnProcess()

@@ -52,6 +52,7 @@ private:
     static int threadEntry(SceSize args, void* argp);
     void threadLoop();
     void renderLocally(std::int16_t* block);
+    bool restartMediaEngine();                // after the console slept (true: it is back)
     void stopMediaEngine(const char* reason); // taken for dead: no audio from then on
 
     platform::AudioSource* source_ = nullptr;
@@ -67,8 +68,9 @@ private:
     bool useMediaEngine_ = false;
     bool mainCpuMixing_ = false; // -nomediaengine (emulators) only
     std::atomic<bool> mediaEngineActive_{false};
-    int lockDepth_ = 0;        // engine-side nesting (under mutex_)
-    bool holdsMeLock_ = false; // this side holds the lock shared with the Media Engine
+    bool mediaEngineStarted_ = false; // came up at start (restarted after sleep)
+    int lockDepth_ = 0;               // engine-side nesting (under mutex_)
+    bool holdsMeLock_ = false;        // this side holds the lock shared with the Media Engine
 
     // Diagnostics for late blocks (read by the audio thread without the
     // lock; approximate is enough): who on this side took the Media Engine

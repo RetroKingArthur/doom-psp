@@ -2,6 +2,7 @@
 #include "PspAudio.h"
 
 #include "PspMediaEngine.h"
+#include "PspSystem.h"
 
 #include <psputils.h>
 
@@ -88,6 +89,7 @@ bool PspAudio::start(platform::AudioSource& source, int sampleRate)
             return false;
         }
         mediaEngineActive_ = true;
+        mediaEngineStarted_ = true;
         log("audio: mixing on the Media Engine\n");
     } else {
         mainCpuMixing_ = true;
@@ -166,6 +168,30 @@ void PspAudio::unlock()
     }
     if (mutexCreated_)
         sceKernelUnlockLwMutex(&mutex_, 1);
+}
+
+// After the console slept: the Media Engine lost its code (see
+// mediaengine::restart). Under the mutex, so no engine-side lock is in
+// progress while it comes back (one waiting on the lost lock gives up
+// after kMediaEngineLockTimeoutMicros, then this goes ahead).
+bool PspAudio::restartMediaEngine()
+{
+    if (mutexCreated_)
+        sceKernelLockLwMutex(&mutex_, 1, nullptr);
+    const char* error = nullptr;
+    const bool ok = mediaengine::restart(error);
+    mediaEngineActive_ = ok;
+    if (mutexCreated_)
+        sceKernelUnlockLwMutex(&mutex_, 1);
+    char line[160];
+    if (ok)
+        std::snprintf(line, sizeof(line), "audio: the Media Engine restarted after sleep\n");
+    else
+        std::snprintf(line, sizeof(line),
+                      "audio: the Media Engine did not restart after sleep (%s): no audio\n",
+                      error);
+    log(line);
+    return ok;
 }
 
 void PspAudio::stopMediaEngine(const char* reason)
@@ -258,11 +284,22 @@ void PspAudio::threadLoop()
     int current = 0;
     bool pending = false;
     int blocks = 0;
+    unsigned resumes = PspSystem::resumeGeneration();
     if (mediaEngineActive_) {
         mediaengine::request(0);
         pending = true;
     }
     while (running_) {
+        if (resumes != PspSystem::resumeGeneration()) {
+            resumes = PspSystem::resumeGeneration();
+            if (mediaEngineStarted_ && restartMediaEngine()) {
+                current = 0;
+                mediaengine::request(0);
+                pending = true;
+            } else {
+                pending = false;
+            }
+        }
         if (mainCpuMixing_) {
             renderLocally(g_blocks[current]);
             sceAudioOutputPannedBlocking(channel_, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX,
