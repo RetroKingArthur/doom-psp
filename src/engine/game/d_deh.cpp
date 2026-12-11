@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <string>
 #include <strings.h>
 #include <vector>
@@ -157,8 +158,7 @@ private:
     // A section's "Field = value" lines, up to a blank line. Calls
     // `field(name, value)`; a line that is not one ends the section (it is
     // read again as the next header).
-    template <typename F>
-    void fields(F field)
+    void fields(const std::function<void(const std::string&, const std::string&)>& field)
     {
         for (;;) {
             const std::size_t mark = pos_;
@@ -251,63 +251,71 @@ private:
         skipFields();
     }
 
-    // A field's value, as its table says it is written, given to its
-    // setter on what `edited()` gives (looked up once the value is known:
-    // a number may grow the tables).
-    template <typename T, typename Edited>
-    void apply(const Field<T>& field, const std::string& value, Edited edited)
+    // A field's value as its setter takes it; false (said) if it cannot be.
+    bool read(Takes takes, List<NamedFlag> flags, List<NamedFlag> moreFlags,
+              const std::string& value, long& v)
+    {
+        if (takes == Takes::Flags) {
+            v = flagsOf(value, flags, moreFlags);
+            return true;
+        }
+        if (!parseInt(value, v)) {
+            warn("not a number: " + value);
+            return false;
+        }
+        if (takes == Takes::Number)
+            return true;
+        if (v < 0 || v >= kMaxIndex) {
+            warn((takes == Takes::Frame   ? "no frame "
+                  : takes == Takes::Thing ? "no thing "
+                                          : "no sprite ") +
+                 value);
+            return false;
+        }
+        if (takes == Takes::Frame)
+            v = frameIndex(v);
+        else if (takes == Takes::Thing)
+            v = v == 0 ? -1 : thingNumber(v) - 1;
+        else if (v >= numsprnames)
+            DEH_GrowSprites(static_cast<int>(v + 1));
+        return true;
+    }
+
+    // In none of the standards' tables.
+    void unknownField(const char* kind, const std::string& name, const std::string& value)
     {
         long v = 0;
-        switch (field.takes) {
-        case Takes::Text:
-            if (field.setText) {
-                decltype(auto) what = edited();
-                field.setText(what, value, *this);
-            }
-            return;
-        case Takes::Flags:
-            v = flagsOf(value, field.flags, field.moreFlags);
-            break;
-        default:
-            if (!parseInt(value, v))
-                return warn("not a number: " + value);
-            break;
-        }
-        const bool inRange = v >= 0 && v < kMaxIndex;
-        if (field.takes == Takes::Frame) {
-            if (!inRange)
-                return warn("no frame " + value);
-            v = frameIndex(v);
-        } else if (field.takes == Takes::Thing) {
-            if (!inRange)
-                return warn("no thing " + value);
-            v = v == 0 ? -1 : thingNumber(v) - 1;
-        } else if (field.takes == Takes::Sprite) {
-            if (!inRange)
-                return warn("no sprite " + value);
-            if (v >= numsprnames)
-                DEH_GrowSprites(static_cast<int>(v + 1));
-        }
-        if (field.set) {
-            decltype(auto) what = edited();
-            field.set(what, v);
-        }
+        if (!parseInt(value, v))
+            return warn("not a number: " + value);
+        warn(std::string(kind) + " field '" + name + "' is not supported");
     }
 
     // A section of `kind` (for the warnings): its fields looked up in the
-    // standards' tables (`table`: which of a standard's).
+    // standards' tables (`table`: which of a standard's), each value given
+    // to its setter on what `edited()` gives (looked up once the value is
+    // known: a number may grow the tables).
     template <typename T, typename Edited>
     void fieldsOf(const char* kind, List<Field<T>> Standard::* table, Edited edited)
     {
         fields([&](const std::string& name, const std::string& value) {
+            const Field<T>* field = nullptr;
             for (const Standard* standard : kStandards)
-                for (const Field<T>& field : standard->*table)
-                    if (name == field.name)
-                        return apply(field, value, edited);
+                for (const Field<T>& f : standard->*table)
+                    if (!field && name == f.name)
+                        field = &f;
+            if (!field)
+                return unknownField(kind, name, value);
             long v = 0;
-            if (!parseInt(value, v))
-                return warn("not a number: " + value);
-            warn(std::string(kind) + " field '" + name + "' is not supported");
+            const bool text = field->takes == Takes::Text;
+            if (!text && !read(field->takes, field->flags, field->moreFlags, value, v))
+                return;
+            if (text && field->setText) {
+                decltype(auto) what = edited();
+                field->setText(what, value, *this);
+            } else if (field->set) {
+                decltype(auto) what = edited();
+                field->set(what, v);
+            }
         });
     }
 
@@ -599,8 +607,7 @@ private:
 
     // A BEX section's lines, up to the next [section] or the end. Blank
     // lines and comments are skipped.
-    template <typename F>
-    void bexLines(F handle)
+    void bexLines(const std::function<void(const std::string&)>& handle)
     {
         for (;;) {
             const std::size_t mark = pos_;
