@@ -45,14 +45,11 @@ public:
     void setLogging(bool on) override { logging_ = on; }
     [[noreturn]] void fatalError(const char* message) override;
     [[noreturn]] void exit() override;
-    [[noreturn]] void restart() override;
     void startBackground(const std::function<void()>& job) override;
     void finishBackground() override;
     bool startAnimation(void (*frame)(), int periodMs) override;
     void stopAnimation() override;
 
-    // Path of the running EBOOT (argv[0]), for restart().
-    void setExecutablePath(const char* path) { executablePath_ = path ? path : ""; }
     void log(const char* message) override;
     void flushLog() override;
 
@@ -72,7 +69,7 @@ private:
     std::unique_ptr<platform::File> logFile_;
     platform::FileSystem* logFiles_ = nullptr;
     std::string logFolder_;
-    std::string logPath_;    // (restart writes there after the file is closed)
+    std::string logPath_;
     bool logOpened_ = false; // (tried: once a run)
     bool logging_ = true;    // doom.log written (SETTINGS: LOGGING)
     // Messages not yet written to logFile_ (see flushLog); logged from
@@ -80,7 +77,6 @@ private:
     std::string logPending_;
     SceLwMutexWorkarea logMutex_{};
     bool logMutexCreated_ = false;
-    std::string executablePath_;
     // startBackground's: its thread (-1: none) and job.
     SceUID backgroundThread_ = -1;
     std::function<void()> backgroundJob_;

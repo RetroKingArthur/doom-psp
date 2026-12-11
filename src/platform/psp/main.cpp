@@ -36,7 +36,6 @@ int main(int argc, char** argv)
     static psp::PspSaveStorage saveStorage;
     static psp::PspNetwork network;
 
-    system.setExecutablePath(argc > 0 ? argv[0] : nullptr);
     system.boot();
     input.init();
     // The log (doom.log; the timings too, with SHOW FPS) in DEBUG/, made

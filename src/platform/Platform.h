@@ -633,9 +633,8 @@ public:
         return 0;
     }
 
-    // Takes the connection down and unloads what bringing it up loaded,
-    // before the program starts again (the PSP's system cannot start one
-    // with the network up). Its sockets are closed first.
+    // Takes the connection down and unloads what bringing it up loaded (the
+    // game is left, or ONLINE in the launcher). Its sockets are closed first.
     virtual void disconnect() {}
 };
 
@@ -686,17 +685,12 @@ public:
     // Normal termination. Never returns.
     [[noreturn]] virtual void exit() = 0;
 
-    // Starts the program again from scratch: the way back to the launcher
-    // when the memory is too broken up for another game (game/d_session).
-    // Never returns.
-    [[noreturn]] virtual void restart() = 0;
-
     // Runs `job` while the program goes on: on a thread of its own where
     // the backend has threads (the PSP: above the game's priority, as a job
     // that mostly waits on the Memory Stick takes little of its time). One
     // at a time: a second waits for the first to end. Elsewhere, at once.
     virtual void startBackground(const std::function<void()>& job) { job(); }
-    // Waits for the job started (if any) to end. exit() and restart() wait
+    // Waits for the job started (if any) to end. exit() waits
     // for it too.
     virtual void finishBackground() {}
 

@@ -130,4 +130,4 @@ Each section is a pull request; its lines are its commits.
 
 - QUIT GAME goes back to the launcher without the PSP starting the program again: the game is unloaded (PER_GAME), the next one loaded
 - The next game's memory: sized from two free pieces, cleared before each game
-- The program starts again only after a network game, or when too little memory is left in one piece
+- The old way is gone: the program never starts again by itself, after a network game neither, nor when little memory is left
