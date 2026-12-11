@@ -58,6 +58,17 @@ struct memzone_t
 
 static memzone_t* mainzone;
 
+// What Z_FreeMemory answers: the bytes of every free or purgeable block,
+// kept up to date as blocks change, so asking is instant. (Walking the
+// blocks each time cost the hardware renderer ~80 ms an image on the PSP
+// with a big mod: 22 s a level for Crispy n Brutal's sprites.)
+static int g_takeable = 0;
+
+static bool takeable(const memblock_t* b)
+{
+    return !b->user || b->tag >= PU_PURGELEVEL;
+}
+
 // Each block is a memblock_t header immediately followed by its data.
 static memblock_t* blockOf(void* data)
 {
@@ -105,6 +116,7 @@ void Z_Init()
     block->user = nullptr;
 
     block->size = mainzone->size - sizeof(memzone_t);
+    g_takeable = block->size;
 }
 
 
@@ -128,6 +140,9 @@ void Z_Free(void* ptr)
         // clear the user's mark
         *block->user = nullptr;
     }
+
+    if (!takeable(block))
+        g_takeable += block->size;
 
     // mark as free
     block->user = nullptr;
@@ -163,11 +178,7 @@ void Z_Free(void* ptr)
 
 int Z_FreeMemory()
 {
-    int free = 0;
-    for (memblock_t* b = mainzone->blocklist.next; b != &mainzone->blocklist; b = b->next)
-        if (!b->user || b->tag >= PU_PURGELEVEL)
-            free += b->size;
-    return free;
+    return g_takeable;
 }
 
 // What the zone holds, in the log (a failed allocation): KiB kept for
@@ -292,6 +303,9 @@ void* Z_Malloc(int size, int tag, void* user)
         base->user = reinterpret_cast<void**>(2);
     }
     base->tag = tag;
+    // (A free block until now, counted; a purgeable one still is.)
+    if (!takeable(base))
+        g_takeable -= base->size;
 
     // next allocation will start looking here
     mainzone->rover = base->next;
@@ -329,9 +343,15 @@ void Z_FreeTags(int lowtag, int hightag)
 void Z_CheckHeap()
 {
     memblock_t* block;
+    int counted = 0;
 
     for (block = mainzone->blocklist.next;; block = block->next) {
+        if (takeable(block))
+            counted += block->size;
         if (block->next == &mainzone->blocklist) {
+            if (counted != g_takeable)
+                I_Error("Z_CheckHeap: %d bytes free or purgeable, Z_FreeMemory says %d\n", counted,
+                        g_takeable);
             // all blocks have been hit
             break;
         }
@@ -363,7 +383,10 @@ void Z_ChangeTag2(void* ptr, int tag)
     if (tag >= PU_PURGELEVEL && reinterpret_cast<std::uintptr_t>(block->user) < 0x100)
         I_Error("Z_ChangeTag: an owner is required for purgable blocks");
 
+    const bool was = takeable(block);
     block->tag = tag;
+    if (was != takeable(block))
+        g_takeable += was ? -block->size : block->size;
 }
 
 } // namespace engine
