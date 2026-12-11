@@ -1,0 +1,1069 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "render/hw/hw_scene.h"
+
+#include "render/hw/hw_geometry.h"
+#include "render/hw/hw_images.h"
+#include "render/hw/hw_key.h"
+#include "render/hw/hw_sky.h"
+#include "core/doomstat.h"
+#include "core/m_bbox.h"
+#include "core/z_zone.h"
+#include "game/d_perf.h"
+#include "play/p_play.h"
+#include "render/r_boom.h"
+#include "render/r_draw.h"
+#include "render/r_internal.h"
+#include "render/r_interp.h"
+#include "wad/w_wad.h"
+
+#include <array>
+#include <climits>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <unordered_map>
+#include <vector>
+
+namespace engine::hw {
+
+Frame g_frame;
+
+namespace {
+
+// Receives the scene in NoDraw mode.
+class NullRenderer3D final : public platform::Renderer3D
+{
+public:
+    void beginScene(const platform::Camera3D&, int) override {}
+    void setRemap(const std::uint8_t*) override {}
+    void drawBackground(const Texture3D&, float, float, float, float, bool, int) override {}
+    void drawPolygon(const Texture3D&, Blend3D, const Vertex3D*, int) override {}
+    void endScene() override {}
+    void textureWritten(const Texture3D&, bool) override {}
+};
+NullRenderer3D g_nullRenderer;
+
+// PlainFloors: one flat colour.
+alignas(64) byte g_plainPixels[16 * 16];
+bool g_plainWritten = false;
+
+// The palette remap drawing with a colormap other than the usual one (an
+// ID24 tint, Boom's 242 for the view): its brightest row. (The hardware
+// darkens by the vertex colours, so a tint's darker rows are only
+// approximated: dark colours stay dark, without the tint's own shading.)
+// The fixed colormap (light amp, invulnerability) comes first.
+const byte* colormapRemap(const lighttable_t* colormap)
+{
+    if (g_frame.fixedRemap)
+        return g_frame.fixedRemap;
+    return colormap == R_Data().colormaps ? nullptr : colormap;
+}
+
+// The colour a colormap fades to as it darkens (0xBBGGRR; 0 when it fades
+// to black, as Doom's own does). Fog and water colormaps fade to a colour:
+// the hardware darkens by the vertex colours, so a second pass adds this
+// colour in proportion to the darkness (Blend3D::Fog), which a colormap
+// made by fading each colour towards it matches.
+std::uint32_t fadeColor(const lighttable_t* colormap)
+{
+    if (!colormap || colormap == R_Data().colormaps)
+        return 0;
+    static std::unordered_map<const lighttable_t*, std::uint32_t> fades;
+    const auto found = fades.find(colormap);
+    if (found != fades.end())
+        return found->second;
+    const auto* pal = W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE);
+    // The darkest row's average colour.
+    int sum[3] = {};
+    for (int i = 0; i < 256; ++i)
+        for (int c = 0; c < 3; ++c)
+            sum[c] += pal[colormap[(NUMCOLORMAPS - 1) * 256 + i] * 3 + c];
+    const std::uint32_t r = sum[0] / 256;
+    const std::uint32_t g = sum[1] / 256;
+    const std::uint32_t b = sum[2] / 256;
+    // Nearly black: the vertex colours alone are right.
+    const std::uint32_t fade = r + g + b < 24 ? 0 : (b << 16 | g << 8 | r);
+    fades.emplace(colormap, fade);
+    return fade;
+}
+
+// The fog pass's colour at a vertex lit `color` (grey): the fade colour,
+// as much as the vertex is dark.
+std::uint32_t fogColor(std::uint32_t fade, std::uint32_t color)
+{
+    const std::uint32_t dark = 255 - (color & 0xff);
+    const std::uint32_t r = (fade & 0xff) * dark / 255;
+    const std::uint32_t g = (fade >> 8 & 0xff) * dark / 255;
+    const std::uint32_t b = (fade >> 16 & 0xff) * dark / 255;
+    return 0xff000000u | b << 16 | g << 8 | r;
+}
+
+// Draws the fog pass over a polygon just drawn, opaque or masked (see
+// fadeColor).
+void drawFog(std::uint32_t fade, const Texture3D& texture, const Vertex3D* vertices, int count)
+{
+    Vertex3D fogged[kMaxPolygonVertices];
+    for (int i = 0; i < count; ++i) {
+        fogged[i] = vertices[i];
+        fogged[i].color = fogColor(fade, vertices[i].color);
+    }
+    g_frame.renderer->drawPolygon(texture, Blend3D::Fog, fogged, count);
+}
+
+// Remaps combining a player translation with a colormap's, for this
+// frame (kept until the scene is drawn: deferred sprites use them).
+struct CombinedRemap
+{
+    const byte* colormap;
+    const byte* translation;
+    byte table[256];
+};
+std::deque<CombinedRemap> g_combinedRemaps;
+
+struct DeferredSprite
+{
+    Texture3D texture;
+    const byte* remap;
+    Vertex3D vertices[4];
+    float depth = 0; // drawn far to near
+};
+std::vector<DeferredSprite> g_translucent;
+
+float depthOf(float x, float y)
+{
+    return (x - g_frame.ex) * g_frame.fx + (y - g_frame.ey) * g_frame.fy;
+}
+
+// The hardware view, as columns for occlusion: its half angle each side,
+// and a degree more so walls just past the edge still count. Doom's own
+// column table (viewangletox) ends at its clip angle, inside the hardware
+// view: the strip beyond it fell into the edge columns, which could never
+// be marked solid, and the walk went on through everything behind walls
+// there.
+constexpr int kColumns = 320;
+angle_t g_wide = ANG45 + ANG45 / 45; // set for each frame (drawScene)
+
+// The column of each direction (as viewangletox, over the wider view).
+const std::array<std::int16_t, FINEANGLES / 2>& angleColumns()
+{
+    static std::array<std::int16_t, FINEANGLES / 2> columns;
+    static angle_t builtFor = 0;
+    if (builtFor != g_wide) {
+        builtFor = g_wide;
+        constexpr float kRadians = 6.28318530718f / 4294967296.0f;
+        const float wide = static_cast<float>(g_wide) * kRadians;
+        const float edge = std::tan(wide);
+        for (int i = 0; i < FINEANGLES / 2; ++i) {
+            const auto angle =
+                static_cast<int>((static_cast<angle_t>(i) << ANGLETOFINESHIFT) - ANG90);
+            const float r = std::clamp(static_cast<float>(angle) * kRadians, -wide, wide);
+            const float x = kColumns * 0.5f * (1.0f - std::tan(r) / edge);
+            columns[i] = static_cast<std::int16_t>(
+                std::clamp(static_cast<int>(std::lround(x)), 0, kColumns));
+        }
+    }
+    return columns;
+}
+
+// The view columns [x1, x2) between the directions to two map points (a
+// left of b when facing them): R_AddLine's angle clipping, with Doom's
+// angles and a column table (integer lookups, unlike atan2/tan). False when
+// the span lies outside the view or faces away (180 degrees or more).
+// (From the angles to the two points: R_PointToAngle.)
+bool columnSpanOf(angle_t to1, angle_t to2, int& x1, int& x2)
+{
+    angle_t angle1 = to1 - R_View().view.angle;
+    angle_t angle2 = to2 - R_View().view.angle;
+    const angle_t span = angle1 - angle2;
+    if (span >= ANG180)
+        return false;
+    angle_t tspan = angle1 + g_wide;
+    if (tspan > 2 * g_wide) {
+        tspan -= 2 * g_wide;
+        if (tspan >= span)
+            return false; // off the left edge
+        angle1 = g_wide;
+    }
+    tspan = g_wide - angle2;
+    if (tspan > 2 * g_wide) {
+        tspan -= 2 * g_wide;
+        if (tspan >= span)
+            return false; // off the right edge
+        angle2 = -g_wide;
+    }
+    const auto& columns = angleColumns();
+    x1 = columns[(angle1 + ANG90) >> ANGLETOFINESHIFT];
+    x2 = columns[(angle2 + ANG90) >> ANGLETOFINESHIFT];
+    return true;
+}
+
+// The angle from the eye to each map vertex (R_PointToAngle, an integer
+// division and a table), worked out once a frame: the segs meeting at a
+// vertex share it.
+std::vector<angle_t> g_vertexAngle;
+std::vector<unsigned> g_vertexAngleFrame;
+unsigned g_angleFrame = 0;
+
+angle_t vertexAngle(const vertex_t* v)
+{
+    const auto i = static_cast<std::size_t>(v - &P_Level().vertexes[0]);
+    if (i >= g_vertexAngle.size())
+        return R_PointToAngle(v->x, v->y);
+    if (g_vertexAngleFrame[i] != g_angleFrame) {
+        g_vertexAngle[i] = R_PointToAngle(v->x, v->y);
+        g_vertexAngleFrame[i] = g_angleFrame;
+    }
+    return g_vertexAngle[i];
+}
+
+// Doom's diminishing light: colormap = startmap - 1280 / distance, where
+// startmap grows as the sector gets darker (R_InitLightTables). The colormap
+// is turned into a brightness the hardware multiplies the texel by.
+// `falloff`: 1280 / depth (lightFalloff), worked out once for a point lit
+// more than once (a subsector's floor and ceiling share their corners).
+float lightFalloff(float depth)
+{
+    return 1280.0f / std::max(depth, 1.0f);
+}
+
+std::uint32_t lightColorOf(int lightnum, float falloff)
+{
+    if (g_frame.fixedRemap)
+        return 0xffffffffu;
+    lightnum = std::clamp(lightnum, 0, LIGHTLEVELS - 1);
+    const int startmap = (LIGHTLEVELS - 1 - lightnum) * 2 * NUMCOLORMAPS / LIGHTLEVELS;
+    float level = static_cast<float>(startmap) - falloff;
+    level = std::clamp(level, 0.0f, static_cast<float>(NUMCOLORMAPS - 1));
+    const auto b = static_cast<std::uint32_t>(255.0f * (NUMCOLORMAPS - level) / NUMCOLORMAPS);
+    return 0xff000000u | b << 16 | b << 8 | b;
+}
+
+std::uint32_t lightColor(int lightnum, float depth)
+{
+    return lightColorOf(lightnum, lightFalloff(depth));
+}
+
+// ---------------------------------------------------------------------------
+// Occlusion
+// ---------------------------------------------------------------------------
+//
+// The view is walked front to back, so once a solid wall (one-sided, or a
+// closed door) covers part of the view, nothing further away can show there:
+// Doom's visibility rule (R_AddLine, R_CheckBBox) on a row of columns across
+// the hardware view (kColumns, see angleColumns). A span is
+// tested a column wider on each side than it rounded to, so rounding can only
+// let extra geometry through, never hide visible geometry. Solid spans are
+// marked exactly: marked a column narrower instead, two walls meeting at a
+// corner left a two-column crack that hid nothing behind it, and every room
+// has such corners.
+
+std::vector<char> g_solidColumns;
+
+bool columnsHidden(int x1, int x2)
+{
+    // A span narrower than a column still counts; one at the very edge
+    // (x1 == kColumns) is the edge column, not nothing (which counted as
+    // hidden and left a strip at the right edge of the view).
+    x1 = std::clamp(x1 - 1, 0, kColumns - 1);
+    x2 = std::clamp(x2 + 1, x1 + 1, kColumns);
+    for (int x = x1; x < x2; ++x)
+        if (!g_solidColumns[x])
+            return false;
+    return true;
+}
+
+void markColumnsSolid(int x1, int x2)
+{
+    for (int x = std::max(x1, 0); x < std::min(x2, kColumns); ++x)
+        g_solidColumns[x] = 1;
+}
+
+// R_CheckBBox: false when the box is hidden or outside the view.
+bool boxUnoccluded(const fixed_t* box)
+{
+    int boxx;
+    if (R_View().view.x <= box[BOXLEFT])
+        boxx = 0;
+    else if (R_View().view.x < box[BOXRIGHT])
+        boxx = 1;
+    else
+        boxx = 2;
+    int boxy;
+    if (R_View().view.y >= box[BOXTOP])
+        boxy = 0;
+    else if (R_View().view.y > box[BOXBOTTOM])
+        boxy = 1;
+    else
+        boxy = 2;
+    const int boxpos = (boxy << 2) + boxx;
+    if (boxpos == 5)
+        return true; // the eye is inside
+
+    // The two corners that bound the box as seen from the eye.
+    static const int corners[12][4] = {{3, 0, 2, 1}, {3, 0, 2, 0}, {3, 1, 2, 0}, {0},
+                                       {2, 0, 2, 1}, {0, 0, 0, 0}, {3, 1, 3, 0}, {0},
+                                       {2, 0, 3, 1}, {2, 1, 3, 1}, {2, 1, 3, 0}};
+    const int* c = corners[boxpos];
+    // Sitting on a line: the box surrounds the eye's side, always visible
+    // (R_CheckBBox). Without this, boxes right beside the player were culled
+    // and floor near the player vanished at some positions and angles.
+    const angle_t to1 = R_PointToAngle(box[c[0]], box[c[1]]);
+    const angle_t to2 = R_PointToAngle(box[c[2]], box[c[3]]);
+    if (to1 - to2 >= ANG180)
+        return true;
+    int x1;
+    int x2;
+    if (!columnSpanOf(to1, to2, x1, x2)) // (the same two angles)
+        return false;
+    return !columnsHidden(x1, x2);
+}
+
+bool boxVisible(const fixed_t* box)
+{
+    const float x0 = toFloat(box[BOXLEFT]);
+    const float x1 = toFloat(box[BOXRIGHT]);
+    const float y0 = toFloat(box[BOXBOTTOM]);
+    const float y1 = toFloat(box[BOXTOP]);
+    if (g_frame.ex >= x0 && g_frame.ex <= x1 && g_frame.ey >= y0 && g_frame.ey <= y1)
+        return true;
+    const Point corners[4] = {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
+    bool anyRight = false, anyLeft = false, anyAhead = false;
+    for (const Point& c : corners) {
+        const float dx = c.x - g_frame.ex;
+        const float dy = c.y - g_frame.ey;
+        const float depth = dx * g_frame.fx + dy * g_frame.fy;
+        const float lateral = dx * g_frame.rx + dy * g_frame.ry;
+        const float reach = depth * 1.1f; // 45 degrees each side, with a margin
+        anyRight |= reach - lateral >= 0; // inside the right edge
+        anyLeft |= reach + lateral >= 0;  // inside the left edge
+        anyAhead |= depth >= -1.0f;
+    }
+    return anyRight && anyLeft && anyAhead;
+}
+
+Vertex3D vertex(float u, float v, std::uint32_t color, float x, float y, float z)
+{
+    return {u, v, color, x, y, z};
+}
+
+// A seg's points from v1 to v2: its ends and the floor corners along it,
+// with each point's distance from v1 (the texture column it shows), and
+// each point's light: worked out at the first wall section drawn, once for
+// the seg's upper, lower and middle sections (each section lit every inner
+// point twice, as the end of one piece and the start of the next).
+struct WallPoints
+{
+    const Point* points;
+    const float* along;
+    int count;
+    int lightnum;
+    std::uint32_t* colors;
+    mutable bool lit = false;
+
+    void light() const
+    {
+        if (lit)
+            return;
+        for (int i = 0; i < count; ++i)
+            colors[i] = lightColor(lightnum, depthOf(points[i].x, points[i].y));
+        lit = true;
+    }
+};
+
+// A wall section from zlow to zhigh along the seg's points. `u0` is the
+// texture column at the first, `rowAtTop` the texture row at zhigh. Split
+// at the points (shared with the floors, and close enough for lighting)
+// and, for textures whose height is not a power of two, at each vertical
+// repeat (the hardware can only repeat power-of-two images).
+void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zlow, float zhigh,
+              float rowAtTop)
+{
+    // Translucent (Boom's 260): two thirds the texture, drawn after the
+    // solid geometry.
+    const std::uint32_t alpha = blend == Blend3D::Translucent ? 0xa8000000u : 0xff000000u;
+    if (zhigh <= zlow || tex <= 0)
+        return;
+    const CachedImage* image = wallImage(tex);
+    const auto tw = static_cast<float>(image->texture.width);
+    const auto th = static_cast<float>(image->texture.height);
+    const auto h = static_cast<float>(image->height);
+    const bool repeatsNatively = image->height == image->texture.height;
+    wall.light();
+
+    for (int i = 0; i + 1 < wall.count; ++i) {
+        const Point p0 = wall.points[i];
+        const Point p1 = wall.points[i + 1];
+        const float ua = (u0 + wall.along[i]) / tw;
+        const float ub = (u0 + wall.along[i + 1]) / tw;
+        const std::uint32_t ca = (wall.colors[i] & 0xffffffu) | alpha;
+        const std::uint32_t cb = (wall.colors[i + 1] & 0xffffffu) | alpha;
+
+        auto emit = [&](float ztop, float zbottom, float vtop, float vbottom) {
+            const Vertex3D quad[4] = {
+                vertex(ua, vtop, ca, p0.x, p0.y, ztop),
+                vertex(ub, vtop, cb, p1.x, p1.y, ztop),
+                vertex(ub, vbottom, cb, p1.x, p1.y, zbottom),
+                vertex(ua, vbottom, ca, p0.x, p0.y, zbottom),
+            };
+            if (blend == Blend3D::Translucent) {
+                DeferredSprite deferred{image->texture, g_frame.remap, {}, 0};
+                std::copy(std::begin(quad), std::end(quad), deferred.vertices);
+                deferred.depth = depthOf((p0.x + p1.x) / 2, (p0.y + p1.y) / 2);
+                g_translucent.push_back(deferred);
+                return;
+            }
+            g_frame.renderer->drawPolygon(image->texture, blend, quad, 4);
+            if (g_frame.fade)
+                drawFog(g_frame.fade, image->texture, quad, 4);
+        };
+
+        if (repeatsNatively) {
+            emit(zhigh, zlow, rowAtTop / th, (rowAtTop + zhigh - zlow) / th);
+            continue;
+        }
+        float row = rowAtTop;
+        float z = zhigh;
+        for (int guard = 0; z > zlow && guard < 64; ++guard) {
+            const float local = row - std::floor(row / h) * h;
+            const float dz = std::min(h - local, z - zlow);
+            emit(z, z - dz, local / th, (local + dz) / th);
+            row += dz;
+            z -= dz;
+        }
+    }
+}
+
+// A depth-only wall marked as another sky's (see skyMark).
+void drawSkyWall(const WallPoints& wall, float zlow, float zhigh, int mark)
+{
+    g_frame.renderer->setSkyMark(mark);
+    for (int i = 0; i + 1 < wall.count; ++i) {
+        const Point p0 = wall.points[i];
+        const Point p1 = wall.points[i + 1];
+        const Vertex3D quad[4] = {
+            vertex(0, 0, 0xffffffffu, p0.x, p0.y, zhigh),
+            vertex(0, 0, 0xffffffffu, p1.x, p1.y, zhigh),
+            vertex(0, 0, 0xffffffffu, p1.x, p1.y, zlow),
+            vertex(0, 0, 0xffffffffu, p0.x, p0.y, zlow),
+        };
+        g_frame.renderer->drawPolygon({}, Blend3D::DepthOnly, quad, 4);
+    }
+    g_frame.renderer->setSkyMark(0);
+}
+
+void drawSeg(const seg_t& seg)
+{
+    const Point a{toFloat(seg.v1->x), toFloat(seg.v1->y)};
+    const Point b{toFloat(seg.v2->x), toFloat(seg.v2->y)};
+    // Only the front (right) side of a seg is drawn.
+    const float side = (g_frame.ey - a.y) * (b.x - a.x) - (g_frame.ex - a.x) * (b.y - a.y);
+    if (side >= 0)
+        return;
+
+    static std::vector<Point> points;
+    points.clear();
+    points.push_back(a);
+    const auto index = static_cast<std::size_t>(&seg - P_Level().segs);
+    points.insert(points.end(), g_segPoints.begin() + g_segPointFirst[index],
+                  g_segPoints.begin() + g_segPointFirst[index + 1]);
+    points.push_back(b);
+    // Once per seg rather than per wall section (upper, lower and middle).
+    static std::vector<float> along;
+    along.resize(points.size());
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const float dx = points[i].x - a.x;
+        const float dy = points[i].y - a.y;
+        along[i] = std::sqrt(dx * dx + dy * dy);
+    }
+
+    const line_t* line = seg.linedef;
+    const side_t* sidedef = seg.sidedef;
+    const sector_t* front = seg.frontsector;
+    const sector_t* back = seg.backsector;
+    if (P_Level().boom) {
+        // As the view sees them (deep water: R_FakeFlat).
+        static sector_t frontTemp;
+        static sector_t backTemp;
+        front = R_FakeFlat(seg.frontsector, &frontTemp, nullptr, nullptr, false);
+        if (back)
+            back = R_FakeFlat(seg.backsector, &backTemp, nullptr, nullptr, true);
+    }
+
+    int lightnum = (front->lightlevel >> LIGHTSEGSHIFT) + g_frame.extralight;
+    if (seg.v1->y == seg.v2->y)
+        lightnum--;
+    else if (seg.v1->x == seg.v2->x)
+        lightnum++;
+    static std::vector<std::uint32_t> colors;
+    colors.resize(points.size());
+    const WallPoints wall{points.data(), along.data(), static_cast<int>(points.size()), lightnum,
+                          colors.data()};
+
+    const float u0 = toFloat(seg.offset + sidedef->textureoffset);
+    const float rowoffset = toFloat(sidedef->rowoffset);
+    float worldtop = toFloat(front->ceilingheight);
+    const float worldbottom = toFloat(front->floorheight);
+
+    if (!back) {
+        const int tex = R_Data().texturetranslation[sidedef->midtexture];
+        const float ref = (line->flags & ML_DONTPEGBOTTOM)
+                              ? worldbottom + static_cast<float>(R_TextureHeight(tex))
+                              : worldtop;
+        drawWall(tex, Blend3D::Opaque, wall, u0, worldbottom, worldtop, ref - worldtop + rowoffset);
+        return;
+    }
+
+    const float worldhigh = toFloat(back->ceilingheight);
+    const float worldlow = toFloat(back->floorheight);
+
+    // Both ceilings are sky: no upper wall, the sky continues. (Another sky
+    // than the main one fills the gap with its mark, as the main one shows
+    // there by itself.)
+    if (front->ceilingpic == R_Data().skyflatnum && back->ceilingpic == R_Data().skyflatnum) {
+        if (worldhigh < worldtop)
+            if (const int mark = skyMark(skyKeyOf(seg.frontsector, front, true)))
+                drawSkyWall(wall, worldhigh, worldtop, mark);
+        worldtop = worldhigh;
+    }
+
+    if (worldhigh < worldtop) {
+        const int tex = R_Data().texturetranslation[sidedef->toptexture];
+        const float ref = (line->flags & ML_DONTPEGTOP)
+                              ? worldtop
+                              : worldhigh + static_cast<float>(R_TextureHeight(tex));
+        drawWall(tex, Blend3D::Opaque, wall, u0, worldhigh, worldtop, ref - worldtop + rowoffset);
+    }
+    if (worldlow > worldbottom) {
+        const int tex = R_Data().texturetranslation[sidedef->bottomtexture];
+        const float ref = (line->flags & ML_DONTPEGBOTTOM) ? worldtop : worldlow;
+        drawWall(tex, Blend3D::Opaque, wall, u0, worldbottom, worldlow, ref - worldlow + rowoffset);
+    }
+    if (sidedef->midtexture) {
+        // Masked middle texture: one texture height, inside the opening.
+        const int tex = R_Data().texturetranslation[sidedef->midtexture];
+        const auto h = static_cast<float>(R_TextureHeight(tex));
+        const float openTop = std::min(toFloat(front->ceilingheight), worldhigh);
+        const float openBottom = std::max(worldbottom, worldlow);
+        const float ref = ((line->flags & ML_DONTPEGBOTTOM) ? openBottom + h : openTop) + rowoffset;
+        const float zhigh = std::min(openTop, ref);
+        const float zlow = std::max(openBottom, ref - h);
+        const Blend3D blend =
+            P_Level().boom && line->translucent ? Blend3D::Translucent : Blend3D::Masked;
+        drawWall(tex, blend, wall, u0, zlow, zhigh, ref - zhigh);
+    }
+}
+
+// A subsector's corners' light falloff (lightFalloff), shared by its floor
+// and ceiling: worked out by the first of them drawn (drawSubsector clears it).
+std::vector<float> g_planeFalloff;
+bool g_planeFalloffReady = false;
+
+void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool ceiling, int light)
+{
+    const float z = toFloat(ceiling ? sector->ceilingheight : sector->floorheight);
+    if (ceiling ? g_frame.ez >= z : g_frame.ez <= z)
+        return; // seen from behind
+    const int pic = ceiling ? sector->ceilingpic : sector->floorpic;
+    const bool sky = pic == R_Data().skyflatnum;
+    if (sky && hwTest() == HwTest::NoSkyMask)
+        return;
+    Texture3D texture;
+    const bool plain = hwTest() == HwTest::PlainFloors;
+    if (plain)
+        texture = {g_plainPixels, 16, 16};
+    else if (!sky)
+        texture = flatImage(pic)->texture;
+    const Blend3D blend = sky ? Blend3D::DepthOnly : Blend3D::Opaque;
+    const int lightnum = (light >> LIGHTSEGSHIFT) + g_frame.extralight;
+    // Another sky than the main one: its surface marks the stencil.
+    const int mark = sky ? skyMark(skyKeyOf(g_frame.realSector, sector, ceiling)) : 0;
+    g_frame.renderer->setSkyMark(mark);
+
+    // Boom's scrolled flats, ID24's turned ones.
+    const float xoffs = toFloat(ceiling ? sector->ceiling_xoffs : sector->floor_xoffs);
+    const float yoffs = toFloat(ceiling ? sector->ceiling_yoffs : sector->floor_yoffs);
+    const angle_t rotation = ceiling ? sector->ceiling_rotation : sector->floor_rotation;
+    const float rs = rotation ? toFloat(finesine[rotation >> ANGLETOFINESHIFT]) : 0.0f;
+    const float rc = rotation ? toFloat(finecosine[rotation >> ANGLETOFINESHIFT]) : 1.0f;
+
+    Vertex3D vertices[kMaxPolygonVertices];
+    if (sky) {
+        // Depth only: no texture or light (the hardware draws no colour).
+        for (int i = 0; i < geometry.pieceCount; ++i) {
+            const Piece& piece = g_pieces[geometry.firstPiece + i];
+            for (int k = 0; k < piece.count; ++k) {
+                const Point& p = g_points[piece.first + k];
+                vertices[k] = vertex(0, 0, 0xffffffffu, p.x, p.y, z);
+            }
+            g_frame.renderer->drawPolygon(texture, blend, vertices, piece.count);
+        }
+        g_frame.renderer->setSkyMark(0);
+        return;
+    }
+    if (!g_planeFalloffReady) {
+        g_planeFalloff.clear();
+        for (int i = 0; i < geometry.pieceCount; ++i) {
+            const Piece& piece = g_pieces[geometry.firstPiece + i];
+            for (int k = 0; k < piece.count; ++k) {
+                const Point& p = g_points[piece.first + k];
+                g_planeFalloff.push_back(lightFalloff(depthOf(p.x, p.y)));
+            }
+        }
+        g_planeFalloffReady = true;
+    }
+    const float* falloff = g_planeFalloff.data();
+    for (int i = 0; i < geometry.pieceCount; ++i) {
+        const Piece& piece = g_pieces[geometry.firstPiece + i];
+        for (int k = 0; k < piece.count; ++k, ++falloff) {
+            const Point& p = g_points[piece.first + k];
+            // Flats: u follows x, v follows -y, 64 units per repeat.
+            float u = plain ? 0.0f : (p.x + xoffs) / 64.0f;
+            float v = plain ? 0.0f : (yoffs - p.y) / 64.0f;
+            if (rotation && !plain) {
+                // (As the software renderer turns them.)
+                u = (p.x * rc - p.y * rs + xoffs) / 64.0f;
+                v = (yoffs - (p.x * rs + p.y * rc)) / 64.0f;
+            }
+            vertices[k] = vertex(u, v, lightColorOf(lightnum, *falloff), p.x, p.y, z);
+        }
+        g_frame.renderer->drawPolygon(texture, blend, vertices, piece.count);
+        if (g_frame.fade && blend == Blend3D::Opaque)
+            drawFog(g_frame.fade, texture, vertices, piece.count);
+    }
+    g_frame.renderer->setSkyMark(0);
+}
+
+const byte* spriteRemap(const mobj_t* thing)
+{
+    const byte* colormap = colormapRemap(R_SectorColormap(thing->subsector->sector));
+    const byte* translation = R_ThingTranslation(thing);
+    if (!translation)
+        return colormap;
+    if (!colormap)
+        return translation;
+    for (const CombinedRemap& c : g_combinedRemaps)
+        if (c.colormap == colormap && c.translation == translation)
+            return c.table;
+    CombinedRemap& combined = g_combinedRemaps.emplace_back();
+    combined.colormap = colormap;
+    combined.translation = translation;
+    for (int i = 0; i < 256; ++i)
+        combined.table[i] = colormap[translation[i]];
+    return combined.table;
+}
+
+void drawSprite(const mobj_t* thing, int lightnum)
+{
+    // (Between tics, FRAME RATE 60: part way along the last tic's move.)
+    const InterpPlace place = R_InterpThing(thing);
+    const float tx = toFloat(place.x);
+    const float ty = toFloat(place.y);
+    const float depth = depthOf(tx, ty);
+    if (depth < 4.0f)
+        return;
+
+    const ThingPicture picture = R_ThingPicture(thing, place);
+    if (picture.lump < 0)
+        return;
+    const int lump = picture.lump;
+    const bool flip = picture.flip;
+
+    const CachedImage* image = spriteImage(lump);
+    const float left = -toFloat(spriteoffset[lump]);
+    const float right = left + toFloat(spritewidth[lump]);
+    float top = toFloat(place.z + spritetopoffset[lump]);
+    float bottom = top - static_cast<float>(image->height);
+    // Many pictures reach a few pixels below the thing's feet (a monster's,
+    // an item's base). The software renderer draws them over the floor; here
+    // the floor's depth would cut them off, so a thing standing on its
+    // sector's floor is lifted until its picture's bottom is on it, as GL
+    // ports do. (Not over Boom's deep water, whose visible floor is another
+    // sector's.)
+    const sector_t* sector = thing->subsector->sector;
+    const float floor = toFloat(sector->floorheight);
+    if (bottom < floor && sector->heightsec < 0 && std::fabs(toFloat(place.z) - floor) < 1.0f) {
+        top += floor - bottom;
+        bottom = floor;
+    }
+    const float uMax = static_cast<float>(image->width) / static_cast<float>(image->texture.width);
+    const float vMax =
+        static_cast<float>(image->height) / static_cast<float>(image->texture.height);
+    const float uLeft = flip ? uMax : 0.0f;
+    const float uRight = flip ? 0.0f : uMax;
+
+    const float lx = tx + g_frame.rx * left;
+    const float ly = ty + g_frame.ry * left;
+    const float rx = tx + g_frame.rx * right;
+    const float ry = ty + g_frame.ry * right;
+
+    const bool shadow = (thing->flags & MF_SHADOW) != 0;
+    // Boom's translucent things, ID24's translucent frames: two-thirds
+    // the sprite, as the TRANMAP draws them (a frame's own table is not
+    // followed: the hardware blends).
+    const bool translucent =
+        !shadow && ((thing->flags & MF_TRANSLUCENT) || thing->state->tranmap >= 0);
+    std::uint32_t color;
+    if (shadow)
+        color = 0x60000000u; // dark, partly transparent
+    else if (thing->frame & FF_FULLBRIGHT)
+        color = 0xffffffffu;
+    else
+        color = lightColor(lightnum, depth);
+    if (translucent)
+        color = (color & 0xffffffu) | 0xa8000000u;
+
+    DeferredSprite sprite{
+        image->texture,
+        spriteRemap(thing),
+        {vertex(uLeft, 0, color, lx, ly, top), vertex(uRight, 0, color, rx, ry, top),
+         vertex(uRight, vMax, color, rx, ry, bottom), vertex(uLeft, vMax, color, lx, ly, bottom)}};
+    if (shadow || translucent) {
+        sprite.depth = depth;
+        g_translucent.push_back(sprite);
+        return;
+    }
+    g_frame.renderer->setRemap(sprite.remap);
+    g_frame.renderer->drawPolygon(sprite.texture, Blend3D::Masked, sprite.vertices, 4);
+    if (const std::uint32_t fade =
+            g_frame.fixedRemap ? 0 : fadeColor(R_SectorColormap(thing->subsector->sector)))
+        drawFog(fade, sprite.texture, sprite.vertices, 4);
+    g_frame.renderer->setRemap(g_frame.remap);
+}
+
+// Whether a seg reaches the hardware view (90 degrees, with a margin).
+bool segInView(const seg_t& seg)
+{
+    const Point ends[2] = {{toFloat(seg.v1->x), toFloat(seg.v1->y)},
+                           {toFloat(seg.v2->x), toFloat(seg.v2->y)}};
+    float depth[2];
+    float lateral[2];
+    for (int i = 0; i < 2; ++i) {
+        const float dx = ends[i].x - g_frame.ex;
+        const float dy = ends[i].y - g_frame.ey;
+        depth[i] = dx * g_frame.fx + dy * g_frame.fy;
+        lateral[i] = dx * g_frame.rx + dy * g_frame.ry;
+    }
+    constexpr float kReach = 1.1f; // a little beyond 45 degrees each side
+    if (depth[0] < 1.0f && depth[1] < 1.0f)
+        return false; // behind
+    if (lateral[0] > kReach * depth[0] && lateral[1] > kReach * depth[1])
+        return false; // right of the view
+    if (-lateral[0] > kReach * depth[0] && -lateral[1] > kReach * depth[1])
+        return false; // left of the view
+    return true;
+}
+
+int g_subsectorsDrawn = 0; // this frame, for the performance log
+
+// HW TEST PROFILE: where the walk's time goes, by part (each part's own
+// time, with the renderer calls it makes; HwFrameStats::walkPartMicros).
+enum WalkPart
+{
+    kPartTree,   // the BSP walk and its box tests
+    kPartRooms,  // a subsector's setup (colormap, heights, bounds)
+    kPartFloors, // floors and ceilings
+    kPartWalls,  // segs: their view span, occlusion and walls
+    kPartThings, // sprites
+    kPartSky,
+    kWalkParts
+};
+struct WalkProfile
+{
+    bool on = false;
+    int part = kPartTree;
+    std::uint64_t mark = 0;
+    std::uint32_t micros[kWalkParts] = {};
+    int switches = 0;
+};
+WalkProfile g_walk;
+static_assert(kWalkParts == std::size(HwFrameStats{}.walkPartMicros));
+
+void walkSwitch(int part)
+{
+    const std::uint64_t now = platform::system().microseconds();
+    g_walk.micros[g_walk.part] += static_cast<std::uint32_t>(now - g_walk.mark);
+    g_walk.mark = now;
+    g_walk.part = part;
+    ++g_walk.switches;
+}
+
+// The part timed while it lives (nothing when not profiling).
+class WalkScope
+{
+public:
+    explicit WalkScope(int part)
+    {
+        if (!g_walk.on)
+            return;
+        saved_ = g_walk.part;
+        walkSwitch(part);
+    }
+    ~WalkScope()
+    {
+        if (saved_ >= 0)
+            walkSwitch(saved_);
+    }
+    WalkScope(const WalkScope&) = delete;
+    WalkScope& operator=(const WalkScope&) = delete;
+
+private:
+    int saved_ = -1;
+};
+
+void drawSubsector(int num)
+{
+    WalkScope rooms(kPartRooms);
+    ++g_subsectorsDrawn;
+    const subsector_t& sub = P_Level().subsectors[num];
+    sector_t* const real = sub.sector;
+    sector_t* sector = real;
+    // Boom maps: as the view sees it (deep water), its planes' lights.
+    int floorlight = real->lightlevel;
+    int ceilinglight = real->lightlevel;
+    if (P_Level().boom) {
+        static sector_t temp;
+        sector = R_FakeFlat(real, &temp, &floorlight, &ceilinglight, false);
+    }
+
+    // Its colormap: an ID24 tint, or the view's (Boom's 242).
+    g_frame.remap = colormapRemap(R_SectorColormap(real));
+    g_frame.fade = g_frame.fixedRemap ? 0 : fadeColor(R_SectorColormap(real));
+    g_frame.realSector = real;
+    g_frame.renderer->setRemap(g_frame.remap);
+
+    const SubsectorGeometry& geometry = g_subsectorGeometry[num];
+    // Heights: the sector's, and its neighbours' where walls step to them
+    // (an upper or lower wall reaches the other side's ceiling or floor).
+    float minZ = std::min(toFloat(sector->floorheight), toFloat(real->floorheight));
+    float maxZ = std::max(toFloat(sector->ceilingheight), toFloat(real->ceilingheight));
+    for (int i = 0; i < sub.numlines; ++i) {
+        if (const sector_t* back = P_Level().segs[sub.firstline + i].backsector) {
+            minZ = std::min({minZ, toFloat(back->floorheight), toFloat(back->ceilingheight)});
+            maxZ = std::max({maxZ, toFloat(back->floorheight), toFloat(back->ceilingheight)});
+        }
+    }
+    const platform::Bounds3D bounds{geometry.minX, geometry.minY, minZ - 1,
+                                    geometry.maxX, geometry.maxY, maxZ + 1};
+    g_frame.renderer->setBounds(&bounds);
+    g_planeFalloffReady = false;
+    {
+        WalkScope floors(kPartFloors);
+        drawPlane(geometry, sector, false, floorlight);
+        drawPlane(geometry, sector, true, ceilinglight);
+    }
+
+    WalkScope walls(kPartWalls);
+    for (int i = 0; i < sub.numlines; ++i) {
+        const seg_t& seg = P_Level().segs[sub.firstline + i];
+        int x1;
+        int x2;
+        const bool occlusion = hwTest() != HwTest::NoOcclusion;
+        if (!columnSpanOf(vertexAngle(seg.v1), vertexAngle(seg.v2), x1, x2)) {
+            // Doom's angle test puts it outside its view, which is narrower
+            // than the hardware's: draw it if it reaches the hardware view,
+            // without letting it hide anything.
+            if (segInView(seg))
+                drawSeg(seg);
+            continue;
+        }
+        if (occlusion && columnsHidden(x1, x2))
+            continue;
+        // Seen, so the automap shows it: as R_StoreWallRange marks it for
+        // the software view, only walls in Doom's view and not hidden.
+        seg.linedef->flags |= ML_MAPPED;
+        drawSeg(seg);
+        const sector_t* back = seg.backsector;
+        if (back && P_Level().boom) {
+            static sector_t temp;
+            back = R_FakeFlat(seg.backsector, &temp, nullptr, nullptr, true);
+        }
+        if (occlusion && (!back || back->ceilingheight <= sector->floorheight ||
+                          back->floorheight >= sector->ceilingheight))
+            markColumnsSolid(x1, x2);
+    }
+    g_frame.renderer->setBounds(nullptr); // things reach beyond the subsector
+
+    // Things, once per sector per frame.
+    WalkScope things(kPartThings);
+    if (real->validcount != R_ValidCount()) {
+        real->validcount = R_ValidCount();
+        // (Boom: between the floor and ceiling lights.)
+        const int light = P_Level().boom ? (floorlight + ceilinglight) / 2 : sector->lightlevel;
+        const int lightnum = (light >> LIGHTSEGSHIFT) + g_frame.extralight;
+        for (const mobj_t* thing = real->thinglist; thing; thing = thing->snext)
+            drawSprite(thing, lightnum);
+    }
+}
+
+// Front to back; nodes whose bounding box lies outside the view are skipped.
+void drawNode(int num)
+{
+    while (!(num & NF_SUBSECTOR)) {
+        node_t* node = &P_Level().nodes[num];
+        const int side = R_PointOnSide(R_View().view.x, R_View().view.y, node);
+        const bool occlusion = hwTest() != HwTest::NoOcclusion;
+        // The near side is always walked (R_RenderBSPNode); only the far side
+        // can be hidden behind what the near side drew.
+        const NodeBox* boxes = &g_nodeBoxes[static_cast<std::size_t>(num) * 2];
+        if (boxVisible(boxes[side].data()))
+            drawNode(node->children[side]);
+        if (!boxVisible(boxes[side ^ 1].data()) ||
+            (occlusion && !boxUnoccluded(boxes[side ^ 1].data())))
+            return;
+        num = node->children[side ^ 1];
+    }
+    drawSubsector(num == -1 ? 0 : num & ~NF_SUBSECTOR);
+}
+
+} // namespace
+
+angle_t viewHalfAngle()
+{
+    const int width = R_View().scaledviewwidth;
+    const int classic = R_View().nonwidewidth;
+    if (width == classic || classic <= 0)
+        return ANG45;
+    constexpr float kTurn = 4294967296.0f / 6.28318530718f; // angle units per radian
+    return static_cast<angle_t>(std::atan(static_cast<float>(width) / static_cast<float>(classic)) *
+                                kTurn);
+}
+
+
+void initScene()
+{
+    // PlainFloors colour: the palette's closest to a mid grey.
+    const auto* pal = W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE);
+    int grey = 0;
+    int best = INT_MAX;
+    for (int i = 0; i < 256; ++i) {
+        const int d = std::abs(pal[i * 3] - 120) + std::abs(pal[i * 3 + 1] - 120) +
+                      std::abs(pal[i * 3 + 2] - 120);
+        if (i != g_key && d < best) {
+            best = d;
+            grey = i;
+        }
+    }
+    std::memset(g_plainPixels, grey, sizeof(g_plainPixels));
+}
+
+void drawScene(player_t* player)
+{
+    platform::Renderer3D* renderer = platform::renderer3d();
+    auto& clock = platform::system();
+    const std::uint64_t start = clock.microseconds();
+    R_SetupFrame(player);
+    const float grid = hwTest() == HwTest::FineFloors ? kFineGrid : kLightGrid;
+    if (!g_geometryValid || grid != g_grid)
+        buildGeometry();
+    startSceneImages();
+
+    const float angle = static_cast<float>(R_View().view.angle) * (6.28318530718f / 4294967296.0f);
+    g_frame.renderer = renderer;
+    g_frame.ex = toFloat(R_View().view.x);
+    g_frame.ey = toFloat(R_View().view.y);
+    g_frame.ez = toFloat(R_View().view.z);
+    g_frame.fx = std::cos(angle);
+    g_frame.fy = std::sin(angle);
+    g_frame.rx = g_frame.fy;
+    g_frame.ry = -g_frame.fx;
+    g_frame.extralight = R_View().view.extralight;
+    g_frame.fixedRemap = R_View().view.fixedcolormap;
+
+
+    platform::Camera3D camera;
+    camera.x = g_frame.ex;
+    camera.y = g_frame.ey;
+    camera.z = g_frame.ez;
+    camera.angle = angle;
+    // Doom's 90 degree field of view across the classic screen's width (a
+    // widescreen view is wider at the same scale).
+    const auto classic = static_cast<float>(R_View().nonwidewidth);
+    camera.scaleX = classic / static_cast<float>(R_View().scaledviewwidth);
+    camera.scaleY = classic / static_cast<float>(R_View().viewheight);
+    g_wide = viewHalfAngle() + ANG45 / 45;
+    camera.nearZ = 8.0f;
+    camera.farZ = 65536.0f;
+    camera.windowX = R_View().viewwindowx;
+    camera.windowY = R_View().viewwindowy;
+    camera.windowWidth = R_View().scaledviewwidth;
+    camera.windowHeight = R_View().viewheight;
+    camera.drawAfterRecording = hwTest() == HwTest::GeAfter;
+    camera.profile = hwTest() == HwTest::Profile;
+
+    g_solidColumns.assign(kColumns, 0);
+    ++g_angleFrame;
+    if (g_vertexAngle.size() != static_cast<std::size_t>(P_Level().vertexes.size())) {
+        g_vertexAngle.assign(static_cast<std::size_t>(P_Level().vertexes.size()), 0);
+        g_vertexAngleFrame.assign(g_vertexAngle.size(), g_angleFrame - 1);
+    }
+    renderer->beginScene(camera, g_key);
+    if (hwTest() == HwTest::NoDraw)
+        g_frame.renderer = &g_nullRenderer;
+    if (hwTest() == HwTest::PlainFloors && !g_plainWritten) {
+        renderer->textureWritten({g_plainPixels, 16, 16}, false);
+        g_plainWritten = true;
+    }
+    g_combinedRemaps.clear();
+    // The sky has the view's colormap (Boom's 242), not the fixed one.
+    g_frame.remap = R_FrameColormap() == R_Data().colormaps ? nullptr : R_FrameColormap();
+    g_frame.renderer->setRemap(g_frame.remap);
+    // No NetUpdate() while the scene is open (the software renderer polls
+    // input mid-frame): it can run menu actions that open a system dialog,
+    // which needs the graphics hardware for its own frames.
+    g_subsectorsDrawn = 0;
+    const std::uint64_t walkStart = clock.microseconds();
+    startSkies();
+    g_walk = {};
+    g_walk.on = hwTest() == HwTest::Profile;
+    g_walk.mark = clock.microseconds();
+    g_walk.part = kPartSky;
+    drawSky();
+    if (g_walk.on)
+        walkSwitch(kPartTree);
+    if (P_Level().nodes.size() == 0)
+        drawSubsector(0);
+    else
+        drawNode(P_Level().nodes.size() - 1);
+    if (g_walk.on)
+        walkSwitch(kPartSky);
+    // (The sky has the view's colormap again.)
+    g_frame.renderer->setRemap(
+        g_frame.remap = R_FrameColormap() == R_Data().colormaps ? nullptr : R_FrameColormap());
+    drawOtherSkies();
+    if (g_walk.on)
+        walkSwitch(kPartTree);
+    const std::uint64_t spritesStart = clock.microseconds();
+    std::stable_sort(
+        g_translucent.begin(), g_translucent.end(),
+        [](const DeferredSprite& a, const DeferredSprite& b) { return a.depth > b.depth; });
+    for (const DeferredSprite& sprite : g_translucent) {
+        g_frame.renderer->setRemap(sprite.remap);
+        g_frame.renderer->drawPolygon(sprite.texture, Blend3D::Translucent, sprite.vertices, 4);
+    }
+    g_translucent.clear();
+    const std::uint64_t submitStart = clock.microseconds();
+    renderer->endScene();
+    const std::uint64_t end = clock.microseconds();
+
+    const platform::Renderer3D::Stats drawn = renderer->takeStats();
+    HwFrameStats frame;
+    frame.setupMicros = static_cast<std::uint32_t>(walkStart - start);
+    frame.walkMicros = static_cast<std::uint32_t>(spritesStart - walkStart);
+    frame.spritesMicros = static_cast<std::uint32_t>(submitStart - spritesStart);
+    frame.submitMicros = static_cast<std::uint32_t>(end - submitStart);
+    frame.subsectors = g_subsectorsDrawn;
+    frame.polygons = drawn.polygons;
+    frame.dropped = drawn.dropped;
+    frame.clipped = drawn.clipped;
+    frame.vertices = drawn.vertices;
+    frame.testMicros = drawn.testMicros;
+    frame.clipMicros = drawn.clipMicros;
+    frame.emitMicros = drawn.emitMicros;
+    for (int i = 0; i < kWalkParts; ++i)
+        frame.walkPartMicros[i] = g_walk.micros[i];
+    frame.walkSwitches = g_walk.switches;
+    PERF_AddHwFrame(frame);
+}
+
+} // namespace engine::hw

@@ -117,3 +117,7 @@ Each section is a pull request; its lines are its commits.
 ## One renderer interface
 
 - One renderer interface: the game draws its view through ViewRenderer, software or hardware
+
+## The hardware renderer in files of its own
+
+- The hardware renderer split up: render/hw (see-through colour, images, geometry and its cache, skies, the scene)
