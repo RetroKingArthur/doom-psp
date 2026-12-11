@@ -88,9 +88,10 @@ bool I_NetTakeTic(ticcmd_t cmds[MAXPLAYERS], bool ingame[MAXPLAYERS]);
 int I_NetOffsetMs();
 // Leaving: the others told; the host's server ends the game for them.
 void I_QuitNetGame();
-// The socket closed and the network taken down: before the program starts
-// again (back to the launcher).
+// The socket closed and the network taken down: the game is being left.
 void I_ShutdownNetwork();
+// Whether this game was played over the network (known until it is unloaded).
+bool I_NetworkUsed();
 // Player `player`'s icon (theirs, SETTINGS: YOUR ICON) as a picture for
 // the intermission, once it has come; null if they have none (or it has
 // not come yet), or this is no network game.

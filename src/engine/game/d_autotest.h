@@ -21,7 +21,10 @@
 //     1    waitplayers 3        # ...until the network game's waiting room
 //                                 # has that many players
 //     2    countics             # from here frames are game tics
-//     1    once                 # a restart (back to the launcher) ends it
+//     1    once                 # back in the launcher, the script's run ends
+//     1    times 6              # ...only after so many games
+//     20   turns down up        # this game's button held: each in turn
+//     260  launcher             # QUIT GAME: back to the launcher
 //     300  expect item M_SAVEG       # also: expect menu, nomenu, level,
 //                                    # launched <TITLE> (the launcher's choice)
 //     500  quit

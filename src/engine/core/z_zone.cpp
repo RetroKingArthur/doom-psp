@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include "core/z_zone.h"
 #include "platform/Platform.h"
 #include "sys/i_system.h"
@@ -101,6 +102,9 @@ void Z_Init()
     int size;
 
     mainzone = reinterpret_cast<memzone_t*>(I_ZoneBase(&size));
+    // Nothing of another game's, or the launcher's, in what a game reads
+    // before it writes it (the original games do, here and there).
+    std::memset(static_cast<void*>(mainzone), 0, static_cast<std::size_t>(size));
     mainzone->size = size;
 
     // set the entire zone to one free block

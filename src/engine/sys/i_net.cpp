@@ -1461,8 +1461,16 @@ void I_QuitNetGame()
     leave();
 }
 
+static bool g_networkUsed = false;
+
+bool I_NetworkUsed()
+{
+    return g_networkUsed;
+}
+
 void I_ShutdownNetwork()
 {
+    g_networkUsed = g_networkUsed || g_socket != nullptr;
     g_playing = false;
     g_hosting = false;
     g_socket.reset();
@@ -1867,9 +1875,9 @@ patch_t* I_NetPlayerIcon(int player)
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_browseAt, g_browsing, g_loopback, g_noMaster, g_askedOnce, g_lastAsked, g_nextOrder,
-         g_savedGame, g_wifiTrying, g_browseLocal, g_searchStart, g_extrasServer, g_wifiPreparing,
-         g_browseInternet, g_wifiPrepareFailed, g_names, g_client, g_extras, g_master, g_server,
-         g_socket, g_browsed, g_hosting, g_listing, g_netBots, g_playing);
+PER_GAME(g_networkUsed, g_browseAt, g_browsing, g_loopback, g_noMaster, g_askedOnce, g_lastAsked,
+         g_nextOrder, g_savedGame, g_wifiTrying, g_browseLocal, g_searchStart, g_extrasServer,
+         g_wifiPreparing, g_browseInternet, g_wifiPrepareFailed, g_names, g_client, g_extras,
+         g_master, g_server, g_socket, g_browsed, g_hosting, g_listing, g_netBots, g_playing);
 
 } // namespace engine

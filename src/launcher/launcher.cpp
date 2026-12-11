@@ -132,7 +132,7 @@ auto Launcher::run() -> const CatalogEntry&
     I_InitGraphics();
     // CACHE ALL GAMES: the next game waiting, its cache made at once,
     // before the launcher's sound and the WADs' scan (a cache run needs
-    // neither: each game is a restart, this the most of it).
+    // neither, and they would be the most of it).
     for (std::string key = DC_NextPrepare(); !key.empty(); key = DC_NextPrepare())
         if (const CatalogEntry* next = findEntry(key); next && !next->needs)
             return prepare(next, false);

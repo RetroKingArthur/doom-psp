@@ -8,6 +8,7 @@
 #include "game/d_main.h"
 #include "platform/Platform.h"
 #include "sys/i_busy.h"
+#include "sys/i_net.h"
 #include "sys/i_sound.h"
 #include "sys/i_system.h"
 
@@ -67,9 +68,11 @@ void D_UnloadGame()
 
 void D_ToLauncher()
 {
-    // -relaunch: the program started again, as before 1.3 (a way round, if
-    // a game should ever leave something behind).
-    if (M_CheckParm("-relaunch"))
+    // The program started again instead, as every game once did: after one
+    // over the network (the PSP's Wi-Fi taken down and up again within one
+    // program is not proven on a real one); -relaunch, always (a way round,
+    // should a game ever leave something behind).
+    if (I_NetworkUsed() || M_CheckParm("-relaunch"))
         platform::system().restart();
     throw GameLeft{};
 }

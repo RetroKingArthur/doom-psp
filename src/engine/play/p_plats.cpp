@@ -185,6 +185,7 @@ int EV_DoPlat(line_t* line, plattype_e type, int amount)
         P_FloorData(plat->sector) = plat;
         plat->thinker.start<plat_t>();
         plat->crush = false;
+        plat->oldstatus = up; // (unset in the originals, until it stops)
         plat->tag = line->tag;
         if (P_Level().boom)
             plat->low = sec->floorheight; // as Boom (unset in the originals)

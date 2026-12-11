@@ -1119,7 +1119,7 @@ static int quitsounds2[8] = {sfx_vilact, sfx_getpow, sfx_boscub, sfx_slop,
 
 // Quitting, as PSP games do, leaves the game for the launcher, not the
 // system (its HOME button does that); a game started directly (-iwad in
-// doomargs.txt, which a restart would start again) quits.
+// doomargs.txt, which would only start again) quits.
 static void M_QuitResponse(int ch)
 {
     if (ch != 'y')
