@@ -146,9 +146,9 @@ void R_DrawTLColumnLow()
     const int pitch = SCREENWIDTH; // (not reread per pixel)
     if (count < 0)
         return;
-    dc.x <<= 1;
-    byte* dest = ylookup[dc.yl] + columnofs[dc.x];
-    byte* dest2 = ylookup[dc.yl] + columnofs[dc.x + 1];
+    const int x = dc.x << 1; // (dc.x stays: see R_DrawColumnLow)
+    byte* dest = ylookup[dc.yl] + columnofs[x];
+    byte* dest2 = ylookup[dc.yl] + columnofs[x + 1];
     const fixed_t fracstep = dc.iscale;
     const fixed_t frac = dc.texturemid + (dc.yl - centery) * fracstep;
     R_DrawColumnRows(frac, fracstep, count, [pitch, &dest, &dest2](byte texel) {
@@ -186,11 +186,14 @@ void R_DrawColumnLow()
     }
     //	dccount++;
 #endif
-    // Blocky mode, need to multiply by 2.
-    dc.x <<= 1;
+    // Blocky mode, need to multiply by 2. (dc.x itself stays as it is: the
+    // sprites' loops count with it, over a column's every post and on to the
+    // next column. The original doubled it here, and a sprite, the weapon
+    // too, was drawn as one or two stray columns.)
+    const int x = dc.x << 1;
 
-    dest = ylookup[dc.yl] + columnofs[dc.x];
-    dest2 = ylookup[dc.yl] + columnofs[dc.x + 1];
+    dest = ylookup[dc.yl] + columnofs[x];
+    dest2 = ylookup[dc.yl] + columnofs[x + 1];
 
     fracstep = dc.iscale;
     frac = dc.texturemid + (dc.yl - centery) * fracstep;
@@ -311,6 +314,17 @@ void R_DrawFuzzColumn()
     } while (count--);
 }
 
+// Low detail: both of the column's pixels.
+void R_DrawFuzzColumnLow()
+{
+    const int x = dc.x;
+    for (int side = 0; side < 2; ++side) {
+        dc.x = (x << 1) + side;
+        R_DrawFuzzColumn();
+    }
+    dc.x = x;
+}
+
 
 void R_DrawShadeColumn(byte index)
 {
@@ -320,10 +334,11 @@ void R_DrawShadeColumn(byte index)
     if ((unsigned)dc.x >= SCREENWIDTH || dc.yl < 0 || dc.yh >= SCREENHEIGHT)
         I_Error("R_DrawShadeColumn: %i to %i at %i", dc.yl, dc.yh, dc.x);
 #endif
-    byte* dest = ylookup[dc.yl] + columnofs[dc.x];
+    const int wide = 1 << detailshift; // (low detail: two pixels a column)
+    byte* dest = ylookup[dc.yl] + columnofs[dc.x << detailshift];
     const int pitch = SCREENWIDTH;
     for (int count = dc.yh - dc.yl; count >= 0; --count) {
-        *dest = index;
+        std::fill_n(dest, wide, index);
         dest += pitch;
     }
 }
@@ -398,6 +413,17 @@ void R_DrawTranslatedColumn()
 
         frac += fracstep;
     } while (count--);
+}
+
+// Low detail: both of the column's pixels.
+void R_DrawTranslatedColumnLow()
+{
+    const int x = dc.x;
+    for (int side = 0; side < 2; ++side) {
+        dc.x = (x << 1) + side;
+        R_DrawTranslatedColumn();
+    }
+    dc.x = x;
 }
 
 
@@ -594,12 +620,10 @@ void R_DrawSpanLow()
     xfrac = span.xfrac;
     yfrac = span.yfrac;
 
-    // Blocky mode, need to multiply by 2.
-    span.x1 <<= 1;
-    span.x2 <<= 1;
-
-    dest = ylookup[span.y] + columnofs[span.x1];
-
+    // Blocky mode, need to multiply by 2. (The count is not: each step
+    // draws two pixels. The original doubled it too, and a floor ran on to
+    // twice its width, over what was beside it.)
+    dest = ylookup[span.y] + columnofs[span.x1 << 1];
 
     count = span.x2 - span.x1;
     do {

@@ -387,7 +387,7 @@ static void R_DrawVisSprite(vissprite_t* vis, int x1, int x2)
         dc.tranmap = R_TranMap(vis->tranmap);
         colfunc = basecolfunc == R_DrawColumnLow ? R_DrawTLColumnLow : R_DrawTLColumn;
     } else if (vis->translation) {
-        colfunc = R_DrawTranslatedColumn;
+        colfunc = transcolfunc;
         dc.translation = const_cast<byte*>(vis->translation);
     }
 

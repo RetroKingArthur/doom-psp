@@ -121,3 +121,7 @@ Each section is a pull request; its lines are its commits.
 ## The hardware renderer in files of its own
 
 - The hardware renderer split up: render/hw (see-through colour, images, geometry and its cache, skies, the scene)
+
+## GRAPHIC DETAIL: LOW draws the weapon and the floors right
+
+- Low detail: the weapon and things drawn whole, floors no longer run over what is beside them; the invisible weapon and players' colours too
