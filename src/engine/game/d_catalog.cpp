@@ -676,7 +676,7 @@ private:
         std::string text(static_cast<std::size_t>(file->size()), '\0');
         if (!file->readExact(text.data(), text.size()))
             return info;
-        auto trim = [](std::string t) {
+        auto trim = [](const std::string& t) {
             const std::size_t a = t.find_first_not_of(" \t\r");
             const std::size_t b = t.find_last_not_of(" \t\r");
             return a == std::string::npos ? std::string() : t.substr(a, b - a + 1);
