@@ -35,6 +35,7 @@
 
 #include "render/r_local.h"
 #include "render/r_hw.h"
+#include "render/r_interp.h"
 #include "ui/m_menu.h"
 #include "render/r_sky.h"
 #include "render/r_internal.h"
@@ -669,13 +670,15 @@ void R_SetupFrame(player_t* player)
 {
     int i;
 
+    // (Between tics, FRAME RATE 60: part way along the last tic's move.)
+    const InterpPlace place = R_InterpView(player);
     R_EditView().view.player = player;
-    R_EditView().view.x = player->mo->x;
-    R_EditView().view.y = player->mo->y;
-    R_EditView().view.angle = player->mo->angle + R_EditView().viewangleoffset;
+    R_EditView().view.x = place.x;
+    R_EditView().view.y = place.y;
+    R_EditView().view.angle = place.angle + R_EditView().viewangleoffset;
     R_EditView().view.extralight = player->extralight;
 
-    R_EditView().view.z = player->viewz;
+    R_EditView().view.z = place.z;
 
     R_EditView().view.sin = finesine[R_EditView().view.angle >> ANGLETOFINESHIFT];
     R_EditView().view.cos = finecosine[R_EditView().view.angle >> ANGLETOFINESHIFT];
@@ -709,6 +712,15 @@ void R_SetupFrame(player_t* player)
 }
 
 
+// NetUpdate during the view's drawing: this player's commands (and the
+// bots') are made from the game as it is, not as a frame between tics
+// draws it (render/r_interp).
+static void R_NetUpdate()
+{
+    const InterpPause pause;
+    NetUpdate();
+}
+
 //
 // R_RenderView
 //
@@ -723,23 +735,23 @@ void R_RenderPlayerView(player_t* player)
     R_ClearSprites();
 
     // check for new console commands.
-    NetUpdate();
+    R_NetUpdate();
 
     // The head node is the last node output.
     R_RenderBSPNode(P_Level().nodes.size() - 1);
 
     // Check for new console commands.
-    NetUpdate();
+    R_NetUpdate();
 
     R_DrawPlanes();
 
     // Check for new console commands.
-    NetUpdate();
+    R_NetUpdate();
 
     R_DrawMasked();
 
     // Check for new console commands.
-    NetUpdate();
+    R_NetUpdate();
 }
 
 } // namespace engine

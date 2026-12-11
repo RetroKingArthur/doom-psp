@@ -24,10 +24,13 @@
 #include "game/g_session.h"
 #include "net/net_structs.h"
 #include "platform/Platform.h"
+#include "render/r_interp.h"
 #include "sys/i_net.h"
 #include "sys/i_system.h"
 #include "ui/m_menu.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 
@@ -69,6 +72,16 @@ int adjustedTime()
     const std::int64_t ms = static_cast<std::int64_t>(platform::system().microseconds() / 1000) +
                             I_NetOffsetMs() / FRACUNIT;
     return static_cast<int>(ms * TICRATE / 1000);
+}
+
+// The same in fixed point (tics and the part of one gone).
+std::int64_t adjustedTimeFixed()
+{
+    if (!g_newSync)
+        return I_GetTimeFixed();
+    const std::int64_t ms = static_cast<std::int64_t>(platform::system().microseconds() / 1000) +
+                            I_NetOffsetMs() / FRACUNIT;
+    return ms * TICRATE * FRACUNIT / 1000;
 }
 
 // One new command for this player, if not too far ahead of the game.
@@ -140,6 +153,15 @@ int lowTic()
     return low;
 }
 
+// Whether frames are drawn between tics (FRAME RATE 60): not with
+// duplicated tics (-dup), nor in a network game on the original's timing
+// (a vanilla game's: it counts the frames), where frames come with the
+// tics.
+bool drawsBetweenTics()
+{
+    return D_Net().ticdup == 1 && (g_newSync || !g_connected) && R_InterpBetweenTics();
+}
+
 char g_exitmsg[80];
 
 // A player is no longer in the commands: it left (or its connection was
@@ -159,6 +181,27 @@ void playerQuitGame(int player)
 bool D_LowresTurn()
 {
     return g_lowresTurn;
+}
+
+fixed_t D_FrameFraction()
+{
+    // -timedemo, -singletics: a frame a tic, drawn where the tic left
+    // everything; the tests' -interpfrac (percent) has it part way.
+    if (D_Options().singletics) {
+        static const fixed_t test = M_ParmInt("-interpfrac", 100) * FRACUNIT / 100;
+        return test;
+    }
+    if (!drawsBetweenTics())
+        return FRACUNIT;
+    // A single player's game behind (tics made, not yet run): the latest,
+    // where it is. (A network game's commands are made ahead of the tics.)
+    if (!g_connected && G_Session().gametic < D_Net().maketic)
+        return FRACUNIT;
+    // The tics run come up to the last whole tic of time (g_lasttime, as
+    // NetUpdate last saw it): how far past it the time is now.
+    const std::int64_t since =
+        adjustedTimeFixed() - (static_cast<std::int64_t>(g_lasttime) << FRACBITS);
+    return static_cast<fixed_t>(std::clamp<std::int64_t>(since, 0, FRACUNIT));
 }
 
 void NetUpdate()
@@ -310,12 +353,19 @@ void TryRunTics()
     static int oldnettics;
 
     const int entertic = I_GetTime() / D_Net().ticdup;
-    const int realtics = entertic - oldentertics;
-    oldentertics = entertic;
 
     NetUpdate();
     int lowtic = lowTic();
     const int availabletics = lowtic - G_Session().gametic / D_Net().ticdup;
+
+    // FRAME RATE 60: no tic due, a frame is drawn between the tics instead
+    // of waiting for the next. (Before the original's timing below sees the
+    // call: to it, as before, each call runs tics.)
+    if (availabletics <= 0 && drawsBetweenTics())
+        return;
+
+    const int realtics = entertic - oldentertics;
+    oldentertics = entertic;
 
     int counts;
     if (g_newSync) {
@@ -388,6 +438,7 @@ void TryRunTics()
             if (advancedemo)
                 D_DoAdvanceDemo();
             M_Ticker();
+            R_InterpStoreTic();
             G_Ticker();
             G_EditSession().gametic++;
             // A duplicated tic does not repeat a chat character or special.

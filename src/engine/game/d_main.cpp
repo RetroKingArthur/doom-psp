@@ -55,6 +55,7 @@
 
 #include "ui/f_finale.h"
 #include "render/f_wipe.h"
+#include "render/r_interp.h"
 
 #include "core/m_argv.h"
 #include "game/m_misc.h"
@@ -226,7 +227,9 @@ static bool displayUnchanged()
         static_cast<std::intptr_t>(g_inputEvents),
     };
     // The automap pans and zooms while its keys are held, without events.
-    const bool still = (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active()) ||
+    // (Frames between tics, FRAME RATE 60, each show the world further on.)
+    const bool still = (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active() &&
+                        !R_InterpBetweenTics()) ||
                        G_Session().gamestate == GS_DEMOSCREEN;
     if (still && !G_Session().netgame && !D_Options().singletics && valid && key == last &&
         skipped < kMaxSkipped) {
@@ -328,10 +331,14 @@ static void D_Display()
     // draw the view directly
     {
         PerfScope perf(PerfSection::View);
+        // FRAME RATE 60: what moves drawn part way along the last tic's
+        // movement, as far as the time has gone towards the next tic.
+        R_InterpBeginFrame(D_FrameFraction());
         if (hardwareView)
             R_HwRenderPlayerView(&players[G_Session().displayplayer]);
         else if (G_Session().gamestate == GS_LEVEL && !AM_Active() && G_Session().gametic)
             R_RenderPlayerView(&players[G_Session().displayplayer]);
+        R_InterpEndFrame();
     }
 
     // At the largest screen size there is no status bar: overlay the essentials.
@@ -501,6 +508,7 @@ static void D_DoomLoop()
             if (advancedemo)
                 D_DoAdvanceDemo();
             M_Ticker();
+            R_InterpStoreTic();
             G_Ticker();
             G_EditSession().gametic++;
             D_EditNet().maketic++;

@@ -32,7 +32,10 @@ struct Settings
     int video_keep_aspect = 0; // SCREEN: 0 FULL (4:3 stretched to the screen), 1 4:3, 2 WIDE
     int video_smooth = 1;
     int video_crosshair = 0; // CROSSHAIR: 0 off; 1-5 its colour (M_CrosshairNames)
-    int video_hardware = 1;  // 3D view on the graphics hardware
+    // FRAME RATE: 0 35 (a frame a tic, as Doom draws), 1 60 (frames between
+    // the tics too, what moves drawn part way: render/r_interp).
+    int video_interpolate = 0;
+    int video_hardware = 1; // 3D view on the graphics hardware
     int video_show_fps = 0;
     int video_hw_test = 0; // hardware renderer test modes (r_hw.cpp)
     // The debug options (FPS COUNTER, HW TEST) in the game's Controls &

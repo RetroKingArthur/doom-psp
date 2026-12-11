@@ -43,6 +43,7 @@
 #include "play/p_local.h"
 #include "play/p_mbf.h"
 #include "render/r_hw.h"
+#include "render/r_interp.h"
 #include "sys/i_busy.h"
 #include "render/r_sky.h"
 
@@ -1106,6 +1107,8 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     // the hardware renderer rebuilds its level geometry
     const int texturesMs = since();
     R_HwLevelLoaded();
+    // (Frames between tics start again once the level has run a tic.)
+    R_InterpLevelLoaded();
     const int geometryMs = since();
     DC_FlushUsed(); // (the cache's files this level read: ORDER.TXT once)
     I_BusyEnd();
