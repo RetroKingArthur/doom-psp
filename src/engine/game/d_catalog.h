@@ -61,6 +61,9 @@ struct CatalogMod
     std::vector<std::string> files;    // full paths of its WADs, in load order
     std::vector<std::string> dehFiles; // its folder's .deh/.bex patches
     ModFits fits = ModFits::Any;
+    // The games its doompsp.txt names (gameId: "doom2", "tnt"...): only
+    // those (empty: as `fits` says).
+    std::vector<std::string> games;
     unsigned needs = 0; // WadNeeds (made for GZDoom...): cannot be turned on
     // The game it ran on when mods were games of their own (earlier
     // versions), and its saves' id there: the saves, cache and progress it
@@ -83,6 +86,10 @@ struct CatalogMaps
     std::vector<std::string> maps;     // its levels, in order
     ModFits fits = ModFits::Doom2;     // Doom or Doom2
     bool episode4 = false;             // it has E4 maps (not on the registered game)
+    // The games it goes on (their keys): those its doompsp.txt names, else
+    // those of its kind that have the most of the textures and flats its
+    // maps use (all, mostly; a pack made for Plutonia, Plutonia's).
+    std::vector<std::string> games;
     // UMAPINFO: its levels are all there are (without it, the game's own
     // ones it does not replace are played too: D_GameWith)
     bool ownOrder = false;
@@ -116,8 +123,12 @@ struct CatalogEntry
     // Its levels, in order (E1M1..., MAP01...): its add-on's own, else its
     // game's (GAME DETAILS' PROGRESS).
     std::vector<std::string> maps;
-    // A game level packs go on (DOOM's or DOOM II's, by `mode`: not Final
-    // DOOM, FreeDM, an add-on or the shareware game).
+    // Which game it is, or (an add-on) runs on: "doom" (DOOM, Ultimate
+    // DOOM), "doom2", "tnt", "plutonia", "freedoom1", "freedoom2", "freedm":
+    // the names a mod's doompsp.txt uses.
+    std::string gameId;
+    // A game level packs go on (DOOM's, DOOM II's or Final DOOM's: not
+    // FreeDM, an add-on or the shareware game).
     bool takesMaps = false;
     // The level pack played (key empty: none) and the gameplay mods on top,
     // in load order (d_mods: D_GameWith). `files`, `dehFiles` and `maps`
@@ -184,6 +195,9 @@ struct WadScan
     // A DECORATE lump: new actors for ZDoom-family ports; with a DEHACKED
     // patch beside it, an extra for them (the patch is the mod).
     bool decorate = false;
+    // An IWAD's, or a WAD with maps': the textures and flats it has, and
+    // (maps) those its maps use that it has not (sorted).
+    std::vector<std::string> textures, wanted;
 };
 WadScan D_ScanWad(const std::string& path);
 // What tells a file from another without opening it: its size and when it
