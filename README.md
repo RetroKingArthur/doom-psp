@@ -15,8 +15,8 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
   are listed under their game: No Rest for the Living, the Master Levels, SIGIL and SIGIL II,
   and Legacy of Rust.
 - **A launcher:** it finds your WADs, works out which game each one is, and lists them with
-  their title pictures. A game's details page picks the level and skill, and shows the levels
-  you have finished.
+  their title pictures. A game's INFO picks the level and skill, shows the levels you have
+  finished, and puts a level pack or gameplay mods on it.
 - **Smooth 3D:** the world is drawn at the PSP's full resolution, with lighting that fades
   smoothly with distance. Choose 4:3, WIDE or FULL, and 35 or 60 frames a second. The original
   1993 renderer is one switch away.
@@ -27,10 +27,11 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
   theirs. The INTERNET tab lists public servers. Press Circle on a game in the launcher to
   open ONLINE.
 - **Deathmatch bots:** up to three, from EASY to NIGHTMARE, offline or in online games.
-- **Modern mods:** maps made for Boom and MBF21, with their patches, episodes, music and
-  endings. Mods made only for GZDoom or ZDoom are listed greyed.
-- **Saves the PSP way:** each game keeps its own slots in the XMB's Saved Data, with its title
-  screen as the icon.
+- **Modern mods:** level packs made for Boom and MBF21, with their patches, episodes, music
+  and endings, and gameplay mods such as Crispy n Brutal. Combine them: Scythe's levels with
+  Crispy n Brutal's weapons. Mods made only for GZDoom or ZDoom are listed greyed.
+- **Saves the PSP way:** each game, and each game with a level pack or mods, keeps its own
+  slots in the XMB's Saved Data, with its title screen as the icon.
 
 ## Screenshots
 
@@ -64,11 +65,38 @@ PSP/GAME/DOOM/
     ├── freedoom1.wad
     ├── freedoom2.wad
     ├── steam/DOOM2.WAD
-    └── mods/mymod.wad
+    └── mods/
+        ├── scythe/scythe.wad
+        └── Crispy n Brutal/      (a folder is one mod: its WADs and patches together)
 ```
 
 The game keeps its settings, cache and icons in `PSP/PSPDOOM/`. Saves are in the XMB's Saved
 Data.
+
+## Level packs and mods
+
+The launcher lists your games. What you add to them is chosen in a game's INFO (Cross), with L
+and R:
+
+- **MAPS:** a level pack, such as Scythe or Alien Vendetta, or NONE for the game's own levels.
+  The pack's levels replace the game's of the same name; the others stay (DTWID on Ultimate
+  DOOM: its three episodes, then the game's fourth).
+- **MODS:** gameplay mods, such as Crispy n Brutal: new weapons, monsters or gore, no levels of
+  their own. Turn on as many as you like.
+- **PROGRESS:** each skill's finished levels, for what you play.
+
+The launcher tells them apart by what is inside: a WAD with levels (MAP01 to MAP32, E1M1 to
+E9M9) is a level pack, one without is a mod. A pack is offered on the games that have the
+textures its levels use; a mod made for DOOM II on every game but the shareware one. The list
+shows what is chosen after a game's title (`DOOM II: HELL ON EARTH + SCYTHE + MODS`).
+
+A mod's author can say what it is in a `doompsp.txt` in its folder (each line optional):
+
+```
+title = My Mod
+kind = mod                      (mod: a gameplay mod; maps: a level pack)
+games = doom2, tnt, plutonia    (doom, doom2, tnt, plutonia, freedoom1, freedoom2, freedm)
+```
 
 The PSP has no command line, so DOOM's arguments go in `doomargs.txt`, beside the EBOOT. The
 game writes it with every option a player may want, each showing its default: all are switched
