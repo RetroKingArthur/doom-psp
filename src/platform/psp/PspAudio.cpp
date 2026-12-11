@@ -37,6 +37,10 @@ constexpr std::uint32_t kLongHoldMicros = 2000;
 // The game cannot wait forever for the shared state: a Media Engine that
 // holds it this long is taken for dead, and the audio stays off.
 constexpr std::uint64_t kMediaEngineLockTimeoutMicros = 2000000;
+// After a sleep, a Media Engine that does not answer: reset again, this
+// many times in all, this long apart.
+constexpr int kRestartTries = 5;
+constexpr unsigned kRestartRetryMicros = 100 * 1000;
 
 alignas(64) std::int16_t g_silence[PspAudio::kBlockFrames * 2];
 
@@ -174,7 +178,7 @@ void PspAudio::unlock()
 // mediaengine::restart). Under the mutex, so no engine-side lock is in
 // progress while it comes back (one waiting on the lost lock gives up
 // after kMediaEngineLockTimeoutMicros, then this goes ahead).
-bool PspAudio::restartMediaEngine()
+bool PspAudio::restartMediaEngine(int attempt)
 {
     if (mutexCreated_)
         sceKernelLockLwMutex(&mutex_, 1, nullptr);
@@ -183,13 +187,14 @@ bool PspAudio::restartMediaEngine()
     mediaEngineActive_ = ok;
     if (mutexCreated_)
         sceKernelUnlockLwMutex(&mutex_, 1);
-    char line[160];
+    char line[192];
     if (ok)
-        std::snprintf(line, sizeof(line), "audio: the Media Engine restarted after sleep\n");
+        std::snprintf(line, sizeof(line), "audio: the Media Engine restarted after sleep%s\n",
+                      attempt > 1 ? " (tried again)" : "");
     else
         std::snprintf(line, sizeof(line),
-                      "audio: the Media Engine did not restart after sleep (%s): no audio\n",
-                      error);
+                      "audio: the Media Engine did not restart after sleep (%s), try %d of %d%s\n",
+                      error, attempt, kRestartTries, attempt == kRestartTries ? ": no audio" : "");
     log(line);
     return ok;
 }
@@ -292,7 +297,16 @@ void PspAudio::threadLoop()
     while (running_) {
         if (resumes != PspSystem::resumeGeneration()) {
             resumes = PspSystem::resumeGeneration();
-            if (mediaEngineStarted_ && restartMediaEngine()) {
+            // (Now and then, after a sleep, it does not answer, though a
+            // restart takes 2 ms: reset again, a little later.)
+            bool restarted = false;
+            for (int attempt = 1; mediaEngineStarted_ && !restarted && attempt <= kRestartTries;
+                 ++attempt) {
+                if (attempt > 1)
+                    sceKernelDelayThread(kRestartRetryMicros);
+                restarted = restartMediaEngine(attempt);
+            }
+            if (restarted) {
                 current = 0;
                 mediaengine::request(0);
                 pending = true;

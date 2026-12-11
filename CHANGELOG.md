@@ -173,3 +173,7 @@ Each section is a pull request; its lines are its commits.
 ## Sleep during loading
 
 - Put to sleep while a loading screen shows (a level, the launcher starting after QUIT GAME), the PSP did not wake: it hung, the screen in stripes. It now waits until loading is over (a second or two), then sleeps
+
+## Sound after sleep: the Media Engine tried again
+
+- Now and then, after a sleep, the Media Engine did not answer its restart and the game stayed silent; it is now reset and tried again, up to five times, a tenth of a second apart (a restart takes 2 ms: it was never a matter of waiting longer)

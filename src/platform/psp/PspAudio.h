@@ -52,7 +52,8 @@ private:
     static int threadEntry(SceSize args, void* argp);
     void threadLoop();
     void renderLocally(std::int16_t* block);
-    bool restartMediaEngine();                // after the console slept (true: it is back)
+    // After the console slept, the `attempt`-th time (true: it is back).
+    bool restartMediaEngine(int attempt);
     void stopMediaEngine(const char* reason); // taken for dead: no audio from then on
 
     platform::AudioSource* source_ = nullptr;
