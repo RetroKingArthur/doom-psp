@@ -132,3 +132,8 @@ Each section is a pull request; its lines are its commits.
 - The next game's memory: sized from two free pieces, cleared before each game
 - The old way is gone: the program never starts again by itself, after a network game neither, nor when little memory is left
 - The program, its launcher and the game apart: program/ runs them in turn; the engine plays one game and knows no launcher; the launcher leaves nothing in memory while a game plays
+
+## DEHACKED by mod standard
+
+- DEHACKED by mod standard: each names the fields, flags and actions it adds in a table of its own
+- DEHACKED: the reading of values and lines shared between the sections
