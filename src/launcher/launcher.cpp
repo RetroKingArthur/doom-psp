@@ -503,8 +503,6 @@ auto Launcher::draw() -> void
 
 } // namespace launcher
 
-namespace {} // namespace
-
 bool D_CatalogPlayable(const std::vector<CatalogGroup>& catalog)
 {
     for (const CatalogGroup& g : catalog)
@@ -514,16 +512,17 @@ bool D_CatalogPlayable(const std::vector<CatalogGroup>& catalog)
     return false;
 }
 
-const CatalogEntry& D_RunLauncher(const std::vector<CatalogGroup>& catalog,
-                                  std::vector<std::string>& netArgs)
+CatalogEntry D_RunLauncher(const std::vector<CatalogGroup>& catalog,
+                           std::vector<std::string>& netArgs)
 {
-    static std::unique_ptr<Launcher> launcher;
-    PER_GAME(launcher);
     L_Loader().tick();
-    launcher = std::make_unique<Launcher>(catalog);
-    const CatalogEntry& chosen = launcher->run();
+    auto launcher = std::make_unique<Launcher>(catalog);
+    CatalogEntry chosen = launcher->run();
     I_StopLauncherAudio(); // (the game's music takes over)
     netArgs = launcher->netArgs();
+    // Nothing of it stays while the game plays.
+    launcher.reset();
+    closeLooks();
     return chosen;
 }
 

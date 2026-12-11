@@ -299,8 +299,7 @@ void PspSystem::openLog()
     if (!logFiles_ || logFolder_.empty())
         return;
     logFiles_->makeDirectory(logFolder_.substr(0, logFolder_.size() - 1));
-    // (Switching games in the launcher starts the program again: the runs
-    // before kept.)
+    // (The two runs before are kept.)
     sceio::removeFile(logFolder_ + "doom.2.log");
     sceio::rename(logFolder_ + "doom.1.log", logFolder_ + "doom.2.log");
     sceio::rename(logPath_, logFolder_ + "doom.1.log");

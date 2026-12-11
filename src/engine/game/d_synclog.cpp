@@ -30,7 +30,7 @@ namespace {
 
 std::unique_ptr<platform::File> g_log;
 // -synclog's file, created at the first line (a run that plays no tic,
-// such as a restart on the way back to the launcher, keeps the last one).
+// such as the launcher's after a game, keeps the last one).
 std::string g_logPath;
 int g_roundTripTic = -1;
 int g_dumpFrameTic = -1;

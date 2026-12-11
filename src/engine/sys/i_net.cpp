@@ -11,7 +11,7 @@
 #include "sys/i_net.h"
 #include "core/per_game.h"
 
-#include "launcher/install/installation.h"
+#include "game/d_files.h"
 #include "bot/b_bot.h"
 #include "core/d_items.h"
 #include "core/deh_misc.h"
@@ -589,12 +589,10 @@ void leave()
 [[noreturn]] void giveUp(const std::string& why)
 {
     I_Printf("I_StartNetGame: %s\n", why.c_str());
-    // Back to a normal start (the launcher); where that cannot be (a game
-    // started directly: the host build), an error.
-    if (!M_CheckParm("-iwad")) {
-        I_ShutdownNetwork();
-        D_ToLauncher();
-    }
+    // The game is left; one started directly (-iwad, the host build) has
+    // nowhere to go back to: an error.
+    if (!M_CheckParm("-iwad"))
+        D_LeaveGame();
     I_Error("Network game: %s", why.c_str());
 }
 
@@ -767,7 +765,7 @@ std::vector<std::uint8_t> packedIcon(const std::string& chosen)
         add(playpal[i]);
     char name[32];
     std::snprintf(name, sizeof(name), "own-%08x.icon", static_cast<unsigned>(key));
-    const std::string kept = Installation::playersFolder() + name;
+    const std::string kept = GameFiles::playersFolder() + name;
     if (auto cached = platform::fileSystem().open(kept, platform::File::Mode::Read);
         cached && cached->size() > 0 &&
         cached->size() <= static_cast<std::int64_t>(NetPlayerInfo::kMaxIcon)) {

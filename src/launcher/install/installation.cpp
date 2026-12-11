@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "launcher/install/installation.h"
 
+#include "game/d_files.h"
 #include "game/d_player.h"
 #include "game/m_misc.h"
 #include "launcher/arguments.h"
@@ -38,11 +39,6 @@ std::string readAll(const std::string& path)
 
 // --- Where things are ----------------------------------------------------------------
 
-std::string Installation::settingsFile()
-{
-    return files().saveDirectory() + "default.cfg";
-}
-
 std::string Installation::serversFile()
 {
     return files().saveDirectory() + "servers.txt";
@@ -53,34 +49,9 @@ std::string Installation::botsFile()
     return files().saveDirectory() + "bots.txt";
 }
 
-std::string Installation::quickChatFile()
-{
-    return files().saveDirectory() + "quickchat.txt";
-}
-
-std::string Installation::playerIdFile()
-{
-    return files().saveDirectory() + "player.id";
-}
-
 std::string Installation::iconsFolder()
 {
     return files().saveDirectory() + "icons/";
-}
-
-std::string Installation::playersFolder()
-{
-    return files().saveDirectory() + "players/";
-}
-
-std::string Installation::cacheFolder()
-{
-    return files().saveDirectory() + "CACHE/";
-}
-
-std::string Installation::recordsFolder()
-{
-    return files().saveDirectory() + "RECORDS/";
 }
 
 // --- The defaults --------------------------------------------------------------------
@@ -90,27 +61,6 @@ const char* Installation::defaultBots()
     return "BLAZE\t2\ticons/BLAZE.PNG\n"
            "HAWK\t2\ticons/HAWK.PNG\n"
            "VIPER\t2\ticons/VIPER.PNG\n";
-}
-
-const char* Installation::defaultQuickChat()
-{
-    // Doom's own: the friendly ones for co-op, the taunts for deathmatch.
-    return "[CO-OP]\n"
-           "I'M READY TO KICK BUTT!\n"
-           "I'M OK.\n"
-           "I'M NOT LOOKING TOO GOOD!\n"
-           "HELP!\n"
-           "COME HERE!\n"
-           "I'LL TAKE CARE OF IT.\n"
-           "YES\n"
-           "NO\n"
-           "[DEATHMATCH]\n"
-           "YOU SUCK!\n"
-           "NEXT TIME, SCUMBAG...\n"
-           "COME HERE!\n"
-           "HELP!\n"
-           "YES\n"
-           "NO\n";
 }
 
 // --- The checks ----------------------------------------------------------------------
@@ -160,7 +110,8 @@ void Installation::upgrade()
     for (const std::string& from : files().formerSaveDirectories()) {
         // Once: when the folder now used has no settings yet and the old
         // one has.
-        if (from == save || files().exists(settingsFile()) || !files().exists(from + "default.cfg"))
+        if (from == save || files().exists(GameFiles::settingsFile()) ||
+            !files().exists(from + "default.cfg"))
             continue;
         I_Printf("install: moving an older version's files from %s\n", from.c_str());
         static const char* const kFiles[] = {"default.cfg", "servers.txt",   "quickchat.txt",
@@ -212,17 +163,17 @@ void Installation::checkFiles()
     // The servers saved: none, or the addresses an older version kept
     // (addresses.txt: one a line, each its own name, as servers.txt reads).
     ensure(serversFile(), [] { return readAll(files().saveDirectory() + "addresses.txt"); });
-    ensure(quickChatFile(), [] { return std::string(defaultQuickChat()); });
+    ensure(GameFiles::quickChatFile(), [] { return std::string(GameFiles::defaultQuickChat()); });
     ensure(botsFile(), [] { return std::string(defaultBots()); });
-    ensure(playerIdFile(), [] { return D_PlayerIdText(); });
+    ensure(GameFiles::playerIdFile(), [] { return D_PlayerIdText(); });
     ensure(iconsFolder());
     for (const DefaultIcon& icon : kDefaultIcons)
         ensure(iconsFolder() + icon.name, [&icon] {
             return std::string(reinterpret_cast<const char*>(icon.data), icon.size);
         });
-    ensure(playersFolder());
-    ensure(cacheFolder());
-    ensure(recordsFolder());
+    ensure(GameFiles::playersFolder());
+    ensure(GameFiles::cacheFolder());
+    ensure(GameFiles::recordsFolder());
 }
 
 void Installation::checkSettings()

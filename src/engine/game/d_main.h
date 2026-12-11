@@ -22,6 +22,8 @@
 
 
 #pragma once
+
+#include "game/d_session.h"
 #include "core/d_event.h"
 
 #include <cstdint>
@@ -39,7 +41,7 @@ constexpr auto MAXWADFILES = 20;
 // calls all startup code, parses command line options.
 // If not overrided by user input, calls N_AdvanceDemo.
 //
-void D_DoomMain();
+[[noreturn]] void D_DoomMain(const Launch& launch);
 
 // What the game loaded (its WADs and patches) as one number: consoles play
 // together only when theirs match (D_FilesFingerprint).

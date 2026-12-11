@@ -63,7 +63,6 @@
 #include "game/m_misc.h"
 #include "ui/m_menu.h"
 
-#include "launcher/startup.h"
 #include "sys/i_busy.h"
 #include "sys/i_system.h"
 #include "sys/i_sound.h"
@@ -114,7 +113,7 @@ static void D_AddFile(const char* file);
 //  calls all ?_Responder, ?_Ticker, and ?_Drawer,
 //  calls I_GetTime, I_StartFrame, and I_StartTic
 //
-static void D_DoomLoop();
+[[noreturn]] static void D_DoomLoop();
 
 
 static char* wadfiles[MAXWADFILES];
@@ -841,14 +840,11 @@ static const char* D_StartupBanner()
 //
 // D_DoomMain
 //
-void D_DoomMain()
+void D_DoomMain(const Launch& launch)
 {
     int p;
     char file[256];
 
-    // The launcher's: the installation, the arguments and settings read and
-    // validated, then its screens (none with -iwad). What it chose: below.
-    const Launch launch = L_StartUp();
     IdentifyVersion();
 
     D_EditOptions().modifiedgame = false;

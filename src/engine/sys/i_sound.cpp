@@ -320,7 +320,7 @@ void I_StopLauncherAudio()
     g_music.unload();
     for (int handle : g_launcherVoices)
         g_mixer.stop(handle);
-    g_launcherVoices.clear();
+    std::vector<int>().swap(g_launcherVoices); // (nothing of it stays in memory)
 }
 
 // A game's, gone with it (core/per_game.h).

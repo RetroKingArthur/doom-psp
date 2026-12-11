@@ -1,22 +1,34 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The program's games, one after another: the launcher, a game, the
-// launcher again, without the program starting over.
+// One game, from its start until it is left. Who starts it, and what comes
+// after, is not the engine's: see program/.
 //
 #pragma once
 
+#include <string>
+#include <vector>
+
 namespace engine {
 
-// Leaves the game, from wherever it is being played: back to the launcher.
-// What the player is to keep (the settings, the others of a network game
-// told) is seen to first by the caller. Never returns: the calls down to
-// here are unwound (what they hold is let go), then the game is unloaded
-// (core/per_game) and the program's start-up runs again.
-[[noreturn]] void D_ToLauncher();
+// What to play: the game and its mod (D_SetLaunch has told which), the
+// files to load with it and where a new game starts. Empty (-iwad: tests,
+// the host build): the arguments say.
+struct Launch
+{
+    std::vector<std::string> files;
+    std::vector<std::string> deh;
+    int firstMap = 1;
+};
 
-// Plays until the player closes the program. `nextArguments` (tests): the
-// arguments of the next game, false for no more; none: the same again.
-using NextArguments = bool (*)(int& argc, char**& argv);
-[[noreturn]] void D_PlayGames(int argc, char** argv, NextArguments nextArguments);
+// Plays it. Returns once the game is left, with nothing of it kept: its
+// variables are as the program started them (core/per_game), its memory
+// and files let go.
+void D_PlayGame(const Launch& launch);
+
+// Leaves the game, from wherever it is being played, seeing to what a
+// player expects first: the picture melts away, the others of a network
+// game are told, the settings are saved. Never returns: the calls down to
+// here are unwound (what they hold is let go), and D_PlayGame ends.
+[[noreturn]] void D_LeaveGame();
 
 } // namespace engine

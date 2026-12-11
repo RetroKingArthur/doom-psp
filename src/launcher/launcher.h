@@ -22,8 +22,8 @@ namespace engine {
 // least one playable entry. netArgs: the network game's arguments when
 // ONLINE (joining, or HOST A GAME) started it (-local, -host <players>, -join,
 // -skill, -warp, -deathmatch...; sys/i_net), else empty.
-const CatalogEntry& D_RunLauncher(const std::vector<CatalogGroup>& catalog,
-                                  std::vector<std::string>& netArgs);
+CatalogEntry D_RunLauncher(const std::vector<CatalogGroup>& catalog,
+                           std::vector<std::string>& netArgs);
 
 // Whether the catalogue has anything playable.
 bool D_CatalogPlayable(const std::vector<CatalogGroup>& catalog);

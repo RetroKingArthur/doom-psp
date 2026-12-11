@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/d_autotest.h"
 #include "core/per_game.h"
+#include "game/d_session.h"
 #include "game/d_cache.h"
 #include "game/d_iwad.h"
 #include "wad/w_wad.h"
@@ -295,7 +296,7 @@ void runCommand(const Command& c)
     } else if (c.verb == "once" || (c.verb == "times" && c.args.size() == 1)) {
         // A script that leaves to the launcher begins again there, the same
         // one: it runs once (or so many times), then the program just ends.
-        // (Counted in a file: the program may have started again between.)
+        // (Counted in a file: nothing in memory outlives a game.)
         const int times =
             c.args.empty() ? 1 : static_cast<int>(std::strtol(c.args[0].c_str(), nullptr, 10));
         const std::string mark = dir + "autotest.once";
@@ -308,7 +309,7 @@ void runCommand(const Command& c)
             std::fclose(f);
         }
         if (done >= times) {
-            I_Printf("autotest: ran %d times already (restarted): finished\n", done);
+            I_Printf("autotest: ran %d times already (back again): finished\n", done);
             platform::system().exit();
         }
         if (std::FILE* f = std::fopen(mark.c_str(), "w")) {
@@ -363,7 +364,7 @@ void runCommand(const Command& c)
     } else if (c.verb == "launcher") {
         // QUIT GAME: the game left, back to the launcher.
         I_Printf("autotest: back to the launcher at frame %d\n", g_frame);
-        M_ToLauncher();
+        D_LeaveGame();
     } else if (c.verb == "quit") {
         // (What the run read from the cache and kept in it: tools/cachetest.sh.)
         const CacheStats& cache = DC_Stats();

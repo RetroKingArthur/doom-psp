@@ -18,7 +18,6 @@
 #include "launcher/loader.h"
 #include "platform/Platform.h"
 #include "render/v_video.h"
-#include "sys/i_busy.h"
 #include "sys/i_system.h"
 #include "launcher/validation/validation.h"
 
@@ -27,13 +26,6 @@ namespace engine {
 using launcher::L_Loader;
 
 namespace {
-
-// A long read waiting on the Memory Stick: the loading wheel turns
-// meanwhile.
-void whileReading()
-{
-    I_BusyTick();
-}
 
 // The launcher's screens: what to play, unless -iwad says.
 Launch choose()
@@ -57,32 +49,25 @@ Launch choose()
         return launch; // D_IdentifyGame says what is missing
     }
     std::vector<std::string> netArgs;
-    const CatalogEntry* entry = &D_RunLauncher(catalog, netArgs);
+    const CatalogEntry entry = D_RunLauncher(catalog, netArgs);
     L_Loader().finish(); // (CACHE ALL GAMES' next: handed over at once)
     // ONLINE (joining, or HOST A GAME): the network game's arguments (sys/i_net).
     L_AddArguments(netArgs);
-    D_SetLaunch(*entry);
-    launch.files = entry->files;
-    launch.deh = entry->dehFiles;
-    launch.firstMap = entry->firstMap;
-    I_Printf("launcher: %s%s%s\n", entry->title.c_str(), entry->version.empty() ? "" : " ",
-             entry->version.c_str());
+    D_SetLaunch(entry);
+    launch.files = entry.files;
+    launch.deh = entry.dehFiles;
+    launch.firstMap = entry.firstMap;
+    I_Printf("launcher: %s%s%s\n", entry.title.c_str(), entry.version.empty() ? "" : " ",
+             entry.version.c_str());
     return launch;
 }
 
 } // namespace
 
-Launch L_StartUp()
+Launch L_Choose(Installation& installation)
 {
-    // Long reads keep the screen moving (from the loading screen to the
-    // last level's wheel).
-    platform::fileSystem().setReadWait(&whileReading);
     const std::uint64_t started = platform::system().microseconds();
-    // 1. The installation's files first (doomargs.txt among them: its master
-    // server is read with the other arguments).
-    Installation installation;
-    installation.checkFiles();
-    // 2. The arguments, read and checked.
+    // 1. The arguments, read and checked.
     L_ReadArguments();
     AT_Init();
     SL_Init();
@@ -96,7 +81,7 @@ Launch L_StartUp()
     I_Printf("V_Init: allocate screens.\n");
     V_Init();
 
-    // 3. The settings: loaded, completed, checked.
+    // 2. The settings: loaded, completed, checked.
     I_Printf("M_LoadDefaults: Load system defaults.\n");
     M_LoadDefaults(); // load before initing other systems
     installation.checkSettings();
@@ -107,7 +92,7 @@ Launch L_StartUp()
              static_cast<unsigned long long>(started / 1000),
              static_cast<int>((platform::system().microseconds() - started) / 1000));
 
-    // 4. What to play.
+    // 3. What to play.
     return choose();
 }
 

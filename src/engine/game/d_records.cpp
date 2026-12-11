@@ -4,7 +4,7 @@
 #include "game/d_records.h"
 #include "core/per_game.h"
 
-#include "launcher/install/installation.h"
+#include "game/d_files.h"
 #include "game/d_cache.h"
 #include "platform/Platform.h"
 #include "sys/i_system.h"
@@ -20,7 +20,7 @@ std::string g_game = "GAME";
 
 std::string recordsDir()
 {
-    return Installation::recordsFolder();
+    return GameFiles::recordsFolder();
 }
 
 std::string recordsFile(const std::string& game)

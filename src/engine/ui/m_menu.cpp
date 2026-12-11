@@ -360,20 +360,6 @@ static menuitem_t OptionsMenu[] = {{1, "M_ENDGAM", M_EndGame, 'e'},
 static menu_t OptionsDef = {opt_end, &MainDef, OptionsMenu, M_DrawOptions, 60, 37, 0};
 
 //
-// Back to the launcher (QUIT GAME): the game is unloaded (game/d_session).
-//
-void M_ToLauncher()
-{
-    // The game melts away onto black while this ends (the launcher then
-    // shows the loading wheel).
-    I_BusyBegin(BusyLook::MeltAway);
-    D_QuitNetGame(); // (the others see this player leave, not fall silent)
-    I_ShutdownNetwork();
-    M_SaveDefaults();
-    D_ToLauncher();
-}
-
-//
 // CONTROLS & DISPLAY (PSP settings)
 //
 // Settings that only exist on this port and used to be reachable only by
@@ -1133,7 +1119,7 @@ static void M_QuitResponse(int ch)
     }
     if (M_CheckParm("-iwad"))
         I_Quit();
-    M_ToLauncher();
+    D_LeaveGame();
 }
 
 

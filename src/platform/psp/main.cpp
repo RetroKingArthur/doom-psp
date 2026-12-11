@@ -12,7 +12,7 @@
 #include "PspRenderer3D.h"
 #include "PspVideo.h"
 
-#include "game/doom_main.h"
+#include "program/program.h"
 
 #include <pspkernel.h>
 
@@ -53,5 +53,5 @@ int main(int argc, char** argv)
     services.renderer3d = &renderer3d;
     platform::install(services);
 
-    return engine::run(argc, argv);
+    program::run(argc, argv);
 }

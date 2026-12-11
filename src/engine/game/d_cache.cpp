@@ -4,7 +4,7 @@
 #include "game/d_cache.h"
 #include "core/per_game.h"
 
-#include "launcher/install/installation.h"
+#include "game/d_files.h"
 #include "game/m_settings.h"
 #include "core/m_argv.h"
 #include "platform/Platform.h"
@@ -52,7 +52,7 @@ std::string g_game = "GAME"; // its folder (DC_SetGame)
 
 std::string rootDir()
 {
-    return Installation::cacheFolder();
+    return GameFiles::cacheFolder();
 }
 
 // The game's folder (CACHE/<game>/); ORDER.TXT names files by it.

@@ -305,7 +305,7 @@ void G_TimeDemo(const char* name)
 [[noreturn]] static void endRun()
 {
     if (M_CheckParm("-tolauncher"))
-        D_ToLauncher();
+        D_LeaveGame();
     I_Quit();
 }
 

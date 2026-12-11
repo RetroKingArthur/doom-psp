@@ -2,7 +2,7 @@
 #include "game/m_quickchat.h"
 #include "core/per_game.h"
 
-#include "launcher/install/installation.h"
+#include "game/d_files.h"
 #include "game/d_player.h"
 #include "game/m_misc.h"
 #include "platform/Platform.h"
@@ -16,7 +16,7 @@ bool g_read = false;
 
 std::string path()
 {
-    return Installation::quickChatFile();
+    return GameFiles::quickChatFile();
 }
 
 void read()
@@ -32,7 +32,7 @@ void read()
             text.clear();
     }
     if (text.empty()) // (none, or empty: the installation's defaults)
-        text = Installation::defaultQuickChat();
+        text = GameFiles::defaultQuickChat();
     int list = 0;
     std::size_t start = 0;
     while (start < text.size()) {

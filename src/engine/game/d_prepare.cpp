@@ -157,7 +157,7 @@ void D_PrepareCache()
     if (!stopped)
         if (const int dropped = DC_DropStale())
             I_Printf("precache: %d files made from the game's older files removed\n", dropped);
-    D_ToLauncher();
+    D_LeaveGame();
 }
 
 } // namespace engine

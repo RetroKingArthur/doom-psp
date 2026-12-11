@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/d_session.h"
 
-#include "core/m_argv.h"
 #include "core/per_game.h"
 #include "core/z_zone.h"
 #include "game/d_cache.h"
 #include "game/d_main.h"
+#include "game/d_net.h"
+#include "game/m_misc.h"
 #include "platform/Platform.h"
 #include "sys/i_busy.h"
+#include "sys/i_net.h"
 #include "sys/i_sound.h"
 #include "sys/i_system.h"
 
@@ -18,10 +20,10 @@ namespace engine {
 
 namespace {
 
-// Thrown by D_ToLauncher, caught by D_PlayGames.
+// Thrown by D_LeaveGame, caught by D_PlayGame.
 struct GameLeft final : std::exception
 {
-    const char* what() const noexcept override { return "the game is left (D_ToLauncher)"; }
+    const char* what() const noexcept override { return "the game is left (D_LeaveGame)"; }
 };
 
 // Everything a game holds is let go: what runs beside it stopped first,
@@ -46,23 +48,22 @@ void D_UnloadGame()
 
 } // namespace
 
-void D_ToLauncher()
+void D_PlayGame(const Launch& launch)
 {
-    throw GameLeft{};
+    try {
+        D_DoomMain(launch);
+    } catch (const GameLeft&) {
+        D_UnloadGame();
+    }
 }
 
-void D_PlayGames(int argc, char** argv, NextArguments nextArguments)
+void D_LeaveGame()
 {
-    for (;;) {
-        M_SetArgs(argc, argv);
-        try {
-            D_DoomMain();
-        } catch (const GameLeft&) {
-            D_UnloadGame();
-        }
-        if (nextArguments && !nextArguments(argc, argv))
-            platform::system().exit();
-    }
+    I_BusyBegin(BusyLook::MeltAway); // (onto black, while this ends)
+    D_QuitNetGame();                 // (the others see this player leave, not fall silent)
+    I_ShutdownNetwork();
+    M_SaveDefaults();
+    throw GameLeft{};
 }
 
 } // namespace engine

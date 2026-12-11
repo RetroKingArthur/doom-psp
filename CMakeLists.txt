@@ -24,6 +24,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 file(GLOB_RECURSE DOOM_ENGINE_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_SOURCE_DIR}/src/engine/*.cpp
     ${CMAKE_SOURCE_DIR}/src/launcher/*.cpp
+    ${CMAKE_SOURCE_DIR}/src/program/*.cpp
 )
 add_library(doom_engine STATIC
     ${DOOM_ENGINE_SOURCES}

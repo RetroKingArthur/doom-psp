@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "launcher/look.h"
-#include "core/per_game.h"
 
 #include "core/doomdef.h"
 #include "launcher/wad_reader.h"
@@ -44,11 +43,17 @@ static void tint(const std::vector<std::uint8_t>& pal, std::uint8_t* table, int 
     }
 }
 
+static std::map<std::string, std::unique_ptr<Look>> g_looks; // (by IWAD)
+
+void closeLooks()
+{
+    g_fontLook = nullptr;
+    g_looks.clear();
+}
+
 const Look& lookOf(const std::string& iwad)
 {
-    static std::map<std::string, std::unique_ptr<Look>> cache;
-    PER_GAME(cache);
-    auto& slot = cache[iwad];
+    auto& slot = g_looks[iwad];
     if (slot)
         return *slot;
     slot = std::make_unique<Look>();
@@ -205,8 +210,5 @@ void drawBackground(const Look& look)
     for (int i = 0; i < SCREENWIDTH * SCREENHEIGHT; ++i)
         screen[i] = dim[screen[i]];
 }
-
-// A game's, gone with it (core/per_game.h).
-PER_GAME(g_fontLook);
 
 } // namespace engine::launcher
