@@ -169,3 +169,7 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.4.0
 
 - Release 1.4.0: VERSION, the site's changelog, mods and pictures, README
+
+## Sleep during loading
+
+- Put to sleep while a loading screen shows (a level, the launcher starting after QUIT GAME), the PSP did not wake: it hung, the screen in stripes. It now waits until loading is over (a second or two), then sleeps

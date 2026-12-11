@@ -249,6 +249,10 @@ bool PspSystem::startAnimation(void (*frame)(), int periodMs)
         animationThread_ = -1;
         return false;
     }
+    // A loading screen: the console waits to sleep until it is over. Asleep
+    // in the middle of a load (the Memory Stick read, the screen drawn by
+    // this thread), it would not wake: it hung, the screen in stripes.
+    scePowerLock(0);
     PspSystem* self = this;
     sceKernelStartThread(animationThread_, sizeof(self), &self);
     return true;
@@ -262,6 +266,7 @@ void PspSystem::stopAnimation()
     sceKernelWaitThreadEnd(animationThread_, nullptr);
     sceKernelDeleteThread(animationThread_);
     animationThread_ = -1;
+    scePowerUnlock(0); // (a sleep asked for meanwhile happens now)
 }
 
 void PspSystem::exit()

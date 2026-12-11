@@ -697,8 +697,9 @@ public:
     // Calls `frame` every `periodMs` on a thread of its own, above the
     // game's priority (a loading screen moving whatever the game is busy
     // with), until stopAnimation, which waits for a frame being drawn to
-    // end. false: the backend has no such thread (the caller draws its
-    // frames itself).
+    // end. Meanwhile the console does not sleep (the PSP: put to sleep, it
+    // does when loading is over). false: the backend has no such thread
+    // (the caller draws its frames itself).
     virtual bool startAnimation(void (*frame)(), int periodMs)
     {
         (void)frame;
