@@ -38,6 +38,7 @@
 
 #include "core/doomstat.h"
 #include "render/r_internal.h"
+#include "render/r_interp.h"
 #include "game/d_options.h"
 
 #include <vector>
@@ -444,9 +445,12 @@ static void R_ProjectSprite(mobj_t* thing)
     angle_t ang;
     fixed_t iscale;
 
+    // (Between tics, FRAME RATE 60: part way along the last tic's move.)
+    const InterpPlace place = R_InterpThing(thing);
+
     // transform the origin point
-    tr_x = thing->x - R_View().view.x;
-    tr_y = thing->y - R_View().view.y;
+    tr_x = place.x - R_View().view.x;
+    tr_y = place.y - R_View().view.y;
 
     gxt = FixedMul(tr_x, R_View().view.cos);
     gyt = -FixedMul(tr_y, R_View().view.sin);
@@ -482,8 +486,8 @@ static void R_ProjectSprite(mobj_t* thing)
 
     if (sprframe->rotate) {
         // choose a different rotation based on player view
-        ang = R_PointToAngle(thing->x, thing->y);
-        rot = (ang - thing->angle + (unsigned)(ANG45 / 2) * 9) >> 29;
+        ang = R_PointToAngle(place.x, place.y);
+        rot = (ang - place.angle + (unsigned)(ANG45 / 2) * 9) >> 29;
         lump = sprframe->lump[rot];
         flip = (boolean)sprframe->flip[rot];
     } else {
@@ -518,10 +522,10 @@ static void R_ProjectSprite(mobj_t* thing)
                    : (thing->flags & MF_TRANSLUCENT) ? -1
                                                      : -2;
     vis->scale = xscale << detailshift;
-    vis->gx = thing->x;
-    vis->gy = thing->y;
-    vis->gz = thing->z;
-    vis->gzt = thing->z + spritetopoffset[lump];
+    vis->gx = place.x;
+    vis->gy = place.y;
+    vis->gz = place.z;
+    vis->gzt = place.z + spritetopoffset[lump];
     vis->texturemid = vis->gzt - R_View().view.z;
     vis->x1 = x1 < 0 ? 0 : x1;
     vis->x2 = x2 >= R_View().viewwidth ? R_View().viewwidth - 1 : x2;
@@ -629,8 +633,14 @@ static void R_DrawPSprite(pspdef_t* psp)
     lump = sprframe->lump[0];
     flip = (boolean)sprframe->flip[0];
 
+    // Where (between tics, FRAME RATE 60: part way along the last tic's bob).
+    fixed_t sx = psp->sx;
+    fixed_t sy = psp->sy;
+    R_InterpPSprite(R_View().view.player, static_cast<int>(psp - R_View().view.player->psprites),
+                    sx, sy);
+
     // calculate edges of the shape
-    tx = psp->sx - 160 * FRACUNIT;
+    tx = sx - 160 * FRACUNIT;
 
     tx -= spriteoffset[lump];
     x1 = (centerxfrac + FixedMul(tx, pspritescale)) >> FRACBITS;
@@ -651,7 +661,7 @@ static void R_DrawPSprite(pspdef_t* psp)
     vis->mobjflags = 0;
     vis->translation = nullptr;
     vis->tranmap = psp->state->tranmap >= 0 ? psp->state->tranmap : -2;
-    vis->texturemid = (BASEYCENTER << FRACBITS) + FRACUNIT / 2 - (psp->sy - spritetopoffset[lump]);
+    vis->texturemid = (BASEYCENTER << FRACBITS) + FRACUNIT / 2 - (sy - spritetopoffset[lump]);
     vis->x1 = x1 < 0 ? 0 : x1;
     vis->x2 = x2 >= R_View().viewwidth ? R_View().viewwidth - 1 : x2;
     vis->scale = pspritescale << detailshift;

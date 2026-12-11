@@ -166,8 +166,9 @@ struct menu_t
     menuitem_t* menuitems;   // menu items
     void (*routine)();       // draw routine
     short x;
-    short y;      // x,y of menu
-    short lastOn; // last item user was on in menu
+    short y;                       // x,y of menu
+    short lastOn;                  // last item user was on in menu
+    short lineHeight = LINEHEIGHT; // from one item to the next
 };
 
 static short itemOn;           // menu item skull is on
@@ -388,6 +389,7 @@ enum
     psp_smooth,
     psp_renderer,
     psp_crosshair,
+    psp_framerate,
     psp_fps,     // the debug options, last: hidden unless the launcher's
     psp_hw_test, // SETTINGS allow them
     psp_end
@@ -449,6 +451,12 @@ static void M_ChangeCrosshair(int choice)
         (M_Settings().video_crosshair + (choice ? 1 : kCrosshairChoices - 1)) % kCrosshairChoices;
 }
 
+static void M_ToggleFrameRate(int choice)
+{
+    M_EditSettings().video_interpolate = !M_Settings().video_interpolate;
+    I_ApplyVideoOptions(); // (paced by the display at 60)
+}
+
 static void M_ToggleRenderer(int choice)
 {
     M_EditSettings().video_hardware = !M_EditSettings().video_hardware;
@@ -473,11 +481,12 @@ static menuitem_t PspMenu[] = {
     {2, "", M_ChangeTurnSpeed, 't', "TURN SPEED"}, {2, "", M_ChangeMoveSpeed, 'm', "MOVE SPEED"},
     {2, "", M_ToggleAspect, 'a', "SCREEN"},        {2, "", M_ToggleSmooth, 's', "SMOOTHING"},
     {2, "", M_ToggleRenderer, 'h', "RENDERER"},    {2, "", M_ChangeCrosshair, 'c', "CROSSHAIR"},
-    {2, "", M_ToggleFps, 'f', "FPS COUNTER"},      {2, "", M_ChangeHwTest, 'x', "HW TEST"},
+    {2, "", M_ToggleFrameRate, 'p', "FRAME RATE"}, {2, "", M_ToggleFps, 'f', "FPS COUNTER"},
+    {2, "", M_ChangeHwTest, 'x', "HW TEST"},
 };
 
-// (From y 36: its ten rows, the debug options' too, fit above the screen's
-// foot.)
+// (From y 36: its nine rows fit above the screen's foot; M_PspSettings
+// moves them for the debug options' two more.)
 static menu_t PspDef = {psp_end, &OptionsDef, PspMenu, M_DrawPspSettings, 36, 36, 0};
 
 static void M_DrawPspSettings()
@@ -485,7 +494,7 @@ static void M_DrawPspSettings()
     M_WriteHeading("CONTROLS & DISPLAY");
 
     char value[16];
-    auto row = [](int item) { return PspDef.y + LINEHEIGHT * item + 1; };
+    auto row = [](int item) { return PspDef.y + PspDef.lineHeight * item + 1; };
 
     M_WriteValue(row(psp_alwaysrun), M_Settings().always_run ? "ON" : "OFF");
     M_WriteValue(row(psp_stick), M_StickShortName(M_Settings().joy_stick_mode));
@@ -501,6 +510,7 @@ static void M_DrawPspSettings()
     M_WriteValue(row(psp_renderer),
                  platform::renderer3d() && M_Settings().video_hardware ? "HARDWARE" : "SOFTWARE");
     M_WriteValue(row(psp_crosshair), M_CrosshairName(M_Settings().video_crosshair));
+    M_WriteValue(row(psp_framerate), M_Settings().video_interpolate ? "60 FPS" : "35 FPS");
     if (!M_Settings().debug_options)
         return;
     M_WriteValue(row(psp_fps), M_Settings().video_show_fps ? "ON" : "OFF");
@@ -514,6 +524,10 @@ static void M_PspSettings(int choice)
     // The debug options are the last items: without them, the menu ends
     // before.
     PspDef.numitems = static_cast<short>(M_Settings().debug_options ? psp_end : psp_fps);
+    // (Their eleven rows a little closer together, from higher up: above
+    // the screen's foot still.)
+    PspDef.y = static_cast<short>(M_Settings().debug_options ? 34 : 36);
+    PspDef.lineHeight = static_cast<short>(M_Settings().debug_options ? 15 : LINEHEIGHT);
     PspDef.lastOn = std::min<short>(PspDef.lastOn, static_cast<short>(PspDef.numitems - 1));
     M_SetupNextMenu(&PspDef);
 }
@@ -1747,12 +1761,12 @@ void M_Drawer()
         } else if (currentMenu->menuitems[i].name[0])
             V_DrawPatchDirect(x, y, 0,
                               W_CacheLumpNameAs<patch_t>(currentMenu->menuitems[i].name, PU_CACHE));
-        y += LINEHEIGHT;
+        y += currentMenu->lineHeight;
     }
 
 
     // DRAW SKULL
-    V_DrawPatchDirect(x + SKULLXOFF, currentMenu->y - 5 + itemOn * LINEHEIGHT, 0,
+    V_DrawPatchDirect(x + SKULLXOFF, currentMenu->y - 5 + itemOn * currentMenu->lineHeight, 0,
                       W_CacheLumpNameAs<patch_t>(skullName[whichSkull], PU_CACHE));
 }
 

@@ -2,14 +2,6 @@
 
 Each section is a pull request; its lines are its commits.
 
-## Levels load fast with big mods
-
-- Levels load fast with big mods: the zone keeps its free total, not walked for every image
-
-## Sound comes back after the PSP sleeps
-
-- Sound after sleep: the Media Engine held in reset while the PSP sleeps, its code copied back and restarted on waking
-
 ## First start writes doomargs.txt and default.cfg
 
 - doomargs.txt: # begins a comment, to the end of its line
@@ -97,3 +89,17 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.1.3
 
 - Release 1.1.3: VERSION, and the site's changelog
+
+## Sound comes back after the PSP sleeps
+
+- Sound after sleep: the Media Engine held in reset while the PSP sleeps, its code copied back and restarted on waking
+
+## Levels load fast with big mods
+
+- Levels load fast with big mods: the zone keeps its free total, not walked for every image
+
+## FRAME RATE 60: frames drawn between tics
+
+- Frames between tics: what moves drawn part way (video_interpolate)
+- FRAME RATE: 35 FPS or 60 FPS, in CONTROLS & DISPLAY and SETTINGS
+- PSP: FRAME RATE 60 paced by the display, a missed refresh not waited out

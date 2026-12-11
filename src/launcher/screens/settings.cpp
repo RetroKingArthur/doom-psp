@@ -238,6 +238,7 @@ auto Launcher::drawSettings(const Look& look) -> void
             {"SCREEN", kScreens[std::clamp(M_Settings().video_keep_aspect, 0, 2)]},
             {"SMOOTHING", M_Settings().video_smooth ? "ON" : "OFF"},
             {"CROSSHAIR", M_CrosshairName(M_Settings().video_crosshair)},
+            {"FRAME RATE", M_Settings().video_interpolate ? "60 FPS" : "35 FPS"},
             {"MUSIC", M_Settings().launcher_music ? "ON" : "OFF"},
             {"MUSIC FROM", musicName()},
             {"SONG", songName()},
@@ -253,11 +254,13 @@ auto Launcher::drawSettings(const Look& look) -> void
             int first, last;
         };
         static const Section kSections[] = {
-            {"GRAPHICS", kSettingScreen, kSettingCrosshair},
+            {"GRAPHICS", kSettingScreen, kSettingFrameRate},
             {"LAUNCHER", kSettingMusicOn, kSettingFont},
             {"DEBUG", kSettingDebug, kSettingLogging},
         };
-        int y = kListTop;
+        // (A row higher than the other lists: with FRAME RATE the sections
+        // reach the foot.)
+        int y = kListTop - kRowHeight;
         for (const Section& section : kSections) {
             drawText(look, 12, y, section.title, look.gold);
             y += kRowHeight;
@@ -279,6 +282,7 @@ auto Launcher::drawSettings(const Look& look) -> void
             "WIDE FILLS THE SCREEN, 4:3 AS MADE, FULL STRETCHED",
             "SOFTER PIXELS AS THE PICTURE IS SCALED UP",
             "A MARK WHERE YOU AIM: OFF, OR ITS COLOUR",
+            "60 DRAWS WHAT MOVES BETWEEN DOOM'S 35 TICS",
             "MUSIC IN THE LAUNCHER: ON OR OFF",
             "A WAD YOU HAVE WITH SONGS (EACH SET ONCE)",
             "THAT WAD'S SONGS: CHANGING ONE PLAYS IT",
@@ -383,8 +387,8 @@ auto Launcher::drawSettings(const Look& look) -> void
 // Screen::Settings's buttons.
 auto Launcher::handleSettings(const Input& in) -> const CatalogEntry*
 {
-    // SCREEN, SMOOTHING (the game's, as its Controls & Display
-    // menu: used as it starts), MUSIC (a WAD's, or none), SONG
+    // SCREEN, SMOOTHING, CROSSHAIR, FRAME RATE (the game's, as its
+    // Controls & Display menu: used as it starts), MUSIC (a WAD's, or none), SONG
     // (its songs), SOUNDS, DEBUG OPTIONS: left/right change,
     // Cross turns on and off.
     setting_ = std::clamp(setting_ + in.upDown, 0, kSettingRows - 1);
@@ -406,6 +410,8 @@ auto Launcher::handleSettings(const Input& in) -> const CatalogEntry*
             M_EditSettings().video_crosshair =
                 (M_Settings().video_crosshair + (turn > 0 ? 1 : kCrosshairChoices - 1)) %
                 kCrosshairChoices;
+        else if (setting_ == kSettingFrameRate)
+            M_EditSettings().video_interpolate = !M_Settings().video_interpolate;
         else if (setting_ == kSettingMusicOn) {
             M_EditSettings().launcher_music = !M_Settings().launcher_music;
             playMusic();

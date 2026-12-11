@@ -22,6 +22,7 @@
 #include "sys/i_video.h"
 #include "wad/w_wad.h"
 #include "render/r_internal.h"
+#include "render/r_interp.h"
 #include "game/m_settings.h"
 #include "game/g_mapinfo.h"
 #include "game/g_session.h"
@@ -2108,8 +2109,10 @@ const byte* spriteRemap(const mobj_t* thing)
 
 void drawSprite(const mobj_t* thing, int lightnum)
 {
-    const float tx = toFloat(thing->x);
-    const float ty = toFloat(thing->y);
+    // (Between tics, FRAME RATE 60: part way along the last tic's move.)
+    const InterpPlace place = R_InterpThing(thing);
+    const float tx = toFloat(place.x);
+    const float ty = toFloat(place.y);
     const float depth = depthOf(tx, ty);
     if (depth < 4.0f)
         return;
@@ -2123,8 +2126,8 @@ void drawSprite(const mobj_t* thing, int lightnum)
     int lump;
     bool flip;
     if (frame.rotate) {
-        const angle_t ang = R_PointToAngle(thing->x, thing->y);
-        const unsigned rot = (ang - thing->angle + static_cast<unsigned>(ANG45 / 2) * 9) >> 29;
+        const angle_t ang = R_PointToAngle(place.x, place.y);
+        const unsigned rot = (ang - place.angle + static_cast<unsigned>(ANG45 / 2) * 9) >> 29;
         lump = frame.lump[rot];
         flip = frame.flip[rot] != 0;
     } else {
@@ -2135,7 +2138,7 @@ void drawSprite(const mobj_t* thing, int lightnum)
     const CachedImage* image = spriteImage(lump);
     const float left = -toFloat(spriteoffset[lump]);
     const float right = left + toFloat(spritewidth[lump]);
-    float top = toFloat(thing->z + spritetopoffset[lump]);
+    float top = toFloat(place.z + spritetopoffset[lump]);
     float bottom = top - static_cast<float>(image->height);
     // Many pictures reach a few pixels below the thing's feet (a monster's,
     // an item's base). The software renderer draws them over the floor; here
@@ -2145,7 +2148,7 @@ void drawSprite(const mobj_t* thing, int lightnum)
     // sector's.)
     const sector_t* sector = thing->subsector->sector;
     const float floor = toFloat(sector->floorheight);
-    if (bottom < floor && sector->heightsec < 0 && std::fabs(toFloat(thing->z) - floor) < 1.0f) {
+    if (bottom < floor && sector->heightsec < 0 && std::fabs(toFloat(place.z) - floor) < 1.0f) {
         top += floor - bottom;
         bottom = floor;
     }

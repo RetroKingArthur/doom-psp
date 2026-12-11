@@ -305,6 +305,16 @@ struct mobj_t
 
     // Thing being chased/attacked for tracers.
     struct mobj_t* tracer;
+
+    // Drawing only (FRAME RATE 60, render/r_interp): where it was as the
+    // last tic began, for the frames drawn between tics. No part of the
+    // game: never saved, hashed or read by the playsim. drawtic says which
+    // tic they were kept for (0, as spawned: none).
+    fixed_t drawfromx;
+    fixed_t drawfromy;
+    fixed_t drawfromz;
+    angle_t drawfromangle;
+    unsigned drawtic;
 };
 
 } // namespace engine

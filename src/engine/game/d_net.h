@@ -65,6 +65,11 @@ void D_QuitNetGame();
 // Runs the tics whose commands are all here (at least one).
 void TryRunTics();
 
+// How far the time has gone from the last tic run to the next, for a
+// frame drawn between them (FRAME RATE 60): 0 to FRACUNIT, FRACUNIT when
+// frames are not drawn between tics (render/r_interp).
+fixed_t D_FrameFraction();
+
 // Whether the game is coarse turning (a player records a vanilla demo:
 // 8-bit turning, Chocolate Doom's lowres_turn).
 bool D_LowresTurn();

@@ -666,6 +666,7 @@ private:
         kSettingScreen,
         kSettingSmooth,
         kSettingCrosshair,
+        kSettingFrameRate,
         kSettingMusicOn,
         kSettingMusic,
         kSettingSong,
