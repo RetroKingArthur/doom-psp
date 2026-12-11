@@ -2,8 +2,9 @@
 //
 // The levels finished at each skill (d_records.h).
 #include "game/d_records.h"
+#include "core/per_game.h"
 
-#include "launcher/install/installation.h"
+#include "game/d_files.h"
 #include "game/d_cache.h"
 #include "platform/Platform.h"
 #include "sys/i_system.h"
@@ -19,7 +20,7 @@ std::string g_game = "GAME";
 
 std::string recordsDir()
 {
-    return Installation::recordsFolder();
+    return GameFiles::recordsFolder();
 }
 
 std::string recordsFile(const std::string& game)
@@ -87,5 +88,8 @@ void DR_Finished(int skill, const std::string& map)
     I_Printf("records: %s finished at skill %d%s\n", map.c_str(), skill + 1,
              ok ? "" : " (could not be kept)");
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME_REMADE([] { std::string("GAME").swap(g_game); });
 
 } // namespace engine

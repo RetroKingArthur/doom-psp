@@ -24,6 +24,7 @@
 
 
 #include "game/d_cache.h"
+#include "core/per_game.h"
 #include "platform/Platform.h"
 #include "sys/i_system.h"
 #include "game/g_demo.h"
@@ -296,6 +297,7 @@ struct PatchHeader
 static const PatchHeader& R_PatchHeader(int lump)
 {
     static std::unordered_map<int, PatchHeader> headers;
+    PER_GAME(headers);
     static const PatchHeader none;
     if (lump < 0) {
         headers.clear();
@@ -1191,5 +1193,12 @@ void R_PrecacheLevel()
         }
     }
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(spritewidth, g_textureIndex, g_textureIndexOf, g_textureIndexCount, spriteoffset,
+         data_internal::g_data, lastspritelump, spritetopoffset, firstflat, flatmemory, g_colormaps,
+         numtextures, spritememory, texturememory, numspritelumps, g_colormapNames, g_frameColormap,
+         g_compositePosts, texturecolumnofs, texturecomposite, texturewidthmask, texturecolumnlump,
+         g_compositePostOfs, texturecompositesize, lastflat, numflats, textures);
 
 } // namespace engine

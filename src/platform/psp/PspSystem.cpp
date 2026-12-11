@@ -6,7 +6,6 @@
 
 #include <pspkernel.h>
 #include <psploadexec.h>
-#include <psploadexec_kernel.h>
 #include <psppower.h>
 #include <psprtc.h>
 #include <psputility.h>
@@ -17,9 +16,6 @@
 #include <algorithm>
 #include <cstring>
 
-// Custom firmware's (SystemCtrlForUser.S).
-extern "C" int sctrlKernelLoadExecVSHWithApitype(int apitype, const char* file,
-                                                 SceKernelLoadExecVSHParam* param);
 
 namespace psp {
 
@@ -36,6 +32,8 @@ constexpr std::size_t kZoneMax = 32u * 1024 * 1024;
 constexpr std::size_t kZoneMin = 6u * 1024 * 1024;
 constexpr std::size_t kZoneStep = 1u * 1024 * 1024;
 constexpr std::size_t kHeapHeadroom = 3u * 1024 * 1024;
+// (Enough, when it is a piece of its own: a level's geometry fits.)
+constexpr std::size_t kHeapHeadroomLeast = 2u * 1024 * 1024;
 
 // How long the HOME-menu exit waits for the game to shut down cleanly
 // (saving its configuration) before forcing termination.
@@ -121,17 +119,27 @@ void* PspSystem::allocateZone(std::size_t& size)
 {
     // Size the zone from what is really free, so it adapts to the 24 MB
     // (PSP-1000) and 52 MB (PSP-2000 and later) models, keeping headroom
-    // for everything that lives outside the zone.
+    // for everything that lives outside the zone: beside it, where the free
+    // memory is in two pieces (after another game: the last zone's and the
+    // rest), else out of it.
+    const auto rounded = [](std::size_t bytes) { return bytes & ~(kZoneStep / 16 - 1); };
     const std::size_t available = largestAllocatable(kZoneMax + kHeapHeadroom);
-    std::size_t want = available > kHeapHeadroom ? available - kHeapHeadroom : 0;
-    want = std::min(want, kZoneMax) & ~(kZoneStep / 16 - 1);
-    if (want < kZoneMin) {
-        size = 0;
-        return nullptr;
+    std::size_t want = rounded(std::min(available, kZoneMax));
+    void* block = want >= kZoneMin ? std::malloc(want) : nullptr;
+    const std::size_t beside = block ? largestAllocatable(kHeapHeadroom) : 0;
+    if (beside < kHeapHeadroomLeast) {
+        std::free(block);
+        const std::size_t missing = kHeapHeadroom - beside;
+        want = available > missing ? rounded(std::min(available - missing, kZoneMax)) : 0;
+        block = want >= kZoneMin ? std::malloc(want) : nullptr;
     }
-    void* block = std::malloc(want);
     size = block ? want : 0;
     return block;
+}
+
+void PspSystem::freeZone(void* zone)
+{
+    std::free(zone);
 }
 
 std::size_t PspSystem::largestHeapBlock()
@@ -266,54 +274,6 @@ void PspSystem::exit()
     std::abort();
 }
 
-void PspSystem::restart()
-{
-    finishBackground(); // (a file half written: finished first; the wheel turning)
-    stopAnimation();
-    // (The PSP's clock runs on across the restart: the next run's log says
-    // when it started and showed its wheel, against this.)
-    log(("restart: loading " + executablePath_ + " at " +
-         std::to_string(sceKernelGetSystemTimeWide() / 1000) + " ms\n")
-            .c_str());
-    flushLog();
-    logFile_.reset();
-    if (!executablePath_.empty()) {
-        // Relaunch our own EBOOT through the system loader.
-        SceKernelLoadExecParam param{};
-        param.size = sizeof(param);
-        param.args = static_cast<SceSize>(executablePath_.size() + 1);
-        param.argp = const_cast<char*>(executablePath_.c_str());
-        // Custom firmware's loader first: a user-mode program may not
-        // start one from the Memory Stick itself. As ARK's own menu does:
-        // apitype 0x141 (a homebrew on the Memory Stick; 0x152 on a PSP
-        // Go's internal storage), key "game".
-        SceKernelLoadExecVSHParam vsh{};
-        vsh.size = sizeof(vsh);
-        vsh.args = static_cast<SceSize>(executablePath_.size() + 1);
-        vsh.argp = const_cast<char*>(executablePath_.c_str());
-        vsh.key = "game";
-        const int apitype = executablePath_.rfind("ef0:", 0) == 0 ? 0x152 : 0x141;
-        const int viaFirmware =
-            sctrlKernelLoadExecVSHWithApitype(apitype, executablePath_.c_str(), &vsh);
-        // Returned: it failed. Then the system's own (an emulator's).
-        const int viaSystem = sceKernelLoadExec(executablePath_.c_str(), &param);
-        // Both failed: said in the log (closed: appended to).
-        char line[96];
-        std::snprintf(line, sizeof(line),
-                      "restart: failed: custom firmware's loader %08x, sceKernelLoadExec %08x\n",
-                      static_cast<unsigned>(viaFirmware), static_cast<unsigned>(viaSystem));
-        const sceio::Handle fd =
-            logOpened_ && logging_ ? sceio::open(logPath_, sceio::Open::Append) : -1;
-        if (fd >= 0) {
-            sceio::write(fd, line, std::strlen(line));
-            sceio::close(fd);
-        }
-    }
-    // LoadExec only returns on failure.
-    sceKernelExitGame();
-    std::abort();
-}
-
 // Each write to the Memory Stick holds the calling thread up for a few
 // milliseconds and wears its flash: during play messages wait in memory
 // and go out together, at a level load, past kLogFlushBytes, or on exit.
@@ -339,8 +299,7 @@ void PspSystem::openLog()
     if (!logFiles_ || logFolder_.empty())
         return;
     logFiles_->makeDirectory(logFolder_.substr(0, logFolder_.size() - 1));
-    // (Switching games in the launcher starts the program again: the runs
-    // before kept.)
+    // (The two runs before are kept.)
     sceio::removeFile(logFolder_ + "doom.2.log");
     sceio::rename(logFolder_ + "doom.1.log", logFolder_ + "doom.2.log");
     sceio::rename(logPath_, logFolder_ + "doom.1.log");

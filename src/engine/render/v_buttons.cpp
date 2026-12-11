@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "render/v_buttons.h"
+#include "core/per_game.h"
 
 #include "core/doomdef.h"
 #include "platform/Platform.h"
@@ -49,6 +50,7 @@ const Colours& coloursFor(const byte* pal)
     static Colours colours;
     static byte palette[768];
     static bool known = false;
+    PER_GAME(colours, palette, known);
     if (known && std::memcmp(palette, pal, sizeof(palette)) == 0)
         return colours;
     std::memcpy(palette, pal, sizeof(palette));

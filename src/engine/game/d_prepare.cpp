@@ -3,6 +3,8 @@
 // Preparing a game's cache (d_prepare.h).
 #include "game/d_prepare.h"
 
+#include "game/d_session.h"
+
 #include "core/doomdef.h"
 #include "core/doomstat.h"
 #include "core/z_zone.h"
@@ -155,8 +157,7 @@ void D_PrepareCache()
     if (!stopped)
         if (const int dropped = DC_DropStale())
             I_Printf("precache: %d files made from the game's older files removed\n", dropped);
-    clock.restart();
-    std::abort(); // (restart never returns; said so for the compiler)
+    D_LeaveGame();
 }
 
 } // namespace engine

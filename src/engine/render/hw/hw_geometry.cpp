@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "render/hw/hw_geometry.h"
+#include "core/per_game.h"
 
 #include "render/hw/hw_geocache.h"
 #include "core/m_argv.h"
@@ -96,6 +97,7 @@ void clipPolygon(const DPolygon& in, DPoint o, DPoint d, DPolygon* front, DPolyg
     static std::vector<signed char> in1;   // on side 1
     static std::vector<char> crossingDone; // crossing[i]: on edge i -> i + 1
     static std::vector<DPoint> crossing;
+    PER_GAME(distance, exact, in0, in1, crossingDone, crossing);
     distance.resize(n);
     exact.assign(n, 0);
     in0.resize(n);
@@ -224,6 +226,7 @@ void splitOnGrid(const DPolygon& polygon, bool alongX)
     // (Scratch per axis: the split along x hands its parts to the one along
     // y, which hands them on to storePiece.)
     static DPolygon scratch[2][3];
+    PER_GAME(scratch);
     DPolygon& rest = scratch[alongX][0];
     DPolygon& part = scratch[alongX][1];
     DPolygon& remainder = scratch[alongX][2];
@@ -258,6 +261,7 @@ void buildSubsector(int num, const DPolygon& bspPolygon)
     const subsector_t& sub = P_Level().subsectors[num];
     static DPolygon polygon;
     static DPolygon clipped;
+    PER_GAME(polygon, clipped);
     polygon = bspPolygon;
     for (int i = 0; i < sub.numlines; ++i) {
         const seg_t& seg = P_Level().segs[sub.firstline + i];
@@ -682,7 +686,7 @@ void buildGeometryUnchecked()
     auto& clock = platform::system();
     const std::uint64_t key = geometryKey();
     // -nogeocache: always built.
-    static const bool useCache = M_CheckParm("-nogeocache") == 0;
+    const bool useCache = M_CheckParm("-nogeocache") == 0;
     const std::uint64_t readStart = clock.microseconds();
     if (useCache && readCachedGeometry(key)) {
         g_prepareTimes = {static_cast<int>((clock.microseconds() - readStart) / 1000), 0, 0};
@@ -747,5 +751,9 @@ void buildGeometry()
                  largest / 1024);
     }
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_nodeBoxes, g_segPoints, g_nodePolygons, g_prepareTimes, g_geometryValid, g_segPointFirst,
+         g_geometryTooBig, g_subsectorGeometry, g_grid, g_pieces, g_points);
 
 } // namespace engine::hw

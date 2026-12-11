@@ -30,12 +30,14 @@
 
 
 #include "game/d_deh.h"
+#include "core/per_game.h"
 #include "game/g_mapinfo.h"
 #include "core/doomdef.h"
 #include "game/g_demo.h"
 #include "core/dstrings.h"
 
 #include "game/d_main.h"
+#include "game/d_session.h"
 
 #include "sys/i_busy.h"
 #include "sys/i_system.h"
@@ -356,22 +358,6 @@ static menuitem_t OptionsMenu[] = {{1, "M_ENDGAM", M_EndGame, 'e'},
                                    {1, "M_SVOL", M_Sound, 's'}};
 
 static menu_t OptionsDef = {opt_end, &MainDef, OptionsMenu, M_DrawOptions, 60, 37, 0};
-
-//
-// Back to the launcher (QUIT GAME): the program restarts, as the engine
-// reads its WADs once, at start-up.
-//
-static void M_ToLauncher()
-{
-    // The game melts away onto black while this ends (the launcher, started
-    // again, shows the loading wheel).
-    I_BusyBegin(BusyLook::MeltAway);
-    D_QuitNetGame(); // (the others see this player leave, not fall silent)
-    I_ShutdownNetwork();
-    M_SaveDefaults();
-    I_BusyWaitMelt();
-    platform::system().restart();
-}
 
 //
 // CONTROLS & DISPLAY (PSP settings)
@@ -1119,7 +1105,7 @@ static int quitsounds2[8] = {sfx_vilact, sfx_getpow, sfx_boscub, sfx_slop,
 
 // Quitting, as PSP games do, leaves the game for the launcher, not the
 // system (its HOME button does that); a game started directly (-iwad in
-// doomargs.txt, which a restart would start again) quits.
+// doomargs.txt, which would only start again) quits.
 static void M_QuitResponse(int ch)
 {
     if (ch != 'y')
@@ -1133,7 +1119,7 @@ static void M_QuitResponse(int ch)
     }
     if (M_CheckParm("-iwad"))
         I_Quit();
-    M_ToLauncher();
+    D_LeaveGame();
 }
 
 
@@ -1373,6 +1359,7 @@ boolean M_Responder(event_t* ev)
     static int lasty = 0;
     static int mousex = 0;
     static int lastx = 0;
+    PER_GAME(joywait, mousewait, mousey, lasty, mousex, lastx);
 
     ch = -1;
 
@@ -1864,6 +1851,7 @@ void M_Init()
     const std::vector<EpisodeInfo>& episodes = G_UmapinfoEpisodes();
     if (!episodes.empty() || G_UmapinfoEpisodesReplace()) {
         static std::vector<std::string> labels;
+        PER_GAME(labels);
         labels.clear();
         if (G_UmapinfoEpisodesReplace())
             EpiDef.numitems = 0;
@@ -1910,5 +1898,14 @@ const char* M_SelectedItem()
     const menuitem_t& item = currentMenu->menuitems[itemOn];
     return item.label ? item.label : item.name;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(messageRoutine, menuactive, OptionsDef, screenSize, tempstring, whichSkull, currentMenu,
+         detailNames, EpisodeMenu, messageText, NewGameMenu, OptionsMenu, episodeStart,
+         inhelpscreens, messageString, quickSaveSlot, saveCharIndex, saveOldString, messageToPrint,
+         savegamestrings, saveStringEnter, skullAnimCounter, messageNeedsInput,
+         messageLastMenuActive, epi, EpiDef, itemOn, NewDef, PspDef, LoadDef, MainDef, PspMenu,
+         SaveDef, gammamsg, LoadMenu, MainMenu, msgNames, ReadDef1, ReadDef2, SaveMenu, saveSlot,
+         SoundDef, endstring, ReadMenu1, ReadMenu2, skullName, SoundMenu);
 
 } // namespace engine

@@ -2,8 +2,8 @@
 //
 // Which game to play: the launcher's choice (launcher/launcher.h), or -iwad
 // (tests, the host build). Sets the game mode, mission and language and
-// keeps each game's saves apart. Switching game restarts the program: the
-// engine reads its WADs once, at start-up.
+// keeps each game's saves apart. Another game is another start-up: the
+// engine reads its WADs once, at its beginning (game/d_session).
 //
 #pragma once
 

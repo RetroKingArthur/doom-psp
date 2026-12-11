@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "render/hw/hw_images.h"
+#include "core/per_game.h"
 
 #include "render/hw/hw_key.h"
 #include "render/r_internal.h"
@@ -102,6 +103,7 @@ void fillColumns(byte* pixels, int stride, int width, int height, bool blocks, F
 {
     constexpr int kStrip = 16;
     static std::vector<byte> strip;
+    PER_GAME(strip);
     strip.resize(static_cast<std::size_t>(kStrip) * height);
     for (int x0 = 0; x0 < width; x0 += kStrip) {
         const int n = std::min(kStrip, width - x0);
@@ -271,5 +273,8 @@ std::uint32_t madeImageDigest()
                       static_cast<std::size_t>(image.texture.width) * image.texture.height);
     return static_cast<std::uint32_t>(h.value() ^ (h.value() >> 32));
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_skyForegrounds, g_flats, g_scene, g_walls, g_locked, g_sprites);
 
 } // namespace engine::hw

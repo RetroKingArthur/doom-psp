@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/d_perf.h"
+#include "core/per_game.h"
 
 #include "platform/Platform.h"
 #include "sys/i_system.h"
@@ -222,5 +223,11 @@ const PerfReport& PERF_Report()
 {
     return g_report;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_hwFrames, g_gpuMicros, g_partCount, g_sightTics, g_diskLogged, g_partMicros,
+         g_sightChecks, g_sightMicros, g_sightTraced, g_windowStart, g_displayMicros,
+         g_sectionMicros, g_secondsSinceLog, g_audioBusyAtStart, g_tics, g_frames, g_report,
+         g_hwTotal);
 
 } // namespace engine

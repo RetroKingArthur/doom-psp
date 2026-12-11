@@ -9,6 +9,7 @@
 // circled; stuck, it tries USE and a sidestep, then another goal; dead, USE
 // respawns it. It only reads the game: what it does is its ticcmd.
 #include "bot/b_bot.h"
+#include "core/per_game.h"
 
 #include "bot/b_nav.h"
 #include "core/d_items.h"
@@ -946,5 +947,8 @@ void buildTiccmd(int slot, int tic, ticcmd_t* cmd)
 }
 
 } // namespace
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_searchedTic, g_any, g_bots, g_cost, g_skill, g_wanted);
 
 } // namespace engine

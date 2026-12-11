@@ -32,6 +32,8 @@ int nearest(const std::vector<std::uint8_t>& pal, int r, int g, int b);
 
 // The look of a game (its IWAD's path), read once.
 const Look& lookOf(const std::string& iwad);
+// Lets go of them all, pictures and fonts (the launcher is done).
+void closeLooks();
 
 // Draws a patch (column posts), clipped to the screen. False if the data
 // is not a patch.

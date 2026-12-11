@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "render/hw/hw_key.h"
+#include "core/per_game.h"
 
 #include "render/r_internal.h"
 #include "render/r_local.h"
@@ -93,5 +94,8 @@ void prepareHud(bool hardware)
         R_Data().colormaps[offset] = hardware ? g_keyRemap[index] : index;
     V_SetPatchRemap(hardware ? g_keyRemap : nullptr);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_keyRemap, g_hudPrepared, g_colormapKeyEntries, g_key, g_black, g_shade);
 
 } // namespace engine::hw

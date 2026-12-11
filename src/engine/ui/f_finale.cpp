@@ -28,6 +28,7 @@
 
 // Functions.
 #include "game/d_deh.h"
+#include "core/per_game.h"
 #include "game/g_game.h"
 #include "game/g_mapinfo.h"
 #include "core/m_json.h"
@@ -928,6 +929,7 @@ static void F_BunnyScroll()
     char name[10];
     int stage;
     static int laststage;
+    PER_GAME(laststage);
 
     p1 = W_CacheLumpNameAs<patch_t>("PFUB2", PU_LEVEL);
     p2 = W_CacheLumpNameAs<patch_t>("PFUB1", PU_LEVEL);
@@ -1047,5 +1049,10 @@ void F_Drawer()
         }
     }
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(customTics, customAlive, customFrame, customFinale, customMember, castframes, endPicture,
+         finaleflat, finaleInfo, finaletext, castonmelee, finalecount, finalestage, finaleEnding,
+         castattacking, endArt, castnum, casttics, castdeath, caststate);
 
 } // namespace engine

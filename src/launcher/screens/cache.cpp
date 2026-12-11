@@ -20,7 +20,7 @@ auto Launcher::prepare(const CatalogEntry* chosen, bool shown) -> const CatalogE
     I_FlushLog(); // (on the Memory Stick before the game starts: if it stops, seen)
     sound("DSPISTOL");
     preparing_ = true;
-    // (CACHE ALL GAMES' next, the program started again for it: the wheel
+    // (CACHE ALL GAMES' next, straight after the one before: the wheel
     // only, no list between its games.)
     if (shown) {
         draw();

@@ -26,6 +26,7 @@
 #include <cstdio>
 
 #include "core/deh_misc.h"
+#include "core/per_game.h"
 #include "sys/i_system.h"
 #include "sys/i_video.h"
 #include "core/z_zone.h"
@@ -580,6 +581,7 @@ boolean ST_Responder(event_t* ev)
             // 'mypos' for player position
             else if (cht_CheckCheat(&cheat_mypos, ev->data1)) {
                 static char buf[ST_MSGWIDTH];
+                PER_GAME(buf);
                 snprintf(buf, sizeof(buf), "ang=0x%x;x,y=(0x%x,0x%x)",
                          players[G_Session().consoleplayer].mo->angle,
                          players[G_Session().consoleplayer].mo->x,
@@ -644,6 +646,7 @@ static int ST_calcPainOffset()
     int health;
     static int lastcalc;
     static int oldhealth = -1;
+    PER_GAME(lastcalc, oldhealth);
 
     health = plyr->health > 100 ? 100 : plyr->health;
 
@@ -668,6 +671,7 @@ static void ST_updateFaceWidget()
     angle_t diffang;
     static int lastattackdown = -1;
     static int priority = 0;
+    PER_GAME(lastattackdown, priority);
     boolean doevilgrin;
 
     if (priority < 10) {
@@ -802,6 +806,7 @@ static void ST_updateArmsOwned()
 static void ST_updateWidgets()
 {
     static int largeammo = 1994; // means "n/a"
+    PER_GAME(largeammo);
     int i;
 
     ST_updateArmsOwned();
@@ -1329,5 +1334,17 @@ void ST_Init()
     SB_Load();
     V_SetScreen(ST_BG, Z_NewArray<byte>(MAXSCREENWIDTH * ST_HEIGHT, PU_STATIC));
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(veryfirsttime, st_chatstate, st_gamestate, st_chat, st_cursoron, keys, keyboxes,
+         cheat_ammo, cheat_clev, lu_palette, st_fragson, st_oldchat, st_palette, st_stopped,
+         w_keyboxes, cheat_mypos, tallpercent, cheat_noclip, st_armsowned, st_facecount,
+         st_faceindex, st_firsttime, st_oldhealth, cheat_god_seq, cheat_mus_seq, cheat_powerup,
+         st_fragscount, st_msgcounter, cheat_ammo_seq, cheat_choppers, cheat_clev_seq,
+         st_statusbaron, cheat_ammonokey, cheat_mypos_seq, oldweaponsowned, st_randomnumber,
+         cheat_noclip_seq, st_notdeathmatch, cheat_powerup_seq, cheat_choppers_seq,
+         cheat_ammonokey_seq, cheat_commercial_noclip, cheat_commercial_noclip_seq, arms, plyr,
+         sbar, faces, armsbg, w_ammo, w_arms, tallnum, w_armor, w_faces, w_frags, w_ready, faceback,
+         shortnum, st_clock, w_armsbg, w_health, cheat_god, cheat_mus, st_armson, w_maxammo);
 
 } // namespace engine

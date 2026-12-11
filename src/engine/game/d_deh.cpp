@@ -9,6 +9,7 @@
 // left out.
 //
 #include "game/d_deh.h"
+#include "core/per_game.h"
 
 #include "core/d_englsh.h"
 #include "core/deh_misc.h"
@@ -758,6 +759,7 @@ private:
                 if (lump < 0 || W_LumpLength(lump) < 256)
                     return warn("no translation " + value);
                 static std::deque<std::array<unsigned char, 256>> tables;
+                PER_GAME(tables);
                 tables.emplace_back();
                 W_ReadLumpPart(lump, 0, 256, tables.back().data());
                 info().translation = tables.back().data();
@@ -1440,5 +1442,9 @@ const std::vector<std::string>& DEH_Warnings()
 {
     return g_warnings;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_warnings, g_frameIndex, g_fingerprint, g_thingNumber, g_usesMbfFlags, g_declaresMbf21,
+         g_text, g_names, g_argsSet, g_rawArgs, deh_internal::g_misc);
 
 } // namespace engine

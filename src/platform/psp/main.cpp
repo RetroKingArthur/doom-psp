@@ -12,7 +12,7 @@
 #include "PspRenderer3D.h"
 #include "PspVideo.h"
 
-#include "game/doom_main.h"
+#include "program/program.h"
 
 #include <pspkernel.h>
 
@@ -36,7 +36,6 @@ int main(int argc, char** argv)
     static psp::PspSaveStorage saveStorage;
     static psp::PspNetwork network;
 
-    system.setExecutablePath(argc > 0 ? argv[0] : nullptr);
     system.boot();
     input.init();
     // The log (doom.log; the timings too, with SHOW FPS) in DEBUG/, made
@@ -54,5 +53,5 @@ int main(int argc, char** argv)
     services.renderer3d = &renderer3d;
     platform::install(services);
 
-    return engine::run(argc, argv);
+    program::run(argc, argv);
 }

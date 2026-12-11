@@ -22,6 +22,7 @@
 #include <cctype>
 
 #include "core/doomdef.h"
+#include "core/per_game.h"
 
 #include "render/v_video.h"
 #include "core/m_swap.h"
@@ -121,6 +122,7 @@ void HUlib_eraseTextLine(hu_textline_t* l)
     int y;
     int yoffset;
     static boolean lastautomapactive = true;
+    PER_GAME(lastautomapactive);
 
     // Only erases when NOT in automap and the screen is reduced,
     // and the text must either need updating or refreshing

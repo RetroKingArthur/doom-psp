@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "sys/i_busy.h"
+#include "core/per_game.h"
 
 #include "core/doomdef.h"
 #include "core/m_argv.h"
@@ -322,6 +323,7 @@ void show()
     // -busyshot N: the emulator's display captured at the wheel's Nth frame
     // (a screenshot of it, for tests).
     static int frames = 0;
+    PER_GAME(frames);
     if (const int shot = M_ParmInt("-busyshot", 0); shot > 0 && ++frames == shot)
         platform::video().captureDisplay();
 }
@@ -344,8 +346,7 @@ void I_BusyBegin(BusyLook look)
         return;
     // Making a game's cache (-precache): its own progress screen shows what
     // happens; no wheel coming and going over it.
-    static const bool precaching = M_CheckParm("-precache") != 0;
-    g_hidden = precaching;
+    g_hidden = M_CheckParm("-precache") != 0;
     if (g_hidden)
         return;
     const std::uint64_t t = now();
@@ -388,6 +389,15 @@ void I_BusyWaitMelt()
     const std::uint64_t until = now() + 2000000;
     while (g_melting && !g_meltDone && now() < until)
         platform::system().sleepMicroseconds(10000);
+}
+
+void I_BusyStop()
+{
+    if (!g_animated)
+        return;
+    I_BusyWaitMelt();
+    platform::system().stopAnimation();
+    g_animated = false;
 }
 
 void I_BusyTick()
@@ -433,5 +443,10 @@ void I_BusyEnd()
     g_drawnAt = 0;
     g_endedAt = now();
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_animated, g_backdrop, g_meltDone, g_meltSeed, g_meltTics, g_meltShown, g_fire, g_glow,
+         g_kept, g_black, g_depth, g_frame, g_meltY, g_since, g_under, g_wheel, g_hidden, g_shades,
+         g_drawnAt, g_endedAt, g_melting);
 
 } // namespace engine

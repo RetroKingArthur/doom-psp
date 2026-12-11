@@ -3,6 +3,7 @@
 // Frame interpolation: frames drawn between tics. See r_interp.h.
 //
 #include "render/r_interp.h"
+#include "core/per_game.h"
 
 #include "core/doomdef.h"
 #include "core/doomstat.h"
@@ -295,5 +296,9 @@ void R_InterpPSprite(const player_t* player, int which, fixed_t& sx, fixed_t& sy
     sx = lerp(from.sx[which], sx);
     sy = lerp(from.sy[which], sy);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_fraction, g_levelLoads, g_offsetFrom, g_sectorFrom, g_scrolledSides, g_storedLeveltime,
+         g_storedLevelLoads, g_tic, g_swaps, g_active, g_stored, g_players, g_swapped);
 
 } // namespace engine

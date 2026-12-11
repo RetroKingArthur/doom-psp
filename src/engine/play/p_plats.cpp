@@ -21,6 +21,7 @@
 //-----------------------------------------------------------------------------
 
 #include "sys/i_system.h"
+#include "core/per_game.h"
 #include "core/z_zone.h"
 #include "core/m_random.h"
 
@@ -184,6 +185,7 @@ int EV_DoPlat(line_t* line, plattype_e type, int amount)
         P_FloorData(plat->sector) = plat;
         plat->thinker.start<plat_t>();
         plat->crush = false;
+        plat->oldstatus = up; // (unset in the originals, until it stops)
         plat->tag = line->tag;
         if (P_Level().boom)
             plat->low = sec->floorheight; // as Boom (unset in the originals)
@@ -321,5 +323,8 @@ static void P_RemoveActivePlat(plat_t* plat)
         }
     I_Error("P_RemoveActivePlat: can't find plat!");
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(activeplats);
 
 } // namespace engine

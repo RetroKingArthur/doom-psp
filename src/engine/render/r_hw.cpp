@@ -5,6 +5,7 @@
 // them). See r_hw.h.
 //
 #include "render/r_hw.h"
+#include "core/per_game.h"
 
 #include "render/hw/hw_geocache.h"
 #include "render/hw/hw_images.h"
@@ -240,7 +241,7 @@ bool R_HardwareDraws()
 {
     // -hardware keeps hardware rendering on in a logging run (tests of the
     // hardware path compare only the game-logic hashes).
-    static const bool forced = M_CheckParm("-hardware") != 0;
+    const bool forced = M_CheckParm("-hardware") != 0;
     return M_Settings().video_hardware && platform::renderer3d() != nullptr && !g_geometryTooBig &&
            (forced || !SL_NeedsSoftwareFrames());
 }
@@ -307,5 +308,8 @@ int R_HardwareKey()
 {
     return g_key;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_sceneLevel, g_levelLoads, g_shadeDrawn, g_frameHasScene, g_geometryOnly);
 
 } // namespace engine

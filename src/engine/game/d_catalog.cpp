@@ -3,6 +3,7 @@
 // The games and mods in the data directory: see d_catalog.h.
 //
 #include "game/d_catalog.h"
+#include "core/per_game.h"
 
 
 #include "platform/Platform.h"
@@ -1034,5 +1035,8 @@ std::uint32_t D_EntryFingerprint(const CatalogEntry& entry)
     wads.insert(wads.end(), entry.files.begin(), entry.files.end());
     return D_FilesFingerprint(wads, entry.dehFiles);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_cacheUse, g_listed);
 
 } // namespace engine

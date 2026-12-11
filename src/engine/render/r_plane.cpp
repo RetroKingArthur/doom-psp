@@ -26,6 +26,7 @@
 #include <cstdlib>
 
 #include "sys/i_system.h"
+#include "core/per_game.h"
 #include "core/z_zone.h"
 #include "wad/w_wad.h"
 
@@ -403,6 +404,7 @@ static void R_DrawSkyLayer(const visplane_t* pl, const SkyLayer& layer, angle_t 
                            angle_t flip)
 {
     static std::vector<byte> skyTranslucency;
+    PER_GAME(skyTranslucency);
     if (layer.masked && skyTranslucency.empty()) {
         skyTranslucency.resize(256 * 256);
         for (int behind = 0; behind < 256; ++behind)
@@ -533,5 +535,18 @@ void R_DrawPlanes()
         Z_ChangeTag(span.source, PU_CACHE);
     }
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(floorplane, ceilingclip, lastopening, ceilingplane, yslope, distscale, floorclip,
+         basexscale, baseyscale, planeViewX, planeViewY, planexoffs, planeyoffs, cachedxstep,
+         cachedystep, planeheight, planeXScale, planeYScale, planezlight, cachedheight,
+         g_sparePlane, lastvisplane, planeColormap, planeRotation, cacheddistance, g_visplanesFull,
+         spanstart);
+PER_GAME_REMADE([] {
+    std::vector<visplane_t>(128).swap(g_visplanes);
+    visplanes = g_visplanes.data();
+    std::vector<short>(MAXSCREENWIDTH * 64).swap(g_openings);
+    openings = g_openings.data();
+});
 
 } // namespace engine

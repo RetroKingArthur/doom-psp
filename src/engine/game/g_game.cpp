@@ -28,6 +28,7 @@
 #include <cstdlib>
 
 #include "game/g_mapinfo.h"
+#include "core/per_game.h"
 #include "core/deh_tables.h"
 #include "core/deh_misc.h"
 #include "core/doomdef.h"
@@ -375,6 +376,7 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     // Next/previous weapon (pad). Edge triggered.
     {
         static boolean nextheld, prevheld;
+        PER_GAME(nextheld, prevheld);
         const boolean next = gamekeydown[KEY_WEAPNEXT];
         const boolean prev = gamekeydown[KEY_WEAPPREV];
         int dir = 0;
@@ -468,6 +470,7 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     // to the next tic (Chocolate Doom's).
     if (D_LowresTurn()) {
         static short carry = 0;
+        PER_GAME(carry);
         const auto desired = static_cast<short>(cmd->angleturn + carry);
         cmd->angleturn = static_cast<short>((desired + 128) & 0xff00);
         carry = static_cast<short>(desired - cmd->angleturn);
@@ -770,6 +773,7 @@ void G_Ticker()
             if (cmd->forwardmove > TURBOTHRESHOLD && !(G_Session().gametic & 31) &&
                 ((G_Session().gametic >> 5) & 3) == i) {
                 static char turbomessage[80];
+                PER_GAME(turbomessage);
                 snprintf(turbomessage, sizeof(turbomessage), "%s is turbo!", player_names[i]);
                 players[G_Session().consoleplayer].message = turbomessage;
             }
@@ -1677,6 +1681,7 @@ void G_SaveGame(int slot, const char* description)
 static const std::vector<byte>& G_TitlePicture()
 {
     static std::vector<byte> rgb;
+    PER_GAME(rgb);
     if (!rgb.empty())
         return rgb;
     int lump = W_CheckNumForName("TITLEPIC");
@@ -1861,5 +1866,14 @@ void G_InitNew(skill_t skill, int episode, int map)
     G_DoLoadLevel();
 }
 
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(levelstarttic, mousebuttons, joybuttons, statcopy, mousearray, g_visitedMaps,
+         session_internal::g_session, players, joyarray, dclicktime, g_nextFair, secretexit,
+         sideSpeeds, bodyqueslot, consistancy, dclickstate, dclicktime2, gamekeydown, dclickstate2,
+         g_netSaveDue, savegameslot, slotsscanned, forwardSpeeds, savedescription, g_netSavePlayers,
+         g_resetInventory, g_startCheatsDue, slotdescriptions, pars, cpars, d_map, g_fair, mousex,
+         mousey, bodyque, d_skill, dclicks, dclicks2, joyxmove, joyymove, loadslot, sendsave,
+         slotused, turnheld, d_episode, g_netSave, sendpause);
 
 } // namespace engine

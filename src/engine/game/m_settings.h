@@ -68,7 +68,7 @@ struct Settings
     // 2 LIST, 3 INTERNET, 4 MANUAL), and MANUAL's address (join_address).
     int join_tab = 0;
     // A network game started from ONLINE: back there when it ends (the
-    // program restarts), 1 searching again (joined), 2 not (hosted); 0 the
+    // launcher starts anew), 1 searching again (joined), 2 not (hosted); 0 the
     // game list. Used once.
     int online_return = 0;
     // GAMES FOUND on the internet, its FILTER: PLAYERS (0 ALL, 1 EMPTY, 2 WITH

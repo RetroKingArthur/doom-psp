@@ -26,6 +26,7 @@
 #include <string>
 
 #include "core/z_zone.h"
+#include "core/per_game.h"
 
 #include "core/m_random.h"
 #include "core/m_swap.h"
@@ -1740,5 +1741,14 @@ void WI_Start(wbstartstruct_t* wbstartstruct)
     else
         WI_initStats();
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(NUMCMAPS, firstrefresh, bg, kills, killers, cnt_secret, haveExitAnim, epsd0animinfo,
+         epsd1animinfo, epsd2animinfo, haveEnterAnim, snl_pointeron, acceleratestage,
+         interlevelAnimation, p, bp, me, cnt, num, par, wbs, yah, bcnt, plrs, star, bstar, colon,
+         frags, items, splat, state, sucks, total, lnames, secret, cnt_par, dofrags, percent,
+         victims, wiminus, cnt_time, dm_frags, dm_state, entering, exitAnim, finished, ng_state,
+         sp_state, cnt_frags, cnt_items, cnt_kills, cnt_pause, dm_totals, enterAnim, plainBack,
+         sp_secret, timepatch);
 
 } // namespace engine

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/d_autotest.h"
+#include "core/per_game.h"
+#include "game/d_session.h"
 #include "game/d_cache.h"
 #include "game/d_iwad.h"
 #include "wad/w_wad.h"
@@ -45,6 +47,7 @@ struct Command
 
 std::multimap<int, Command> g_script;
 int g_frame = 0;
+int g_round = 0; // ("times")
 bool g_active = false;
 bool g_captureDisplay = false;
 PadState g_pad;
@@ -290,17 +293,35 @@ void runCommand(const Command& c)
             I_Quit();
         }
         I_Printf("autotest: frame %d expect %s ok\n", g_frame, what.c_str());
-    } else if (c.verb == "once") {
-        // A script that leaves to the launcher (which restarts the
-        // program, with the same script) runs once: the second time the
-        // program just ends.
+    } else if (c.verb == "once" || (c.verb == "times" && c.args.size() == 1)) {
+        // A script that leaves to the launcher begins again there, the same
+        // one: it runs once (or so many times), then the program just ends.
+        // (Counted in a file: nothing in memory outlives a game.)
+        const int times =
+            c.args.empty() ? 1 : static_cast<int>(std::strtol(c.args[0].c_str(), nullptr, 10));
         const std::string mark = dir + "autotest.once";
-        if (platform::fileSystem().exists(mark)) {
-            I_Printf("autotest: ran once already (restarted): finished\n");
+        int done = 0;
+        if (std::FILE* f = std::fopen(mark.c_str(), "r")) {
+            char text[16] = {};
+            if (std::fgets(text, sizeof text, f))
+                done = static_cast<int>(std::strtol(text, nullptr, 10));
+            done = std::max(done, 1); // (an empty one: "once", as it was)
+            std::fclose(f);
+        }
+        if (done >= times) {
+            I_Printf("autotest: ran %d times already (back again): finished\n", done);
             platform::system().exit();
         }
-        if (std::FILE* f = std::fopen(mark.c_str(), "w"))
+        if (std::FILE* f = std::fopen(mark.c_str(), "w")) {
+            std::fprintf(f, "%d\n", done + 1);
             std::fclose(f);
+        }
+        g_round = done;
+    } else if (c.verb == "turns" && !c.args.empty()) {
+        // This round's button held ("times": the first's the first time).
+        const std::string& b = c.args[static_cast<std::size_t>(g_round) % c.args.size()];
+        if (b != "-")
+            g_pad.buttons |= buttonMask(b);
     } else if (c.verb == "waitlevel") {
         g_waitLevel = true;
     } else if (c.verb == "waitplayers" && c.args.size() == 1) {
@@ -340,6 +361,10 @@ void runCommand(const Command& c)
             ev.type = ev_keyup;
             D_PostEvent(&ev);
         }
+    } else if (c.verb == "launcher") {
+        // QUIT GAME: the game left, back to the launcher.
+        I_Printf("autotest: back to the launcher at frame %d\n", g_frame);
+        D_LeaveGame();
     } else if (c.verb == "quit") {
         // (What the run read from the cache and kept in it: tools/cachetest.sh.)
         const CacheStats& cache = DC_Stats();
@@ -423,5 +448,10 @@ void AT_Frame()
         runCommand(it->second);
     ++g_frame;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_round, g_countTics, g_waitLevel, g_waitPlayers, g_captureDisplay, g_pad, g_frame,
+         g_active, g_script, g_tapped, g_lastTic);
+PER_GAME_REMADE([] { g_typed = "AUTOTEST"; });
 
 } // namespace engine

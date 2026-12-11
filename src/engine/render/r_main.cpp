@@ -24,6 +24,7 @@
 
 
 #include "sys/i_system.h"
+#include "core/per_game.h"
 #include <cstdlib>
 #include <cmath>
 
@@ -753,5 +754,11 @@ void R_RenderPlayerView(player_t* player)
     // Check for new console commands.
     R_NetUpdate();
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(centerx, scalelight, basecolfunc, centerxfrac, centeryfrac, detailshift, fuzzcolfunc,
+         transcolfunc, viewangletox, xtoviewangle, view_internal::g_view,
+         validcount_internal::g_validcount, zlight, centery, colfunc, sscount, spanfunc, clipangle,
+         framecount, scalelightfixed, setblocks, setdetail);
 
 } // namespace engine

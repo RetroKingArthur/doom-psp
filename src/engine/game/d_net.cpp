@@ -10,6 +10,7 @@
 // Chocolate Doom's timing ("new sync": the clock nudged to keep pace with
 // the others); a single player's game keeps the original's.
 #include "game/d_net.h"
+#include "core/per_game.h"
 
 #include "bot/b_bot.h"
 
@@ -188,7 +189,7 @@ fixed_t D_FrameFraction()
     // -timedemo, -singletics: a frame a tic, drawn where the tic left
     // everything; the tests' -interpfrac (percent) has it part way.
     if (D_Options().singletics) {
-        static const fixed_t test = M_ParmInt("-interpfrac", 100) * FRACUNIT / 100;
+        const fixed_t test = M_ParmInt("-interpfrac", 100) * FRACUNIT / 100;
         return test;
     }
     if (!drawsBetweenTics())
@@ -351,6 +352,7 @@ void TryRunTics()
     static int frameon;
     static int frameskip[4];
     static int oldnettics;
+    PER_GAME(oldentertics, frameon, frameskip, oldnettics);
 
     const int entertic = I_GetTime() / D_Net().ticdup;
 
@@ -451,5 +453,9 @@ void TryRunTics()
         NetUpdate(); // check for new console commands
     }
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_lasttime, g_skiptics, g_connected, g_lowresTurn, g_localplayer, g_exitmsg, g_newSync,
+         g_recvtic, g_ticdata, net_internal::g_net);
 
 } // namespace engine

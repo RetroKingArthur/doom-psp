@@ -24,6 +24,7 @@
 #include <cstdlib>
 
 #include "core/deh_misc.h"
+#include "core/per_game.h"
 #include "core/m_bbox.h"
 #include "core/m_random.h"
 #include "sys/i_system.h"
@@ -1411,5 +1412,13 @@ boolean P_ChangeSector(sector_t* sector, boolean crunch)
 
     return nofit;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(secondslidefrac, secondslideline, linetarget, numspechit, attackrange, ceilingline,
+         floatok, tmfloorz, blockline, bombdamage, bombsource, shootthing, tmceilingz, tmdropoffz,
+         crushchange, g_torqueBox, bombdistance, bestslidefrac, bestslideline, g_torqueThing, tmx,
+         tmy, nofit, shootz, tmbbox, slidemo, tmflags, tmthing, tmxmove, tmymove, aimslope,
+         bombspot, usething, g_aimSkip, la_damage);
+PER_GAME_REMADE([] { std::vector<line_t*>(MAXSPECIALCROSS).swap(spechit); });
 
 } // namespace engine

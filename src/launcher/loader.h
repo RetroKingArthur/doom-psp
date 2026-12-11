@@ -14,7 +14,7 @@ namespace engine::launcher {
 class Loader
 {
 public:
-    // The screen black, the wheel turning (the first time; then nothing).
+    // The screen black, the wheel turning (already begun: nothing).
     void begin();
     // The wheel a step on, if it is time (cheap).
     void tick();
@@ -24,7 +24,6 @@ public:
 
 private:
     bool begun_ = false;
-    bool finished_ = false;
 };
 
 // The launcher's one loader.

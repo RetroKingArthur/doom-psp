@@ -8,6 +8,7 @@
 // counts the sectors under its edges).
 //
 #include "play/p_scroll.h"
+#include "core/per_game.h"
 
 #include "core/tables.h"
 #include "core/z_zone.h"
@@ -396,5 +397,8 @@ int P_GetMoveFactor(const mobj_t* mo)
     }
     return movefactor;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_pusher);
 
 } // namespace engine

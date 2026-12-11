@@ -24,6 +24,7 @@
 #include <cstdlib>
 
 #include "sys/i_system.h"
+#include "core/per_game.h"
 #include "sys/i_sound.h"
 #include "core/sounds.h"
 #include "sound/s_sound.h"
@@ -541,6 +542,7 @@ bool S_ChangeMusicLump(const char* lump, int looping)
 {
     static musicinfo_t custom;
     static char name[9];
+    PER_GAME(custom, name);
     const int lumpnum = W_CheckNumForName(lump);
     if (lumpnum < 0)
         return false;
@@ -714,5 +716,8 @@ fixed_t SoundSource::y() const
 {
     return mobj_ ? mobj_->y : point_->y;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(nextcleanup, mus_paused, mus_playing, g_musicChange, g_musicChangeLoops, channels);
 
 } // namespace engine

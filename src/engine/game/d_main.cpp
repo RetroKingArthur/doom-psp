@@ -25,6 +25,7 @@
 
 
 #include <algorithm>
+#include <deque>
 #include <array>
 #include <cctype>
 #include <cstdint>
@@ -36,6 +37,7 @@
 #include <vector>
 
 #include "platform/Platform.h"
+#include "core/per_game.h"
 #include "game/g_demo.h"
 #include "game/d_autotest.h"
 #include "game/d_synclog.h"
@@ -61,7 +63,6 @@
 #include "game/m_misc.h"
 #include "ui/m_menu.h"
 
-#include "launcher/startup.h"
 #include "sys/i_busy.h"
 #include "sys/i_system.h"
 #include "sys/i_sound.h"
@@ -112,10 +113,11 @@ static void D_AddFile(const char* file);
 //  calls all ?_Responder, ?_Ticker, and ?_Drawer,
 //  calls I_GetTime, I_StartFrame, and I_StartTic
 //
-static void D_DoomLoop();
+[[noreturn]] static void D_DoomLoop();
 
 
 static char* wadfiles[MAXWADFILES];
+static std::deque<std::string> g_wadPaths; // (what they point into)
 
 
 //extern int soundVolume;
@@ -209,6 +211,7 @@ static bool displayUnchanged()
     static Key last{};
     static bool valid = false;
     static int skipped = 0;
+    PER_GAME(last, valid, skipped);
 
     const Key key = {
         G_Session().gamestate,
@@ -252,6 +255,8 @@ static void D_Display()
     static boolean fullscreen = false;
     static int oldgamestate = -1; // gamestate_t or -1
     static int borderdrawcount;
+    PER_GAME(viewactivestate, menuactivestate, inhelpscreensstate, fullscreen, oldgamestate,
+             borderdrawcount);
     int nowtime;
     int tics;
     int wipestart;
@@ -444,6 +449,7 @@ static void D_DrawCrosshair()
     // The game's palette's nearest (worked out once a colour).
     static int nearest[kCrosshairChoices] = {-1, -1, -1, -1, -1, -1};
     static int black = -1;
+    PER_GAME(nearest, black);
     const byte* playpal = W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE);
     auto closest = [playpal](const Rgb& c) {
         int best = 0, bestDist = 1 << 30;
@@ -629,7 +635,7 @@ void D_LoadDemoLoop()
 bool D_TitleDemos()
 {
     constexpr int kDemoZone = 20 * 1024 * 1024;
-    static const bool play = Z_ZoneSize() >= kDemoZone;
+    const bool play = Z_ZoneSize() >= kDemoZone;
     return play;
 }
 
@@ -649,6 +655,7 @@ bool D_AdvanceDemoLoop()
         return true;
     }
     static std::string page;
+    PER_GAME(page);
     page = entry.lump;
     pagename = page.c_str();
     pagetic = entry.tics;
@@ -764,10 +771,8 @@ static void D_AddFile(const char* file)
         I_Error("D_AddFile: too many files");
 
     // Relative names are looked up in the data directory.
-    if (M_IsAbsolutePath(file))
-        wadfiles[numwadfiles] = strdup(file);
-    else
-        wadfiles[numwadfiles] = strdup((platform::fileSystem().dataDirectory() + file).c_str());
+    std::string path = M_IsAbsolutePath(file) ? "" : platform::fileSystem().dataDirectory();
+    wadfiles[numwadfiles] = g_wadPaths.emplace_back(path + file).data();
 }
 
 //
@@ -835,14 +840,11 @@ static const char* D_StartupBanner()
 //
 // D_DoomMain
 //
-void D_DoomMain()
+void D_DoomMain(const Launch& launch)
 {
     int p;
     char file[256];
 
-    // The launcher's: the installation, the arguments and settings read and
-    // validated, then its screens (none with -iwad). What it chose: below.
-    const Launch launch = L_StartUp();
     IdentifyVersion();
 
     D_EditOptions().modifiedgame = false;
@@ -963,6 +965,7 @@ void D_DoomMain()
     // -psp1000 (tests): a real PSP-1000's memory in the emulator (52 MB):
     // the 28 MB more held before the zone is sized, and the 4.4 MB more
     // the emulator has free (a real PSP-1000-sized one's zone: 13312 KiB).
+    // (For good, as the memory is not there: not a game's.)
     if (M_CheckParm("-psp1000")) {
         static std::vector<char> held;
         held.resize(std::size_t{28} * 1024 * 1024 + std::size_t{4480} * 1024);
@@ -1150,5 +1153,10 @@ void D_DoomMain()
 
     D_DoomLoop(); // never returns
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_demoLoop, g_demoLoopAt, g_demoLoopWipe, eventqueue, demosequence, g_inputEvents,
+         g_fileArguments, g_loadedPatches, advancedemoPending, title, pagetic, pagename, wadfiles,
+         g_wadPaths);
 
 } // namespace engine

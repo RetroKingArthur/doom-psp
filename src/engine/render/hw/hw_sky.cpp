@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "render/hw/hw_sky.h"
+#include "core/per_game.h"
 
 #include "render/hw/hw_images.h"
 #include "render/hw/hw_scene.h"
@@ -144,5 +145,8 @@ void drawOtherSkies()
     for (int mark = 1; mark <= g_otherSkyCount; ++mark)
         drawSkyOf(g_otherSkies[mark], mark);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_otherSkies, g_skyTexture, g_otherSkyCount, g_skyLine);
 
 } // namespace engine::hw

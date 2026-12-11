@@ -7,6 +7,7 @@
 // picture and the menu font of the selected entry's game.
 //
 #include "launcher/launcher.h"
+#include "core/per_game.h"
 #include "launcher/bindings.h"
 #include "launcher/choice.h"
 #include "launcher/launcher_class.h"
@@ -131,7 +132,7 @@ auto Launcher::run() -> const CatalogEntry&
     I_InitGraphics();
     // CACHE ALL GAMES: the next game waiting, its cache made at once,
     // before the launcher's sound and the WADs' scan (a cache run needs
-    // neither: each game is a restart, this the most of it).
+    // neither, and they would be the most of it).
     for (std::string key = DC_NextPrepare(); !key.empty(); key = DC_NextPrepare())
         if (const CatalogEntry* next = findEntry(key); next && !next->needs)
             return prepare(next, false);
@@ -502,8 +503,6 @@ auto Launcher::draw() -> void
 
 } // namespace launcher
 
-namespace {} // namespace
-
 bool D_CatalogPlayable(const std::vector<CatalogGroup>& catalog)
 {
     for (const CatalogGroup& g : catalog)
@@ -513,15 +512,17 @@ bool D_CatalogPlayable(const std::vector<CatalogGroup>& catalog)
     return false;
 }
 
-const CatalogEntry& D_RunLauncher(const std::vector<CatalogGroup>& catalog,
-                                  std::vector<std::string>& netArgs)
+CatalogEntry D_RunLauncher(const std::vector<CatalogGroup>& catalog,
+                           std::vector<std::string>& netArgs)
 {
-    static std::unique_ptr<Launcher> launcher;
     L_Loader().tick();
-    launcher = std::make_unique<Launcher>(catalog);
-    const CatalogEntry& chosen = launcher->run();
+    auto launcher = std::make_unique<Launcher>(catalog);
+    CatalogEntry chosen = launcher->run();
     I_StopLauncherAudio(); // (the game's music takes over)
     netArgs = launcher->netArgs();
+    // Nothing of it stays while the game plays.
+    launcher.reset();
+    closeLooks();
     return chosen;
 }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "render/hw/hw_scene.h"
+#include "core/per_game.h"
 
 #include "render/hw/hw_geometry.h"
 #include "render/hw/hw_images.h"
@@ -70,6 +71,7 @@ std::uint32_t fadeColor(const lighttable_t* colormap)
     if (!colormap || colormap == R_Data().colormaps)
         return 0;
     static std::unordered_map<const lighttable_t*, std::uint32_t> fades;
+    PER_GAME(fades);
     const auto found = fades.find(colormap);
     if (found != fades.end())
         return found->second;
@@ -149,6 +151,7 @@ const std::array<std::int16_t, FINEANGLES / 2>& angleColumns()
 {
     static std::array<std::int16_t, FINEANGLES / 2> columns;
     static angle_t builtFor = 0;
+    PER_GAME(columns, builtFor);
     if (builtFor != g_wide) {
         builtFor = g_wide;
         constexpr float kRadians = 6.28318530718f / 4294967296.0f;
@@ -462,6 +465,7 @@ void drawSeg(const seg_t& seg)
         return;
 
     static std::vector<Point> points;
+    PER_GAME(points);
     points.clear();
     points.push_back(a);
     const auto index = static_cast<std::size_t>(&seg - P_Level().segs);
@@ -470,6 +474,7 @@ void drawSeg(const seg_t& seg)
     points.push_back(b);
     // Once per seg rather than per wall section (upper, lower and middle).
     static std::vector<float> along;
+    PER_GAME(along);
     along.resize(points.size());
     for (std::size_t i = 0; i < points.size(); ++i) {
         const float dx = points[i].x - a.x;
@@ -496,6 +501,7 @@ void drawSeg(const seg_t& seg)
     else if (seg.v1->x == seg.v2->x)
         lightnum++;
     static std::vector<std::uint32_t> colors;
+    PER_GAME(colors);
     colors.resize(points.size());
     const WallPoints wall{points.data(), along.data(), static_cast<int>(points.size()), lightnum,
                           colors.data()};
@@ -1065,5 +1071,10 @@ void drawScene(player_t* player)
     frame.walkSwitches = g_walk.switches;
     PERF_AddHwFrame(frame);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten, g_planeFalloff,
+         g_solidColumns, g_combinedRemaps, g_subsectorsDrawn, g_vertexAngleFrame,
+         g_planeFalloffReady, g_walk, g_wide, g_frame);
 
 } // namespace engine::hw

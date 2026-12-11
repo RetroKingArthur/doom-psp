@@ -31,11 +31,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <deque>
 
 
 #include "core/doomdef.h"
+#include "core/per_game.h"
 
-#include "launcher/install/installation.h"
+#include "game/d_files.h"
 #include "core/z_zone.h"
 
 #include "core/m_swap.h"
@@ -240,13 +242,16 @@ int defaultsMissing = 0;
 // not; on the PSP every write is the Memory Stick's.)
 std::string savedDefaults;
 
+// The texts read from the file: the settings point into them.
+std::deque<std::string> g_texts;
+
 void ApplySetting(const std::string& name, const std::string& value)
 {
     if (!value.empty() && value.front() == '"') {
         const std::string text = value.substr(1, value.find('"', 1) - 1);
         for (const StringSetting& setting : stringSettings)
             if (name == setting.name)
-                *setting.location = strdup(text.c_str()); // intentionally kept
+                *setting.location = g_texts.emplace_back(text).c_str();
         return;
     }
 
@@ -301,14 +306,14 @@ void M_LoadDefaults()
         defaultfile = myargv[i + 1];
         I_Printf("\tdefault file: %s\n", defaultfile.c_str());
     } else
-        defaultfile = Installation::settingsFile();
+        defaultfile = GameFiles::settingsFile();
 
     // read the file in, overriding any set defaults
     auto file = platform::fileSystem().open(defaultfile, platform::File::Mode::Read);
     defaultsFound = file != nullptr;
     defaultsMissing = 0;
     if (!file)
-        return; // (Installation::checkSettings writes it)
+        return; // (the launcher's installation writes it)
 
     std::string text(static_cast<size_t>(file->size()), '\0');
     file->readExact(text.data(), text.size());
@@ -331,7 +336,7 @@ void M_LoadDefaults()
         size_t valueEnd = line.find_last_not_of(" \t\r");
         ApplySetting(line.substr(0, nameEnd), line.substr(valueStart, valueEnd - valueStart + 1));
     }
-    // The settings it lacks (a newer build's): Installation adds them.
+    // The settings it lacks (a newer build's): the launcher's installation adds them.
     auto has = [&text](const char* name) {
         const std::string key = name;
         for (size_t at = text.find(key); at != std::string::npos; at = text.find(key, at + 1))
@@ -507,5 +512,9 @@ void M_ScreenShot()
     M_ScreenShotTo(lbmname);
     players[G_Session().consoleplayer].message = "screen shot";
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_texts, defaultfile, defaultsFound, savedDefaults, defaultsMissing, usejoystick,
+         usemouse);
 
 } // namespace engine

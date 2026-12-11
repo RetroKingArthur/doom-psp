@@ -24,6 +24,7 @@
 #include <cctype>
 
 #include "core/doomdef.h"
+#include "core/per_game.h"
 
 #include "core/z_zone.h"
 #include "render/v_video.h"
@@ -226,5 +227,8 @@ void STlib_updateBinIcon(st_binicon_t* bi, boolean refresh)
         bi->oldval = *bi->val;
     }
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(sttminus);
 
 } // namespace engine

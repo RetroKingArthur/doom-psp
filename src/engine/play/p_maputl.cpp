@@ -27,6 +27,7 @@
 
 
 #include "core/m_bbox.h"
+#include "core/per_game.h"
 
 #include "core/doomdef.h"
 #include "play/p_local.h"
@@ -717,5 +718,8 @@ boolean P_PathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags
     // go through the sorted list
     return P_TraverseIntercepts(trav, FRACUNIT);
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(openbottom, trace, opentop, lowfloor, openrange, intercepts, intercept_p, earlyout);
 
 } // namespace engine

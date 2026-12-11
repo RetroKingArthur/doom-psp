@@ -24,6 +24,7 @@
 
 
 #include "core/doomdef.h"
+#include "core/per_game.h"
 #include "core/d_event.h"
 
 #include "play/p_local.h"
@@ -342,5 +343,8 @@ void P_PlayerThink(player_t* player)
     } else
         player->fixedcolormap = 0;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(onground);
 
 } // namespace engine

@@ -1,32 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The start-up, the launcher's: everything before the game, so it starts
-// from a state known to be valid.
-//   1. the installation: installs, or moves an older install's files; else
-//      nothing (install/);
-//   2. the arguments read (arguments.h) and checked (validation/);
-//   3. the settings loaded, completed (the installation) and checked (the
+// The launcher's turn: before the first game and after each, everything up
+// to a game, so it starts from a state known to be valid.
+//   1. the arguments read (arguments.h) and checked (validation/);
+//   2. the settings loaded, completed (the installation) and checked (the
 //      validation);
-//   4. the launcher's screens (launcher.h): what to play, unless -iwad
-//      says (tests, the host build).
-// The engine (D_DoomMain) begins with it and plays what it chose.
+//   3. its screens (launcher.h): what to play, unless -iwad says (tests,
+//      the host build).
+// It leaves nothing in memory but the arguments and settings the game goes
+// by. Who calls it, and plays what it chose: program/.
 //
 #pragma once
 
-#include <string>
-#include <vector>
+#include "game/d_session.h"
 
 namespace engine {
 
-// What the start-up chose: the add-on files and where a new game starts
-// (none chosen, -iwad: none, the first map).
-struct Launch
-{
-    std::vector<std::string> files;
-    std::vector<std::string> deh;
-    int firstMap = 1;
-};
+class Installation;
 
-Launch L_StartUp();
+// `installation`: the program's, its files checked already.
+Launch L_Choose(Installation& installation);
 
 } // namespace engine

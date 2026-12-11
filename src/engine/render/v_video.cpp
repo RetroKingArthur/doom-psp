@@ -24,6 +24,7 @@
 
 
 #include "sys/i_system.h"
+#include "core/per_game.h"
 #include "render/r_local.h"
 
 #include "core/doomdef.h"
@@ -270,6 +271,7 @@ void V_DrawPatch(int x, int y, int scrn, patch_t* patch)
         // only: drawn every frame, it would fill the log, and the PSP's
         // Memory Stick with it.)
         static int logged = 0;
+        PER_GAME(logged);
         if (logged < 8) {
             I_Printf("Patch at %d,%d exceeds LFB\n", x, y);
             I_Printf("V_DrawPatch: bad patch (ignored)%s\n",
@@ -493,10 +495,18 @@ void V_Init()
 
     // stick these in low dos memory on PCs
 
-    base = I_AllocLow(MAXSCREENWIDTH * SCREENHEIGHT * 4);
-
-    for (i = 0; i < 4; i++)
-        screenBuffers[i] = base + i * MAXSCREENWIDTH * SCREENHEIGHT;
+    // (The program's: the next game's are the same ones, cleared.)
+    if (screenBuffers[0])
+        memset(screenBuffers[0], 0, MAXSCREENWIDTH * SCREENHEIGHT * 4);
+    else {
+        base = I_AllocLow(MAXSCREENWIDTH * SCREENHEIGHT * 4);
+        for (i = 0; i < 4; i++)
+            screenBuffers[i] = base + i * MAXSCREENWIDTH * SCREENHEIGHT;
+    }
+    screenBuffers[4] = nullptr; // (the status bar's, a game's: ST_Init)
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_patchRemap, dirtybox);
 
 } // namespace engine

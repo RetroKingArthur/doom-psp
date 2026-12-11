@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/d_cache.h"
+#include "core/per_game.h"
 #include "game/d_records.h"
 #include "game/d_iwad.h"
 #include "game/d_catalog.h"
@@ -161,5 +162,8 @@ void D_RefineGameMode()
             g_game.gamemode = shareware;
     }
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_iwadTitle, g_launch, game_internal::g_game);
 
 } // namespace engine

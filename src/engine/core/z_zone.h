@@ -47,7 +47,8 @@ constexpr auto PU_CACHE = 101;
 
 
 void Z_Init();
-int Z_ZoneSize(); // bytes, for deciding how much to keep cached
+void Z_Shutdown(); // the zone given back (its blocks with it)
+int Z_ZoneSize();  // bytes, for deciding how much to keep cached
 // Bytes a new block could have: free and purgeable (cached), anywhere in
 // the zone (not one piece).
 int Z_FreeMemory();

@@ -24,6 +24,7 @@
 
 // Data.
 #include "core/deh_tables.h"
+#include "core/per_game.h"
 #include "core/sounds.h"
 #include "core/m_fixed.h"
 
@@ -4911,6 +4912,7 @@ void DEH_GrowSprites(int count)
     // MBF's sprites, then DEHEXTRA's SP00-SP99, as other ports number them.
     static const char* const kMbf[] = {"DOGS", "PLS1", "PLS2", "BON3", "BON4", "BLD2"};
     static std::vector<std::string> extra;
+    PER_GAME(extra);
     while (static_cast<int>(g_sprnames.size()) < count) {
         const int i = static_cast<int>(g_sprnames.size());
         const char* name = nullptr;
@@ -4978,5 +4980,17 @@ actionf_t INFO_OriginalAction(int state)
 {
     return state >= 0 && state < NUMSTATES ? kStates[state].action : actionf_t();
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_initialized, g_normalSpeeds);
+// The tables as the original game has them (INFO_Init adds its defaults).
+static void originalTables()
+{
+    std::vector<state_t>(kStates, kStates + NUMSTATES).swap(g_states);
+    std::vector<const char*>(kSprnames, kSprnames + NUMSPRITES + 1).swap(g_sprnames);
+    std::vector<mobjinfo_t>(kMobjinfo, kMobjinfo + NUMMOBJTYPES).swap(g_mobjinfo);
+    publish();
+}
+PER_GAME_REMADE(&originalTables);
 
 } // namespace engine

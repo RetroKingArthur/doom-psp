@@ -22,6 +22,7 @@
 
 
 #include "game/m_cheat.h"
+#include "core/per_game.h"
 
 namespace engine {
 
@@ -87,5 +88,8 @@ void cht_GetParam(cheatseq_t* cht, char* buffer)
     if (*p == 0xff)
         *buffer = 0;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(cheat_xlate_table, firsttime);
 
 } // namespace engine

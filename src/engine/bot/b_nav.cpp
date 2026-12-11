@@ -11,6 +11,7 @@
 // in front of the line to the cell a player arrives in. Paths: A* over the
 // cells and links.
 #include "bot/b_nav.h"
+#include "core/per_game.h"
 
 #include "core/doomdata.h"
 #include "core/info.h"
@@ -1032,5 +1033,8 @@ bool NAV_SomeCell(unsigned pick, NavPoint& point)
     }
     return false;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_searches, g_grid);
 
 } // namespace engine

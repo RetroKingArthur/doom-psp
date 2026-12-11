@@ -26,6 +26,7 @@
 
 // Needed for FRACUNIT.
 #include "core/m_fixed.h"
+#include "core/per_game.h"
 
 // Needed for Flat retrieval.
 #include "render/r_data.h"
@@ -321,5 +322,8 @@ void R_MapSkyFlats()
         }
     }
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_flatMaps, g_fire, g_skyDefs, skytexturemid);
 
 } // namespace engine

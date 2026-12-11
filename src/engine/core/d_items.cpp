@@ -21,6 +21,7 @@
 
 // We are referring to sprite numbers.
 #include "core/deh_tables.h"
+#include "core/per_game.h"
 #include "core/info.h"
 
 #include "core/d_items.h"
@@ -67,7 +68,10 @@ const weaponinfo_t* const weaponinfo = g_weaponinfo;
 
 weaponinfo_t* DEH_EditWeaponInfo()
 {
-    static const bool defaults = [] {
+    static bool defaults = false;
+    PER_GAME(defaults);
+    if (!defaults) {
+        defaults = true;
         // MBF21's flags for the original weapons.
         g_weaponinfo[wp_fist].flags = WPF_FLEEMELEE | WPF_AUTOSWITCHFROM | WPF_NOAUTOSWITCHTO;
         g_weaponinfo[wp_pistol].flags = WPF_AUTOSWITCHFROM;
@@ -81,10 +85,11 @@ weaponinfo_t* DEH_EditWeaponInfo()
             g_weaponinfo[w].ammopershot = 1;
         g_weaponinfo[wp_bfg].ammopershot = 40;
         g_weaponinfo[wp_supershotgun].ammopershot = 2;
-        return true;
-    }();
-    (void)defaults;
+    }
     return g_weaponinfo;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(g_weaponinfo);
 
 } // namespace engine

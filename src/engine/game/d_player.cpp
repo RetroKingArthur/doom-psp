@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/d_player.h"
+#include "core/per_game.h"
 
-#include "launcher/install/installation.h"
+#include "game/d_files.h"
 #include "game/m_misc.h"
 #include "game/m_settings.h"
 #include "platform/Platform.h"
@@ -16,7 +17,7 @@ namespace {
 
 std::string idPath()
 {
-    return Installation::playerIdFile();
+    return GameFiles::playerIdFile();
 }
 
 std::string toHex(const std::uint8_t* bytes, std::size_t size)
@@ -84,7 +85,7 @@ private:
     {
         char text[16];
         std::snprintf(text, sizeof(text), "-%08x.icon", static_cast<unsigned>(hash));
-        return Installation::playersFolder() + toHex(id.data(), id.size()) + text;
+        return GameFiles::playersFolder() + toHex(id.data(), id.size()) + text;
     }
 };
 
@@ -155,6 +156,7 @@ std::string D_PlayerName()
 NetIconStore& D_IconStore()
 {
     static StickStore store;
+    PER_GAME(store);
     return store;
 }
 

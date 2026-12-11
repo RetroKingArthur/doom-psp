@@ -69,15 +69,15 @@ void Loader::begin()
 
 void Loader::tick()
 {
-    if (begun_ && !finished_)
+    if (begun_)
         I_BusyTick();
 }
 
 void Loader::finish()
 {
-    if (!begun_ || finished_)
+    if (!begun_)
         return;
-    finished_ = true;
+    begun_ = false;
     I_BusyEnd();
 }
 

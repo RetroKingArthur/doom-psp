@@ -43,10 +43,17 @@ static void tint(const std::vector<std::uint8_t>& pal, std::uint8_t* table, int 
     }
 }
 
+static std::map<std::string, std::unique_ptr<Look>> g_looks; // (by IWAD)
+
+void closeLooks()
+{
+    g_fontLook = nullptr;
+    g_looks.clear();
+}
+
 const Look& lookOf(const std::string& iwad)
 {
-    static std::map<std::string, std::unique_ptr<Look>> cache;
-    auto& slot = cache[iwad];
+    auto& slot = g_looks[iwad];
     if (slot)
         return *slot;
     slot = std::make_unique<Look>();

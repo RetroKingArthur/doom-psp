@@ -24,6 +24,7 @@
 #include <cstdlib>
 
 #include "sys/i_system.h"
+#include "core/per_game.h"
 
 #include "core/doomdef.h"
 #include "core/doomstat.h"
@@ -675,5 +676,12 @@ void R_StoreWallRange(int start, int stop)
     }
     ds_p++;
 }
+
+// A game's, gone with it (core/per_game.h).
+PER_GAME(worldbottom, walllights, rw_distance, rw_normalangle, rw_angle1, bottomfrac, bottomstep,
+         midtexture, pixlowstep, toptexture, markceiling, pixhighstep, segtextured, rw_scalestep,
+         wallColormap, bottomtexture, maskedtexture, rw_centerangle, maskedtexturecol,
+         rw_midtexturemid, rw_toptexturemid, rw_bottomtexturemid, rw_x, pixlow, pixhigh, topfrac,
+         topstep, rw_scale, rw_stopx, worldlow, worldtop, markfloor, rw_offset, worldhigh);
 
 } // namespace engine
