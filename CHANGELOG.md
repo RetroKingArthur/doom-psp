@@ -142,3 +142,7 @@ Each section is a pull request; its lines are its commits.
 
 - By whose rules a game is played (Boom's, MBF's, MBF21's): decided and asked for in one place (play/p_rules)
 - MBF's monsters in files of their own: whom to fight (play/p_targets), where to step (play/p_footing); the original's stay in play/p_enemy
+
+## Release 1.3.0
+
+- Release 1.3.0: VERSION, the site's changelog
