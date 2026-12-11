@@ -125,3 +125,9 @@ Each section is a pull request; its lines are its commits.
 ## GRAPHIC DETAIL: LOW draws the weapon and the floors right
 
 - Low detail: the weapon and things drawn whole, floors no longer run over what is beside them; the invisible weapon and players' colours too
+
+## The launcher and its games in one program
+
+- QUIT GAME goes back to the launcher without the PSP starting the program again: the game is unloaded (PER_GAME), the next one loaded
+- The next game's memory: sized from two free pieces, cleared before each game
+- The program starts again only after a network game, or when too little memory is left in one piece
