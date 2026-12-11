@@ -93,13 +93,18 @@ Launcher::Launcher(const Catalog& catalog) : catalog_(catalog)
         for (const CatalogEntry& e : g.entries)
             plain_.emplace(e.key, e);
     modChoices_.load();
+    // (A key from when packs and mods were games: the game they are on
+    // now, kept so.)
     const std::string marked = keyIn(playingPath());
     playing_ = movedKey(marked);
-    if (playing_ != marked) // (the game it is on now, kept so)
+    if (playing_ != marked)
         M_WriteFile(playingPath().c_str(), playing_.data(), static_cast<int>(playing_.size()));
-    const std::string remembered = movedKey(rememberedKey());
+    const std::string chosen = rememberedKey();
+    const std::string remembered = movedKey(chosen);
+    if (remembered != chosen)
+        M_WriteFile(choicePath().c_str(), remembered.data(), static_cast<int>(remembered.size()));
     for (const auto& game : plain_)
-        applyMods(game.first);
+        applyChoices(game.first);
     showPlaying();
     // The fallback look: the first game that has one.
     for (const Row& r : tabs_[0].rows)
@@ -484,9 +489,10 @@ auto Launcher::draw() -> void
             drawText(*look, x, y, version, isSelected ? look->white : look->grey);
             titleWidth = x - 8 - 28;
         }
-        // + MODS after the title: gameplay mods are on for it (MODS, in
-        // its GAME DETAILS).
-        const std::string mark = e.mods.empty() ? "" : " + MODS";
+        // After the title: its level pack, + MODS if mods are on (MAPS and
+        // MODS, in its GAME DETAILS).
+        const std::string mark = (e.levelPack.key.empty() ? "" : " + " + e.levelPack.title) +
+                                 (e.mods.empty() ? "" : " + MODS");
         const std::string title =
             fit(*look, e.title, titleWidth - (mark.empty() ? 0 : textWidth(*look, mark)));
         drawText(*look, 28, y, title, color);

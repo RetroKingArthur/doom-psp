@@ -75,6 +75,10 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
         drawLevelsFinished(look, e);
         return;
     }
+    if (detailsPage_ == kDetailsMaps) {
+        drawMaps(look, e);
+        return;
+    }
     if (detailsPage_ == kDetailsMods) {
         drawMods(look, e);
         return;
@@ -107,10 +111,17 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
         rows.emplace_back("ABOUT", e.detail);
     if (!e.iwad.empty())
         rows.emplace_back("GAME FILE", shortPath(e.iwad));
-    if (!e.files.empty())
-        rows.emplace_back("MOD FILES", list(e.files));
-    if (!e.dehFiles.empty())
-        rows.emplace_back("PATCHES", list(e.dehFiles));
+    if (!e.levelPack.key.empty()) {
+        // (Its files after its name: the rows are few.)
+        std::vector<std::string> files = e.files;
+        files.insert(files.end(), e.dehFiles.begin(), e.dehFiles.end());
+        rows.emplace_back("MAPS", e.levelPack.title + " (" + list(files) + ")");
+    } else {
+        if (!e.files.empty())
+            rows.emplace_back("MOD FILES", list(e.files));
+        if (!e.dehFiles.empty())
+            rows.emplace_back("PATCHES", list(e.dehFiles));
+    }
     if (!e.mods.empty()) {
         std::string mods;
         for (const CatalogMod& m : e.mods)
@@ -392,6 +403,9 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
     if (detailsPage_ == kDetailsProgress) {
         // PROGRESS: up/down, the skill shown.
         finishedSkill_ = std::clamp(finishedSkill_ + in.upDown, 0, kRecordSkills - 1);
+    } else if (detailsPage_ == kDetailsMaps) {
+        if (!page)
+            handleMaps(in);
     } else if (detailsPage_ == kDetailsMods) {
         if (!page)
             handleMods(in);

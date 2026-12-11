@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Which gameplay mods are on for which game (GAME DETAILS' MODS page), kept
-// in mods.txt: a line a game, its key then its mods' keys, split by tabs,
-// in the order they load. A mod gone from the Memory Stick stays listed (it
-// is back on when its files are).
+// The level pack chosen and the gameplay mods on, for each game (GAME
+// DETAILS' MAPS and MODS pages), kept in mods.txt: a line a game, its key,
+// then "maps=" and its pack's key if one is chosen, then its mods' keys in
+// the order they load, split by tabs. A pack or mod gone from the Memory
+// Stick stays listed (it is back when its files are).
 //
 #pragma once
 
@@ -25,9 +26,13 @@ public:
     bool isOn(const std::string& game, const std::string& mod) const;
     // On (after those on already) or off.
     void set(const std::string& game, const std::string& mod, bool on);
+    // The level pack chosen for the game ("": none, its own levels).
+    std::string maps(const std::string& game) const;
+    void setMaps(const std::string& game, const std::string& maps);
 
 private:
     std::map<std::string, std::vector<std::string>> on_;
+    std::map<std::string, std::string> maps_;
 };
 
 } // namespace engine::launcher

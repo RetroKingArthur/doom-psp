@@ -43,10 +43,7 @@ enum WadNeeds : unsigned
 // A short reason for the launcher ("NEEDS DEHACKED"), "" for none.
 std::string D_DescribeNeeds(unsigned needs);
 
-// A gameplay mod: new weapons, monsters, gore or sounds, but no levels of
-// its own (Crispy n Brutal: its one test map past MAP32). Not listed as a
-// game: turned on for one, on its GAME DETAILS' MODS page (d_mods).
-// (Mods with levels are level packs: entries of their own.)
+// What a mod was made for, by its maps' names.
 enum class ModFits
 {
     Any,   // no maps at all: nothing says which game it was made for
@@ -54,6 +51,9 @@ enum class ModFits
     Doom2, // MAP01... maps: DOOM II's
 };
 
+// A gameplay mod: new weapons, monsters, gore or sounds, but no levels of
+// its own (Crispy n Brutal: its one test map past MAP32). Not listed as a
+// game: turned on for one, on its GAME DETAILS' MODS page (d_mods).
 struct CatalogMod
 {
     std::string title;                 // its folder's name, or its file's
@@ -65,6 +65,27 @@ struct CatalogMod
     // The game it ran on when mods were games of their own (earlier
     // versions), and its saves' id there: the saves, cache and progress it
     // made are kept for it on that game (none: "").
+    std::string home;
+    std::string homeSaveId;
+};
+
+// A level pack: levels for DOOM's or DOOM II's game (Scythe, Alien
+// Vendetta). Not listed as a game: chosen for one, on its GAME DETAILS'
+// MAPS page (d_mods). (Without such a game installed: listed under LEVEL
+// PACKS, greyed, saying which it needs.)
+struct CatalogMaps
+{
+    std::string title;
+    std::string key;                   // identifies it across runs (mods.txt)
+    std::string detail;                // "32 MAPS"
+    std::vector<std::string> files;    // full paths of its WADs, in load order
+    std::vector<std::string> dehFiles; // its folder's .deh/.bex patches
+    std::vector<std::string> maps;     // its levels, in order
+    ModFits fits = ModFits::Doom2;     // Doom or Doom2
+    bool episode4 = false;             // it has E4 maps (not on the registered game)
+    unsigned needs = 0;                // WadNeeds (made for GZDoom...): cannot be chosen
+    // As for CatalogMod: the game it ran on when level packs were games of
+    // their own, and its saves' id there.
     std::string home;
     std::string homeSaveId;
 };
@@ -92,8 +113,13 @@ struct CatalogEntry
     // Its levels, in order (E1M1..., MAP01...): its add-on's own, else its
     // game's (GAME DETAILS' PROGRESS).
     std::vector<std::string> maps;
-    // The gameplay mods played on top, in load order (d_mods: D_WithMods);
-    // `files` and `dehFiles` are its own only.
+    // A game level packs go on (DOOM's or DOOM II's, by `mode`: not Final
+    // DOOM, FreeDM, an add-on or the shareware game).
+    bool takesMaps = false;
+    // The level pack played (key empty: none) and the gameplay mods on top,
+    // in load order (d_mods: D_GameWith). `files`, `dehFiles` and `maps`
+    // are then the pack's.
+    CatalogMaps levelPack;
     std::vector<CatalogMod> mods;
 };
 
@@ -110,7 +136,8 @@ using CatalogProgress = std::function<void(int done, int total)>;
 struct Catalog
 {
     std::vector<CatalogGroup> groups;
-    std::vector<CatalogMod> mods; // the gameplay mods, by title
+    std::vector<CatalogMaps> maps; // the level packs, by title
+    std::vector<CatalogMod> mods;  // the gameplay mods, by title
 };
 Catalog D_BuildCatalog(const CatalogProgress& progress = {});
 

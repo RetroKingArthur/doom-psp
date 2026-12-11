@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Gameplay mods (d_catalog.h: CatalogMod) on a game: which games a mod
-// fits, and the game with mods on top, as the launcher starts it.
+// Level packs and gameplay mods (d_catalog.h: CatalogMaps, CatalogMod) on
+// a game: which go on which game, and the game with them, as the launcher
+// starts it.
 //
-// With mods a game is another game for what it keeps: its saves, cache and
-// progress are its own (a save made with Crispy n Brutal does not load
-// without it), except a mod on the game it ran on in earlier versions,
-// which keeps what it made there.
+// With either, a game is another game for what it keeps: its saves, cache
+// and progress are its own (a save made with Crispy n Brutal does not load
+// without it), except a pack or a mod alone on the game it ran on in
+// earlier versions, which keeps what it made there.
 //
 #pragma once
 
@@ -17,6 +18,11 @@
 
 namespace engine {
 
+// Whether the level pack can be chosen for the game: a game of the kind it
+// was made for (DOOM's or DOOM II's, Freedoom's among them), with episode 4
+// if it has one, and nothing it needs missing.
+bool D_MapsFit(const CatalogMaps& maps, const CatalogEntry& game);
+
 // Whether the mod can be turned on for the game: never on the shareware
 // game, nor with something it needs missing; one made for DOOM II on
 // DOOM's games too (D_ModMadeForOther), not one for DOOM on DOOM II's.
@@ -25,11 +31,14 @@ bool D_ModFits(const CatalogMod& mod, const CatalogEntry& game);
 // on DOOM: its DOOM II things have no pictures there).
 bool D_ModMadeForOther(const CatalogMod& mod, const CatalogEntry& game);
 
-// `game` (without mods) with these on top, in this order: its files and
+// `game` (as listed: no pack, no mods) with this level pack (null: none)
+// and these mods on top, in this order: the game, the pack's files and
 // patches, then each mod's; its own saves.
-CatalogEntry D_WithMods(const CatalogEntry& game, std::vector<CatalogMod> mods);
+CatalogEntry D_GameWith(const CatalogEntry& game, const CatalogMaps* maps,
+                        std::vector<CatalogMod> mods);
 
-// Its title with its mods' ("DOOM II: HELL ON EARTH + CRISPY N BRUTAL").
+// Its title with its pack's and mods' ("DOOM II: HELL ON EARTH + SCYTHE +
+// CRISPY N BRUTAL").
 std::string D_EntryTitle(const CatalogEntry& entry);
 
 } // namespace engine

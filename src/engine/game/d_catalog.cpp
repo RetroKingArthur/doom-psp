@@ -250,8 +250,11 @@ public:
             if (it != groups_.end() && !it->second.empty())
                 catalog.groups.push_back({title, it->second});
         }
+        std::sort(maps_.begin(), maps_.end(),
+                  [](const CatalogMaps& a, const CatalogMaps& b) { return a.title < b.title; });
         std::sort(mods_.begin(), mods_.end(),
                   [](const CatalogMod& a, const CatalogMod& b) { return a.title < b.title; });
+        catalog.maps = std::move(maps_);
         catalog.mods = std::move(mods_);
         return catalog;
     }
@@ -466,6 +469,7 @@ private:
             }
         }
         e.detail = describeGame(w, e);
+        e.takesMaps = g.family != Family::None && e.mode != shareware;
         versions_[e.key] = w.rerelease ? 2 : w.bfg ? 1 : 0;
         // Each release's saves apart from the others' (their WADs differ);
         // the original keeps the plain id.
@@ -683,7 +687,26 @@ private:
         e.dehFiles = std::move(patches);
         e.saveId = saveIdFor(e.title, key);
         e.needs |= needs;
-        groups_["LEVEL PACKS"].push_back(e);
+        if (e.needs & (kNeedsBaseGame | kNeedsFullGame)) {
+            // (Its game not installed: listed, saying which it needs.)
+            groups_["LEVEL PACKS"].push_back(e);
+            return;
+        }
+        CatalogMaps pack;
+        pack.title = e.title;
+        pack.key = key;
+        const auto count = static_cast<int>(e.maps.size());
+        pack.detail = std::to_string(count) + (count == 1 ? " MAP" : " MAPS");
+        pack.files = e.files;
+        pack.dehFiles = e.dehFiles;
+        pack.maps = e.maps;
+        pack.fits = family == Family::Doom2 ? ModFits::Doom2 : ModFits::Doom;
+        pack.episode4 = episode4;
+        pack.needs = needs;
+        // (Where it was listed before: a game of its own on the best base.)
+        pack.home = baseFor(family, episode4)->entry.key;
+        pack.homeSaveId = e.saveId;
+        maps_.push_back(std::move(pack));
     }
 
     // No level a game plays through (MAP01-MAP32, E1M1-E9M9; maps past
@@ -706,6 +729,7 @@ private:
     std::map<std::string, std::vector<std::string>> dehFiles_; // by folder
     std::vector<Game> games_;
     std::map<std::string, std::vector<CatalogEntry>> groups_;
+    std::vector<CatalogMaps> maps_;
     std::vector<CatalogMod> mods_;
     std::map<std::string, int> versions_; // a game's (by key): 0 original, 1 BFG, 2 2024
 

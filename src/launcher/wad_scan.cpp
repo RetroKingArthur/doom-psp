@@ -20,6 +20,8 @@ auto Launcher::scanWads() -> void
         }
     for (const CatalogMod& m : catalog_.mods) // (on or not: ONLINE may need them)
         paths.insert(paths.end(), m.files.begin(), m.files.end());
+    for (const CatalogMaps& m : catalog_.maps)
+        paths.insert(paths.end(), m.files.begin(), m.files.end());
     wads_.scan(paths, [](int /*done*/, int /*total*/) { L_Loader().tick(); });
 }
 

@@ -32,7 +32,7 @@ public:
     // Where things are. Folders end with '/'.
     static std::string serversFile(); // servers.txt: ONLINE's saved servers
     static std::string botsFile();    // bots.txt: CUSTOMIZATION: BOTS
-    static std::string modsFile();    // mods.txt: the gameplay mods on, by game
+    static std::string modsFile();    // mods.txt: the pack and mods chosen, by game
     static std::string iconsFolder(); // icons/: the player's own PNGs
 
     // Before the arguments are read: older installs moved, the folders,

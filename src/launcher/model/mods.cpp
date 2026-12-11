@@ -6,12 +6,18 @@
 #include "launcher/model/text.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace engine::launcher {
+
+namespace {
+constexpr char kMaps[] = "maps="; // (a pack's key in a game's line)
+} // namespace
 
 void ModChoices::load()
 {
     on_.clear();
+    maps_.clear();
     const std::string text = readSmallText(Installation::modsFile());
     std::size_t start = 0;
     while (start < text.size()) {
@@ -30,9 +36,13 @@ void ModChoices::load()
         if (fields.empty() || fields[0].empty())
             continue;
         std::vector<std::string>& mods = on_[fields[0]];
-        for (std::size_t i = 1; i < fields.size(); ++i)
-            if (!fields[i].empty() && std::find(mods.begin(), mods.end(), fields[i]) == mods.end())
+        for (std::size_t i = 1; i < fields.size(); ++i) {
+            if (fields[i].rfind(kMaps, 0) == 0)
+                maps_[fields[0]] = fields[i].substr(std::strlen(kMaps));
+            else if (!fields[i].empty() &&
+                     std::find(mods.begin(), mods.end(), fields[i]) == mods.end())
                 mods.push_back(fields[i]);
+        }
     }
 }
 
@@ -41,6 +51,8 @@ void ModChoices::save() const
     std::string text;
     for (const auto& [game, mods] : on_) {
         text += game;
+        if (const std::string chosen = maps(game); !chosen.empty())
+            text += "\t" + std::string(kMaps) + chosen;
         for (const std::string& mod : mods)
             text += "\t" + mod;
         text += "\n";
@@ -70,6 +82,18 @@ void ModChoices::set(const std::string& game, const std::string& mod, bool on)
     mods.erase(std::remove(mods.begin(), mods.end(), mod), mods.end());
     if (on)
         mods.push_back(mod);
+}
+
+std::string ModChoices::maps(const std::string& game) const
+{
+    const auto found = maps_.find(game);
+    return found == maps_.end() ? std::string() : found->second;
+}
+
+void ModChoices::setMaps(const std::string& game, const std::string& maps)
+{
+    on_[game]; // (its line: a choice made)
+    maps_[game] = maps;
 }
 
 } // namespace engine::launcher

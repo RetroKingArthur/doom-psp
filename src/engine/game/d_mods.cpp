@@ -3,6 +3,15 @@
 
 namespace engine {
 
+bool D_MapsFit(const CatalogMaps& maps, const CatalogEntry& game)
+{
+    if (maps.needs || game.needs || !game.takesMaps)
+        return false;
+    if (maps.episode4 && game.mode == registered)
+        return false;
+    return (maps.fits == ModFits::Doom2) == (game.mode == commercial);
+}
+
 bool D_ModFits(const CatalogMod& mod, const CatalogEntry& game)
 {
     if (mod.needs || game.needs || game.mode == shareware)
@@ -18,16 +27,28 @@ bool D_ModMadeForOther(const CatalogMod& mod, const CatalogEntry& game)
            (mod.fits == ModFits::Doom && game.mode == commercial);
 }
 
-CatalogEntry D_WithMods(const CatalogEntry& game, std::vector<CatalogMod> mods)
+CatalogEntry D_GameWith(const CatalogEntry& game, const CatalogMaps* maps,
+                        std::vector<CatalogMod> mods)
 {
     CatalogEntry e = game;
     e.mods = std::move(mods);
-    if (e.mods.empty())
+    if (maps) {
+        e.levelPack = *maps;
+        e.files = maps->files;
+        e.dehFiles = maps->dehFiles;
+        e.maps = maps->maps;
+        e.firstEpisode = 1;
+        e.firstMap = 1;
+    }
+    if (!maps && e.mods.empty())
         return e;
-    if (e.mods.size() == 1 && e.mods[0].home == game.key) {
-        e.saveId = e.mods[0].homeSaveId; // (its saves from before)
+    // What it kept as a game of its own, on that game: its saves' id.
+    if (maps && e.mods.empty() && maps->home == game.key) {
+        e.saveId = maps->homeSaveId;
+    } else if (!maps && e.mods.size() == 1 && e.mods[0].home == game.key) {
+        e.saveId = e.mods[0].homeSaveId;
     } else {
-        std::string key = game.key;
+        std::string key = game.key + "|" + (maps ? maps->key : "");
         for (const CatalogMod& m : e.mods)
             key += "|" + m.key;
         e.saveId = D_SaveIdFor(game.saveId.empty() ? game.title : game.saveId, key);
@@ -38,6 +59,8 @@ CatalogEntry D_WithMods(const CatalogEntry& game, std::vector<CatalogMod> mods)
 std::string D_EntryTitle(const CatalogEntry& entry)
 {
     std::string title = entry.title;
+    if (!entry.levelPack.key.empty())
+        title += " + " + entry.levelPack.title;
     for (const CatalogMod& m : entry.mods)
         title += " + " + m.title;
     return title;
