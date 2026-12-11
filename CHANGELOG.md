@@ -137,3 +137,8 @@ Each section is a pull request; its lines are its commits.
 
 - DEHACKED by mod standard: each names the fields, flags and actions it adds in a table of its own
 - DEHACKED: the reading of values and lines shared between the sections
+
+## The mods' rules in one place
+
+- By whose rules a game is played (Boom's, MBF's, MBF21's): decided and asked for in one place (play/p_rules)
+- MBF's monsters in files of their own: whom to fight (play/p_targets), where to step (play/p_footing); the original's stay in play/p_enemy
