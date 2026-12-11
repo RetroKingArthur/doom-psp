@@ -31,98 +31,7 @@ namespace engine {
 
 namespace {
 constexpr angle_t ANG1 = ANG45 / 45;
-bool g_mbf21 = false;
-bool g_mbfFeatures = false;
 } // namespace
-
-bool P_Mbf21Game()
-{
-    return g_mbf21;
-}
-
-bool P_MbfFeatures()
-{
-    return g_mbfFeatures;
-}
-
-bool P_PlaysVersion(GameVersion version)
-{
-    return !g_mbfFeatures && !P_Level().boom && D_GameVersion() == version;
-}
-
-void P_SetMbfFeatures(bool on)
-{
-    g_mbfFeatures = on;
-}
-
-namespace {
-MbfOptions g_options;
-} // namespace
-
-const MbfOptions& P_MbfOptions()
-{
-    return g_options;
-}
-
-void P_SetMbfOptions(const MbfOptions& options)
-{
-    g_options = options;
-}
-
-void P_ReadMbfOptions(const char* text, std::size_t length, MbfOptions& options)
-{
-    std::size_t pos = 0;
-    while (pos < length) {
-        std::size_t end = pos;
-        while (end < length && text[end] != '\n')
-            ++end;
-        std::string line(text + pos, end - pos);
-        pos = end + 1;
-        if (const std::size_t hash = line.find('#'); hash != std::string::npos)
-            line.erase(hash);
-        // "name value"
-        std::size_t a = line.find_first_not_of(" \t\r");
-        if (a == std::string::npos)
-            continue;
-        const std::size_t b = line.find_first_of(" \t", a);
-        if (b == std::string::npos)
-            continue;
-        const std::string key = line.substr(a, b - a);
-        char* endp = nullptr;
-        const long parsed = std::strtol(line.c_str() + b, &endp, 10);
-        if (endp == line.c_str() + b)
-            continue;
-        const auto value = static_cast<int>(parsed);
-        const bool on = value != 0;
-        if (key == "monsters_remember")
-            options.monstersRemember = on;
-        else if (key == "monster_infighting")
-            options.monsterInfighting = on;
-        else if (key == "monster_backing")
-            options.monsterBacking = on;
-        else if (key == "monster_avoid_hazards")
-            options.avoidHazards = on;
-        else if (key == "monster_friction")
-            options.monsterFriction = on;
-        else if (key == "help_friends")
-            options.helpFriends = on;
-        else if (key == "friend_distance")
-            options.friendDistance = value;
-        else if (key == "comp_pursuit")
-            options.compPursuit = on;
-        else if (key == "comp_staylift")
-            options.compStaylift = on;
-        else if (key == "comp_doorstuck")
-            options.compDoorstuck = on;
-        else if (key == "comp_falloff")
-            options.compFalloff = on;
-    }
-}
-
-void P_SetMbf21Game(bool on)
-{
-    g_mbf21 = on;
-}
 
 angle_t FixedToAngle(fixed_t a)
 {
@@ -653,7 +562,5 @@ void A_RemoveFlags(mobj_t* actor)
     changeFlags(actor, static_cast<int>(arg(actor, 0)), static_cast<int>(arg(actor, 1)), false);
 }
 
-// A game's, gone with it (core/per_game.h).
-PER_GAME(g_mbfFeatures, g_mbf21, g_options);
 
 } // namespace engine

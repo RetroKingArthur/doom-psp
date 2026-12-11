@@ -9,6 +9,7 @@
 #include "render/r_boom.h"
 #include "render/r_internal.h"
 #include "render/r_sky.h"
+#include "play/p_rules.h"
 
 #include <array>
 
@@ -25,7 +26,7 @@ int g_skyTexture = -1;
 
 int mainSkyKey()
 {
-    if (g_skyLine >= 0 && P_Level().boom)
+    if (g_skyLine >= 0 && P_Rules().boom)
         return g_skyLine + 1;
     return g_skyTexture >= 0 ? -(g_skyTexture + 1) : 0;
 }
@@ -116,7 +117,7 @@ void chooseMainSky()
 
 int skyKeyOf(const sector_t* real, const sector_t* seen, bool ceiling)
 {
-    if (P_Level().boom && real->skyline >= 0)
+    if (P_Rules().boom && real->skyline >= 0)
         return real->skyline + 1;
     const int texture = ceiling ? seen->ceilingsky : seen->floorsky;
     return texture >= 0 ? -(texture + 1) : 0;

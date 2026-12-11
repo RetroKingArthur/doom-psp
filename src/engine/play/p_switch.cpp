@@ -43,6 +43,7 @@
 // State.
 #include "core/doomstat.h"
 #include "render/r_state.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -275,7 +276,7 @@ boolean P_UseSpecialLine(mobj_t* thing, line_t* line, int side)
 
 
     // Boom's generalized lines decide who may use them themselves.
-    if (P_Level().boom && P_IsGeneralized(line->special))
+    if (P_Rules().boom && P_IsGeneralized(line->special))
         return P_UseGeneralizedLine(line, thing, side, spec_internal::bossAction);
 
     // Switches that other things can activate (any, for a boss action).
@@ -292,7 +293,7 @@ boolean P_UseSpecialLine(mobj_t* thing, line_t* line, int side)
             break;
 
         default:
-            if (P_Level().boom && P_BoomMonsterUsable(line->special))
+            if (P_Rules().boom && P_BoomMonsterUsable(line->special))
                 break;
             return false;
             break;
@@ -328,7 +329,7 @@ boolean P_UseSpecialLine(mobj_t* thing, line_t* line, int side)
         }
     }
 
-    if (P_Level().boom && !P_CheckTag(line))
+    if (P_Rules().boom && !P_CheckTag(line))
         return false;
 
 
@@ -662,7 +663,7 @@ boolean P_UseSpecialLine(mobj_t* thing, line_t* line, int side)
     default:
         // Not a switch: false (the game ignores it; a boss action then
         // tries the line as a walk-over one).
-        return P_Level().boom && P_BoomUseLine(line, side, thing);
+        return P_Rules().boom && P_BoomUseLine(line, side, thing);
     }
 
     return true;

@@ -36,6 +36,7 @@
 
 // Data.
 #include "core/sounds.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -112,7 +113,7 @@ void T_PlatRaise(plat_t* plat)
             // Boom: a raise-and-change lift sent back down by something
             // in its way ends there (the original games leave it waiting
             // forever).
-            if (P_Level().boom) {
+            if (P_Rules().boom) {
                 switch (plat->type) {
                 case raiseAndChange:
                 case raiseToNearestAndChange:
@@ -187,7 +188,7 @@ int EV_DoPlat(line_t* line, plattype_e type, int amount)
         plat->crush = false;
         plat->oldstatus = up; // (unset in the originals, until it stops)
         plat->tag = line->tag;
-        if (P_Level().boom)
+        if (P_Rules().boom)
             plat->low = sec->floorheight; // as Boom (unset in the originals)
 
         switch (type) {
@@ -306,7 +307,7 @@ void P_AddActivePlat(plat_t* plat)
             slot = plat;
             return;
         }
-    if (!P_Level().boom && activeplats.size() >= MAXPLATS)
+    if (!P_Rules().boom && activeplats.size() >= MAXPLATS)
         I_Error("P_AddActivePlat: no more plats!");
     activeplats.push_back(plat);
 }

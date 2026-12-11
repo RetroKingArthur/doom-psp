@@ -41,6 +41,7 @@
 #include "core/sounds.h"
 
 #include "play/p_pspr.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -502,7 +503,7 @@ static void P_BulletSlope(mobj_t* mo)
 
     // see which target is to be aimed at (MBF: looking past friends
     // first)
-    int skip = P_MbfFeatures() ? MF_FRIEND : 0;
+    int skip = P_Rules().mbf ? MF_FRIEND : 0;
     do {
         an = mo->angle;
         bulletslope = P_AimLineAttack(mo, an, 16 * 64 * FRACUNIT, skip);

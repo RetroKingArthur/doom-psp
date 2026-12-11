@@ -16,6 +16,7 @@
 #include "render/r_internal.h"
 #include "render/r_interp.h"
 #include "wad/w_wad.h"
+#include "play/p_rules.h"
 
 #include <array>
 #include <climits>
@@ -486,7 +487,7 @@ void drawSeg(const seg_t& seg)
     const side_t* sidedef = seg.sidedef;
     const sector_t* front = seg.frontsector;
     const sector_t* back = seg.backsector;
-    if (P_Level().boom) {
+    if (P_Rules().boom) {
         // As the view sees them (deep water: R_FakeFlat).
         static sector_t frontTemp;
         static sector_t backTemp;
@@ -555,7 +556,7 @@ void drawSeg(const seg_t& seg)
         const float zhigh = std::min(openTop, ref);
         const float zlow = std::max(openBottom, ref - h);
         const Blend3D blend =
-            P_Level().boom && line->translucent ? Blend3D::Translucent : Blend3D::Masked;
+            P_Rules().boom && line->translucent ? Blend3D::Translucent : Blend3D::Masked;
         drawWall(tex, blend, wall, u0, zlow, zhigh, ref - zhigh);
     }
 }
@@ -827,7 +828,7 @@ void drawSubsector(int num)
     // Boom maps: as the view sees it (deep water), its planes' lights.
     int floorlight = real->lightlevel;
     int ceilinglight = real->lightlevel;
-    if (P_Level().boom) {
+    if (P_Rules().boom) {
         static sector_t temp;
         sector = R_FakeFlat(real, &temp, &floorlight, &ceilinglight, false);
     }
@@ -880,7 +881,7 @@ void drawSubsector(int num)
         seg.linedef->flags |= ML_MAPPED;
         drawSeg(seg);
         const sector_t* back = seg.backsector;
-        if (back && P_Level().boom) {
+        if (back && P_Rules().boom) {
             static sector_t temp;
             back = R_FakeFlat(seg.backsector, &temp, nullptr, nullptr, true);
         }
@@ -895,7 +896,7 @@ void drawSubsector(int num)
     if (real->validcount != R_ValidCount()) {
         real->validcount = R_ValidCount();
         // (Boom: between the floor and ceiling lights.)
-        const int light = P_Level().boom ? (floorlight + ceilinglight) / 2 : sector->lightlevel;
+        const int light = P_Rules().boom ? (floorlight + ceilinglight) / 2 : sector->lightlevel;
         const int lightnum = (light >> LIGHTSEGSHIFT) + g_frame.extralight;
         for (const mobj_t* thing = real->thinglist; thing; thing = thing->snext)
             drawSprite(thing, lightnum);

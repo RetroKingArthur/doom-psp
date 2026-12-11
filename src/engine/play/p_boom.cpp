@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Boom's line specials past the original games' (142 to 272, and 78), for
-// Boom maps (P_Level().boom): the walk-over, switch and gun lines that
+// Boom maps (P_Rules().boom): the walk-over, switch and gun lines that
 // fill out every action as W1, WR, S1 and SR, and its new actions
 // (elevators, silent teleporters, texture changes, the instant toggle
 // floor...). Numbers and behaviour as in Boom 2.02 (TeamTNT, 1998) and
@@ -16,6 +16,7 @@
 #include <cstring>
 #include "wad/w_wad.h"
 #include "sound/s_sound.h"
+#include "play/p_rules.h"
 
 namespace engine {
 

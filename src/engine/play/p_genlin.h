@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Boom's generalized line specials (p_genlin.cpp), for Boom maps
-// (P_Level().boom; see p_spec.h).
+// (P_Rules().boom; see p_spec.h).
 //
 #pragma once
 

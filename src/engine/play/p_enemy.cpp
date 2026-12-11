@@ -28,14 +28,13 @@
 #include "core/per_game.h"
 
 #include <algorithm>
-#include <vector>
-#include "core/m_bbox.h"
 #include "core/m_random.h"
 #include "sys/i_system.h"
 
 #include "core/doomdef.h"
 #include "play/p_local.h"
 #include "play/p_mbf.h"
+#include "play/p_monster.h"
 #include "play/p_scroll.h"
 
 #include "sound/s_sound.h"
@@ -50,23 +49,9 @@
 #include "core/sounds.h"
 #include "game/d_options.h"
 #include "game/g_session.h"
+#include "play/p_rules.h"
 
 namespace engine {
-
-
-enum dirtype_t
-{
-    DI_EAST,
-    DI_NORTHEAST,
-    DI_NORTH,
-    DI_NORTHWEST,
-    DI_WEST,
-    DI_SOUTHWEST,
-    DI_SOUTH,
-    DI_SOUTHEAST,
-    DI_NODIR,
-    NUMDIRS
-};
 
 
 //
@@ -178,218 +163,6 @@ bool P_CheckMeleeRange(mobj_t* actor)
 }
 
 //
-// MBF's friends (see P_MbfFeatures)
-//
-
-// A friend whose shot at its target would hit another friend first.
-static bool hitFriend(mobj_t* actor)
-{
-    if (!(actor->flags & MF_FRIEND) || !actor->target)
-        return false;
-    P_AimLineAttack(actor, R_PointToAngle2(actor->x, actor->y, actor->target->x, actor->target->y),
-                    P_AproxDistance(actor->x - actor->target->x, actor->y - actor->target->y));
-    return linetarget && linetarget != actor->target &&
-           !((linetarget->flags ^ actor->flags) & MF_FRIEND);
-}
-
-// Whether a thing stands on a lift (its friends then follow closely).
-static bool onLift(const mobj_t* actor)
-{
-    sector_t* sec = actor->subsector->sector;
-    if (P_FloorData(sec) && static_cast<thinker_t*>(P_FloorData(sec))->kind == ThinkerKind::Plat)
-        return true;
-    if (!sec->tag)
-        return false;
-    for (const line_t& l : P_Level().lines) {
-        if (l.tag != sec->tag)
-            continue;
-        switch (l.special) {
-        case 10:
-        case 14:
-        case 15:
-        case 20:
-        case 21:
-        case 22:
-        case 47:
-        case 53:
-        case 62:
-        case 66:
-        case 67:
-        case 68:
-        case 87:
-        case 88:
-        case 95:
-        case 120:
-        case 121:
-        case 122:
-        case 123:
-        case 143:
-        case 162:
-        case 163:
-        case 181:
-        case 182:
-        case 144:
-        case 148:
-        case 149:
-        case 211:
-        case 227:
-        case 228:
-        case 231:
-        case 232:
-        case 235:
-        case 236:
-            return true;
-        default:
-            break;
-        }
-    }
-    return false;
-}
-
-static bool isVisible(mobj_t* actor, mobj_t* mo, bool allaround)
-{
-    if (!allaround) {
-        const angle_t an = R_PointToAngle2(actor->x, actor->y, mo->x, mo->y) - actor->angle;
-        if (an > ANG90 && an < ANG270 &&
-            P_AproxDistance(mo->x - actor->x, mo->y - actor->y) > MELEERANGE)
-            return false;
-    }
-    return P_CheckSight(actor, mo);
-}
-
-static mobj_t* g_seeker;
-static bool g_seekAllAround;
-
-// PIT: a monster on the other side, in view, becomes g_seeker's target
-// (false stops the search).
-static boolean PIT_FindTarget(mobj_t* mo)
-{
-    mobj_t* actor = g_seeker;
-    if (!((mo->flags ^ actor->flags) & MF_FRIEND && mo->health > 0 &&
-          (mo->flags & MF_COUNTKILL || mo->type == MT_SKULL)))
-        return true;
-    // One already fighting one of ours, and healthy, is left to it.
-    if (const mobj_t* targ = mo->target; targ && targ->target == mo && P_Random() > 100 &&
-                                         (targ->flags ^ mo->flags) & MF_FRIEND &&
-                                         targ->health * 2 >= targ->info->spawnhealth)
-        return true;
-    if (!isVisible(actor, mo, g_seekAllAround))
-        return true;
-    actor->lastenemy = actor->target;
-    actor->target = mo;
-    return false;
-}
-
-// A monster of the other side for `actor` to fight (its last enemy first):
-// in the blocks around it, then any.
-static bool lookForMonsters(mobj_t* actor, bool allaround)
-{
-    if (P_MbfOptions().monstersRemember && actor->lastenemy && actor->lastenemy->health > 0 &&
-        !(actor->lastenemy->flags & actor->flags & MF_FRIEND)) {
-        actor->target = actor->lastenemy;
-        actor->lastenemy = nullptr;
-        return true;
-    }
-
-    // The other side's monsters (not players: those are looked for apart),
-    // in the things' order. Both sides' lists are made in one pass and kept
-    // until the things change (or the next tic): a monster that sees no
-    // player looks here, and going through every thing each time was most
-    // of a big map's tic on a PSP (Legacy of Rust's MAP12: 343 monsters,
-    // 1,250 things).
-    static std::vector<mobj_t*> sides[2]; // [0] not friends, [1] friends
-    static unsigned madeFor = 0;
-    static int madeAt = -1;
-    PER_GAME(sides, madeFor, madeAt);
-    if (madeFor != P_ThingsGeneration() || madeAt != P_LevelState().leveltime) {
-        sides[0].clear();
-        sides[1].clear();
-        for (mobj_t* mo : P_Mobjs())
-            if (!mo->player && (mo->flags & MF_COUNTKILL || mo->type == MT_SKULL))
-                sides[(mo->flags & MF_FRIEND) ? 1 : 0].push_back(mo);
-        madeFor = P_ThingsGeneration();
-        madeAt = P_LevelState().leveltime;
-    }
-    const std::vector<mobj_t*>& others = sides[(actor->flags & MF_FRIEND) ? 0 : 1];
-    if (others.empty())
-        return false;
-
-    g_seeker = actor;
-    g_seekAllAround = allaround;
-    const int x = (actor->x - P_Level().bmaporgx) >> MAPBLOCKSHIFT;
-    const int y = (actor->y - P_Level().bmaporgy) >> MAPBLOCKSHIFT;
-    if (!P_BlockThingsIterator(x, y, PIT_FindTarget))
-        return true;
-    for (int d = 1; d < 5; d++) {
-        for (int i = -d; i < d; i++)
-            if (!P_BlockThingsIterator(x + i, y - d, PIT_FindTarget) ||
-                !P_BlockThingsIterator(x + i + 1, y + d, PIT_FindTarget) ||
-                !P_BlockThingsIterator(x - d, y + i + 1, PIT_FindTarget) ||
-                !P_BlockThingsIterator(x + d, y + i, PIT_FindTarget))
-                return true;
-    }
-    int n = (P_Random() & 31) + 15;
-    for (mobj_t* mo : others) {
-        if (--n < 0)
-            break;
-        if (!PIT_FindTarget(mo))
-            return true;
-    }
-    return false;
-}
-
-// A friend's player to follow: one in view, else any alive.
-static bool lookForLeader(mobj_t* actor, bool allaround)
-{
-    for (int anyone = 0; anyone <= 1; anyone++)
-        for (int c = 0; c < MAXPLAYERS; c++)
-            if (G_Session().playeringame[c] && players[c].playerstate == PST_LIVE &&
-                players[c].mo && (anyone || isVisible(actor, players[c].mo, allaround != 0))) {
-                actor->target = players[c].mo;
-                if (actor->info->missilestate) {
-                    P_SetMobjState(actor, static_cast<statenum_t>(actor->info->seestate));
-                    actor->flags &= ~MF_JUSTHIT;
-                }
-                return true;
-            }
-    return false;
-}
-
-static boolean P_LookForPlayers(mobj_t* actor, boolean allaround);
-
-// MBF's help_friends: a healthy monster joins a hurt ally's fight.
-static bool helpFriend(mobj_t* actor)
-{
-    if (actor->health * 3 < actor->info->spawnhealth)
-        return false;
-    g_seeker = actor;
-    g_seekAllAround = true;
-    for (mobj_t* mo : P_Mobjs()) {
-        if (mo == actor || (mo->flags ^ actor->flags) & MF_FRIEND || !(mo->flags & MF_COUNTKILL) ||
-            mo->health <= 0)
-            continue;
-        if (mo->health * 2 >= mo->info->spawnhealth) {
-            if (P_Random() < 180)
-                break;
-        } else if (mo->flags & MF_JUSTHIT && mo->target && mo->target != actor->target &&
-                   !PIT_FindTarget(mo->target)) {
-            actor->threshold = BASETHRESHOLD;
-            return true;
-        }
-    }
-    return false;
-}
-
-// MBF: friends look for enemies, then their player; enemies for players,
-// then friends.
-static bool lookForTargets(mobj_t* actor, bool allaround)
-{
-    if (actor->flags & MF_FRIEND)
-        return lookForMonsters(actor, allaround) || lookForLeader(actor, allaround);
-    return P_LookForPlayers(actor, allaround) || lookForMonsters(actor, allaround);
-}
-
-//
 // P_CheckMissileRange
 //
 static boolean P_CheckMissileRange(mobj_t* actor)
@@ -403,14 +176,7 @@ static boolean P_CheckMissileRange(mobj_t* actor)
         // the target just hit the enemy,
         // so fight back! (MBF: a friend hit by a friend only sometimes)
         actor->flags &= ~MF_JUSTHIT;
-        if (!P_MbfFeatures())
-            return true;
-        return !(actor->flags & MF_FRIEND) ||
-               (actor->target->health > 0 &&
-                (!(actor->target->flags & MF_FRIEND) ||
-                 (actor->target->player
-                      ? P_Random() > 128
-                      : !(actor->target->flags & MF_JUSTHIT) && P_Random() > 128)));
+        return !P_Rules().mbf || P_FightsBack(actor);
     }
 
     if (actor->flags & actor->target->flags & MF_FRIEND)
@@ -452,7 +218,7 @@ static boolean P_CheckMissileRange(mobj_t* actor)
     if (P_Random() < dist)
         return false;
 
-    if (hitFriend(actor))
+    if (P_FriendInTheWay(actor))
         return false; // (MBF: a friend is in the way)
 
     return true;
@@ -468,7 +234,7 @@ static fixed_t xspeed[8] = {FRACUNIT, 47000, 0, -47000, -FRACUNIT, -47000, 0, 47
 static fixed_t yspeed[8] = {0, 47000, FRACUNIT, 47000, 0, -47000, -FRACUNIT, -47000};
 
 
-static boolean P_Move(mobj_t* actor)
+boolean P_Move(mobj_t* actor)
 {
     fixed_t tryx;
     fixed_t tryy;
@@ -489,7 +255,7 @@ static boolean P_Move(mobj_t* actor)
     // MBF: on ice a monster's steps push it along; in mud they are short.
     int movefactor = ORIG_FRICTION_FACTOR;
     fixed_t friction = ORIG_FRICTION;
-    if (P_MbfFeatures() && P_MbfOptions().monsterFriction) {
+    if (P_Rules().mbf && P_Rules().options.monsterFriction) {
         friction = P_GetFriction(actor, &movefactor);
         movefactor = P_GetMoveFactor(actor);
     }
@@ -547,7 +313,7 @@ static boolean P_Move(mobj_t* actor)
         }
         // MBF: a monster at a door it opened sometimes turns away instead of
         // getting stuck in its track.
-        if (good && P_MbfFeatures() && !P_MbfOptions().compDoorstuck)
+        if (good && P_Rules().mbf && !P_Rules().options.compDoorstuck)
             return (P_Random() >= 230) ^ (which & 1);
         return good;
     } else {
@@ -557,45 +323,6 @@ static boolean P_Move(mobj_t* actor)
 
     if (!(actor->flags & MF_FLOAT))
         actor->z = actor->floorz;
-    return true;
-}
-
-
-// Whether a crushing ceiling over the thing's sector is coming down (-1)
-// or going up (1).
-static int underDamage(const mobj_t* actor)
-{
-    sector_t* sec = actor->subsector->sector;
-    const auto* th = static_cast<const thinker_t*>(P_CeilingData(sec));
-    if (th && th->kind == ThinkerKind::Ceiling)
-        return reinterpret_cast<const ceiling_t*>(th)->direction;
-    return 0;
-}
-
-// MBF's step: as P_Move, then a monster riding its target's lift stays on
-// it, and one under a crusher gets out.
-static boolean smartMove(mobj_t* actor)
-{
-    if (!P_MbfFeatures())
-        return P_Move(actor);
-    const MbfOptions& opt = P_MbfOptions();
-    mobj_t* target = actor->target;
-    const bool stayOnLift = !opt.compStaylift && target && target->health > 0 &&
-                            target->subsector->sector->tag == actor->subsector->sector->tag &&
-                            onLift(actor);
-    const int wasUnder = opt.avoidHazards ? underDamage(actor) : 0;
-    if (!P_Move(actor))
-        return false;
-    if (stayOnLift && P_Random() < 230 && !onLift(actor)) {
-        actor->movedir = DI_NODIR;
-        return true;
-    }
-    // Stepped under a crusher: back out (always if it is coming down).
-    if (opt.avoidHazards && !wasUnder) {
-        const int under = underDamage(actor);
-        if (under && (under < 0 || P_Random() < 200))
-            actor->movedir = DI_NODIR;
-    }
     return true;
 }
 
@@ -613,7 +340,7 @@ static boolean smartMove(mobj_t* actor)
 //
 static boolean P_TryWalk(mobj_t* actor)
 {
-    if (!smartMove(actor)) {
+    if (!P_Step(actor)) {
         return false;
     }
 
@@ -621,53 +348,6 @@ static boolean P_TryWalk(mobj_t* actor)
     return true;
 }
 
-
-// MBF21: the way away from the drops at the monster's edges (zero if
-// none).
-static fixed_t g_dropoffDx;
-static fixed_t g_dropoffDy;
-static fixed_t g_dropoffFloor;
-static fixed_t g_dropoffBox[4];
-
-static boolean PIT_AvoidDropoff(line_t* line)
-{
-    if (line->backsector && g_dropoffBox[BOXRIGHT] > line->bbox[BOXLEFT] &&
-        g_dropoffBox[BOXLEFT] < line->bbox[BOXRIGHT] &&
-        g_dropoffBox[BOXTOP] > line->bbox[BOXBOTTOM] &&
-        g_dropoffBox[BOXBOTTOM] < line->bbox[BOXTOP] && P_BoxOnLineSide(g_dropoffBox, line) == -1) {
-        const fixed_t front = line->frontsector->floorheight;
-        const fixed_t back = line->backsector->floorheight;
-        angle_t angle;
-        if (back == g_dropoffFloor && front < g_dropoffFloor - FRACUNIT * 24)
-            angle = R_PointToAngle2(0, 0, line->dx, line->dy); // front side drops off
-        else if (front == g_dropoffFloor && back < g_dropoffFloor - FRACUNIT * 24)
-            angle = R_PointToAngle2(line->dx, line->dy, 0, 0); // back side drops off
-        else
-            return true;
-        g_dropoffDx -= finesine[angle >> ANGLETOFINESHIFT] * 32;
-        g_dropoffDy += finecosine[angle >> ANGLETOFINESHIFT] * 32;
-    }
-    return true;
-}
-
-static bool avoidDropoff(mobj_t* actor)
-{
-    g_dropoffBox[BOXTOP] = actor->y + actor->radius;
-    g_dropoffBox[BOXBOTTOM] = actor->y - actor->radius;
-    g_dropoffBox[BOXRIGHT] = actor->x + actor->radius;
-    g_dropoffBox[BOXLEFT] = actor->x - actor->radius;
-    const int yh = (g_dropoffBox[BOXTOP] - P_Level().bmaporgy) >> MAPBLOCKSHIFT;
-    const int yl = (g_dropoffBox[BOXBOTTOM] - P_Level().bmaporgy) >> MAPBLOCKSHIFT;
-    const int xh = (g_dropoffBox[BOXRIGHT] - P_Level().bmaporgx) >> MAPBLOCKSHIFT;
-    const int xl = (g_dropoffBox[BOXLEFT] - P_Level().bmaporgx) >> MAPBLOCKSHIFT;
-    g_dropoffFloor = actor->z;
-    g_dropoffDx = g_dropoffDy = 0;
-    R_NewValidCount();
-    for (int bx = xl; bx <= xh; bx++)
-        for (int by = yl; by <= yh; by++)
-            P_BlockLinesIterator(bx, by, PIT_AvoidDropoff);
-    return (g_dropoffDx | g_dropoffDy) != 0;
-}
 
 static void newChaseDir(mobj_t* actor)
 {
@@ -690,38 +370,8 @@ static void newChaseDir(mobj_t* actor)
     deltax = actor->target->x - actor->x;
     deltay = actor->target->y - actor->y;
 
-    if (P_MbfFeatures()) {
-        actor->strafecount = 0;
-        const MbfOptions& opt = P_MbfOptions();
-        // MBF21: a monster standing at a drop it could fall from steps away
-        // from it first.
-        if (P_Mbf21Game() && actor->floorz - actor->dropoffz > FRACUNIT * 24 &&
-            actor->z <= actor->floorz && !(actor->flags & (MF_DROPOFF | MF_FLOAT)) &&
-            avoidDropoff(actor)) {
-            deltax = g_dropoffDx;
-            deltay = g_dropoffDy;
-            actor->movecount = 1;
-        }
-        mobj_t* target = actor->target;
-        const fixed_t dist = P_AproxDistance(deltax, deltay);
-        if (actor->flags & target->flags & MF_FRIEND) {
-            // A friend keeps its distance from its leader, unless the leader
-            // rides a lift (or it is under a crusher).
-            if (opt.friendDistance << FRACBITS > dist && !onLift(target) && !underDamage(actor)) {
-                deltax = -deltax;
-                deltay = -deltay;
-            }
-        } else if (target->health > 0 && (actor->flags ^ target->flags) & MF_FRIEND &&
-                   opt.monsterBacking && actor->info->missilestate && actor->type != MT_SKULL &&
-                   ((!target->info->missilestate && dist < target->info->meleerange * 2) ||
-                    (target->player && dist < target->info->meleerange * 3 &&
-                     (weaponinfo[target->player->readyweapon].flags & WPF_FLEEMELEE)))) {
-            // A ranged monster backs off from a melee attacker, facing it.
-            actor->strafecount = P_Random() & 15;
-            deltax = -deltax;
-            deltay = -deltay;
-        }
-    }
+    if (P_Rules().mbf)
+        P_AdjustChase(actor, deltax, deltay);
 
     if (deltax > 10 * FRACUNIT)
         d[1] = DI_EAST;
@@ -823,7 +473,7 @@ static void P_NewChaseDir(mobj_t* actor)
 // If allaround is false, only look 180 degrees in front.
 // Returns true if a player is targeted.
 //
-static boolean P_LookForPlayers(mobj_t* actor, boolean allaround)
+boolean P_LookForPlayers(mobj_t* actor, boolean allaround)
 {
     int c;
     int stop;
@@ -913,19 +563,19 @@ void A_Look(mobj_t* actor)
     actor->threshold = 0; // any shot will wake up
     targ = actor->subsector->sector->soundtarget;
 
-    if (P_MbfFeatures()) {
+    if (P_Rules().mbf) {
         // MBF: friends look for enemies first; others go by sound, then
         // sight of players and friends.
         actor->pursuecount = 0;
         const bool friendly = (actor->flags & MF_FRIEND) != 0;
-        if (friendly && lookForTargets(actor, false))
+        if (friendly && P_LookForTargets(actor, false))
             goto seeyou;
         if (targ && (targ->flags & MF_SHOOTABLE)) {
             actor->target = targ;
             if (!(actor->flags & MF_AMBUSH) || P_CheckSight(actor, targ))
                 goto seeyou;
         }
-        if (friendly || !lookForTargets(actor, false))
+        if (friendly || !P_LookForTargets(actor, false))
             return;
         goto seeyou;
     }
@@ -1014,7 +664,7 @@ void A_Chase(mobj_t* actor)
 
     if (!actor->target || !(actor->target->flags & MF_SHOOTABLE)) {
         // look for a new target
-        if (P_MbfFeatures() ? lookForTargets(actor, true) : P_LookForPlayers(actor, true))
+        if (P_Rules().mbf ? P_LookForTargets(actor, true) : P_LookForPlayers(actor, true))
             return; // got a new target
 
         P_SetMobjState(actor, static_cast<statenum_t>(actor->info->spawnstate));
@@ -1036,7 +686,7 @@ void A_Chase(mobj_t* actor)
 
         P_SetMobjState(actor, static_cast<statenum_t>(actor->info->meleestate));
         // (MBF: a melee-only monster checks its target again next.)
-        if (P_MbfFeatures() && !actor->info->missilestate)
+        if (P_Rules().mbf && !actor->info->missilestate)
             actor->flags |= MF_JUSTHIT;
         return;
     }
@@ -1058,33 +708,9 @@ void A_Chase(mobj_t* actor)
     // ?
 nomissile:
     // possibly choose another target
-    if (P_MbfFeatures()) {
-        // MBF: now and then a target is given up for another (MBF21's
-        // pursuit: only once it dies); a melee friend returns to its player.
-        if (!actor->threshold) {
-            if (P_MbfOptions().helpFriends && helpFriend(actor)) {
-                return;
-            } else if (actor->pursuecount) {
-                actor->pursuecount--;
-            } else {
-                actor->pursuecount = BASETHRESHOLD;
-                mobj_t* t = actor->target;
-                const bool keep =
-                    t && t->health > 0 &&
-                    ((P_MbfOptions().compPursuit && !G_Session().netgame) ||
-                     (((t->flags ^ actor->flags) & MF_FRIEND ||
-                       (!(actor->flags & MF_FRIEND) && P_MbfOptions().monsterInfighting)) &&
-                      P_CheckSight(actor, t)));
-                if (!keep && lookForTargets(actor, true))
-                    return;
-                if (!actor->info->missilestate && (actor->flags & MF_FRIEND)) {
-                    if (actor->flags & MF_JUSTHIT)
-                        actor->flags &= ~MF_JUSTHIT;
-                    else if (lookForLeader(actor, true))
-                        return;
-                }
-            }
-        }
+    if (P_Rules().mbf) {
+        if (!actor->threshold && P_ReconsiderTarget(actor))
+            return;
     } else if (G_Session().netgame && !actor->threshold && !P_CheckSight(actor, actor->target)) {
         if (P_LookForPlayers(actor, true))
             return; // got a new target
@@ -1093,7 +719,7 @@ nomissile:
     // chase towards player
     if (actor->strafecount)
         actor->strafecount--;
-    if (--actor->movecount < 0 || !smartMove(actor)) {
+    if (--actor->movecount < 0 || !P_Step(actor)) {
         P_NewChaseDir(actor);
     }
 
@@ -2257,8 +1883,7 @@ void A_PlayerScream(mobj_t* mo)
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(vileobj, g_dropoffDx, g_dropoffDy, soundtarget, braintargets, g_dropoffBox, g_healRadius,
-         braintargeton, g_dropoffFloor, g_seekAllAround, numbraintargets, g_seeker, viletryx,
+PER_GAME(vileobj, soundtarget, braintargets, g_healRadius, braintargeton, numbraintargets, viletryx,
          viletryy, corpsehit);
 
 } // namespace engine

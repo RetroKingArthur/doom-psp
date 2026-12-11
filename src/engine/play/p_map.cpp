@@ -41,6 +41,7 @@
 // Data.
 #include "core/sounds.h"
 #include "game/g_session.h"
+#include "play/p_rules.h"
 
 #include <vector>
 
@@ -223,9 +224,9 @@ static boolean PIT_CheckLine(line_t* ld)
             return false; // block monsters only
 
         // MBF21: lines that block players, or monsters that walk.
-        if (P_Mbf21Game() && ((tmthing->player && (ld->flags & ML_BLOCKPLAYERS)) ||
-                              (!tmthing->player && !(tmthing->flags & MF_FLOAT) &&
-                               (ld->flags & ML_BLOCKLANDMONSTERS))))
+        if (P_Rules().mbf21 && ((tmthing->player && (ld->flags & ML_BLOCKPLAYERS)) ||
+                                (!tmthing->player && !(tmthing->flags & MF_FLOAT) &&
+                                 (ld->flags & ML_BLOCKLANDMONSTERS))))
             return false;
     }
 
@@ -508,7 +509,7 @@ boolean P_TryMove(mobj_t* thing, fixed_t x, fixed_t y, bool dropoff)
         // don't stand over a dropoff (MBF21: unless a scroller or pusher
         // carries it there)
         if (!(thing->flags & (MF_DROPOFF | MF_FLOAT)) && tmfloorz - tmdropoffz > 24 * FRACUNIT &&
-            !(dropoff && P_Mbf21Game() && P_MbfFeatures() && (thing->intflags & MIF_SCROLLING)))
+            !(dropoff && P_Rules().mbf21 && P_Rules().mbf && (thing->intflags & MIF_SCROLLING)))
             return false;
 
         // MBF: a thing tipping off a ledge does not climb back.
@@ -1190,7 +1191,7 @@ static boolean PTR_UseTraverse(intercept_t* in)
 
     // can't use for than one special line in a row (Boom: unless the line
     // passes use on)
-    return P_Level().boom && (in->d.line->flags & ML_PASSUSE);
+    return P_Rules().boom && (in->d.line->flags & ML_PASSUSE);
 }
 
 

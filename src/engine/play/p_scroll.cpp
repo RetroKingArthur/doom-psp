@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Boom's moving surfaces and forces, for Boom maps (P_Level().boom):
+// Boom's moving surfaces and forces, for Boom maps (P_Rules().boom):
 // scrolling walls, floors and ceilings (and conveyors carrying what is on
 // them), floor friction (ice and mud), and wind, currents and point
 // pushers and pullers. As in Boom 2.02 (TeamTNT, 1998) and PrBoom+'s
@@ -15,6 +15,7 @@
 #include "play/p_local.h"
 #include "play/p_mbf.h"
 #include "render/r_state.h"
+#include "play/p_rules.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -369,8 +370,8 @@ fixed_t P_GetFriction(const mobj_t* mo, int* movefactor)
     fixed_t friction = ORIG_FRICTION;
     int factor = ORIG_FRICTION_FACTOR;
     // Boom's friction is the player's only; MBF's monsters slide too.
-    const bool feels = mo->player || (P_MbfFeatures() && P_MbfOptions().monsterFriction);
-    if (P_Level().boom && feels && !(mo->flags & (MF_NOCLIP | MF_NOGRAVITY))) {
+    const bool feels = mo->player || (P_Rules().mbf && P_Rules().options.monsterFriction);
+    if (P_Rules().boom && feels && !(mo->flags & (MF_NOCLIP | MF_NOGRAVITY))) {
         const sector_t* sec = mo->subsector->sector;
         if ((sec->special & FRICTION_MASK) && mo->z <= sec->floorheight) {
             friction = sec->friction;

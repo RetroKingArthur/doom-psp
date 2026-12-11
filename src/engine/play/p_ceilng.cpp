@@ -32,6 +32,7 @@
 
 // Data.
 #include "core/sounds.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -205,7 +206,7 @@ int EV_DoCeiling(line_t* line, ceiling_e type)
     case silentCrushAndRaise:
     case crushAndRaise:
         // Boom counts a restarted crusher as done (a W1 line is used up).
-        if (P_ActivateInStasisCeiling(line) && P_Level().boom)
+        if (P_ActivateInStasisCeiling(line) && P_Rules().boom)
             rtn = 1;
     default:
         break;
@@ -293,7 +294,7 @@ void P_AddActiveCeiling(ceiling_t* c)
     }
     // The original games forget a ceiling past their 30th: it can no
     // longer be stopped or restarted, and never ends.
-    if (P_Level().boom || activeceilings.size() < MAXCEILINGS)
+    if (P_Rules().boom || activeceilings.size() < MAXCEILINGS)
         activeceilings.push_back(c);
 }
 

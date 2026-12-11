@@ -33,6 +33,7 @@
 // Data.
 #include "core/dstrings.h"
 #include "core/sounds.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -153,7 +154,7 @@ void T_VerticalDoor(vldoor_t* door)
             case blazeClose:
                 endDoor(door);
                 // Boom plays the closing sound once (as it started).
-                if (!P_Level().boom)
+                if (!P_Rules().boom)
                     S_StartSound(&door->sector->soundorg, sfx_bdcls);
                 break;
 
@@ -195,7 +196,7 @@ void T_VerticalDoor(vldoor_t* door)
 
             case blazeRaise:
             case genBlazeRaise:
-                if (P_Level().boom) {
+                if (P_Rules().boom) {
                     door->direction = 1;
                     S_StartSound(&door->sector->soundorg, sfx_bdopn);
                     break;
@@ -422,7 +423,7 @@ void EV_VerticalDoor(line_t* line, mobj_t* thing)
         break;
     }
 
-    if (P_Level().boom && line->sidenum[1] == -1) {
+    if (P_Rules().boom && line->sidenum[1] == -1) {
         // A one-sided door line (the original games read past the sides).
         S_StartSound(nullptr, sfx_oof);
         return;
@@ -439,7 +440,7 @@ void EV_VerticalDoor(line_t* line, mobj_t* thing)
         case 27:
         case 28:
         case 117:
-            if (P_Level().boom && !door->thinker.thinksAs<vldoor_t>()) {
+            if (P_Rules().boom && !door->thinker.thinksAs<vldoor_t>()) {
                 // Boom: another kind of ceiling mover (a crusher, a
                 // generalized ceiling) is left alone.
                 return;
@@ -480,7 +481,7 @@ void EV_VerticalDoor(line_t* line, mobj_t* thing)
     door->speed = VDOORSPEED;
     door->topwait = VDOORWAIT;
     door->line = line;
-    if (P_Level().boom)
+    if (P_Rules().boom)
         door->lighttag = line->tag; // see lightTurnOnPartway
 
     switch (line->special) {

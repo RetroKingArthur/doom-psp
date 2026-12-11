@@ -15,6 +15,7 @@
 #include "play/p_play.h"
 #include "play/p_scroll.h"
 #include "ui/am_map.h"
+#include "play/p_rules.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -146,7 +147,7 @@ void R_InterpLevelLoaded()
     ++g_levelLoads;
     g_stored = false;
     g_scrolledSides.clear();
-    if (P_Level().boom)
+    if (P_Rules().boom)
         return; // (Boom's scrollers move its walls: thinkers)
     for (const line_t& line : P_Level().lines)
         if (line.special == 48 && line.sidenum[0] >= 0)

@@ -35,6 +35,7 @@
 
 // State.
 #include "render/r_state.h"
+#include "play/p_rules.h"
 
 namespace engine {
 

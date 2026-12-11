@@ -40,6 +40,7 @@
 #include "core/doomstat.h"
 #include "game/d_options.h"
 #include "game/g_session.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -208,7 +209,7 @@ static void P_XYMovement(mobj_t* mo)
 
     // MBF: also bouncers over a drop and things tipping off a ledge.
     if (mo->flags & MF_CORPSE ||
-        (P_MbfFeatures() &&
+        (P_Rules().mbf &&
          ((mo->flags & MF_BOUNCES && mo->z > mo->dropoffz) || mo->intflags & MIF_FALLING))) {
         // do not stop sliding
         //  if halfway off a step with some momentum
@@ -230,7 +231,7 @@ static void P_XYMovement(mobj_t* mo)
         mo->momy = 0;
     } else {
         // (Boom maps: a player on ice or mud slides more or less.)
-        const fixed_t friction = P_Level().boom ? P_GetFriction(mo, nullptr) : FRICTION;
+        const fixed_t friction = P_Rules().boom ? P_GetFriction(mo, nullptr) : FRICTION;
         mo->momx = FixedMul(mo->momx, friction);
         mo->momy = FixedMul(mo->momy, friction);
     }
@@ -458,7 +459,7 @@ void P_MobjThinker(mobj_t* mobj)
         // MBF: a lifeless thing at rest is armed (touchy ones go off when
         // touched from now on), and one hanging over a ledge tips off it.
         mobj->intflags |= MIF_ARMED;
-        if (P_MbfFeatures() && !P_MbfOptions().compFalloff && mobj->z > mobj->dropoffz &&
+        if (P_Rules().mbf && !P_Rules().options.compFalloff && mobj->z > mobj->dropoffz &&
             !(mobj->flags & MF_NOGRAVITY)) {
             P_ApplyTorque(mobj);
         } else {
@@ -468,7 +469,7 @@ void P_MobjThinker(mobj_t* mobj)
     }
 
     // MBF21: floors that kill the monsters walking on them.
-    if (P_Mbf21Game() && !mobj->player && (mobj->flags & MF_SHOOTABLE) &&
+    if (P_Rules().mbf21 && !mobj->player && (mobj->flags & MF_SHOOTABLE) &&
         !(mobj->flags & MF_FLOAT) && mobj->z == mobj->floorz &&
         (mobj->subsector->sector->special & KILL_MONSTERS_MASK)) {
         P_DamageMobj(mobj, nullptr, nullptr, 10000);
@@ -536,7 +537,7 @@ mobj_t* P_SpawnMobj(fixed_t x, fixed_t y, fixed_t z, mobjtype_t type)
     mobj->flags2 = info->flags2;
     // MBF's flags act only in MBF's games (the original games left the
     // bits unused); there, players are friends.
-    if (!P_MbfFeatures())
+    if (!P_Rules().mbf)
         mobj->flags &= ~(MF_BOUNCES | MF_FRIEND | MF_TOUCHY);
     else if (type == MT_PLAYER)
         mobj->flags |= MF_FRIEND;
@@ -775,7 +776,7 @@ void P_SpawnMapThing(mapthing_t* mthing)
     // Boom's flags: not in deathmatch (32), not in cooperative (64). The
     // original games ignore them, and so do demos on their maps; editors
     // of the time could leave junk in the bits, which bit 256 betrays.
-    if ((P_Level().boom || (!G_DemoPlayback() && !G_DemoRecording())) && !(mthing->options & 256)) {
+    if ((P_Rules().boom || (!G_DemoPlayback() && !G_DemoRecording())) && !(mthing->options & 256)) {
         if (G_Session().deathmatch && (mthing->options & 32))
             return;
         if (G_Session().netgame && !G_Session().deathmatch && (mthing->options & 64))
@@ -827,7 +828,7 @@ void P_SpawnMapThing(mapthing_t* mthing)
     mobj->spawnpoint = *mthing;
 
     // MBF: a friendly monster placed by the map (thing flag 128).
-    if (P_MbfFeatures() && (mthing->options & 128) && !(mthing->options & 256)) {
+    if (P_Rules().mbf && (mthing->options & 128) && !(mthing->options & 256)) {
         mobj->flags |= MF_FRIEND;
         P_ThingsChanged(); // (its side)
     }
@@ -987,7 +988,7 @@ mobj_t* P_SpawnPlayerMissile(mobj_t* source, mobjtype_t type)
 
     // see which target is to be aimed at (MBF: looking past friends
     // first)
-    int skip = P_MbfFeatures() ? MF_FRIEND : 0;
+    int skip = P_Rules().mbf ? MF_FRIEND : 0;
     do {
         an = source->angle;
         slope = P_AimLineAttack(source, an, 16 * 64 * FRACUNIT, skip);

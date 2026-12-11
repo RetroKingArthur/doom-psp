@@ -96,6 +96,7 @@
 #include "game/g_session.h"
 #include "play/p_level.h"
 #include "game/d_net.h"
+#include "play/p_rules.h"
 
 namespace engine {
 
@@ -1011,44 +1012,8 @@ void D_DoomMain(const Launch& launch)
         }
     }
 
-    // MBF21's rules: by a COMPLVL lump (the last loaded) or a patch.
-    {
-        bool mbf21 = DEH_DeclaresMbf21();
-        if (const int lump = W_CheckNumForName("COMPLVL"); lump >= 0) {
-            std::string level(static_cast<std::size_t>(W_LumpLength(lump)), '\0');
-            W_ReadLump(lump, level.data());
-            for (char& c : level)
-                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            mbf21 = mbf21 || level.find("mbf21") != std::string::npos ||
-                    level.find("id24") != std::string::npos;
-        }
-        P_SetMbf21Game(mbf21);
-        if (mbf21)
-            I_Printf("MBF21: the game is played by MBF21's rules\n");
-        bool mbfLevel = false;
-        if (const int lump = W_CheckNumForName("COMPLVL"); lump >= 0) {
-            std::string level(static_cast<std::size_t>(W_LumpLength(lump)), '\0');
-            W_ReadLump(lump, level.data());
-            mbfLevel =
-                level.find("mbf") != std::string::npos || level.find("MBF") != std::string::npos;
-        }
-        const int optionsLump = W_CheckNumForName("OPTIONS");
-        const bool mbf = mbf21 || mbfLevel || DEH_UsesMbfFlags() || optionsLump >= 0;
-        P_SetMbfFeatures(mbf);
-        if (mbf) {
-            // The version's behaviour (MBF21's or MBF's), then the WAD's.
-            MbfOptions options;
-            options.compPursuit = mbf21;
-            if (optionsLump >= 0) {
-                std::string text(static_cast<std::size_t>(W_LumpLength(optionsLump)), '\0');
-                W_ReadLump(optionsLump, text.data());
-                P_ReadMbfOptions(text.data(), text.size(), options);
-            }
-            P_SetMbfOptions(options);
-            I_Printf("MBF: friendly monsters, bouncing and touchy things act (%s rules)\n",
-                     mbf21 ? "MBF21" : "MBF");
-        }
-    }
+    // Whose rules the mod is played by (Boom's, MBF's, MBF21's).
+    P_DecideGameRules();
 
     // UMAPINFO: level names, order, endings, episodes (before the menus
     // are set up).

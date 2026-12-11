@@ -51,12 +51,6 @@ struct Level
     // Origin of the blockmap (map units, fixed point).
     fixed_t bmaporgx = 0;
     fixed_t bmaporgy = 0;
-
-    // The map uses Boom's features (line specials past the original
-    // games', generalized sector types): it is played by Boom's rules
-    // (see p_spec.h). Decided by the map alone, so demos and network games
-    // agree.
-    bool boom = false;
 };
 
 // What changes as the level is played: its timer, the totals the
