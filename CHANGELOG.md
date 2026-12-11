@@ -156,3 +156,7 @@ Each section is a pull request; its lines are its commits.
 - The list shows a game's pack and mods after its title (+ SCYTHE + MODS)
 - Online: a host's game with a pack or mods is joined with them, if you have them, whatever is chosen here
 - Mods without maps (sounds, weapons) are found too
+
+## PROGRESS: every level a level pack plays
+
+- PROGRESS with a level pack lists its levels and the game's it does not replace (DTWID on Ultimate DOOM: its 27 and episode 4, all played); with UMAPINFO, its own only

@@ -36,7 +36,16 @@ CatalogEntry D_GameWith(const CatalogEntry& game, const CatalogMaps* maps,
         e.levelPack = *maps;
         e.files = maps->files;
         e.dehFiles = maps->dehFiles;
-        e.maps = maps->maps;
+        // Its levels, and the game's it does not replace (DTWID has no
+        // episode 4: Ultimate DOOM's is played), unless UMAPINFO says
+        // which there are.
+        if (maps->ownOrder) {
+            e.maps = maps->maps;
+        } else {
+            std::vector<std::string> all = game.maps;
+            all.insert(all.end(), maps->maps.begin(), maps->maps.end());
+            e.maps = D_LevelsInOrder(std::move(all));
+        }
         e.firstEpisode = 1;
         e.firstMap = 1;
     }
