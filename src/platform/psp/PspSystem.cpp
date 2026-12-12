@@ -21,6 +21,7 @@ namespace psp {
 
 std::atomic<bool> PspSystem::quitRequested_{false};
 std::atomic<unsigned> PspSystem::resumeGeneration_{0};
+std::atomic<unsigned> PspSystem::suspendGeneration_{0};
 
 namespace {
 
@@ -70,6 +71,8 @@ int PspSystem::exitCallback(int /*arg1*/, int /*arg2*/, void* /*common*/)
 
 int PspSystem::powerCallback(int /*unknown*/, int powerInfo, void* /*common*/)
 {
+    if (powerInfo & PSP_POWER_CB_SUSPENDING)
+        ++suspendGeneration_;
     if (powerInfo & PSP_POWER_CB_RESUME_COMPLETE)
         ++resumeGeneration_;
     return 0;

@@ -37,6 +37,14 @@ constexpr std::uint32_t kLongHoldMicros = 2000;
 // The game cannot wait forever for the shared state: a Media Engine that
 // holds it this long is taken for dead, and the audio stays off.
 constexpr std::uint64_t kMediaEngineLockTimeoutMicros = 2000000;
+// After a sleep, a Media Engine that does not answer: reset again, this
+// many times in all, this long apart.
+constexpr int kRestartTries = 5;
+constexpr unsigned kRestartRetryMicros = 100 * 1000;
+// Before a sleep: how long the Media Engine may take to park (a block takes
+// a few ms), and how long it stays parked if no sleep comes.
+constexpr std::uint32_t kParkWaitMicros = 50 * 1000;
+constexpr std::uint64_t kParkedMostMicros = 3 * 1000 * 1000;
 
 alignas(64) std::int16_t g_silence[PspAudio::kBlockFrames * 2];
 
@@ -174,7 +182,7 @@ void PspAudio::unlock()
 // mediaengine::restart). Under the mutex, so no engine-side lock is in
 // progress while it comes back (one waiting on the lost lock gives up
 // after kMediaEngineLockTimeoutMicros, then this goes ahead).
-bool PspAudio::restartMediaEngine()
+bool PspAudio::restartMediaEngine(int attempt)
 {
     if (mutexCreated_)
         sceKernelLockLwMutex(&mutex_, 1, nullptr);
@@ -183,13 +191,14 @@ bool PspAudio::restartMediaEngine()
     mediaEngineActive_ = ok;
     if (mutexCreated_)
         sceKernelUnlockLwMutex(&mutex_, 1);
-    char line[160];
+    char line[192];
     if (ok)
-        std::snprintf(line, sizeof(line), "audio: the Media Engine restarted after sleep\n");
+        std::snprintf(line, sizeof(line), "audio: the Media Engine restarted after sleep%s\n",
+                      attempt > 1 ? " (tried again)" : "");
     else
         std::snprintf(line, sizeof(line),
-                      "audio: the Media Engine did not restart after sleep (%s): no audio\n",
-                      error);
+                      "audio: the Media Engine did not restart after sleep (%s), try %d of %d%s\n",
+                      error, attempt, kRestartTries, attempt == kRestartTries ? ": no audio" : "");
     log(line);
     return ok;
 }
@@ -289,16 +298,54 @@ void PspAudio::threadLoop()
         mediaengine::request(0);
         pending = true;
     }
+    unsigned suspends = PspSystem::suspendGeneration();
+    bool parked = false; // (the Media Engine, for a sleep)
+    bool parkAnswered = false;
+    std::uint64_t parkedAt = 0;
     while (running_) {
-        if (resumes != PspSystem::resumeGeneration()) {
+        // The console is going to sleep: the Media Engine parked first,
+        // between blocks (see mediaengine::park), silence meanwhile.
+        if (suspends != PspSystem::suspendGeneration()) {
+            suspends = PspSystem::suspendGeneration();
+            if (mediaEngineActive_ && !parked) {
+                if (pending)
+                    mediaengine::waitDone(kMediaEngineBlockWaitMicros);
+                parkAnswered = mediaengine::park(kParkWaitMicros);
+                parked = true;
+                parkedAt = sceKernelGetSystemTimeWide();
+                pending = false;
+            }
+        }
+        // Awake again (or no sleep came after all): it starts afresh.
+        const bool parkedTooLong =
+            parked && sceKernelGetSystemTimeWide() - parkedAt > kParkedMostMicros;
+        if (resumes != PspSystem::resumeGeneration() || parkedTooLong) {
             resumes = PspSystem::resumeGeneration();
-            if (mediaEngineStarted_ && restartMediaEngine()) {
+            if (parked)
+                log(parkAnswered ? "audio: the Media Engine was parked for the sleep\n"
+                                 : "audio: the Media Engine did not park before the sleep\n");
+            parked = false;
+            // (Now and then, after a sleep, it does not answer, though a
+            // restart takes 2 ms: reset again, a little later.)
+            bool restarted = false;
+            for (int attempt = 1; mediaEngineStarted_ && !restarted && attempt <= kRestartTries;
+                 ++attempt) {
+                if (attempt > 1)
+                    sceKernelDelayThread(kRestartRetryMicros);
+                restarted = restartMediaEngine(attempt);
+            }
+            if (restarted) {
                 current = 0;
                 mediaengine::request(0);
                 pending = true;
             } else {
                 pending = false;
             }
+        }
+        if (parked) {
+            sceAudioOutputPannedBlocking(channel_, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX,
+                                         g_silence);
+            continue;
         }
         if (mainCpuMixing_) {
             renderLocally(g_blocks[current]);

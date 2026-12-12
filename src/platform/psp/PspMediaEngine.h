@@ -31,6 +31,11 @@ bool start(platform::AudioSource& source, const char*& error);
 // Nothing is pending afterwards. False (with a reason) if it does not come up.
 bool restart(const char*& error);
 
+// Before the console sleeps: the Media Engine stops between two blocks and
+// waits for the sleep's reset doing nothing (restart() after). False if it
+// did not say so within `timeoutMicros`. No request may be pending.
+bool park(std::uint32_t timeoutMicros);
+
 // Asks for the next block, rendered into buffer `index` (0 or 1).
 void request(int index);
 

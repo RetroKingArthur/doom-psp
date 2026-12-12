@@ -58,6 +58,8 @@ public:
     // file handles opened before a sleep are invalid afterwards, so open
     // files compare this to reopen themselves (see PspFileSystem).
     static unsigned resumeGeneration() { return resumeGeneration_.load(); }
+    // Bumped as the console starts going to sleep (before it does).
+    static unsigned suspendGeneration() { return suspendGeneration_.load(); }
 
 private:
     static int exitCallback(int arg1, int arg2, void* common);
@@ -67,6 +69,7 @@ private:
     static std::atomic<bool> quitRequested_;
     static std::atomic<unsigned> resumeGeneration_;
     bool keptAwake_ = false; // keepAwake's (scePowerLock held)
+    static std::atomic<unsigned> suspendGeneration_;
     void openLog();
     std::unique_ptr<platform::File> logFile_;
     platform::FileSystem* logFiles_ = nullptr;
