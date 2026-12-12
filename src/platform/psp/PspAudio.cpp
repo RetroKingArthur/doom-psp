@@ -41,6 +41,10 @@ constexpr std::uint64_t kMediaEngineLockTimeoutMicros = 2000000;
 // many times in all, this long apart.
 constexpr int kRestartTries = 5;
 constexpr unsigned kRestartRetryMicros = 100 * 1000;
+// Before a sleep: how long the Media Engine may take to park (a block takes
+// a few ms), and how long it stays parked if no sleep comes.
+constexpr std::uint32_t kParkWaitMicros = 50 * 1000;
+constexpr std::uint64_t kParkedMostMicros = 3 * 1000 * 1000;
 
 alignas(64) std::int16_t g_silence[PspAudio::kBlockFrames * 2];
 
@@ -294,9 +298,33 @@ void PspAudio::threadLoop()
         mediaengine::request(0);
         pending = true;
     }
+    unsigned suspends = PspSystem::suspendGeneration();
+    bool parked = false; // (the Media Engine, for a sleep)
+    bool parkAnswered = false;
+    std::uint64_t parkedAt = 0;
     while (running_) {
-        if (resumes != PspSystem::resumeGeneration()) {
+        // The console is going to sleep: the Media Engine parked first,
+        // between blocks (see mediaengine::park), silence meanwhile.
+        if (suspends != PspSystem::suspendGeneration()) {
+            suspends = PspSystem::suspendGeneration();
+            if (mediaEngineActive_ && !parked) {
+                if (pending)
+                    mediaengine::waitDone(kMediaEngineBlockWaitMicros);
+                parkAnswered = mediaengine::park(kParkWaitMicros);
+                parked = true;
+                parkedAt = sceKernelGetSystemTimeWide();
+                pending = false;
+            }
+        }
+        // Awake again (or no sleep came after all): it starts afresh.
+        const bool parkedTooLong =
+            parked && sceKernelGetSystemTimeWide() - parkedAt > kParkedMostMicros;
+        if (resumes != PspSystem::resumeGeneration() || parkedTooLong) {
             resumes = PspSystem::resumeGeneration();
+            if (parked)
+                log(parkAnswered ? "audio: the Media Engine was parked for the sleep\n"
+                                 : "audio: the Media Engine did not park before the sleep\n");
+            parked = false;
             // (Now and then, after a sleep, it does not answer, though a
             // restart takes 2 ms: reset again, a little later.)
             bool restarted = false;
@@ -313,6 +341,11 @@ void PspAudio::threadLoop()
             } else {
                 pending = false;
             }
+        }
+        if (parked) {
+            sceAudioOutputPannedBlocking(channel_, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX,
+                                         g_silence);
+            continue;
         }
         if (mainCpuMixing_) {
             renderLocally(g_blocks[current]);

@@ -42,6 +42,10 @@ struct alignas(64) Shared
     // wish to hold it, and whose turn it is to wait.
     std::uint32_t want[2]; // [kMainCpu], [kMediaEngine]
     std::uint32_t turn;
+    // Before a sleep (park): asked by the main CPU; set by the Media
+    // Engine once it has stopped between blocks, touching no memory.
+    std::uint32_t park;
+    std::uint32_t parked;
 };
 
 static_assert(sizeof(Shared) % 64 == 0, "the control block must fill whole cache lines");
@@ -224,6 +228,19 @@ __attribute__((noinline)) void renderLoop()
     s->alive = 1;
     meLibSync();
     for (;;) {
+        if (s->park) {
+            // The console is about to sleep, and the sleep holds this CPU
+            // in reset wherever it is: switched off in the middle of a
+            // block (its reads and writes of main memory), the console
+            // could not wake again. Here, between blocks, it waits for the
+            // reset doing nothing (no timer, no memory: the loop is in its
+            // instruction cache).
+            s->parked = 1;
+            meLibSync();
+            interruptsOff();
+            for (;;)
+                meLibDelayPipeline();
+        }
         const std::uint32_t seq = s->requestSeq;
         if (seq == done) {
             haltUntilRequest(&s->requestSeq, done);
@@ -272,6 +289,8 @@ bool start(platform::AudioSource& source, const char*& error)
     s->stage = 0;
     s->blocks = 0;
     s->wakes = 0;
+    s->park = 0;
+    s->parked = 0;
     for (int i = 0; i < 16; ++i) {
         uncached(&g_meException[0])[i] = 0;
         uncached(&g_trace[0])[i] = 0;
@@ -328,6 +347,8 @@ bool restart(const char*& error)
     // Held in reset since the console slept: whatever it was doing is gone,
     // the lock included (it may have held it when it stopped).
     s->alive = 0;
+    s->park = 0;
+    s->parked = 0;
     s->want[kMediaEngine] = 0;
     s->requestSeq = g_requested;
     s->doneSeq = g_requested;
@@ -344,6 +365,21 @@ bool restart(const char*& error)
     }
     error = "it did not respond";
     return false;
+}
+
+bool park(std::uint32_t timeoutMicros)
+{
+    volatile Shared* s = shared();
+    s->park = 1;
+    meLibSync();
+    s->requestSeq = ++g_requested; // (wakes it from its halt to see it)
+    const std::uint64_t start = sceKernelGetSystemTimeWide();
+    while (!s->parked) {
+        if (sceKernelGetSystemTimeWide() - start > timeoutMicros)
+            return false;
+        sceKernelDelayThread(100);
+    }
+    return true;
 }
 
 void request(int index)
