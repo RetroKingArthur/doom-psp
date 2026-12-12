@@ -315,6 +315,16 @@ bool PspFileSystem::remove(const std::string& path)
     return sceio::removeDirectory(name) || sceio::removeFile(name);
 }
 
+bool PspFileSystem::rename(const std::string& from, const std::string& to)
+{
+    return sceio::rename(from, to);
+}
+
+std::int64_t PspFileSystem::freeBytes(const std::string& path)
+{
+    return sceio::freeBytes(path);
+}
+
 bool PspFileSystem::makeDirectory(const std::string& path)
 {
     const std::string name = bare(path);

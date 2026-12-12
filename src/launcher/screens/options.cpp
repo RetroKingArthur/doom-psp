@@ -9,7 +9,7 @@ namespace engine::launcher {
 // Screen::Options's buttons.
 auto Launcher::handleOptions(const Input& in) -> const CatalogEntry*
 {
-    // The options menu: KEY BINDINGS, SETTINGS, MULTIPLAYER, HELP.
+    // The options menu (kOptions, screens/settings).
     option_ = std::clamp(option_ + in.upDown, 0, kOptionCount - 1);
     if (in.down(in.confirm) || in.down(platform::PadButton::Start)) {
         fromHelp_ = false;
@@ -18,8 +18,11 @@ auto Launcher::handleOptions(const Input& in) -> const CatalogEntry*
                   : option_ == 1 ? Screen::Settings
                   : option_ == 2 ? Screen::Player
                   : option_ == 3 ? Screen::Customize
-                  : option_ == 4 ? Screen::Cache
+                  : option_ == 4 ? Screen::AddMods
+                  : option_ == 5 ? Screen::Cache
                                  : Screen::Help;
+        if (screen_ == Screen::AddMods)
+            openAddMods(in.cancel);
         if (screen_ == Screen::Customize) {
             bots_.load();
             botRow_ = 0;

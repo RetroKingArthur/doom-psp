@@ -201,6 +201,7 @@ auto Launcher::drawMods(const Look& look, const CatalogEntry& e) -> void
                  nullptr);
         drawText(look, 28, kListTop + kRowHeight * 5 / 2,
                  "IN A FOLDER OF ITS OWN IN WADS, IS LISTED HERE", nullptr);
+        drawText(look, 28, kListTop + kRowHeight * 4, "OPTIONS: ADD MODS PUTS THEM THERE", nullptr);
     } else {
         modRow_ = std::clamp(modRow_, 0, static_cast<int>(rows.size()) - 1);
         const int visible = (kFooterTop - kListTop) / kRowHeight;

@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The launcher: OPTIONS: ADD MODS: level packs and mods from a computer or a
+// phone on the same Wi-Fi, through its browser (upload/server). The address
+// on the screen, and how it goes; left, the launcher looks at its files
+// again if anything changed (startup.cpp).
+//
+#include "launcher/launcher_class.h"
+
+namespace engine::launcher {
+
+// The catalogue's files, for the page: what each is, and the games' own WADs
+// (kept as they are).
+auto Launcher::knownFiles() const -> std::vector<UploadServer::Known>
+{
+    const std::string& data = platform::fileSystem().dataDirectory();
+    std::vector<UploadServer::Known> known;
+    const auto add = [&](const std::string& path, const std::string& title, const char* kind,
+                         bool keep) {
+        if (path.compare(0, data.size(), data) == 0)
+            known.push_back({path.substr(data.size()), title, kind, keep});
+    };
+    for (const auto& [key, e] : plain_) {
+        if (!e.iwad.empty() && e.files.empty())
+            add(e.iwad, e.title, "game", true);
+        for (const std::string& file : e.files)
+            add(file, e.title, "addon", false);
+    }
+    for (const CatalogMaps& m : catalog_.maps)
+        for (const std::string& file : m.files)
+            add(file, m.title, "maps", false);
+    for (const CatalogMod& m : catalog_.mods)
+        for (const auto* files : {&m.files, &m.dehFiles})
+            for (const std::string& file : *files)
+                add(file, m.title, "mod", false);
+    return known;
+}
+
+auto Launcher::openAddMods(platform::PadButton cancel) -> void
+{
+    screen_ = Screen::AddMods;
+    uploadNote_.clear();
+    stopArmed_ = false;
+    status_ = "CONNECTING TO THE NETWORK...";
+    showFrame();                  // (shown at once: the network's modules take a while to load)
+    std::uint32_t previous = ~0u; // (the button that started it is still down)
+    const auto progress = [&]() {
+        if (platform::system().quitRequested())
+            platform::system().exit();
+        if (!I_WifiTrying().empty())
+            status_ = "CONNECTING TO " + upperCase(I_WifiTrying()) + "...";
+        showFrame();
+        const std::uint32_t buttons = platform::input().poll().buttons;
+        const std::uint32_t pressed = buttons & ~previous;
+        previous = buttons;
+        return (pressed & static_cast<std::uint32_t>(cancel)) == 0;
+    };
+    platform::Network* network = platform::network();
+    platform::NetAddress own;
+    if (!network || !I_WifiConnect(progress) || !network->localAddress(own)) {
+        uploadNote_ = "NO WI-FI CONNECTION";
+        status_.clear();
+        return;
+    }
+    // (The web's own port, so that the address is all there is to type; else
+    // another.)
+    std::uint16_t port = 80;
+    auto listener = network->listen(port);
+    if (!listener)
+        listener = network->listen(port = 8080);
+    if (!listener) {
+        uploadNote_ = "THE PAGE COULD NOT BE OPENED";
+        status_.clear();
+        network->disconnect();
+        return;
+    }
+    uploadHost_ = std::to_string(own.bytes[0]) + "." + std::to_string(own.bytes[1]) + "." +
+                  std::to_string(own.bytes[2]) + "." + std::to_string(own.bytes[3]) +
+                  (port == 80 ? "" : ":" + std::to_string(port));
+    upload_ = std::make_unique<UploadServer>(std::move(listener), uploadHost_, knownFiles());
+    status_.clear();
+    I_Printf("launcher: ADD MODS at http://%s\n", uploadHost_.c_str());
+}
+
+auto Launcher::closeUpload() -> void
+{
+    if (upload_) {
+        I_Printf("launcher: ADD MODS: %d files taken\n", upload_->taken());
+        filesChanged_ = filesChanged_ || upload_->changed();
+        upload_.reset();
+    }
+    if (platform::Network* network = platform::network())
+        network->disconnect();
+}
+
+auto Launcher::drawAddMods(const Look& look) -> void
+{
+    const std::string heading = "ADD MODS";
+    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    const auto centred = [&look](int y, const std::string& text, const std::uint8_t* colour) {
+        const std::string shown = fit(look, text, SCREENWIDTH - 16);
+        drawText(look, (SCREENWIDTH - textWidth(look, shown)) / 2, y, shown, colour);
+    };
+    if (!upload_) {
+        const bool failed = !uploadNote_.empty();
+        centred(kListTop + 3 * kRowHeight, failed ? uploadNote_ : status_,
+                failed ? nullptr : look.gold);
+        if (failed)
+            centred(kListTop + 5 * kRowHeight, "IS THE PSP'S WI-FI SWITCH ON?", look.grey);
+        drawFooter(look,
+                   {"",
+                    Tone::Grey,
+                    {{V_ConfirmButton(), failed ? "TRY AGAIN" : ""}, {V_BackButton(), "BACK"}}});
+        return;
+    }
+    int y = kListTop;
+    centred(y, "ON A PHONE OR COMPUTER ON THIS WI-FI,", look.white);
+    centred(y += kRowHeight, "OPEN THIS ADDRESS IN THE BROWSER:", look.white);
+    centred(y += 2 * kRowHeight, "HTTP://" + uploadHost_, look.gold);
+    centred(y += 2 * kRowHeight, "THEN DROP LEVEL PACKS AND MODS THERE:", look.white);
+    centred(y += kRowHeight, "WADS, ZIPS OR FOLDERS", look.white);
+    y += 2 * kRowHeight;
+    const int taken = upload_->taken();
+    if (upload_->busy()) {
+        centred(y, upperCase(upload_->file()) + "  " + std::to_string(upload_->percent()) + "%",
+                look.gold);
+        // How far, as a bar.
+        constexpr int kWide = 200, kHigh = 4;
+        const int left = (SCREENWIDTH - kWide) / 2;
+        const int full = kWide * upload_->percent() / 100;
+        const int lit = nearest(look.playpal, 240, 184, 64);
+        const int unlit = nearest(look.playpal, 60, 50, 45);
+        for (int row = y + kRowHeight; row < y + kRowHeight + kHigh; ++row)
+            for (int x = 0; x < kWide; ++x)
+                screens[0][row * SCREENWIDTH + left + x] =
+                    static_cast<std::uint8_t>(x < full ? lit : unlit);
+    } else if (taken) {
+        centred(y, std::to_string(taken) + (taken == 1 ? " FILE ADDED" : " FILES ADDED"),
+                look.gold);
+    } else {
+        centred(y, upload_->visited() ? "THE PAGE IS OPEN" : "WAITING FOR YOUR BROWSER...",
+                look.grey);
+    }
+    const std::string note =
+        stopArmed_ ? "A FILE IS ARRIVING: " + button(V_BackButton()) + " AGAIN STOPS IT"
+                   : "CLOSED AS YOU LEAVE THIS SCREEN";
+    drawFooter(look, {note,
+                      stopArmed_ ? Tone::Warn : Tone::Grey,
+                      {{V_BackButton(), taken || upload_->changed() ? "DONE" : "BACK"}}});
+}
+
+// Screen::AddMods's buttons, and the server's turn.
+auto Launcher::handleAddMods(const Input& in) -> const CatalogEntry*
+{
+    const auto leave = [this]() {
+        closeUpload();
+        screen_ = Screen::Options;
+        rescan_ = filesChanged_; // (run() ends: the catalogue made again)
+    };
+    if (!upload_) {
+        if (in.down(in.confirm))
+            openAddMods(in.cancel);
+        else if (in.back)
+            leave();
+        return nullptr;
+    }
+    // (Most of the time is the files': the screen a few times a second.)
+    upload_->poll(upload_->busy() ? 120000 : 5000);
+    platform::system().noteActivity();
+    if (!upload_->busy())
+        stopArmed_ = false;
+    platform::NetAddress own;
+    if (!platform::network()->localAddress(own)) {
+        // (Out of reach, its switch, a sleep.)
+        closeUpload();
+        uploadNote_ = "THE WI-FI CONNECTION WAS LOST";
+    } else if (in.back && upload_->busy() && !stopArmed_) {
+        stopArmed_ = true;
+    } else if (in.back) {
+        leave();
+    }
+    return nullptr;
+}
+
+} // namespace engine::launcher

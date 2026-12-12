@@ -68,6 +68,10 @@ public:
     virtual bool makeDirectory(const std::string& path) = 0;
     // A file, or an empty folder.
     virtual bool remove(const std::string& path) = 0;
+    // A file's new name, on the same device; nothing may have it yet.
+    virtual bool rename(const std::string& /*from*/, const std::string& /*to*/) { return false; }
+    // The bytes free where `path` is (-1: unknown).
+    virtual std::int64_t freeBytes(const std::string& /*path*/) { return -1; }
     // When a file was last changed, as a number that grows with the time (0:
     // unknown, or no such file). Caches tell an updated file by it.
     virtual std::int64_t modifiedTime(const std::string& /*path*/) { return 0; }
@@ -570,6 +574,26 @@ public:
     virtual int receive(void* data, std::size_t capacity, NetAddress& from) = 0;
 };
 
+// A connection (TCP): bytes in order, or none.
+class StreamSocket
+{
+public:
+    virtual ~StreamSocket() = default;
+    // Neither waits. The bytes received or taken; 0: none now (ask again);
+    // -1: the other side is gone.
+    virtual int receive(void* data, std::size_t capacity) = 0;
+    virtual int send(const void* data, std::size_t size) = 0;
+};
+
+// Where others connect to.
+class StreamListener
+{
+public:
+    virtual ~StreamListener() = default;
+    // Who asks next; null: nobody now.
+    virtual std::unique_ptr<StreamSocket> accept() = 0;
+};
+
 class Network
 {
 public:
@@ -590,6 +614,9 @@ public:
     virtual bool connectInternet(const Progress& progress, int connection) = 0;
     // A socket on `port` (0: any). Null on failure.
     virtual std::unique_ptr<DatagramSocket> openUdp(std::uint16_t port) = 0;
+    // Connections taken on `port` (the internet connection up). Null: the
+    // port is taken, or no such thing here.
+    virtual std::unique_ptr<StreamListener> listen(std::uint16_t /*port*/) { return nullptr; }
     // A host name or a dotted IPv4 address; the port is left as it is.
     virtual bool resolve(const std::string& host, NetAddress& address) = 0;
     // This device's own address on the network (for the host to tell the
@@ -713,6 +740,9 @@ public:
     // false again when the player can act. Set as it changes, any number
     // of times (not counted).
     virtual void keepAwake(bool /*awake*/) {}
+    // As if a button were pressed: the console does not put itself to sleep
+    // for want of one (it is at work for somebody else). Again and again.
+    virtual void noteActivity() {}
 
     // Debug log sink. A backend may hold messages in memory (a log file on
     // flash memory is not written line by line during play)...

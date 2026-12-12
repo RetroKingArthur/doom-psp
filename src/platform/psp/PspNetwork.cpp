@@ -127,6 +127,72 @@ private:
     int socket_;
 };
 
+// A connection (TCP). The system tells "nothing now" and "gone" apart only
+// by its error number, not the same on every firmware: those known to mean
+// gone say so, the rest "nothing now" (who asks gives up after a while).
+class TcpSocket final : public platform::StreamSocket
+{
+public:
+    explicit TcpSocket(int socket) : socket_(socket) {}
+    ~TcpSocket() override
+    {
+        sceNetInetShutdown(socket_, 1); // (what was sent still arrives)
+        sceNetInetClose(socket_);
+    }
+    TcpSocket(const TcpSocket&) = delete;
+    TcpSocket& operator=(const TcpSocket&) = delete;
+
+    int receive(void* data, std::size_t capacity) override
+    {
+        const int got = static_cast<int>(sceNetInetRecv(socket_, data, capacity, MSG_DONTWAIT));
+        if (got > 0)
+            return got;
+        return got == 0 || gone() ? -1 : 0;
+    }
+
+    int send(const void* data, std::size_t size) override
+    {
+        const int sent = static_cast<int>(sceNetInetSend(socket_, data, size, MSG_DONTWAIT));
+        if (sent >= 0)
+            return sent;
+        return gone() ? -1 : 0;
+    }
+
+private:
+    static bool gone()
+    {
+        constexpr int kBrokenPipe = 32, kReset = 104, kNotConnected = 107;
+        const int error = sceNetInetGetErrno();
+        return error == kBrokenPipe || error == kReset || error == kNotConnected;
+    }
+
+    int socket_;
+};
+
+class TcpListener final : public platform::StreamListener
+{
+public:
+    explicit TcpListener(int socket) : socket_(socket) {}
+    ~TcpListener() override { sceNetInetClose(socket_); }
+    TcpListener(const TcpListener&) = delete;
+    TcpListener& operator=(const TcpListener&) = delete;
+
+    std::unique_ptr<platform::StreamSocket> accept() override
+    {
+        sockaddr_in from{};
+        socklen_t length = sizeof(from);
+        const int s = sceNetInetAccept(socket_, reinterpret_cast<sockaddr*>(&from), &length);
+        if (s < 0)
+            return nullptr;
+        const int on = 1;
+        sceNetInetSetsockopt(s, SOL_SOCKET, SO_NONBLOCK, &on, sizeof(on));
+        return std::make_unique<TcpSocket>(s);
+    }
+
+private:
+    int socket_;
+};
+
 // The C library's socket support (read, write and close on a socket) asks
 // for these calls too, after everything else is linked: their stubs then
 // land after other modules' and split sceNetInet's imports, which the
@@ -451,6 +517,30 @@ std::unique_ptr<platform::DatagramSocket> PspNetwork::openUdp(std::uint16_t port
         return nullptr;
     }
     return std::make_unique<UdpSocket>(s);
+}
+
+std::unique_ptr<platform::StreamListener> PspNetwork::listen(std::uint16_t port)
+{
+    if (!inetInit_)
+        return nullptr;
+    const int s = sceNetInetSocket(AF_INET, SOCK_STREAM, 0);
+    if (!check("stream socket", s))
+        return nullptr;
+    const int on = 1;
+    sceNetInetSetsockopt(s, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+    sockaddr_in addr{};
+    addr.sin_len = sizeof(addr);
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (!check("bind (stream)",
+               sceNetInetBind(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr))) ||
+        !check("listen", sceNetInetListen(s, 8))) {
+        sceNetInetClose(s);
+        return nullptr;
+    }
+    sceNetInetSetsockopt(s, SOL_SOCKET, SO_NONBLOCK, &on, sizeof(on));
+    return std::make_unique<TcpListener>(s);
 }
 
 bool PspNetwork::resolve(const std::string& host, platform::NetAddress& address)

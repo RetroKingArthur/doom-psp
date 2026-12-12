@@ -281,6 +281,11 @@ void PspSystem::keepAwake(bool awake)
         scePowerUnlock(0);
 }
 
+void PspSystem::noteActivity()
+{
+    scePowerTick(PSP_POWER_TICK_SUSPEND); // (the display may still dim)
+}
+
 void PspSystem::exit()
 {
     finishBackground(); // (a file half written: finished first; the wheel turning)

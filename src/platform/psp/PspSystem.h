@@ -50,6 +50,7 @@ public:
     bool startAnimation(void (*frame)(), int periodMs) override;
     void stopAnimation() override;
     void keepAwake(bool awake) override;
+    void noteActivity() override;
 
     void log(const char* message) override;
     void flushLog() override;

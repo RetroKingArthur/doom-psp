@@ -1318,6 +1318,11 @@ void D_KnowWadFingerprint(const std::string& path, std::uint32_t fingerprint)
     rememberedFingerprints()["w:" + path] = fingerprint;
 }
 
+void D_ForgetFingerprints()
+{
+    rememberedFingerprints().clear();
+}
+
 std::uint32_t D_EntryFingerprint(const CatalogEntry& entry)
 {
     std::vector<std::string> wads{entry.iwad};

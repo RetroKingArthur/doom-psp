@@ -16,6 +16,7 @@
 #include "launcher/choice.h"
 #include "launcher/look.h"
 #include "launcher/rows.h"
+#include "launcher/upload/server.h"
 #include "launcher/wad_reader.h"
 #include "core/doomdef.h"
 #include "core/m_argv.h"
@@ -73,6 +74,7 @@ class Launcher
         Customize,   // OPTIONS: CUSTOMIZATION (the bots made)
         BotEdit,     // OPTIONS: CUSTOMIZATION: a bot made or changed
         Help,        // OPTIONS: HELP (its topics, or one of them)
+        AddMods,     // OPTIONS: ADD MODS (from a browser, over Wi-Fi)
         Cache,       // OPTIONS: CACHE (its size, its limit, every game's)
     };
     // GAME DETAILS' rows choosing how PLAY starts the game.
@@ -89,9 +91,13 @@ class Launcher
                                                    "ALL WEAPONS", "INFINITE AMMO", "NO CLIPPING"};
 
 public:
-    explicit Launcher(const Catalog& catalog);
+    // `news`: what the catalogue has that it had not before ("" nothing), for
+    // the list's bottom line.
+    explicit Launcher(const Catalog& catalog, std::string news = {});
 
-    const CatalogEntry& run();
+    // The entry chosen; null: the data directory's files changed (ADD MODS),
+    // the catalogue to be made again.
+    const CatalogEntry* run();
 
 private:
     static constexpr int kTabsTop = 21;
@@ -594,6 +600,21 @@ private:
     // OPTIONS: CACHE.
     void drawCache(const Look& look);
 
+    // --- OPTIONS: ADD MODS (screens/addmods, upload/server) -----------------
+    std::vector<UploadServer::Known> knownFiles() const;
+    // Wi-Fi up, the page opened (or why not: uploadNote_).
+    void openAddMods(platform::PadButton cancel);
+    // The page closed, Wi-Fi down.
+    void closeUpload();
+    void drawAddMods(const Look& look);
+    std::unique_ptr<UploadServer> upload_; // the page's, while it is open
+    std::string uploadHost_;               // its address
+    std::string uploadNote_;               // why it is not open
+    bool stopArmed_ = false;               // back pressed once as a file arrives
+    bool filesChanged_ = false;            // files came or went
+    bool rescan_ = false;                  // (and the screen left: run() ends)
+    std::string news_;                     // what is new (the list's bottom line)
+
     static std::string foundMap(const NetGameInfo& info);
 
     // DETAILS: one found game, all there is to know; Start joins it.
@@ -674,8 +695,9 @@ private:
     std::string joinNote_;      // why the last SEARCH could not start
     std::string status_;        // what SEARCH is doing (drawn while it waits)
     std::map<std::string, std::uint32_t> fingerprints_; // the entries', by key
-    // KEY BINDINGS, SETTINGS, MULTIPLAYER, CUSTOMIZATION, CACHE, HELP
-    static constexpr int kOptionCount = 6;
+    // KEY BINDINGS, SETTINGS, MULTIPLAYER, CUSTOMIZATION, ADD MODS, CACHE,
+    // HELP
+    static constexpr int kOptionCount = 7;
     // HELP's topics: QUICK CHAT, CONTROLS; helpOpen_: one shown; fromHelp_:
     // its Cross went to where it is set up (back comes to HELP again).
     static constexpr int kHelpQuickChat = 0, kHelpControls = 1, kHelpTopics = 2;
@@ -779,6 +801,7 @@ private:
     const CatalogEntry* handleOptions(const Input& in);
     const CatalogEntry* handleHelp(const Input& in);
     const CatalogEntry* handleCache(const Input& in);
+    const CatalogEntry* handleAddMods(const Input& in);
     const CatalogEntry* handleSettings(const Input& in);
     const CatalogEntry* handlePlayer(const Input& in);
     const CatalogEntry* handleCustomize(const Input& in);

@@ -47,6 +47,7 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <strings.h>
 
@@ -64,7 +65,8 @@ namespace {
 
 namespace launcher {
 
-Launcher::Launcher(const Catalog& catalog) : catalog_(catalog)
+Launcher::Launcher(const Catalog& catalog, std::string news)
+    : news_(std::move(news)), catalog_(catalog)
 {
     Tab all{"ALL", {}};
     for (const CatalogGroup& g : catalog_.groups) {
@@ -143,7 +145,7 @@ Launcher::Launcher(const Catalog& catalog) : catalog_(catalog)
     tab_ = 0;
 }
 
-auto Launcher::run() -> const CatalogEntry&
+auto Launcher::run() -> const CatalogEntry*
 {
     I_InitGraphics();
     // CACHE ALL GAMES: the next game waiting, its cache made at once,
@@ -151,7 +153,7 @@ auto Launcher::run() -> const CatalogEntry&
     // neither, and they would be the most of it).
     for (std::string key = DC_NextPrepare(); !key.empty(); key = DC_NextPrepare())
         if (const CatalogEntry* next = findEntry(key); next && !next->needs)
-            return prepare(next, false);
+            return &prepare(next, false);
     // Sound from the start (SETTINGS: MUSIC, SOUNDS); left running for
     // the game.
     L_Loader().tick();
@@ -236,6 +238,9 @@ auto Launcher::run() -> const CatalogEntry&
         case Screen::Cache:
             chosen = handleCache(in);
             break;
+        case Screen::AddMods:
+            chosen = handleAddMods(in);
+            break;
         case Screen::Settings:
             chosen = handleSettings(in);
             break;
@@ -269,8 +274,12 @@ auto Launcher::run() -> const CatalogEntry&
         }
         if (chosen) {
             platform::system().keepAwake(true); // (the game loads next)
-            return *chosen;
+            return chosen;
         }
+        if (rescan_)
+            return nullptr;
+        if (screen_ != Screen::List)
+            news_.clear(); // (seen)
 
         // Doom's menu sounds: a screen opening or closing, a move.
         const bool sideways =
@@ -513,8 +522,8 @@ auto Launcher::draw() -> void
     // the right, Select: the marked game played. (What a game holds,
     // its release: INFO's ABOUT, not here.)
     const bool plays = !current.needs;
-    drawFooter(*look, {"",
-                       Tone::Grey,
+    drawFooter(*look, {news_,
+                       Tone::Gold,
                        {{PadGlyph::Triangle, "OPTIONS"},
                         {PadGlyph::Square,
                          !plays                    ? ""
@@ -539,17 +548,60 @@ bool D_CatalogPlayable(const Catalog& catalog)
     return false;
 }
 
-CatalogEntry D_RunLauncher(const Catalog& catalog, std::vector<std::string>& netArgs)
+bool D_RunLauncher(const Catalog& catalog, const std::string& news, CatalogEntry& chosen,
+                   std::vector<std::string>& netArgs)
 {
     L_Loader().tick();
-    auto launcher = std::make_unique<Launcher>(catalog);
-    CatalogEntry chosen = launcher->run();
+    auto launcher = std::make_unique<Launcher>(catalog, news);
+    const CatalogEntry* entry = launcher->run();
+    if (entry)
+        chosen = *entry;
     I_StopLauncherAudio(); // (the game's music takes over)
     netArgs = launcher->netArgs();
     // Nothing of it stays while the game plays.
     launcher.reset();
     closeLooks();
-    return chosen;
+    return entry != nullptr;
+}
+
+std::string D_CatalogNews(const Catalog& before, const Catalog& now)
+{
+    std::set<std::string> known;
+    for (const CatalogGroup& g : before.groups)
+        for (const CatalogEntry& e : g.entries)
+            known.insert(e.key);
+    for (const CatalogMaps& m : before.maps)
+        known.insert(m.key);
+    for (const CatalogMod& m : before.mods)
+        known.insert(m.key);
+    int games = 0, packs = 0, mods = 0;
+    std::string title;
+    const auto count = [&](const std::string& key, const std::string& name, int& kind) {
+        if (known.count(key))
+            return;
+        ++kind;
+        title = name;
+    };
+    for (const CatalogGroup& g : now.groups)
+        for (const CatalogEntry& e : g.entries)
+            count(e.key, e.title, games);
+    for (const CatalogMaps& m : now.maps)
+        count(m.key, m.title, packs);
+    for (const CatalogMod& m : now.mods)
+        count(m.key, m.title, mods);
+    if (games + packs + mods == 0)
+        return {};
+    if (games + packs + mods == 1)
+        return "NEW: " + title + (packs ? " (INFO: MAPS)" : mods ? " (INFO: MODS)" : "");
+    std::string text;
+    const auto say = [&text](int n, const char* one, const char* more) {
+        if (n)
+            text += (text.empty() ? "NEW: " : ", ") + std::to_string(n) + (n == 1 ? one : more);
+    };
+    say(games, " GAME", " GAMES");
+    say(packs, " LEVEL PACK", " LEVEL PACKS");
+    say(mods, " MOD", " MODS");
+    return text + (packs + mods ? " (A GAME'S INFO)" : "");
 }
 
 } // namespace engine

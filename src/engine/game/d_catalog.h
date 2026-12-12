@@ -176,6 +176,8 @@ std::uint32_t D_EntryFingerprint(const CatalogEntry& entry);
 // known already (the launcher's scan.cache: no file read again).
 std::uint32_t D_WadFingerprint(const std::string& path);
 void D_KnowWadFingerprint(const std::string& path, std::uint32_t fingerprint);
+// None remembered: files changed while the launcher ran.
+void D_ForgetFingerprints();
 
 // What one WAD file contains, as far as the catalogue cares (exposed for
 // tests).

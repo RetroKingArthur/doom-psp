@@ -1314,6 +1314,12 @@ const std::string& I_WifiTrying()
     return g_wifiTrying;
 }
 
+bool I_WifiConnect(const std::function<bool()>& progress)
+{
+    platform::Network* network = platform::network();
+    return network && connectWifi(*network, progress);
+}
+
 void I_WifiPrepare()
 {
     platform::Network* network = platform::network();

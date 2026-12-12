@@ -59,6 +59,10 @@ void I_NetRun();
 // The saved Wi-Fi connection being connected to without the system's
 // dialog (OPTIONS: MULTIPLAYER: WI-FI AUTO), while it is; else "".
 const std::string& I_WifiTrying();
+// Wi-Fi up, as a network game brings it up (the remembered connection, else
+// the system's dialog), for the launcher's ADD MODS; `progress` is called
+// while it waits, false gives up.
+bool I_WifiConnect(const std::function<bool()>& progress);
 // The launcher's ONLINE or HOST A GAME over Wi-Fi: begins connecting
 // to the remembered connection at once (WI-FI AUTO), while the player
 // chooses; what is left of it is waited for when needed. Its progress for

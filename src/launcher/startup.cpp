@@ -34,22 +34,35 @@ Launch choose()
     Launch launch;
     if (M_CheckParm("-iwad"))
         return launch;
-    // The loading wheel, until the launcher's first frame; not when CACHE ALL
-    // GAMES goes on with its next game (its progress screen shows that).
-    if (DC_PrepareLeft() == 0)
-        L_Loader().begin();
-    const std::uint64_t began = platform::system().microseconds();
-    const Catalog catalog = D_BuildCatalog([](int /*done*/, int /*total*/) { L_Loader().tick(); });
-    const CatalogCacheUse use = D_CatalogCacheUse();
-    I_Printf("catalog: %d WADs, %d read, %d unchanged (catalog.cache), in %d ms\n", use.wads,
-             use.read, use.wads - use.read,
-             static_cast<int>((platform::system().microseconds() - began) / 1000));
-    if (!D_CatalogPlayable(catalog)) {
-        L_Loader().finish();
-        return launch; // D_IdentifyGame says what is missing
-    }
+    // Again each time ADD MODS has changed the files.
     std::vector<std::string> netArgs;
-    const CatalogEntry entry = D_RunLauncher(catalog, netArgs);
+    CatalogEntry entry;
+    Catalog before;
+    for (bool first = true;; first = false) {
+        // The loading wheel, until the launcher's first frame; not when CACHE
+        // ALL GAMES goes on with its next game (its progress screen shows
+        // that).
+        if (DC_PrepareLeft() == 0)
+            L_Loader().begin();
+        const std::uint64_t began = platform::system().microseconds();
+        Catalog catalog = D_BuildCatalog([](int /*done*/, int /*total*/) { L_Loader().tick(); });
+        const CatalogCacheUse use = D_CatalogCacheUse();
+        I_Printf("catalog: %d WADs, %d read, %d unchanged (catalog.cache), in %d ms\n", use.wads,
+                 use.read, use.wads - use.read,
+                 static_cast<int>((platform::system().microseconds() - began) / 1000));
+        if (!D_CatalogPlayable(catalog)) {
+            L_Loader().finish();
+            return launch; // D_IdentifyGame says what is missing
+        }
+        const std::string news = first ? "" : D_CatalogNews(before, catalog);
+        if (!news.empty())
+            I_Printf("launcher: new: %s\n", news.c_str());
+        if (D_RunLauncher(catalog, news, entry, netArgs))
+            break;
+        I_Printf("launcher: files changed, looked at again\n");
+        D_ForgetFingerprints(); // (a file replaced: another one)
+        before = std::move(catalog);
+    }
     L_Loader().finish(); // (CACHE ALL GAMES' next: handed over at once)
     // ONLINE (joining, or HOST A GAME): the network game's arguments (sys/i_net).
     L_AddArguments(netArgs);

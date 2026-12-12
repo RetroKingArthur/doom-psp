@@ -220,14 +220,22 @@ auto Launcher::drawSettings(const Look& look) -> void
         const std::string heading = "OPTIONS";
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
         static const char* const kOptions[kOptionCount] = {
-            "KEY BINDINGS", "SETTINGS", "MULTIPLAYER", "CUSTOMIZATION", "CACHE", "HELP"};
+            "KEY BINDINGS", "SETTINGS", "MULTIPLAYER", "CUSTOMIZATION",
+            "ADD MODS",     "CACHE",    "HELP"};
         for (int i = 0; i < kOptionCount; ++i) {
             const int y = kListTop + i * kRowHeight;
             if (i == option_)
                 drawText(look, 18, y, ">", look.white);
             drawText(look, 28, y, kOptions[i], i == option_ ? look.white : nullptr);
         }
-        drawFooter(look, {"", Tone::Grey, {{V_ConfirmButton(), "OPEN"}, {V_BackButton(), "BACK"}}});
+        // (What ADD MODS is: new, and the one not said by its name.)
+        const std::string note = option_ == 4 ? "LEVEL PACKS AND MODS, OVER WI-FI" : "";
+        drawFooter(look,
+                   {note, Tone::Grey, {{V_ConfirmButton(), "OPEN"}, {V_BackButton(), "BACK"}}});
+        return;
+    }
+    if (screen_ == Screen::AddMods) {
+        drawAddMods(look);
         return;
     }
     if (screen_ == Screen::Settings) {

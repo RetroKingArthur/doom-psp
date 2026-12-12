@@ -190,3 +190,8 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.4.2
 
 - Release 1.4.2: VERSION, the site's changelog
+
+## Add mods over Wi-Fi
+
+- OPTIONS: ADD MODS: level packs and mods sent to the PSP from a browser on the same Wi-Fi, no cable: WADs, ZIPs (unpacked by the browser) or folders, each checked first (made for GZDoom: said at once); also deletes them. Only the WADS folder, never the games themselves, and only while the screen is open
+- The launcher looks at its files again after it, without a restart, and says what is new
