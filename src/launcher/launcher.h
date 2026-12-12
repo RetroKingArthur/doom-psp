@@ -22,11 +22,7 @@ namespace engine {
 // least one playable entry. netArgs: the network game's arguments when
 // ONLINE (joining, or HOST A GAME) started it (-local, -host <players>, -join,
 // -skill, -warp, -deathmatch...; sys/i_net), else empty.
-// `news`: what is new in the catalogue, said once on the list ("" nothing).
-// False, and nothing chosen: files were added or deleted (ADD MODS), the
-// catalogue to be made again.
-bool D_RunLauncher(const Catalog& catalog, const std::string& news, CatalogEntry& chosen,
-                   std::vector<std::string>& netArgs);
+CatalogEntry D_RunLauncher(const Catalog& catalog, std::vector<std::string>& netArgs);
 
 // What `now` has that `before` had not, in a line ("" nothing).
 std::string D_CatalogNews(const Catalog& before, const Catalog& now);

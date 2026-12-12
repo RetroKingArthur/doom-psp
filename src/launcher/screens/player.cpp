@@ -15,7 +15,7 @@ auto Launcher::nameShown() -> std::string
 auto Launcher::typeName() -> void
 {
     std::string name = M_Settings().player_name;
-    if (!platform::input().editText("YOUR NAME (EMPTY: THE SYSTEM'S)", name, kMaxPlayerName))
+    if (!typeText("YOUR NAME (EMPTY: THE SYSTEM'S)", name, kMaxPlayerName))
         return;
     setText(M_EditSettings().player_name, D_CleanName(name));
 }

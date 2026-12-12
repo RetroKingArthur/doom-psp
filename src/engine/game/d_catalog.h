@@ -197,8 +197,8 @@ struct WadScan
     // A DECORATE lump: new actors for ZDoom-family ports; with a DEHACKED
     // patch beside it, an extra for them (the patch is the mod).
     bool decorate = false;
-    // An IWAD's, or a WAD with maps': the textures and flats it has, and
-    // (maps) those its maps use that it has not (sorted).
+    // The textures and flats it has, and (maps) those its maps use that it
+    // has not (sorted).
     std::vector<std::string> textures, wanted;
 };
 WadScan D_ScanWad(const std::string& path);

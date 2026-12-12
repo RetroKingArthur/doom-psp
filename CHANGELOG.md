@@ -199,5 +199,8 @@ Each section is a pull request; its lines are its commits.
 
 ## Get mods on the PSP itself
 
-- OPTIONS: GET MODS: level packs and mods from the idgames archive, fetched by the PSP over Wi-Fi: the best rated (196, every level of each loaded by this game first), or the whole archive searched by title; one press fetches, unpacks and adds a mod
+- OPTIONS: GET MODS: level packs and mods from the idgames archive, fetched by the PSP over Wi-Fi: the best rated (196, every level of each loaded by this game first), or the whole archive searched by title; one press fetches, unpacks and adds a mod, the next plays it. MY MODS: those you have, to play or delete
+- The launcher's own keyboard, over the screen's lower half, in place of the system's; GET MODS shows what matches as you type
+- Level packs on the games they are for: Freedoom, with DOOM II's textures in both its phases, no longer takes a pack from DOOM or DOOM II; textures in a WAD of their own are seen (Back to Saturn X is on DOOM II)
+- Mods that come or go while the launcher runs are in the games' MAPS and MODS at once
 - Secure connections (TLS 1.2, mbedTLS): the server must prove who it is, also to a PSP that has forgotten the date

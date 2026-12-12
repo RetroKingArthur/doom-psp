@@ -96,13 +96,9 @@ class Launcher
                                                    "ALL WEAPONS", "INFINITE AMMO", "NO CLIPPING"};
 
 public:
-    // `news`: what the catalogue has that it had not before ("" nothing), for
-    // the list's bottom line.
-    explicit Launcher(const Catalog& catalog, std::string news = {});
+    explicit Launcher(const Catalog& catalog);
 
-    // The entry chosen; null: the data directory's files changed (ADD MODS),
-    // the catalogue to be made again.
-    const CatalogEntry* run();
+    const CatalogEntry& run();
 
 private:
     static constexpr int kTabsTop = 21;
@@ -359,7 +355,7 @@ private:
     void putFirst(Server server); // (a copy: it may be one of servers_)
 
     // A server's name and address, on the keyboard; false if left.
-    static bool editServer(Server& server);
+    bool editServer(Server& server);
 
     // The maps a game can start on: MAP01 to MAP32, or E1M1 to the last
     // episode's ninth (the first with the shareware; the fourth with
@@ -507,7 +503,7 @@ private:
 
     // A quick chat message on the keyboard (at most kQuickChatLength, as
     // the game's font has it); false if left, or empty.
-    static bool editMessage(std::string& message);
+    bool editMessage(std::string& message);
 
     // The pad button that sends `key` in play (its glyph), "" if none.
     static std::string padButtonFor(int key);
@@ -605,18 +601,50 @@ private:
     // OPTIONS: CACHE.
     void drawCache(const Look& look);
 
+    // A line typed on the launcher's own keyboard (type_text.cpp), over the
+    // screen's lower half; `changed`: told as it is typed. False if left.
+    bool typeText(const std::string& title, std::string& text, std::size_t most,
+                  platform::Input::TextKind kind = platform::Input::TextKind::Any,
+                  const std::function<void(const std::string&)>& changed = {});
+    void drawKeyboard(const Look& look, const class Keyboard& keys, const std::string& title,
+                      int down, bool blink);
+    // The pad's buttons down, the stick as the d-pad.
+    static std::uint32_t padButtons();
+
+    // The list made from catalog_; files changed in WADS/: looked at again.
+    void takeCatalog();
+    void refreshCatalog();
+
     // Wi-Fi up, its progress in status_; false: none, or `cancel` pressed.
     bool bringUpWifi(platform::PadButton cancel);
 
     // --- OPTIONS: GET MODS (screens/getmods, getmods/) -----------------------
     struct GetJob; // a search, or a mod being fetched and unpacked
+    enum GetTab
+    {
+        kGetBest,
+        kGetSearch,
+        kGetMine,
+        kGetTabs
+    };
+    // A level pack or mod in WADS/.
+    struct MyMod
+    {
+        std::string title, kind; // "SCYTHE", "32 MAPS"
+        std::string path;        // its folder ("mods/scythe/"), or file
+        std::string on;          // the games it is chosen for
+        std::int64_t size = 0;
+    };
     struct GetMods
     {
         std::vector<ArchiveMod> checked, found; // BEST's and SEARCH's
-        int tab = 0;                            // 0 BEST, 1 SEARCH
-        int row[2] = {0, 0};
+        std::vector<MyMod> mine;                // MY MODS'
+        int tab = kGetBest;
+        int row[kGetTabs] = {};
+        int armed = -1;             // MY MODS: the row Square was pressed on once
         bool page = false;          // the chosen one's page
         std::string words;          // last searched for
+        bool typing = false;        // (the keyboard up)
         std::set<std::string> here; // the folders in WADS/, upper case
         bool online = false;
         int taken = 0;
@@ -630,7 +658,16 @@ private:
     };
     GetMods getMods_;
     void openGetMods();
+    // The tab's list (MY MODS: none), and how long any tab's is.
     const std::vector<ArchiveMod>& getModsList() const;
+    int getModsCount() const;
+    void listMyMods();
+    // A pack or mod of WADS/ (its folder's name, or its path), turned on for
+    // a game it goes on (the one chosen in the list, if it does), and that
+    // game about to start; null: it goes on none here.
+    const CatalogEntry* playMod(const std::string& where);
+    void deleteMyMod(const MyMod& mod);
+    void drawMyMods(const Look& look);
     bool isHere(const ArchiveMod& m) const;
     bool getModsOnline(platform::PadButton cancel);
     void searchMods(platform::PadButton cancel);
@@ -654,7 +691,6 @@ private:
     std::string uploadNote_;               // why it is not open
     bool stopArmed_ = false;               // back pressed once as a file arrives
     bool filesChanged_ = false;            // files came or went
-    bool rescan_ = false;                  // (and the screen left: run() ends)
     std::string news_;                     // what is new (the list's bottom line)
 
     static std::string foundMap(const NetGameInfo& info);
@@ -844,6 +880,7 @@ private:
     const CatalogEntry* handleHelp(const Input& in);
     const CatalogEntry* handleCache(const Input& in);
     const CatalogEntry* handleGetMods(const Input& in);
+    const CatalogEntry* handleMyMods(const Input& in);
     const CatalogEntry* handleAddMods(const Input& in);
     const CatalogEntry* handleSettings(const Input& in);
     const CatalogEntry* handlePlayer(const Input& in);

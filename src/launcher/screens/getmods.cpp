@@ -2,10 +2,11 @@
 //
 // The launcher: OPTIONS: GET MODS: level packs and mods from the idgames
 // archive (getmods/archive), fetched by the console itself: BEST, those
-// checked to play here; SEARCH, the whole archive. Cross: one's page; Start:
+// checked to play here; SEARCH, the whole archive; MY MODS, those here
+// already (to delete one). Cross: one's page; Start:
 // fetched (HTTPS), unpacked into WADS/ (getmods/zip_install), and in the
-// games' MAPS and MODS once the screen is left (the launcher looks at its
-// files again: startup.cpp).
+// games' MAPS and MODS at once (the launcher looks at its files again:
+// refreshCatalog).
 //
 #include "launcher/launcher_class.h"
 
@@ -79,11 +80,146 @@ auto Launcher::openGetMods() -> void
             if (in.back() == '/')
                 getMods_.here.insert(upperCase(in.substr(0, in.size() - 1)));
     }
+    listMyMods();
+}
+
+// What is in WADS/ besides the games: the catalogue's packs and mods, and
+// what was fetched since it was made.
+auto Launcher::listMyMods() -> void
+{
+    auto& files = platform::fileSystem();
+    const std::string& data = files.dataDirectory();
+    getMods_.mine.clear();
+    const auto add = [&](const std::string& title, const std::string& kind, const std::string& key,
+                         const std::string& file) {
+        if (file.compare(0, data.size(), data) != 0)
+            return;
+        MyMod m;
+        m.title = title;
+        m.kind = kind;
+        m.path = file.substr(data.size());
+        const std::size_t slash = m.path.rfind('/');
+        if (slash != std::string::npos)
+            m.path.resize(slash + 1);
+        if (!files.exists(data + m.path)) // (deleted since)
+            return;
+        if (m.path.back() == '/') {
+            for (const auto& e : files.listWithSizes(data + m.path))
+                m.size += std::max<std::int64_t>(e.size, 0);
+        } else {
+            m.size = std::max<std::int64_t>(files.fileSize(data + m.path), 0);
+        }
+        for (const auto& [game, e] : plain_)
+            if (!key.empty() && (modChoices_.maps(game) == key || modChoices_.isOn(game, key)))
+                m.on += (m.on.empty() ? "" : ", ") + e.title;
+        getMods_.mine.push_back(std::move(m));
+    };
+    for (const CatalogMaps& m : catalog_.maps)
+        if (!m.files.empty())
+            add(m.title, m.detail, m.key, m.files.front());
+    for (const CatalogMod& m : catalog_.mods)
+        if (!m.files.empty())
+            add(m.title, "MOD", m.key, m.files.front());
+    std::sort(getMods_.mine.begin(), getMods_.mine.end(),
+              [](const MyMod& a, const MyMod& b) { return a.title < b.title; });
+}
+
+auto Launcher::getModsCount() const -> int
+{
+    return static_cast<int>(getMods_.tab == kGetMine ? getMods_.mine.size() : getModsList().size());
+}
+
+auto Launcher::playMod(const std::string& where) -> const CatalogEntry*
+{
+    const std::string& data = platform::fileSystem().dataDirectory();
+    const auto isIt = [&](const std::vector<std::string>& files) {
+        if (files.empty() || files.front().compare(0, data.size(), data) != 0)
+            return false;
+        std::string path = files.front().substr(data.size());
+        if (const std::size_t slash = path.rfind('/'); slash != std::string::npos)
+            path.resize(slash + 1);
+        if (strcasecmp(path.c_str(), where.c_str()) == 0)
+            return true;
+        if (path.back() == '/')
+            path.pop_back();
+        return strcasecmp(path.substr(path.rfind('/') + 1).c_str(), where.c_str()) == 0;
+    };
+    // The game: the one chosen in the list, else the one it was made for,
+    // else the first it goes on.
+    const auto gameFor = [this](const std::string& home,
+                                const std::function<bool(const CatalogEntry&)>& fits) {
+        for (const std::string& key : {entry().key, home})
+            if (const auto game = plain_.find(key); game != plain_.end() && fits(game->second))
+                return key;
+        for (const Row& row : allRows_)
+            for (const CatalogEntry* e : row.versions)
+                if (fits(plainOf(e->key)))
+                    return e->key;
+        return std::string();
+    };
+    std::string game, title;
+    for (const CatalogMaps& m : catalog_.maps)
+        if (game.empty() && isIt(m.files)) {
+            game = gameFor(m.home, [&m](const CatalogEntry& e) { return D_MapsFit(m, e); });
+            title = m.title;
+            if (!game.empty())
+                modChoices_.setMaps(game, m.key);
+        }
+    for (const CatalogMod& m : catalog_.mods)
+        if (game.empty() && isIt(m.files)) {
+            game = gameFor(m.home, [&m](const CatalogEntry& e) { return D_ModFits(m, e); });
+            title = m.title;
+            if (!game.empty())
+                modChoices_.set(game, m.key, true);
+        }
+    if (game.empty()) {
+        getMods_.note =
+            title.empty() ? "THE LAUNCHER DOES NOT KNOW IT" : "YOU HAVE NO GAME IT GOES ON";
+        getMods_.good = false;
+        return nullptr;
+    }
+    modChoices_.save();
+    applyChoices(game);
+    if (getMods_.online)
+        platform::network()->disconnect();
+    getMods_.online = false;
+    const CatalogEntry* chosen = editable(game);
+    I_Printf("get mods: %s played on %s\n", title.c_str(), plainOf(game).title.c_str());
+    netArgs_.clear();
+    showStarting(*chosen);
+    return chosen;
+}
+
+// One mod's folder with what is in it, or its file. (A folder in it stays,
+// and so does the mod's then: none of its own has any.)
+auto Launcher::deleteMyMod(const MyMod& mod) -> void
+{
+    auto& files = platform::fileSystem();
+    const std::string path = files.dataDirectory() + mod.path;
+    const std::string title = mod.title; // (`mod` is in the list made again)
+    const std::string folder = mod.path;
+    bool gone = true;
+    if (folder.back() == '/')
+        for (const std::string& name : files.list(path))
+            if (name.back() != '/')
+                gone = files.remove(path + name) && gone;
+    gone = files.remove(path) && gone;
+    I_Printf("get mods: %s deleted%s\n", folder.c_str(), gone ? "" : ", but not all of it");
+    const std::string name = folder.back() == '/' ? folder.substr(0, folder.size() - 1) : folder;
+    getMods_.here.erase(upperCase(name.substr(name.rfind('/') + 1)));
+    getMods_.note = title + (gone ? " IS GONE" : ": NOT ALL OF IT COULD BE DELETED");
+    getMods_.good = gone;
+    filesChanged_ = true;
+    refreshCatalog();
+    listMyMods();
 }
 
 auto Launcher::getModsList() const -> const std::vector<ArchiveMod>&
 {
-    return getMods_.tab == 0 ? getMods_.checked : getMods_.found;
+    static const std::vector<ArchiveMod> kNone;
+    return getMods_.tab == kGetBest     ? getMods_.checked
+           : getMods_.tab == kGetSearch ? getMods_.found
+                                        : kNone;
 }
 
 auto Launcher::isHere(const ArchiveMod& m) const -> bool
@@ -103,18 +239,44 @@ auto Launcher::getModsOnline(platform::PadButton cancel) -> bool
 
 auto Launcher::searchMods(platform::PadButton cancel) -> void
 {
-    std::string words = getMods_.words;
-    if (!platform::input().editText("SEARCH THE IDGAMES ARCHIVE", words, 40) ||
-        words.find_first_not_of(' ') == std::string::npos)
-        return;
-    getMods_.tab = 1;
-    getMods_.words = words;
+    // As it is typed, the checked ones with it in their title or author's
+    // name; then the whole archive is asked.
+    const int before = getMods_.tab;
+    const std::vector<ArchiveMod> had = getMods_.found;
+    getMods_.tab = kGetSearch;
+    getMods_.row[kGetSearch] = 0;
     getMods_.note.clear();
+    const auto matching = [this](const std::string& typed) {
+        const std::string wanted = upperCase(typed);
+        getMods_.found.clear();
+        getMods_.row[kGetSearch] = 0;
+        if (wanted.find_first_not_of(' ') == std::string::npos)
+            return;
+        for (const ArchiveMod& m : getMods_.checked)
+            if (upperCase(m.title).find(wanted) != std::string::npos ||
+                upperCase(m.author).find(wanted) != std::string::npos)
+                getMods_.found.push_back(m);
+    };
+    std::string words;
+    getMods_.typing = true;
+    const bool typed =
+        typeText("SEARCH BY TITLE", words, 40, platform::Input::TextKind::Any, matching);
+    getMods_.typing = false;
+    if (!typed || words.find_first_not_of(' ') == std::string::npos) {
+        getMods_.tab = before;
+        getMods_.found = had;
+        return;
+    }
+    getMods_.words = words;
+    if (words.size() - static_cast<std::size_t>(std::count(words.begin(), words.end(), ' ')) < 3) {
+        // (The archive answers nothing shorter; the checked ones are shown.)
+        getMods_.note = "THE ARCHIVE WANTS 3 LETTERS OR MORE";
+        getMods_.good = false;
+        return;
+    }
     if (!getModsOnline(cancel))
         return;
     I_Printf("get mods: searching for %s\n", words.c_str());
-    getMods_.found.clear();
-    getMods_.row[1] = 0;
     auto job = std::make_unique<GetJob>();
     GetJob* const j = job.get();
     job->get = std::make_unique<HttpGet>(
@@ -186,6 +348,7 @@ auto Launcher::pollGetJob() -> void
             endGetJob("THE ARCHIVE: " + j.get->error(), false);
             return;
         }
+        getMods_.row[kGetSearch] = 0;
         const bool read = ReadSearch(j.answer, getMods_.checked, getMods_.found);
         const auto count = static_cast<int>(getMods_.found.size());
         getMods_.job.reset();
@@ -232,9 +395,12 @@ auto Launcher::pollGetJob() -> void
     }
     const std::string title = upperCase(j.mod.title);
     getMods_.here.insert(upperCase(j.mod.folder()));
-    filesChanged_ = true;
     ++getMods_.taken;
-    endGetJob("YOU GOT " + title + "!", true);
+    getMods_.job.reset(); // (its files let go of)
+    filesChanged_ = true;
+    refreshCatalog(); // (in the games' MAPS and MODS from now on)
+    listMyMods();
+    endGetJob("YOU GOT " + title + "! " + button(PadGlyph::Start) + " PLAYS IT", true);
 }
 
 // Text over lines no wider than `width`.
@@ -300,19 +466,25 @@ auto Launcher::drawGetMods(const Look& look) -> void
 {
     const std::vector<ArchiveMod>& list = getModsList();
     int& at = getMods_.row[getMods_.tab];
-    at = std::clamp(at, 0, std::max(0, static_cast<int>(list.size()) - 1));
+    at = std::clamp(at, 0, std::max(0, getModsCount() - 1));
     const ArchiveMod* chosen = list.empty() ? nullptr : &list[static_cast<std::size_t>(at)];
     if (getMods_.page && chosen) {
         drawGetPage(look, *chosen);
     } else {
         const std::string heading = "GET MODS";
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
-        drawTabBar(look, {"BEST", "SEARCH"}, getMods_.tab);
+        drawTabBar(look, {"BEST", "SEARCH", "MY MODS"}, getMods_.tab);
+        if (getMods_.tab == kGetMine) {
+            drawMyMods(look);
+            return;
+        }
         if (list.empty()) {
             drawText(look, 28, kListTop + kRowHeight * 2, "THE WHOLE IDGAMES ARCHIVE, BY TITLE",
                      nullptr);
             drawText(look, 28, kListTop + kRowHeight * 4,
-                     button(PadGlyph::Square) + " TYPES WHAT TO LOOK FOR", look.grey);
+                     getMods_.typing ? button(PadGlyph::Start) + " ASKS IT FOR WHAT YOU TYPE"
+                                     : button(PadGlyph::Square) + " TYPES WHAT TO LOOK FOR",
+                     look.grey);
         }
         // Title, then its levels (if known) and rating.
         const int ratingEnd = SCREENWIDTH - 12, mapsEnd = ratingEnd - 30;
@@ -375,21 +547,92 @@ auto Launcher::drawGetMods(const Look& look) -> void
         }
         footer.hints = {{V_BackButton(), "STOP"}};
     } else {
-        footer.note = !status_.empty()         ? status_
-                      : !getMods_.note.empty() ? getMods_.note
-                      : getMods_.page          ? ""
-                      : getMods_.tab == 0      ? "THE BEST RATED: ALL CHECKED TO LOAD HERE"
-                      : chosen                 ? "FOR " + upperCase(getMods_.words)
-                                               : "";
+        footer.note = !status_.empty()           ? status_
+                      : !getMods_.note.empty()   ? getMods_.note
+                      : getMods_.page            ? ""
+                      : getMods_.tab == kGetBest ? "THE BEST RATED: ALL CHECKED TO LOAD HERE"
+                      : chosen                   ? "FOR " + upperCase(getMods_.words)
+                                                 : "";
         footer.tone = !getMods_.note.empty() && status_.empty()
                           ? (getMods_.good ? Tone::Gold : Tone::Warn)
                           : Tone::Grey;
         footer.hints = {{V_ConfirmButton(), getMods_.page ? "" : "INFO", "", !chosen},
                         {PadGlyph::Square, getMods_.page ? "" : "SEARCH"},
                         {V_BackButton(), "BACK"},
-                        {PadGlyph::Start, get ? (isHere(*chosen) ? "GET AGAIN" : "GET IT") : ""}};
+                        {PadGlyph::Start, get ? (isHere(*chosen) ? "PLAY" : "GET IT") : ""}};
     }
     drawFooter(look, footer);
+}
+
+auto Launcher::drawMyMods(const Look& look) -> void
+{
+    const std::vector<MyMod>& mine = getMods_.mine;
+    const int at = getMods_.row[kGetMine];
+    if (mine.empty()) {
+        drawText(look, 28, kListTop + kRowHeight * 2, "NO LEVEL PACKS OR MODS YET", look.grey);
+        drawText(look, 28, kListTop + kRowHeight * 4, "BEST AND SEARCH HAVE SOME", nullptr);
+    }
+    std::int64_t total = 0;
+    for (const MyMod& m : mine)
+        total += m.size;
+    const int right = SCREENWIDTH - 12;
+    const int top =
+        std::clamp(at - kVisibleRows + 3, 0,
+                   std::max(0, static_cast<int>(mine.size()) - static_cast<int>(kVisibleRows)));
+    for (int i = top; i < static_cast<int>(mine.size()) && i < top + kVisibleRows; ++i) {
+        const MyMod& m = mine[static_cast<std::size_t>(i)];
+        const int y = kListTop + (i - top) * kRowHeight;
+        const bool selected = i == at;
+        if (selected)
+            drawText(look, 8, y, ">", look.white);
+        const std::string size = megabytes(m.size);
+        drawText(look, right - textWidth(look, size), y, size, selected ? look.white : look.grey);
+        const int kindX = right - 58 - textWidth(look, m.kind);
+        drawText(look, kindX, y, m.kind, look.grey);
+        drawText(look, 18, y, fit(look, m.title, kindX - 8 - 18), selected ? look.white : nullptr);
+    }
+    const bool armed = getMods_.armed == at && !mine.empty();
+    const MyMod* chosen = mine.empty() ? nullptr : &mine[static_cast<std::size_t>(at)];
+    Footer footer;
+    footer.note =
+        armed                    ? button(PadGlyph::Square) + " AGAIN DELETES " + chosen->title
+        : !getMods_.note.empty() ? getMods_.note
+        : !chosen                ? ""
+        : !chosen->on.empty()    ? "ON: " + chosen->on
+        : chosen->kind == "NEW"
+            ? "CHOOSE IT IN A GAME'S INFO ONCE BACK"
+            : "NOT ON: A GAME'S INFO, " + std::string(chosen->kind == "MOD" ? "MODS" : "MAPS");
+    footer.tone = armed                   ? Tone::Warn
+                  : getMods_.note.empty() ? Tone::Grey
+                  : getMods_.good         ? Tone::Gold
+                                          : Tone::Warn;
+    footer.hints = {{PadGlyph::Square, "DELETE", "", !chosen},
+                    {V_BackButton(), "BACK"},
+                    {PadGlyph::Start, chosen ? "PLAY" : ""}};
+    drawFooter(look, footer);
+}
+
+// MY MODS' buttons: Start plays the one chosen; Square, and Square again,
+// deletes it.
+auto Launcher::handleMyMods(const Input& in) -> const CatalogEntry*
+{
+    if (getMods_.mine.empty())
+        return nullptr;
+    const int at =
+        std::clamp(getMods_.row[kGetMine], 0, static_cast<int>(getMods_.mine.size()) - 1);
+    if (in.down(platform::PadButton::Start))
+        return playMod(getMods_.mine[static_cast<std::size_t>(at)].path);
+    if (!in.down(platform::PadButton::West))
+        return nullptr;
+    getMods_.note.clear();
+    if (getMods_.armed != at) {
+        getMods_.armed = at;
+        return nullptr;
+    }
+    getMods_.armed = -1;
+    deleteMyMod(getMods_.mine[static_cast<std::size_t>(at)]);
+    sound("DSBAREXP");
+    return nullptr;
 }
 
 // Screen::GetMods's buttons, and the job's turn.
@@ -406,25 +649,35 @@ auto Launcher::handleGetMods(const Input& in) -> const CatalogEntry*
         return nullptr;
     }
     const std::vector<ArchiveMod>& list = getModsList();
+    const int count = getModsCount();
     int& at = getMods_.row[getMods_.tab];
-    if (in.upDown && !list.empty()) {
-        at = std::clamp(at + in.upDown, 0, static_cast<int>(list.size()) - 1);
+    if (in.upDown && count) {
+        at = std::clamp(at + in.upDown, 0, count - 1);
         getMods_.note.clear();
+        getMods_.armed = -1;
     }
     // (A page at a time: the list is long.)
     const int turn = in.down(platform::PadButton::Right)  ? 1
                      : in.down(platform::PadButton::Left) ? -1
                                                           : 0;
-    if (turn && !list.empty())
-        at = std::clamp(at + turn * (kVisibleRows - 1), 0, static_cast<int>(list.size()) - 1);
-    if (!getMods_.page &&
-        (in.down(platform::PadButton::LShoulder) || in.down(platform::PadButton::RShoulder))) {
-        getMods_.tab ^= 1;
+    if (turn && count)
+        at = std::clamp(at + turn * (kVisibleRows - 1), 0, count - 1);
+    const int tabTurn = in.down(platform::PadButton::RShoulder)   ? 1
+                        : in.down(platform::PadButton::LShoulder) ? kGetTabs - 1
+                                                                  : 0;
+    if (tabTurn && !getMods_.page) {
+        getMods_.tab = (getMods_.tab + tabTurn) % kGetTabs;
         getMods_.note.clear();
+        getMods_.armed = -1;
+    } else if (getMods_.tab == kGetMine && !in.back) {
+        return handleMyMods(in);
     } else if (in.down(platform::PadButton::West) && !getMods_.page) {
         searchMods(in.cancel);
     } else if (in.down(platform::PadButton::Start) && !list.empty()) {
-        fetchMod(list[static_cast<std::size_t>(at)], in.cancel);
+        const ArchiveMod& chosen = list[static_cast<std::size_t>(at)];
+        if (isHere(chosen))
+            return playMod(chosen.folder());
+        fetchMod(chosen, in.cancel);
     } else if (in.down(in.confirm) && !getMods_.page && !list.empty()) {
         getMods_.page = true;
     } else if (in.back) {
@@ -436,7 +689,6 @@ auto Launcher::handleGetMods(const Input& in) -> const CatalogEntry*
             platform::network()->disconnect();
         getMods_.online = false;
         screen_ = Screen::Options;
-        rescan_ = filesChanged_; // (run() ends: the catalogue made again)
     }
     return nullptr;
 }

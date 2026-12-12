@@ -94,7 +94,8 @@ shows what is chosen after a game's title (`DOOM II: HELL ON EARTH + SCYTHE + MO
 archive, Doom's mods since 1994, over Wi-Fi. BEST lists the best rated ones, each checked: every
 level of theirs loads in this game. SEARCH (Square) looks through the whole archive by title; what
 is marked NOT TESTED may not work, and mods made for GZDoom are refused. Cross shows what a mod is,
-START fetches it and puts it in the `WADS` folder.
+START fetches it, and once you have it, plays it on the game it was made for. MY MODS lists what you
+have, to play or delete.
 
 **Adding your own without a cable:** OPTIONS > ADD MODS connects the PSP to your Wi-Fi and shows an
 address, such as `http://192.168.1.23`. Open it in the browser of a phone or computer on the same

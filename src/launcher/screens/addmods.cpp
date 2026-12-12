@@ -163,7 +163,7 @@ auto Launcher::handleAddMods(const Input& in) -> const CatalogEntry*
     const auto leave = [this]() {
         closeUpload();
         screen_ = Screen::Options;
-        rescan_ = filesChanged_; // (run() ends: the catalogue made again)
+        refreshCatalog();
     };
     if (!upload_) {
         if (in.down(in.confirm))

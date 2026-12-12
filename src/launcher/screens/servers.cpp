@@ -10,15 +10,15 @@ auto Launcher::addServer() -> void
 {
     if (addRow_ == 0) {
         std::string name = addServer_.name;
-        if (platform::input().editText("SERVER'S NAME", name, kMaxServerName))
+        if (typeText("SERVER'S NAME", name, kMaxServerName))
             addServer_.name = D_CleanName(name, kMaxServerName);
         addNote_.clear();
         return;
     }
     if (addRow_ == 1) {
         std::string address = addServer_.address;
-        if (platform::input().editText("ITS ADDRESS (AND :PORT IF NOT 2342)", address, 64,
-                                       platform::Input::TextKind::Address))
+        if (typeText("ITS ADDRESS (AND :PORT IF NOT 2342)", address, 64,
+                     platform::Input::TextKind::Address))
             addServer_.address = trimmed(address);
         addNote_.clear();
         return;
@@ -53,11 +53,10 @@ auto Launcher::putFirst(Server server) -> void
 auto Launcher::editServer(Server& server) -> bool
 {
     std::string name = server.name;
-    if (!platform::input().editText("SERVER'S NAME", name, kMaxServerName))
+    if (!typeText("SERVER'S NAME", name, kMaxServerName))
         return false;
     std::string address = server.address;
-    if (!platform::input().editText("ITS ADDRESS (AND :PORT)", address, 64,
-                                    platform::Input::TextKind::Address))
+    if (!typeText("ITS ADDRESS (AND :PORT)", address, 64, platform::Input::TextKind::Address))
         return false;
     name = D_CleanName(name, kMaxServerName);
     address = trimmed(address);
