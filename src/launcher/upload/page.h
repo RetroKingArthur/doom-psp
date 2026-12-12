@@ -107,7 +107,7 @@ input[type=text]{width:100%;padding:10px;font:inherit;font-size:16px;color:var(-
 </div>
 <dialog id="ask"></dialog>
 )HTML"
-R"HTML(<script>
+                                      R"HTML(<script>
 "use strict";
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
