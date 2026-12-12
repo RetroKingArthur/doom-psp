@@ -186,3 +186,7 @@ Each section is a pull request; its lines are its commits.
 ## Sleep: the Media Engine's caches cleared at its start
 
 - After a sleep the Media Engine's caches hold anything (they lose their power), and it started with them as they were: it ran what was no code, did not answer, and wrote what was no data over the memory; on some PSPs the game froze at every wake. They are now cleared first, as the system's own Media Engine start does
+
+## Release 1.4.2
+
+- Release 1.4.2: VERSION, the site's changelog
