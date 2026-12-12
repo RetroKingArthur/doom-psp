@@ -122,6 +122,12 @@ std::string quoted(const std::string& text)
     return out + "\"";
 }
 
+// A file that makes its folder a mod.
+bool isMod(const std::string& name)
+{
+    return endsWith(name, ".wad") || endsWith(name, ".deh") || endsWith(name, ".bex");
+}
+
 std::int64_t sizeOf(const std::string& folder, int depth)
 {
     std::int64_t total = 0;
@@ -417,16 +423,32 @@ bool UploadServer::kept(const std::string& path) const
 
 std::string UploadServer::listing() const
 {
+    std::string items;
+    listFolder("", 0, items);
+    return "{\"free\":" +
+           std::to_string(std::max<std::int64_t>(platform::fileSystem().freeBytes(root()), -1)) +
+           ",\"items\":[" + items + "]}";
+}
+
+// What is in a folder, each mod by itself: a folder of mods in folders of
+// their own (MODS/SCYTHE, MODS/AV) is no mod, and deleting one must not take
+// the others.
+void UploadServer::listFolder(const std::string& folder, int depth, std::string& out) const
+{
     auto& files = platform::fileSystem();
-    std::string out =
-        "{\"free\":" + std::to_string(std::max<std::int64_t>(files.freeBytes(root()), -1)) +
-        ",\"items\":[";
-    bool first = true;
-    for (const auto& e : files.listWithSizes(root())) {
-        const bool folder = e.name.back() == '/';
-        const std::string name = folder ? e.name.substr(0, e.name.size() - 1) : e.name;
-        if (name.empty() || name[0] == '.' || endsWith(name, kPartSuffix))
+    for (const auto& e : files.listWithSizes(root() + folder)) {
+        const bool isFolder = e.name.back() == '/';
+        const std::string name = folder + (isFolder ? e.name.substr(0, e.name.size() - 1) : e.name);
+        if (e.name[0] == '.' || (!isFolder && !isMod(e.name)))
             continue;
+        if (isFolder && !kept(name)) {
+            const std::vector<std::string> inside = files.list(root() + folder + e.name);
+            if (std::none_of(inside.begin(), inside.end(), isMod)) {
+                if (depth < kDeepest)
+                    listFolder(folder + e.name, depth + 1, out);
+                continue;
+            }
+        }
         // What it is: the catalogue's titles for what it holds.
         std::string title, kind;
         const std::string own = lower(name);
@@ -439,16 +461,15 @@ std::string UploadServer::listing() const
             if (kind.empty() || k.kind == "game")
                 kind = k.kind;
         }
-        out += first ? "" : ",";
-        first = false;
-        out += "{\"name\":" + quoted(name) + ",\"folder\":" + (folder ? "true" : "false") +
+        out += out.empty() ? "" : ",";
+        out += "{\"name\":" + quoted(name) + ",\"folder\":" + (isFolder ? "true" : "false") +
                ",\"size\":" +
-               std::to_string(folder ? sizeOf(root() + e.name, 1)
-                                     : std::max<std::int64_t>(e.size, 0)) +
+               std::to_string(isFolder ? sizeOf(root() + folder + e.name, depth + 1)
+                                       : std::max<std::int64_t>(e.size, 0)) +
                ",\"title\":" + quoted(title) + ",\"kind\":" + quoted(kind) +
+               ",\"new\":" + (arrived_.count(own) ? "true" : "false") +
                ",\"keep\":" + (kept(name) ? "true" : "false") + "}";
     }
-    return out + "]}";
 }
 
 void UploadServer::beginPut(Connection& c, const std::string& path, std::int64_t length)
@@ -529,6 +550,10 @@ void UploadServer::endPut(Connection& c)
         return;
     }
     ++taken_;
+    // (Its folder, or the file itself: new since the page was opened.)
+    const std::string path = lower(c.path.substr(root().size()));
+    const std::size_t slash = path.rfind('/');
+    arrived_.insert(slash == std::string::npos ? path : path.substr(0, slash));
     answer(c, 200, "text/plain", "OK");
 }
 

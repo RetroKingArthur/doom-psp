@@ -25,6 +25,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -77,6 +78,7 @@ private:
     void answer(Connection& c, int code, const char* type, const std::string& body);
     void request(Connection& c);
     std::string listing() const;
+    void listFolder(const std::string& folder, int depth, std::string& out) const;
     void beginPut(Connection& c, const std::string& path, std::int64_t length);
     bool takeBody(Connection& c, const char* data, std::size_t size);
     void endPut(Connection& c);
@@ -95,6 +97,7 @@ private:
     std::size_t buffered_ = 0;
     std::string file_;
     int taken_ = 0;
+    std::set<std::string> arrived_; // the mods new since the page was opened
     bool changed_ = false;
     bool visited_ = false;
 };

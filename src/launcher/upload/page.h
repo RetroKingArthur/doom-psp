@@ -67,7 +67,6 @@ const clean=(n,most)=>{
   const own=(ext?n.slice(0,dot):n).normalize("NFKD").replace(/[^\x20-\x7e]/g,"").replace(/[<>:"\/\\|?*]/g,"_").replace(/^[. ]+|[. ]+$/g,"").slice(0,most-ext.length).replace(/[. ]+$/,"");
   return (own||"MOD")+ext};
 let free=-1, have=[], busy=false, stopped=false;
-const sent=new Set(); // (names added since the page was opened)
 
 /* --- ZIPs: the directory at the end, each file inflated by the browser --- */
 async function unzip(blob){
@@ -210,7 +209,10 @@ async function add(files){
     const fail=t=>{note.className="note bad";note.textContent="Not added: "+sentence(t)+"."};
     if(m.error){fail(m.error);continue}
     if(free>=0&&m.size+4194304>free){fail("it needs "+mb(m.size)+", and the Memory Stick has "+mb(free)+" free");continue}
-    if(have.some(h=>h.name.toLowerCase()===(m.folder?m.name:m.send[0].name).toLowerCase())&&!confirm(m.name+" is already on your PSP. Replace its files?")){note.textContent="Left as it was.";continue}
+    // (There already, perhaps in a folder of mods: its files go there.)
+    const there=have.find(h=>base(h.name).toLowerCase()===(m.folder?m.name:m.send[0].name).toLowerCase());
+    if(there&&!confirm(m.name+" is already on your PSP. Replace its files?")){note.textContent="Left as it was.";continue}
+    if(there&&there.folder)m.folder=there.name+"/";
     const bar=el("progress");bar.max=m.size||1;bar.value=0;bar.setAttribute("aria-label","Sending "+m.name);d.append(bar);
     let done=0;
     try{
@@ -220,7 +222,6 @@ async function add(files){
         moved(0);
         try{await ask("POST",url,f.blob,moved)}catch(e){if(e.said)throw e;await new Promise(y=>setTimeout(y,1500));await ask("POST",url,f.blob,moved)}
         done+=f.blob.size}
-      sent.add((m.folder?m.name:m.send[0].name).toLowerCase());
       note.className="note good";note.textContent="Added: "+m.what+", "+mb(m.size)+"."}
     catch(e){fail(e.message)}
     bar.remove();
@@ -240,7 +241,7 @@ async function list(){
   for(const h of have.sort((a,b)=>a.name.localeCompare(b.name))){
     const li=el("li"),d=el("div");
     d.append(el("div","name",h.title||h.name));
-    d.append(el("div","note",(sent.has(h.name.toLowerCase())?"Just added":KIND[h.kind]||"Not used by the game")+" · "+(h.title?h.name+" · ":"")+mb(h.size)));
+    d.append(el("div","note",(h.new?"Just added":KIND[h.kind]||"Not used by the game")+" · "+(h.title?h.name+" · ":"")+mb(h.size)));
     li.append(d);
     if(!h.keep){
       const b=el("button","quiet small","Delete");
