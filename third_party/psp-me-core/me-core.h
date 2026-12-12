@@ -29,7 +29,37 @@ void meLibOnPreProcess() {
 }
 
 __attribute__((section("_me_section"), used))
-void meLibHandler() { // size 0x108 (264)
+void meLibHandler() { // size 0x108 (264), and the caches' clearing
+  // (Changed for DOOM for PSP.) The caches' tags cleared, before anything
+  // goes through them, as the system's own Media Engine start does (uOFW,
+  // me_wrapper's me_boot_code). Asleep, the caches lose their power, and
+  // wake holding anything: lines that pass for valid code, and lines that
+  // pass for unwritten data, which the first write-back of the whole cache
+  // would put anywhere in memory.
+  asm volatile(
+    ".set push                       \n"
+    ".set noreorder                  \n"
+    "mfc0           $k0, $16         \n" // Config: the caches' sizes
+    "mtc0           $0, $28          \n" // TagLo
+    "mtc0           $0, $29          \n" // TagHi
+    "li             $t9, 2048        \n"
+    "ext            $t8, $k0, 9, 3   \n" // instructions: 2048 << bits 9..11
+    "sllv           $k1, $t9, $t8    \n"
+    "1:                              \n"
+    "addi           $k1, $k1, -64    \n"
+    "bnez           $k1, 1b          \n"
+    "cache          0x1, 0($k1)      \n" // (the delay slot: index 0 too)
+    "ext            $t8, $k0, 6, 3   \n" // data: 2048 << bits 6..8
+    "sllv           $k1, $t9, $t8    \n"
+    "2:                              \n"
+    "addi           $k1, $k1, -64    \n"
+    "bnez           $k1, 2b          \n"
+    "cache          0x11, 0($k1)     \n"
+    "sync                            \n"
+    ".set pop                        \n"
+    : : : "k0", "k1", "t8", "t9", "memory"
+  );
+
   HW_SYS_BUS_CLOCK_ENABLE      = 0x0f;
   HW_SYS_TACHYON_CONFIG_STATUS |= 0x02;
   HW_SYS_NMI_FLAGS             = 0xffffffff;
