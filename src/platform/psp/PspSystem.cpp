@@ -22,6 +22,12 @@ namespace psp {
 std::atomic<bool> PspSystem::quitRequested_{false};
 std::atomic<unsigned> PspSystem::resumeGeneration_{0};
 std::atomic<unsigned> PspSystem::suspendGeneration_{0};
+std::atomic<std::uint32_t> PspSystem::sleepComingSince_{0};
+
+namespace {
+// How long the game holds still for a sleep that does not come.
+constexpr std::uint32_t kSleepComingMostMs = 5000;
+} // namespace
 
 namespace {
 
@@ -73,6 +79,12 @@ int PspSystem::powerCallback(int /*unknown*/, int powerInfo, void* /*common*/)
 {
     if (powerInfo & PSP_POWER_CB_SUSPENDING)
         ++suspendGeneration_;
+    // (The switch slid, then the system's suspending: each starts the wait
+    // again, a load holding the sleep off in between.)
+    if (powerInfo & (PSP_POWER_CB_POWER_SWITCH | PSP_POWER_CB_SUSPENDING))
+        sleepComingSince_ = static_cast<std::uint32_t>(sceKernelGetSystemTimeWide() / 1000) | 1;
+    if (powerInfo & PSP_POWER_CB_RESUME_COMPLETE)
+        sleepComingSince_ = 0;
     if (powerInfo & PSP_POWER_CB_RESUME_COMPLETE)
         ++resumeGeneration_;
     return 0;
@@ -265,6 +277,21 @@ void PspSystem::stopAnimation()
     sceKernelWaitThreadEnd(animationThread_, nullptr);
     sceKernelDeleteThread(animationThread_);
     animationThread_ = -1;
+}
+
+bool PspSystem::sleepComing()
+{
+    std::uint32_t since = sleepComingSince_.load();
+    if (since == 0)
+        return false;
+    // (No sleep came: the switch was let go of, or a load held it off long.
+    // Cleared unless the callback set it again meanwhile.)
+    const auto now = static_cast<std::uint32_t>(sceKernelGetSystemTimeWide() / 1000);
+    if (now - since > kSleepComingMostMs) {
+        sleepComingSince_.compare_exchange_strong(since, 0);
+        return false;
+    }
+    return true;
 }
 
 void PspSystem::keepAwake(bool awake)

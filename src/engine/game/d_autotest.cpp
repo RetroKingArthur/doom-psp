@@ -47,6 +47,8 @@ struct Command
 
 std::multimap<int, Command> g_script;
 int g_frame = 0;
+std::uint64_t g_sleepUntil = 0; // ("sleep": as if asleep until then)
+int g_sleepTic = -1;            // the game's tic as the last one began
 int g_round = 0; // ("times")
 bool g_active = false;
 bool g_captureDisplay = false;
@@ -255,9 +257,17 @@ void runCommand(const Command& c)
         // Capture the real display after the next frame is presented (the
         // emulator's GPU output, which a .pcx of the indexed frame lacks).
         g_captureDisplay = true;
+    } else if (c.verb == "sleep" && c.args.size() == 1) {
+        // As if the console were put to sleep, for so many milliseconds
+        // (AT_SleepComing; a real one only on hardware).
+        g_sleepTic = G_Session().gametic;
+        g_sleepUntil = platform::system().microseconds() +
+                       static_cast<std::uint64_t>(std::max(std::atoi(c.args[0].c_str()), 0)) * 1000;
+        I_Printf("autotest: frame %d: asleep at tic %d\n", g_frame, g_sleepTic);
     } else if (c.verb == "expect" && !c.args.empty()) {
-        // expect menu | nomenu | level | item <NAME> | launched <TITLE>
-        // (_ stands for a space)
+        // expect menu | nomenu | level | paused | unpaused | notics | tics
+        // (none run since the last sleep, or some) | item <NAME> |
+        // launched <TITLE> (_ stands for a space)
         bool ok = false;
         std::string what = c.args[0];
         if (what == "menu")
@@ -266,6 +276,10 @@ void runCommand(const Command& c)
             ok = !M_MenuActive();
         else if (what == "level")
             ok = G_Session().gamestate == GS_LEVEL;
+        else if (what == "paused" || what == "unpaused")
+            ok = (G_Session().paused != 0) == (what == "paused");
+        else if (what == "notics" || what == "tics")
+            ok = (G_Session().gametic == g_sleepTic) == (what == "notics");
         else if (what == "item" && c.args.size() == 2) {
             // Graphic names contain '_' (M_NGAME); in text labels '_'
             // stands for a space (START_GAME), so accept either.
@@ -287,9 +301,11 @@ void runCommand(const Command& c)
             ok = strcasecmp(D_LaunchedTitle(), title.c_str()) == 0;
         }
         if (!ok) {
-            I_Printf("autotest: EXPECT FAILED at frame %d: %s (menu %d, item '%s', gamestate %d)\n",
+            I_Printf("autotest: EXPECT FAILED at frame %d: %s (menu %d, item '%s', gamestate %d, "
+                     "paused %d, tic %d, asleep at %d)\n",
                      g_frame, what.c_str(), M_MenuActive() ? 1 : 0, M_SelectedItem(),
-                     static_cast<int>(G_Session().gamestate));
+                     static_cast<int>(G_Session().gamestate), G_Session().paused ? 1 : 0,
+                     G_Session().gametic, g_sleepTic);
             I_Quit();
         }
         I_Printf("autotest: frame %d expect %s ok\n", g_frame, what.c_str());
@@ -417,6 +433,11 @@ void AT_Init()
     I_Printf("autotest: %d commands from %s\n", static_cast<int>(g_script.size()), path.c_str());
 }
 
+bool AT_SleepComing()
+{
+    return g_sleepUntil != 0 && platform::system().microseconds() < g_sleepUntil;
+}
+
 void AT_Frame()
 {
     if (!g_active)
@@ -450,7 +471,7 @@ void AT_Frame()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_round, g_countTics, g_waitLevel, g_waitPlayers, g_captureDisplay, g_pad, g_frame,
+PER_GAME(g_sleepUntil, g_sleepTic, g_round, g_countTics, g_waitLevel, g_waitPlayers, g_captureDisplay, g_pad, g_frame,
          g_active, g_script, g_tapped, g_lastTic);
 PER_GAME_REMADE([] { g_typed = "AUTOTEST"; });
 

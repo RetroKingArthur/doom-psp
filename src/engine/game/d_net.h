@@ -62,6 +62,10 @@ void NetUpdate();
 // Leaving the game: the others are told (the host's leaving ends it).
 void D_QuitNetGame();
 
+// The time since the last tic was no time played (the game held still for
+// a sleep): no tics made up for it.
+void D_SkipTimeWaited();
+
 // Runs the tics whose commands are all here (at least one).
 void TryRunTics();
 

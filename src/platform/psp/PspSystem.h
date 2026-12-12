@@ -50,6 +50,7 @@ public:
     bool startAnimation(void (*frame)(), int periodMs) override;
     void stopAnimation() override;
     void keepAwake(bool awake) override;
+    bool sleepComing() override;
 
     void log(const char* message) override;
     void flushLog() override;
@@ -68,6 +69,8 @@ private:
 
     static std::atomic<bool> quitRequested_;
     static std::atomic<unsigned> resumeGeneration_;
+    // When the sleep was asked for (ms, never 0 then); 0: none coming.
+    static std::atomic<std::uint32_t> sleepComingSince_;
     bool keptAwake_ = false; // keepAwake's (scePowerLock held)
     static std::atomic<unsigned> suspendGeneration_;
     void openLog();

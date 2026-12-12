@@ -25,7 +25,10 @@
 //     1    times 6              # ...only after so many games
 //     20   turns down up        # this game's button held: each in turn
 //     260  launcher             # QUIT GAME: back to the launcher
+//     280  sleep 1500           # as if the console slept 1.5 s
 //     300  expect item M_SAVEG       # also: expect menu, nomenu, level,
+//                                    # paused, unpaused, notics, tics (none run
+//                                    # since the last sleep, or some),
 //                                    # launched <TITLE> (the launcher's choice)
 //     500  quit
 //
@@ -40,5 +43,7 @@ namespace engine {
 
 void AT_Init();  // after the platform is installed, before input is used
 void AT_Frame(); // once per main-loop iteration, after drawing
+// A script's "sleep": as platform::System::sleepComing.
+bool AT_SleepComing();
 
 } // namespace engine

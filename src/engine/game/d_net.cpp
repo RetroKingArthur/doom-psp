@@ -229,6 +229,11 @@ void NetUpdate()
             break;
 }
 
+void D_SkipTimeWaited()
+{
+    g_lasttime = adjustedTime() / D_Net().ticdup;
+}
+
 void D_CheckNetGame()
 {
     // What this player asks for (the controller's are the game's).

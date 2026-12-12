@@ -490,6 +490,32 @@ static void D_DrawCrosshair()
     }
 }
 
+// After a sleep: PAUSED on the screen, the game and its sound still, until
+// a button is pressed anew. That press does nothing more (let go of before
+// the game sees the buttons again).
+static void pausedUntilButton()
+{
+    auto buttons = [] { return platform::input().poll().buttons; };
+    G_EditSession().paused = true;
+    S_PauseSound();
+    std::uint32_t held = buttons(); // (down since before: no press)
+    for (;;) {
+        if (platform::system().quitRequested())
+            I_Quit();
+        D_Display();
+        AT_Frame();
+        const std::uint32_t now = buttons();
+        if (now & ~held)
+            break;
+        held &= now;
+        platform::system().sleepMicroseconds(15000);
+    }
+    for (int waited = 0; waited < 2000 && buttons() != 0; waited += 15)
+        platform::system().sleepMicroseconds(15000);
+    G_EditSession().paused = false;
+    S_ResumeSound();
+}
+
 //
 //  D_DoomLoop
 //
@@ -503,6 +529,22 @@ static void D_DoomLoop()
     I_InitGraphics();
 
     while (true) {
+        // The console going to sleep (the power switch slid, the screen
+        // already blank): the game holds still until it wakes, and the time
+        // waited is no time played. (Not a network game: the others go on.)
+        auto asleep = [] { return platform::system().sleepComing() || AT_SleepComing(); };
+        if (!G_Session().netgame && !I_BusyActive() && asleep()) {
+            platform::system().keepAwake(false); // (nothing loading: the sleep may come)
+            while (asleep())
+                platform::system().sleepMicroseconds(10000);
+            // Awake: the screen lights up a moment after. In a level being
+            // played, paused until a button is pressed.
+            if (G_Session().gamestate == GS_LEVEL && !M_MenuActive() && !G_Session().paused &&
+                !G_DemoPlayback())
+                pausedUntilButton();
+            D_SkipTimeWaited();
+        }
+
         // frame syncronous IO operations
         I_StartFrame();
 

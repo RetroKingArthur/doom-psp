@@ -178,3 +178,7 @@ Each section is a pull request; its lines are its commits.
 
 - Now and then, after a sleep, the Media Engine did not answer its restart and the game stayed silent; it is now reset and tried again, up to five times, a tenth of a second apart (a restart takes 2 ms: it was never a matter of waiting longer)
 - Before a sleep the Media Engine is parked between two blocks of sound, touching no memory: switched off by the sleep in the middle of mixing, the PSP could fail to wake (about one sleep in ten with sound; none in 16 without)
+
+## Sleep: the game waits for you
+
+- The game holds still from the moment the power switch is slid (the PSP sleeps a second or two later), and after waking it is PAUSED until a button is pressed: the screen lights up a moment after the game runs again (monsters came closer; a player died). Not in a network game, where the others go on

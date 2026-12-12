@@ -714,6 +714,12 @@ public:
     // of times (not counted).
     virtual void keepAwake(bool /*awake*/) {}
 
+    // The console is about to sleep (the PSP: the power switch slid; it
+    // blanks the screen at once, but sleeps a second or two later): the
+    // game holds still until it has woken. false again then, or when no
+    // sleep came after all.
+    virtual bool sleepComing() { return false; }
+
     // Debug log sink. A backend may hold messages in memory (a log file on
     // flash memory is not written line by line during play)...
     virtual void log(const char* message) = 0;
