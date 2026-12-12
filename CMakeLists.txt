@@ -107,6 +107,7 @@ add_executable(doom
     src/platform/psp/PspRenderer3D.cpp
     src/platform/psp/PspSaveStorage.cpp
     src/platform/psp/PspSystem.cpp
+    src/platform/psp/PspTls.cpp
     src/platform/psp/PspVideo.cpp
     src/platform/psp/SceIo.cpp
     src/platform/psp/SystemCtrlForUser.S
@@ -125,6 +126,7 @@ target_link_libraries(doom PRIVATE
     psppower
     psputility
     pspwlan
+    mbedtls mbedx509 mbedcrypto # (secure connections: PspTls)
     psprtc
     z
 )

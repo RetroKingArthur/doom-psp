@@ -16,6 +16,9 @@
 #include "launcher/choice.h"
 #include "launcher/look.h"
 #include "launcher/rows.h"
+#include "launcher/getmods/archive.h"
+#include "launcher/getmods/http.h"
+#include "launcher/getmods/zip_install.h"
 #include "launcher/upload/server.h"
 #include "launcher/wad_reader.h"
 #include "core/doomdef.h"
@@ -50,6 +53,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <strings.h>
 
@@ -74,6 +78,7 @@ class Launcher
         Customize,   // OPTIONS: CUSTOMIZATION (the bots made)
         BotEdit,     // OPTIONS: CUSTOMIZATION: a bot made or changed
         Help,        // OPTIONS: HELP (its topics, or one of them)
+        GetMods,     // OPTIONS: GET MODS (from the idgames archive)
         AddMods,     // OPTIONS: ADD MODS (from a browser, over Wi-Fi)
         Cache,       // OPTIONS: CACHE (its size, its limit, every game's)
     };
@@ -600,6 +605,43 @@ private:
     // OPTIONS: CACHE.
     void drawCache(const Look& look);
 
+    // Wi-Fi up, its progress in status_; false: none, or `cancel` pressed.
+    bool bringUpWifi(platform::PadButton cancel);
+
+    // --- OPTIONS: GET MODS (screens/getmods, getmods/) -----------------------
+    struct GetJob; // a search, or a mod being fetched and unpacked
+    struct GetMods
+    {
+        std::vector<ArchiveMod> checked, found; // BEST's and SEARCH's
+        int tab = 0;                            // 0 BEST, 1 SEARCH
+        int row[2] = {0, 0};
+        bool page = false;          // the chosen one's page
+        std::string words;          // last searched for
+        std::set<std::string> here; // the folders in WADS/, upper case
+        bool online = false;
+        int taken = 0;
+        std::string note; // what came of the last job
+        bool good = false;
+        std::unique_ptr<GetJob> job;
+        GetMods();
+        ~GetMods();
+        GetMods(const GetMods&) = delete;
+        GetMods& operator=(const GetMods&) = delete;
+    };
+    GetMods getMods_;
+    void openGetMods();
+    const std::vector<ArchiveMod>& getModsList() const;
+    bool isHere(const ArchiveMod& m) const;
+    bool getModsOnline(platform::PadButton cancel);
+    void searchMods(platform::PadButton cancel);
+    void fetchMod(const ArchiveMod& mod, platform::PadButton cancel);
+    void fetchFromMirror();
+    void pollGetJob();
+    void endGetJob(const std::string& note, bool good);
+    static std::vector<std::string> wrapped(const Look& look, const std::string& text, int width);
+    void drawGetPage(const Look& look, const ArchiveMod& m);
+    void drawGetMods(const Look& look);
+
     // --- OPTIONS: ADD MODS (screens/addmods, upload/server) -----------------
     std::vector<UploadServer::Known> knownFiles() const;
     // Wi-Fi up, the page opened (or why not: uploadNote_).
@@ -695,9 +737,9 @@ private:
     std::string joinNote_;      // why the last SEARCH could not start
     std::string status_;        // what SEARCH is doing (drawn while it waits)
     std::map<std::string, std::uint32_t> fingerprints_; // the entries', by key
-    // KEY BINDINGS, SETTINGS, MULTIPLAYER, CUSTOMIZATION, ADD MODS, CACHE,
-    // HELP
-    static constexpr int kOptionCount = 7;
+    // KEY BINDINGS, SETTINGS, MULTIPLAYER, CUSTOMIZATION, GET MODS, ADD MODS,
+    // CACHE, HELP
+    static constexpr int kOptionCount = 8;
     // HELP's topics: QUICK CHAT, CONTROLS; helpOpen_: one shown; fromHelp_:
     // its Cross went to where it is set up (back comes to HELP again).
     static constexpr int kHelpQuickChat = 0, kHelpControls = 1, kHelpTopics = 2;
@@ -801,6 +843,7 @@ private:
     const CatalogEntry* handleOptions(const Input& in);
     const CatalogEntry* handleHelp(const Input& in);
     const CatalogEntry* handleCache(const Input& in);
+    const CatalogEntry* handleGetMods(const Input& in);
     const CatalogEntry* handleAddMods(const Input& in);
     const CatalogEntry* handleSettings(const Input& in);
     const CatalogEntry* handlePlayer(const Input& in);

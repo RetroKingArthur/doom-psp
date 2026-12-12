@@ -18,9 +18,12 @@ auto Launcher::handleOptions(const Input& in) -> const CatalogEntry*
                   : option_ == 1 ? Screen::Settings
                   : option_ == 2 ? Screen::Player
                   : option_ == 3 ? Screen::Customize
-                  : option_ == 4 ? Screen::AddMods
-                  : option_ == 5 ? Screen::Cache
+                  : option_ == 4 ? Screen::GetMods
+                  : option_ == 5 ? Screen::AddMods
+                  : option_ == 6 ? Screen::Cache
                                  : Screen::Help;
+        if (screen_ == Screen::GetMods)
+            openGetMods();
         if (screen_ == Screen::AddMods)
             openAddMods(in.cancel);
         if (screen_ == Screen::Customize) {

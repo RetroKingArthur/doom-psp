@@ -90,7 +90,13 @@ E9M9) is a level pack, one without is a mod. A pack is offered on the games that
 textures its levels use; a mod made for DOOM II on every game but the shareware one. The list
 shows what is chosen after a game's title (`DOOM II: HELL ON EARTH + SCYTHE + MODS`).
 
-**Adding them without a cable:** OPTIONS > ADD MODS connects the PSP to your Wi-Fi and shows an
+**Getting them on the PSP itself:** OPTIONS > GET MODS fetches level packs and mods from the idgames
+archive, Doom's mods since 1994, over Wi-Fi. BEST lists the best rated ones, each checked: every
+level of theirs loads in this game. SEARCH (Square) looks through the whole archive by title; what
+is marked NOT TESTED may not work, and mods made for GZDoom are refused. Cross shows what a mod is,
+START fetches it and puts it in the `WADS` folder.
+
+**Adding your own without a cable:** OPTIONS > ADD MODS connects the PSP to your Wi-Fi and shows an
 address, such as `http://192.168.1.23`. Open it in the browser of a phone or computer on the same
 network: your `WADS` folder, in the look of the game chosen in the launcher. Drop level packs and
 mods there: WADs, ZIP files (unpacked for you) or whole folders. The page says at once if one cannot

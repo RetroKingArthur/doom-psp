@@ -3,6 +3,7 @@
 
 #include "GuContext.h"
 #include "PspDialogs.h"
+#include "PspTls.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -15,10 +16,12 @@
 #include <pspnet_inet.h>
 #include <pspnet_resolver.h>
 #include <psputility.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 
 namespace psp {
 
@@ -133,7 +136,10 @@ private:
 class TcpSocket final : public platform::StreamSocket
 {
 public:
-    explicit TcpSocket(int socket) : socket_(socket) {}
+    // connecting: not up yet (connect() has begun it).
+    explicit TcpSocket(int socket, bool connecting = false)
+        : socket_(socket), connecting_(connecting)
+    {}
     ~TcpSocket() override
     {
         sceNetInetShutdown(socket_, 1); // (what was sent still arrives)
@@ -144,6 +150,8 @@ public:
 
     int receive(void* data, std::size_t capacity) override
     {
+        if (const int state = up(); state <= 0)
+            return state;
         const int got = static_cast<int>(sceNetInetRecv(socket_, data, capacity, MSG_DONTWAIT));
         if (got > 0)
             return got;
@@ -152,6 +160,8 @@ public:
 
     int send(const void* data, std::size_t size) override
     {
+        if (const int state = up(); state <= 0)
+            return state;
         const int sent = static_cast<int>(sceNetInetSend(socket_, data, size, MSG_DONTWAIT));
         if (sent >= 0)
             return sent;
@@ -159,6 +169,32 @@ public:
     }
 
 private:
+    // 1: up; 0: not yet; -1: it cannot be.
+    int up()
+    {
+        if (!connecting_)
+            return 1;
+        // (The system's sets are of 256 sockets, 32 bytes, all of them
+        // written; the C library's fd_set is of 64.)
+        std::uint32_t ready[8] = {};
+        const auto word = static_cast<std::size_t>(socket_) / 32;
+        const std::uint32_t bit = 1u << (static_cast<unsigned>(socket_) % 32);
+        if (word >= std::size(ready))
+            return -1;
+        ready[word] = bit;
+        SceNetInetTimeval none{};
+        if (sceNetInetSelect(socket_ + 1, nullptr, reinterpret_cast<fd_set*>(ready), nullptr,
+                             &none) <= 0 ||
+            !(ready[word] & bit))
+            return 0;
+        int error = 0;
+        socklen_t length = sizeof(error);
+        if (sceNetInetGetsockopt(socket_, SOL_SOCKET, SO_ERROR, &error, &length) < 0 || error)
+            return -1;
+        connecting_ = false;
+        return 1;
+    }
+
     static bool gone()
     {
         constexpr int kBrokenPipe = 32, kReset = 104, kNotConnected = 107;
@@ -167,6 +203,7 @@ private:
     }
 
     int socket_;
+    bool connecting_;
 };
 
 class TcpListener final : public platform::StreamListener
@@ -541,6 +578,33 @@ std::unique_ptr<platform::StreamListener> PspNetwork::listen(std::uint16_t port)
     }
     sceNetInetSetsockopt(s, SOL_SOCKET, SO_NONBLOCK, &on, sizeof(on));
     return std::make_unique<TcpListener>(s);
+}
+
+std::unique_ptr<platform::StreamSocket> PspNetwork::connect(const std::string& host,
+                                                            std::uint16_t port, bool secure)
+{
+    platform::NetAddress to;
+    if (!inetInit_ || !resolve(host, to))
+        return nullptr;
+    const int s = sceNetInetSocket(AF_INET, SOCK_STREAM, 0);
+    if (!check("stream socket", s))
+        return nullptr;
+    const int on = 1;
+    sceNetInetSetsockopt(s, SOL_SOCKET, SO_NONBLOCK, &on, sizeof(on));
+    const int room = 64 * 1024; // (what arrives while the screen is drawn)
+    sceNetInetSetsockopt(s, SOL_SOCKET, SO_RCVBUF, &room, sizeof(room));
+    sockaddr_in addr{};
+    addr.sin_len = sizeof(addr);
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    std::memcpy(&addr.sin_addr, to.bytes, 4);
+    // (It does not wait: "in progress" is what it says; what else went wrong
+    // shows as it is used.)
+    sceNetInetConnect(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr));
+    auto socket = std::make_unique<TcpSocket>(s, true);
+    if (!secure)
+        return socket;
+    return makeSecure(std::move(socket), host);
 }
 
 bool PspNetwork::resolve(const std::string& host, platform::NetAddress& address)

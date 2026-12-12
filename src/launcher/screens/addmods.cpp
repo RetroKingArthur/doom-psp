@@ -37,11 +37,8 @@ auto Launcher::knownFiles() const -> std::vector<UploadServer::Known>
     return known;
 }
 
-auto Launcher::openAddMods(platform::PadButton cancel) -> void
+auto Launcher::bringUpWifi(platform::PadButton cancel) -> bool
 {
-    screen_ = Screen::AddMods;
-    uploadNote_.clear();
-    stopArmed_ = false;
     status_ = "CONNECTING TO THE NETWORK...";
     showFrame();                  // (shown at once: the network's modules take a while to load)
     std::uint32_t previous = ~0u; // (the button that started it is still down)
@@ -56,11 +53,20 @@ auto Launcher::openAddMods(platform::PadButton cancel) -> void
         previous = buttons;
         return (pressed & static_cast<std::uint32_t>(cancel)) == 0;
     };
+    const bool up = platform::network() && I_WifiConnect(progress);
+    status_.clear();
+    return up;
+}
+
+auto Launcher::openAddMods(platform::PadButton cancel) -> void
+{
+    screen_ = Screen::AddMods;
+    uploadNote_.clear();
+    stopArmed_ = false;
     platform::Network* network = platform::network();
     platform::NetAddress own;
-    if (!network || !I_WifiConnect(progress) || !network->localAddress(own)) {
+    if (!bringUpWifi(cancel) || !network->localAddress(own)) {
         uploadNote_ = "NO WI-FI CONNECTION";
-        status_.clear();
         return;
     }
     // (The web's own port, so that the address is all there is to type; else
@@ -71,7 +77,6 @@ auto Launcher::openAddMods(platform::PadButton cancel) -> void
         listener = network->listen(port = 8080);
     if (!listener) {
         uploadNote_ = "THE PAGE COULD NOT BE OPENED";
-        status_.clear();
         network->disconnect();
         return;
     }
@@ -82,7 +87,6 @@ auto Launcher::openAddMods(platform::PadButton cancel) -> void
     const std::string iwad = lookOf(entry().iwad).ok ? entry().iwad : fallback_;
     upload_ = std::make_unique<UploadServer>(std::move(listener), uploadHost_, knownFiles(),
                                              [iwad]() { return UploadArt(iwad); });
-    status_.clear();
     I_Printf("launcher: ADD MODS at http://%s\n", uploadHost_.c_str());
 }
 

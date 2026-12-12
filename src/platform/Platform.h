@@ -617,6 +617,15 @@ public:
     // Connections taken on `port` (the internet connection up). Null: the
     // port is taken, or no such thing here.
     virtual std::unique_ptr<StreamListener> listen(std::uint16_t /*port*/) { return nullptr; }
+    // A connection to `host` (a name), brought up as it is used: receive and
+    // send say 0 until it is, -1 if it cannot be. secure: encrypted (TLS),
+    // and only with who is proved to be `host`. Null: no such host, or no
+    // such thing here.
+    virtual std::unique_ptr<StreamSocket> connect(const std::string& /*host*/,
+                                                  std::uint16_t /*port*/, bool /*secure*/)
+    {
+        return nullptr;
+    }
     // A host name or a dotted IPv4 address; the port is left as it is.
     virtual bool resolve(const std::string& host, NetAddress& address) = 0;
     // This device's own address on the network (for the host to tell the
