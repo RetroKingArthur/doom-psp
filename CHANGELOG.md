@@ -193,5 +193,6 @@ Each section is a pull request; its lines are its commits.
 
 ## Add mods over Wi-Fi
 
-- OPTIONS: ADD MODS: level packs and mods sent to the PSP from a browser on the same Wi-Fi, no cable: WADs, ZIPs (unpacked by the browser) or folders, each checked first (made for GZDoom: said at once); also deletes them. Only the WADS folder, never the games themselves, and only while the screen is open
+- OPTIONS: ADD MODS: level packs and mods sent to the PSP from a browser on the same Wi-Fi, no cable: WADs, ZIPs (unpacked by the browser) or folders, each checked first (made for GZDoom: said at once). Only the WADS folder, never the games themselves, and only while the screen is open
+- Its page is a file manager for the WADS folder (folders, rename, move, download, delete) in the look of your own game, its graphics read from your WAD
 - The launcher looks at its files again after it, without a restart, and says what is new

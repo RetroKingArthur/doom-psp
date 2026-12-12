@@ -6,6 +6,7 @@
 // again if anything changed (startup.cpp).
 //
 #include "launcher/launcher_class.h"
+#include "launcher/upload/art.h"
 
 namespace engine::launcher {
 
@@ -77,7 +78,10 @@ auto Launcher::openAddMods(platform::PadButton cancel) -> void
     uploadHost_ = std::to_string(own.bytes[0]) + "." + std::to_string(own.bytes[1]) + "." +
                   std::to_string(own.bytes[2]) + "." + std::to_string(own.bytes[3]) +
                   (port == 80 ? "" : ":" + std::to_string(port));
-    upload_ = std::make_unique<UploadServer>(std::move(listener), uploadHost_, knownFiles());
+    // (Its graphics: the game's chosen in the list, if it has any.)
+    const std::string iwad = lookOf(entry().iwad).ok ? entry().iwad : fallback_;
+    upload_ = std::make_unique<UploadServer>(std::move(listener), uploadHost_, knownFiles(),
+                                             [iwad]() { return UploadArt(iwad); });
     status_.clear();
     I_Printf("launcher: ADD MODS at http://%s\n", uploadHost_.c_str());
 }

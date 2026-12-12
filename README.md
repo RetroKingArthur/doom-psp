@@ -92,11 +92,12 @@ shows what is chosen after a game's title (`DOOM II: HELL ON EARTH + SCYTHE + MO
 
 **Adding them without a cable:** OPTIONS > ADD MODS connects the PSP to your Wi-Fi and shows an
 address, such as `http://192.168.1.23`. Open it in the browser of a phone or computer on the same
-network, and drop level packs and mods there: WADs, ZIP files (unpacked for you) or whole folders.
-The page says at once if one cannot run on the PSP (made for GZDoom), and can delete what you no
-longer want. Press Circle on the PSP when you are done: the new ones are in MAPS and MODS. The page
-has no password, reaches only the game's `WADS` folder, never replaces or deletes your games, and is
-there only while that screen is open.
+network: your `WADS` folder, in the look of the game chosen in the launcher. Drop level packs and
+mods there: WADs, ZIP files (unpacked for you) or whole folders. The page says at once if one cannot
+run on the PSP (made for GZDoom). It also makes folders, and renames, moves (drag), downloads and
+deletes what is there. Press Circle on the PSP when you are done: the new ones are in MAPS and MODS.
+The page has no password, reaches only the `WADS` folder, leaves your games as they are, and is there
+only while that screen is open.
 
 A mod's author can say what it is in a `doompsp.txt` in its folder (each line optional):
 

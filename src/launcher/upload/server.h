@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // ADD MODS' web server: a page (page.h) for a browser on the same Wi-Fi,
-// and what it asks for: the games and mods in the data directory (WADS/),
-// files put there, mods deleted.
+// and what it asks for: the data directory (WADS/) as a file manager's.
 //
-//   GET  /                    the page
-//   GET  /api/list            what is there (JSON)
-//   POST /api/put?path=A/B    the request's body, as that file
-//   POST /api/delete?path=A   a mod's folder or file
+//   GET  /                      the page
+//   GET  /api/art               its graphics (art.h)
+//   GET  /api/list              everything there (JSON)
+//   GET  /api/get?path=A/B      a file
+//   POST /api/put?path=A/B      the request's body, as that file
+//   POST /api/mkdir?path=A      a folder
+//   POST /api/move?path=A&to=B  a new name, or another folder
+//   POST /api/delete?path=A     a file, or a folder with all in it
 //
 // It has no password, so it is kept small: only while its screen is open;
-// only the data directory, and only the kinds of file the game reads; the
-// games (IWADs) neither replaced nor deleted. Other websites open in that
+// only the data directory, and only the kinds of file the game reads put
+// there; the games (IWADs) left as they are: not replaced, moved, deleted
+// nor sent. Other websites open in that
 // browser cannot use it: a request must name this console as its host, and
 // a change must carry a header such a site may not send.
 //
@@ -24,6 +28,7 @@
 #include "platform/Platform.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <set>
 #include <string>
@@ -53,7 +58,7 @@ public:
     // `host`: the address the page is at, as a browser names it
     // ("192.168.1.5", "192.168.1.5:8080").
     UploadServer(std::unique_ptr<platform::StreamListener> listener, std::string host,
-                 std::vector<Known> known);
+                 std::vector<Known> known, std::function<std::string()> art = {});
     ~UploadServer();
     UploadServer(const UploadServer&) = delete;
     UploadServer& operator=(const UploadServer&) = delete;
@@ -79,6 +84,10 @@ private:
     void request(Connection& c);
     std::string listing() const;
     void listFolder(const std::string& folder, int depth, std::string& out) const;
+    void beginGet(Connection& c, const std::string& path);
+    void makeFolder(Connection& c, const std::string& path);
+    void move(Connection& c, const std::string& from, const std::string& to);
+    static bool isFolder(const std::string& path);
     void beginPut(Connection& c, const std::string& path, std::int64_t length);
     bool takeBody(Connection& c, const char* data, std::size_t size);
     void endPut(Connection& c);
@@ -91,6 +100,8 @@ private:
     std::unique_ptr<platform::StreamListener> listener_;
     std::string host_;
     std::vector<Known> known_;
+    std::function<std::string()> makeArt_; // (made once, as first asked for)
+    std::string art_;
     std::vector<std::unique_ptr<Connection>> connections_;
     Connection* receiving_ = nullptr; // whose file arrives (one at a time)
     std::vector<char> buffer_;        // received, not written yet

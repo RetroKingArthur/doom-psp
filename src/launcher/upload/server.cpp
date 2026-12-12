@@ -122,24 +122,6 @@ std::string quoted(const std::string& text)
     return out + "\"";
 }
 
-// A file that makes its folder a mod.
-bool isMod(const std::string& name)
-{
-    return endsWith(name, ".wad") || endsWith(name, ".deh") || endsWith(name, ".bex");
-}
-
-std::int64_t sizeOf(const std::string& folder, int depth)
-{
-    std::int64_t total = 0;
-    for (const auto& e : platform::fileSystem().listWithSizes(folder)) {
-        if (e.name.back() != '/')
-            total += std::max<std::int64_t>(e.size, 0);
-        else if (depth < kDeepest)
-            total += sizeOf(folder + e.name, depth + 1);
-    }
-    return total;
-}
-
 } // namespace
 
 bool UploadPathOk(const std::string& path)
@@ -194,16 +176,16 @@ struct UploadServer::Connection
     std::size_t pageSize = 0;
     std::uint64_t heard = 0; // when anything last moved
     bool unread = false;     // part of the request was not taken
-    // A file arriving.
+    // A file arriving, or (answering) going out.
     std::unique_ptr<platform::File> file;
     std::string path; // where it goes
     std::int64_t length = 0, got = 0;
 };
 
 UploadServer::UploadServer(std::unique_ptr<platform::StreamListener> listener, std::string host,
-                           std::vector<Known> known)
+                           std::vector<Known> known, std::function<std::string()> art)
     : listener_(std::move(listener)), host_(std::move(host)), known_(std::move(known)),
-      buffer_(kBuffer)
+      makeArt_(std::move(art)), buffer_(kBuffer)
 {
     sweepParts(root(), 0);
 }
@@ -291,8 +273,21 @@ bool UploadServer::step(Connection& c)
             c.page += n;
             c.pageSize -= static_cast<std::size_t>(n);
         }
-        if (c.sent == c.out.size() && c.pageSize == 0)
-            c.state = c.unread ? State::Linger : State::Done;
+        if (c.sent == c.out.size() && c.pageSize == 0) {
+            if (c.file && c.got < c.length) {
+                // (The file's next piece.)
+                c.out.resize(
+                    static_cast<std::size_t>(std::min<std::int64_t>(c.length - c.got, 16 * 1024)));
+                c.sent = 0;
+                const std::size_t read = c.file->read(&c.out[0], c.out.size());
+                c.got += static_cast<std::int64_t>(read);
+                if (read != c.out.size())
+                    c.state = State::Done; // (cut short: the browser sees it)
+            } else {
+                c.file.reset();
+                c.state = c.unread ? State::Linger : State::Done;
+            }
+        }
         return n > 0;
     }
     char block[8192];
@@ -381,6 +376,12 @@ void UploadServer::request(Connection& c)
             answer(c, 200, "text/html", "");
         } else if (target == "/api/list") {
             answer(c, 200, "application/json", listing());
+        } else if (target == "/api/art") {
+            if (art_.empty())
+                art_ = makeArt_ ? makeArt_() : "{}";
+            answer(c, 200, "application/json", art_);
+        } else if (target == "/api/get") {
+            beginGet(c, queryValue(query, "path"));
         } else {
             answer(c, 404, "text/plain", "NOT HERE");
         }
@@ -394,6 +395,14 @@ void UploadServer::request(Connection& c)
     const std::string path = queryValue(query, "path");
     if (target == "/api/delete") {
         remove(c, path);
+        return;
+    }
+    if (target == "/api/mkdir") {
+        makeFolder(c, path);
+        return;
+    }
+    if (target == "/api/move") {
+        move(c, path, queryValue(query, "to"));
         return;
     }
     if (target != "/api/put") {
@@ -430,46 +439,150 @@ std::string UploadServer::listing() const
            ",\"items\":[" + items + "]}";
 }
 
-// What is in a folder, each mod by itself: a folder of mods in folders of
-// their own (MODS/SCYTHE, MODS/AV) is no mod, and deleting one must not take
-// the others.
+// Everything in a folder, each with its path (p) and size (s; folders none);
+// what the catalogue says it is (t, k): a game's WAD by itself, a pack or a
+// mod by its folder; new since the page was opened (n); not to be touched
+// (x: a game, or a folder with one).
 void UploadServer::listFolder(const std::string& folder, int depth, std::string& out) const
 {
-    auto& files = platform::fileSystem();
-    for (const auto& e : files.listWithSizes(root() + folder)) {
+    for (const auto& e : platform::fileSystem().listWithSizes(root() + folder)) {
         const bool isFolder = e.name.back() == '/';
-        const std::string name = folder + (isFolder ? e.name.substr(0, e.name.size() - 1) : e.name);
-        if (e.name[0] == '.' || (!isFolder && !isMod(e.name)))
+        const std::string name = isFolder ? e.name.substr(0, e.name.size() - 1) : e.name;
+        if (name.empty() || name[0] == '.' || endsWith(name, kPartSuffix))
             continue;
-        if (isFolder && !kept(name)) {
-            const std::vector<std::string> inside = files.list(root() + folder + e.name);
-            if (std::none_of(inside.begin(), inside.end(), isMod)) {
-                if (depth < kDeepest)
-                    listFolder(folder + e.name, depth + 1, out);
+        const std::string path = folder + name;
+        const std::string own = lower(path);
+        std::string title, kind;
+        int more = 0;
+        for (const Known& k : known_) {
+            std::string at = lower(k.path);
+            if (!k.keep && at.rfind('/') != std::string::npos)
+                at.resize(at.rfind('/'));
+            if (at != own || k.title == title)
                 continue;
+            if (title.empty()) {
+                title = k.title;
+                kind = k.kind;
+            } else {
+                ++more;
             }
         }
-        // What it is: the catalogue's titles for what it holds.
-        std::string title, kind;
-        const std::string own = lower(name);
-        for (const Known& k : known_) {
-            const std::string path = lower(k.path);
-            if (path != own && path.compare(0, own.size() + 1, own + "/") != 0)
-                continue;
-            if (title.find(k.title) == std::string::npos)
-                title += (title.empty() ? "" : ", ") + k.title;
-            if (kind.empty() || k.kind == "game")
-                kind = k.kind;
-        }
-        out += out.empty() ? "" : ",";
-        out += "{\"name\":" + quoted(name) + ",\"folder\":" + (isFolder ? "true" : "false") +
-               ",\"size\":" +
-               std::to_string(isFolder ? sizeOf(root() + folder + e.name, depth + 1)
-                                       : std::max<std::int64_t>(e.size, 0)) +
-               ",\"title\":" + quoted(title) + ",\"kind\":" + quoted(kind) +
-               ",\"new\":" + (arrived_.count(own) ? "true" : "false") +
-               ",\"keep\":" + (kept(name) ? "true" : "false") + "}";
+        if (more)
+            title += " + " + std::to_string(more) + " MORE";
+        out += (out.empty() ? "{\"p\":" : ",{\"p\":") + quoted(path);
+        if (!isFolder)
+            out += ",\"s\":" + std::to_string(std::max<std::int64_t>(e.size, 0));
+        if (!title.empty())
+            out += ",\"t\":" + quoted(title) + ",\"k\":" + quoted(kind);
+        if (arrived_.count(own))
+            out += ",\"n\":1";
+        if (kept(path))
+            out += ",\"x\":1";
+        out += "}";
+        if (isFolder && depth < kDeepest)
+            listFolder(path + "/", depth + 1, out);
     }
+}
+
+bool UploadServer::isFolder(const std::string& path)
+{
+    // (A folder is told from a file by its name in its folder's listing.)
+    const std::size_t slash = path.rfind('/');
+    const std::string folder = slash == std::string::npos ? "" : path.substr(0, slash + 1);
+    const std::string name = path.substr(folder.size()) + "/";
+    const std::vector<std::string> there = platform::fileSystem().list(root() + folder);
+    return std::any_of(there.begin(), there.end(), [&name](const std::string& n) {
+        return strcasecmp(n.c_str(), name.c_str()) == 0;
+    });
+}
+
+void UploadServer::beginGet(Connection& c, const std::string& path)
+{
+    if (!UploadPathOk(path) || isFolder(path)) {
+        answer(c, 404, "text/plain", "NOT HERE");
+        return;
+    }
+    if (kept(path)) {
+        answer(c, 409, "text/plain", "THAT IS ONE OF YOUR GAMES: IT STAYS HERE");
+        return;
+    }
+    const std::int64_t size = platform::fileSystem().fileSize(root() + path);
+    c.file = platform::fileSystem().open(root() + path, platform::File::Mode::Read);
+    if (!c.file || size < 0) {
+        c.file.reset();
+        answer(c, 404, "text/plain", "NOT HERE");
+        return;
+    }
+    char head[400];
+    std::snprintf(head, sizeof(head),
+                  "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
+                  "Content-Length: %lld\r\nContent-Disposition: attachment; "
+                  "filename=\"%s\"\r\nCache-Control: no-store\r\n"
+                  "X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+                  static_cast<long long>(size), path.substr(path.rfind('/') + 1).c_str());
+    c.out = head;
+    c.sent = 0;
+    c.length = size;
+    c.got = 0;
+    c.state = Connection::State::Answer;
+}
+
+void UploadServer::makeFolder(Connection& c, const std::string& path)
+{
+    auto& files = platform::fileSystem();
+    if (!UploadPathOk(path + "/x.wad")) { // (files fit in it)
+        answer(c, 400, "text/plain", "NOT A NAME FOR A FOLDER HERE");
+    } else if (files.exists(root() + path)) {
+        answer(c, 409, "text/plain", "THAT NAME IS TAKEN");
+    } else if (!files.makeDirectory(root() + path + "/")) {
+        answer(c, 507, "text/plain", "THE MEMORY STICK DID NOT TAKE IT");
+    } else {
+        answer(c, 200, "text/plain", "OK");
+    }
+}
+
+void UploadServer::move(Connection& c, const std::string& from, const std::string& to)
+{
+    auto& files = platform::fileSystem();
+    if (!UploadPathOk(from) || !files.exists(root() + from)) {
+        answer(c, 404, "text/plain", "NOT HERE");
+        return;
+    }
+    const bool folder = isFolder(from);
+    // (A file stays the kind it is: no WAD made of what is none, nor hidden.)
+    const auto kindOf = [](const std::string& path) {
+        const std::size_t dot = path.rfind('.');
+        return dot == std::string::npos || path.find('/', dot) != std::string::npos
+                   ? std::string()
+                   : lower(path.substr(dot));
+    };
+    if (!UploadPathOk(folder ? to + "/x.wad" : to) || (!folder && kindOf(from) != kindOf(to)) ||
+        lower(to).compare(0, from.size() + 1, lower(from) + "/") == 0) {
+        answer(c, 400, "text/plain", "IT CANNOT GO THERE");
+        return;
+    }
+    if (kept(from) || receiving_) {
+        answer(c, 409, "text/plain",
+               receiving_ ? "A FILE IS ARRIVING" : "THAT IS ONE OF YOUR GAMES: IT STAYS THERE");
+        return;
+    }
+    const std::size_t slash = to.rfind('/');
+    if (slash != std::string::npos && !isFolder(to.substr(0, slash))) {
+        answer(c, 404, "text/plain", "NO SUCH FOLDER");
+        return;
+    }
+    if (lower(from) != lower(to) && files.exists(root() + to)) {
+        answer(c, 409, "text/plain", "THAT NAME IS TAKEN");
+        return;
+    }
+    if (!files.rename(root() + from, root() + to) || !files.exists(root() + to)) {
+        I_Printf("upload: %s could not be moved to %s\n", from.c_str(), to.c_str());
+        answer(c, 507, "text/plain", "THE MEMORY STICK COULD NOT MOVE IT");
+        return;
+    }
+    changed_ = true;
+    I_Printf("upload: %s is %s now\n", from.c_str(), to.c_str());
+    answer(c, 200, "text/plain", "OK");
 }
 
 void UploadServer::beginPut(Connection& c, const std::string& path, std::int64_t length)
@@ -588,15 +701,8 @@ void UploadServer::remove(Connection& c, const std::string& path)
                receiving_ ? "A FILE IS ARRIVING" : "THAT IS ONE OF YOUR GAMES: NOT DELETED");
         return;
     }
-    // (A folder is told from a file by its name in its folder's listing.)
-    const std::size_t slash = path.rfind('/');
-    const std::string folder = slash == std::string::npos ? "" : path.substr(0, slash + 1);
-    const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
-    bool isFolder = false;
-    for (const std::string& there : files.list(root() + folder))
-        isFolder = isFolder || strcasecmp(there.c_str(), (name + "/").c_str()) == 0;
     changed_ = true;
-    if (!removeTree(root() + path + (isFolder ? "/" : ""), 0)) {
+    if (!removeTree(root() + path + (isFolder(path) ? "/" : ""), 0)) {
         answer(c, 507, "text/plain", "NOT ALL OF IT COULD BE DELETED");
         return;
     }
