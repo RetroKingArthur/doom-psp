@@ -707,6 +707,13 @@ public:
     }
     virtual void stopAnimation() {}
 
+    // true: work under way between two screens the player acts on (a game
+    // or a level loading, the launcher starting): the console does not
+    // sleep meanwhile (the PSP: put to sleep, it does once this is false).
+    // false again when the player can act. Set as it changes, any number
+    // of times (not counted).
+    virtual void keepAwake(bool /*awake*/) {}
+
     // Debug log sink. A backend may hold messages in memory (a log file on
     // flash memory is not written line by line during play)...
     virtual void log(const char* message) = 0;

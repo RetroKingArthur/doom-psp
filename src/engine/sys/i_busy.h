@@ -34,6 +34,8 @@ enum class BusyLook
 void I_BusyBegin(BusyLook look = BusyLook::Delayed);
 void I_BusyTick();
 void I_BusyEnd();
+// Whether something slow is under way (between Begin and End).
+bool I_BusyActive();
 // A melt (BusyLook::Melt) seen through. Drawn by ticks: nothing.
 void I_BusyWaitMelt();
 // The game is being left, whatever was under way: a melt seen through, then

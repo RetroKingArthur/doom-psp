@@ -20,6 +20,9 @@ void run(int argc, char** argv, NextArguments next)
     installation.checkFiles();
 
     for (;;) {
+        // From here to the launcher's screens, or a game's first frame,
+        // the console does not sleep (launcher, d_main).
+        platform::system().keepAwake(true);
         engine::D_PlayGame(engine::L_Choose(installation));
         if (next && !next(argc, argv))
             platform::system().exit();

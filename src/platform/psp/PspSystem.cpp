@@ -264,6 +264,20 @@ void PspSystem::stopAnimation()
     animationThread_ = -1;
 }
 
+void PspSystem::keepAwake(bool awake)
+{
+    // Asleep in the middle of a load (the Memory Stick read, the loading
+    // screen drawn), the console did not wake: it hung, the screen in
+    // stripes. A sleep asked for meanwhile happens once this is false.
+    if (awake == keptAwake_)
+        return;
+    keptAwake_ = awake;
+    if (awake)
+        scePowerLock(0);
+    else
+        scePowerUnlock(0);
+}
+
 void PspSystem::exit()
 {
     finishBackground(); // (a file half written: finished first; the wheel turning)
