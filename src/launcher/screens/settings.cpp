@@ -221,27 +221,21 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
         static const char* const kOptions[kOptionCount] = {
             "KEY BINDINGS", "SETTINGS", "MULTIPLAYER", "CUSTOMIZATION",
-            "GET MODS",     "ADD MODS", "CACHE",       "HELP"};
+            "GET MODS",     "CACHE",    "HELP"};
         for (int i = 0; i < kOptionCount; ++i) {
             const int y = kListTop + i * kRowHeight;
             if (i == option_)
                 drawText(look, 18, y, ">", look.white);
             drawText(look, 28, y, kOptions[i], i == option_ ? look.white : nullptr);
         }
-        // (What the two are: not said by their names.)
-        const std::string note = option_ == 4   ? "FROM THE INTERNET: THE IDGAMES ARCHIVE"
-                                 : option_ == 5 ? "FROM YOUR COMPUTER OR PHONE, OVER WI-FI"
-                                                : "";
+        // (What it is: not all said by its name.)
+        const std::string note = option_ == 4 ? "FROM THE INTERNET, YOUR COMPUTER OR PHONE" : "";
         drawFooter(look,
                    {note, Tone::Grey, {{V_ConfirmButton(), "OPEN"}, {V_BackButton(), "BACK"}}});
         return;
     }
     if (screen_ == Screen::GetMods) {
         drawGetMods(look);
-        return;
-    }
-    if (screen_ == Screen::AddMods) {
-        drawAddMods(look);
         return;
     }
     if (screen_ == Screen::Settings) {

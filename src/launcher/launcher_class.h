@@ -79,7 +79,6 @@ class Launcher
         BotEdit,     // OPTIONS: CUSTOMIZATION: a bot made or changed
         Help,        // OPTIONS: HELP (its topics, or one of them)
         GetMods,     // OPTIONS: GET MODS (from the idgames archive)
-        AddMods,     // OPTIONS: ADD MODS (from a browser, over Wi-Fi)
         Cache,       // OPTIONS: CACHE (its size, its limit, every game's)
     };
     // GAME DETAILS' rows choosing how PLAY starts the game.
@@ -624,6 +623,7 @@ private:
         kGetBest,
         kGetSearch,
         kGetMine,
+        kGetAdd,
         kGetTabs
     };
     // A level pack or mod in WADS/.
@@ -709,6 +709,7 @@ private:
     const std::vector<ArchiveMod>& getModsList() const;
     int getModsCount() const;
     void listMyMods();
+    void listModsHere(); // (getMods_.here)
     // A pack or mod of WADS/ (its folder's name, or its path), turned on for
     // a game it goes on (the one chosen in the list, if it does), and that
     // game about to start; null: it goes on none here.
@@ -796,11 +797,12 @@ private:
     void getModsNote(const Look& look, Footer& footer);
     void drawGetMods(const Look& look);
 
-    // --- OPTIONS: ADD MODS (screens/addmods, upload/server) -----------------
+    // --- GET MODS: ADD MODS, its last tab (screens/addmods, upload/server) --
     std::vector<UploadServer::Known> knownFiles() const;
     // Wi-Fi up, the page opened (or why not: uploadNote_).
-    void openAddMods(platform::PadButton cancel);
-    // The page closed, Wi-Fi down.
+    void openUpload(platform::PadButton cancel);
+    // The page closed (the Wi-Fi stays: GET MODS' other tabs use it); what
+    // came is looked at.
     void closeUpload();
     void drawAddMods(const Look& look);
     std::unique_ptr<UploadServer> upload_; // the page's, while it is open
@@ -894,9 +896,9 @@ private:
     std::string joinNote_;      // why the last SEARCH could not start
     std::string status_;        // what SEARCH is doing (drawn while it waits)
     std::map<std::string, std::uint32_t> fingerprints_; // the entries', by key
-    // KEY BINDINGS, SETTINGS, MULTIPLAYER, CUSTOMIZATION, GET MODS, ADD MODS,
-    // CACHE, HELP
-    static constexpr int kOptionCount = 8;
+    // KEY BINDINGS, SETTINGS, MULTIPLAYER, CUSTOMIZATION, GET MODS, CACHE,
+    // HELP
+    static constexpr int kOptionCount = 7;
     // HELP's topics: QUICK CHAT, CONTROLS; helpOpen_: one shown; fromHelp_:
     // its Cross went to where it is set up (back comes to HELP again).
     static constexpr int kHelpQuickChat = 0, kHelpControls = 1, kHelpTopics = 2;
@@ -1004,7 +1006,9 @@ private:
     void handleLines(const Input& in);
     void handleModFilter(const Input& in);
     const CatalogEntry* handleMyMods(const Input& in);
-    const CatalogEntry* handleAddMods(const Input& in);
+    // ADD MODS' buttons, and the server's turn; false: not its own (another
+    // tab, BACK).
+    bool handleAddMods(const Input& in);
     const CatalogEntry* handleSettings(const Input& in);
     const CatalogEntry* handlePlayer(const Input& in);
     const CatalogEntry* handleCustomize(const Input& in);

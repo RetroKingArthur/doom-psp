@@ -484,7 +484,7 @@ addEventListener("beforeunload",e=>{if(busy)e.preventDefault()});
 function gone(yes){
   if(yes===stopped)return;
   stopped=yes;
-  if(yes){face("dead");say("Your PSP does not answer. Open OPTIONS, ADD MODS there again.","red",0)}else{face("face");say("Connected again.","gold")}
+  if(yes){face("dead");say("Your PSP does not answer. Press START in GET MODS, ADD MODS there again.","red",0)}else{face("face");say("Connected again.","gold")}
   buttons()}
 (async()=>{
   await dress();

@@ -278,9 +278,6 @@ auto Launcher::run() -> const CatalogEntry&
         case Screen::GetMods:
             chosen = handleGetMods(in);
             break;
-        case Screen::AddMods:
-            chosen = handleAddMods(in);
-            break;
         case Screen::Settings:
             chosen = handleSettings(in);
             break;

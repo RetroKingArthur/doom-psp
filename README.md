@@ -102,14 +102,15 @@ reviews and the authors' texts are kept on the Memory Stick once seen (`PICTURES
 beside the settings), for when there is no Wi-Fi. If something of a mod is lost, Square on its page
 fetches it again.
 
-**Adding your own without a cable:** OPTIONS > ADD MODS connects the PSP to your Wi-Fi and shows an
-address, such as `http://192.168.1.23`. Open it in the browser of a phone or computer on the same
-network: your `WADS` folder, in the look of the game chosen in the launcher. Drop level packs and
-mods there: WADs, ZIP files (unpacked for you) or whole folders. The page says at once if one cannot
-run on the PSP (made for GZDoom). It also makes folders, and renames, moves (drag), downloads and
-deletes what is there. Press Circle on the PSP when you are done: the new ones are in MAPS and MODS.
-The page has no password, reaches only the `WADS` folder, leaves your games as they are, and is there
-only while that screen is open.
+**Adding your own without a cable:** OPTIONS > GET MODS > ADD MODS: START opens a page on the PSP,
+over your Wi-Fi, and shows its address, such as `http://192.168.1.23`. Open it in the browser of a
+phone or computer on the same network: your `WADS` folder, in the look of the game chosen in the
+launcher. Drop level packs and mods there: WADs, ZIP files (unpacked for you) or whole folders. The
+page says at once if one cannot run on the PSP (made for GZDoom). It also makes folders, and
+renames, moves (drag), downloads and deletes what is there. Press Circle on the PSP when you are
+done: the new ones are in MY MODS, and in the games' MAPS and MODS. The page has no password,
+reaches only the `WADS` folder, leaves your games as they are, and is there only while its address
+is on the screen.
 
 A mod's author can say what it is in a `doompsp.txt` in its folder (each line optional):
 

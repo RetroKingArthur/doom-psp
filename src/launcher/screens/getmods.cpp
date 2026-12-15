@@ -3,7 +3,7 @@
 // The launcher: OPTIONS: GET MODS: level packs and mods from the idgames
 // archive (getmods/archive), fetched by the console itself: BEST, those
 // checked to play here; SEARCH, the whole archive; MY MODS, those here
-// already (to play or delete one). Cross: one's page, with its picture;
+// already (to play or delete one); ADD MODS (screens/addmods). Cross: one's page, with its picture;
 // Start: fetched (HTTPS), unpacked into WADS/ (getmods/zip_install), and in
 // the games' MAPS and MODS at once (the launcher looks at its files again:
 // refreshCatalog). All of that goes on while the player looks around
@@ -21,11 +21,20 @@ auto Launcher::openGetMods() -> void
     getMods_.note.clear();
     getMods_.page = false;
     getMods_.stopArmed = false;
+    uploadNote_.clear();
     RemoveUnfinishedDownload();
     getMods_.worker.open();
     // (For the pictures; meanwhile the list is there. Nothing is said if it
     // does not connect: START and SEARCH ask for it then.)
     I_WifiPrepare();
+    listModsHere();
+    listMyMods();
+    getMods_.filtering = false;
+    filterMods();
+}
+
+auto Launcher::listModsHere() -> void
+{
     // What is here already, by its folder's name: in WADS/, or in a folder
     // of mods there. (A folder whose WADs are gone: to be had again.)
     getMods_.here.clear();
@@ -47,9 +56,6 @@ auto Launcher::openGetMods() -> void
             if (in.back() == '/')
                 look(top + in, files.list(data + top + in));
     }
-    listMyMods();
-    getMods_.filtering = false;
-    filterMods();
 }
 
 auto Launcher::modFilter() -> ModFilter
@@ -409,6 +415,7 @@ auto Launcher::getMod(const ArchiveMod& mod, platform::PadButton cancel) -> void
 
 auto Launcher::closeGetMods() -> void
 {
+    closeUpload();
     getMods_.worker.close();
     getMods_.fetching = nullptr;
     getMods_.queue.clear();
@@ -1081,7 +1088,11 @@ auto Launcher::drawGetMods(const Look& look) -> void
         const std::string heading = "GET MODS";
         if (!getMods_.page) { // (MY MODS' page)
             drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
-            drawTabBar(look, {"BEST", "SEARCH", "MY MODS"}, getMods_.tab);
+            drawTabBar(look, {"BEST", "SEARCH", "MY MODS", "ADD MODS"}, getMods_.tab);
+        }
+        if (getMods_.tab == kGetAdd) {
+            drawAddMods(look);
+            return;
         }
         if (getMods_.tab == kGetMine) {
             drawMyMods(look);
@@ -1324,6 +1335,8 @@ auto Launcher::handleGetMods(const Input& in) -> const CatalogEntry*
         handleModFilter(in);
         return nullptr;
     }
+    if (g.tab == kGetAdd && handleAddMods(in))
+        return nullptr;
     const std::vector<ArchiveMod>& list = getModsList();
     const int count = getModsCount();
     int& at = g.row[g.tab];
@@ -1356,6 +1369,7 @@ auto Launcher::handleGetMods(const Input& in) -> const CatalogEntry*
         g.tab = (g.tab + tabTurn) % kGetTabs;
     if (at != before || g.tab != tabBefore) {
         g.note.clear();
+        uploadNote_.clear();
         g.armed = -1;
         g.stopArmed = g.leaveArmed = false;
         return nullptr;
@@ -1377,6 +1391,8 @@ auto Launcher::handleGetMods(const Input& in) -> const CatalogEntry*
         g.stopArmed = g.leaveArmed = false;
     if (g.tab == kGetMine)
         return handleMyMods(in);
+    if (g.tab == kGetAdd)
+        return nullptr;
     if (in.down(platform::PadButton::West) && !g.page && g.tab == kGetBest) {
         g.filtering = true;
         g.filterRow = 0;

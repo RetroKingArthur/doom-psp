@@ -209,7 +209,7 @@ auto Launcher::drawMods(const Look& look, const CatalogEntry& e) -> void
                  nullptr);
         drawText(look, 28, kListTop + kRowHeight * 4,
                  "NEW LEVELS ARE IN MAPS. FOR MORE OF BOTH:", nullptr);
-        drawText(look, 28, kListTop + kRowHeight * 5, "OPTIONS, GET MODS OR ADD MODS", nullptr);
+        drawText(look, 28, kListTop + kRowHeight * 5, "OPTIONS, GET MODS", nullptr);
     } else {
         modRow_ = std::clamp(modRow_, 0, static_cast<int>(rows.size()) - 1);
         drawNames(look, static_cast<int>(rows.size()), modRow_, [&](int i) {
