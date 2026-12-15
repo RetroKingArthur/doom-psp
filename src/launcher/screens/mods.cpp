@@ -116,26 +116,19 @@ auto Launcher::drawMaps(const Look& look, const CatalogEntry& e) -> void
                  nullptr);
     } else {
         mapRow_ = std::clamp(mapRow_, 0, static_cast<int>(rows.size()) - 1);
-        const int visible = (kFooterTop - kListTop) / kRowHeight;
-        const int top = std::clamp(mapRow_ - visible + 1, 0,
-                                   std::max(0, static_cast<int>(rows.size()) - visible));
-        for (int i = top; i < static_cast<int>(rows.size()) && i < top + visible; ++i) {
+        drawNames(look, static_cast<int>(rows.size()), mapRow_, [&](int i) {
             const CatalogMaps* m = rows[static_cast<std::size_t>(i)];
-            const int y = kListTop + (i - top) * kRowHeight;
-            const bool selected = i == mapRow_;
-            const bool playable = !m || !m->needs;
-            const bool chosen = m ? e.levelPack.key == m->key : e.levelPack.key.empty();
-            if (selected)
-                drawText(look, 18, y, ">", look.white);
-            const std::string value = chosen ? "ON" : "";
-            const int valueX = SCREENWIDTH - 12 - textWidth(look, value);
-            drawText(look, 28, y, fit(look, m ? m->title : "NONE: ITS OWN LEVELS", valueX - 8 - 28),
-                     !playable  ? look.grey
-                     : selected ? look.white
-                                : nullptr);
-            drawText(look, valueX, y, value, look.gold);
-        }
+            NameRow r;
+            r.title = m ? m->title : "ITS OWN LEVELS";
+            r.greyed = m && m->needs;
+            r.value = (m ? e.levelPack.key == m->key : e.levelPack.key.empty()) ? "ON" : "";
+            r.valueColour = look.gold;
+            return r;
+        });
         const CatalogMaps* m = rows[static_cast<std::size_t>(mapRow_)];
+        drawChosen(look, m ? "w" + m->key : "g" + plain.key, true, m ? m->title : plain.title,
+                   {{m ? "LEVEL PACK" : "ITS OWN LEVELS", look.white},
+                    {m ? m->detail : std::to_string(plain.maps.size()) + " MAPS", look.grey}});
         canChoose = !m || !m->needs;
         note = !m         ? std::to_string(plain.maps.size()) + " MAPS, AS THE GAME HAS THEM"
                : m->needs ? D_DescribeNeeds(m->needs)
@@ -148,12 +141,25 @@ auto Launcher::drawMaps(const Look& look, const CatalogEntry& e) -> void
                        {PadGlyph::Start, e.needs ? "" : "PLAY"}}});
 }
 
+// A game's own files, as it loads them.
+static std::vector<std::string> gameFiles(const CatalogEntry& game)
+{
+    std::vector<std::string> files{game.iwad};
+    files.insert(files.end(), game.files.begin(), game.files.end());
+    return files;
+}
+
 auto Launcher::handleMaps(const Input& in) -> void
 {
     const std::string key = entry().key;
     const std::vector<const CatalogMaps*> rows = mapRows(plainOf(key));
     mapRow_ = std::clamp(mapRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
     const CatalogMaps* m = rows[static_cast<std::size_t>(mapRow_)];
+    if (rows.size() > 1) {
+        getMods_.worker.open();
+        pollGetMods();
+        wantLocalPicture(m ? "w" + m->key : "g" + key, m ? m->files : gameFiles(plainOf(key)));
+    }
     if (!in.down(in.confirm) || (m && m->needs) || rows.size() == 1)
         return;
     modChoices_.setMaps(key, m ? m->key : "");
@@ -197,39 +203,33 @@ auto Launcher::drawMods(const Look& look, const CatalogEntry& e) -> void
     bool canChange = false;
     if (rows.empty()) {
         drawText(look, 28, kListTop, "NO GAMEPLAY MODS FOUND", look.grey);
-        drawText(look, 28, kListTop + kRowHeight * 3 / 2, "A MOD THAT CHANGES WEAPONS OR MONSTERS,",
+        drawText(look, 28, kListTop + kRowHeight * 3 / 2,
+                 "A MOD CHANGES WEAPONS OR MONSTERS:", nullptr);
+        drawText(look, 28, kListTop + kRowHeight * 5 / 2, "IN A FOLDER IN WADS, IT IS LISTED HERE",
                  nullptr);
-        drawText(look, 28, kListTop + kRowHeight * 5 / 2,
-                 "IN A FOLDER OF ITS OWN IN WADS, IS LISTED HERE", nullptr);
-        drawText(look, 28, kListTop + kRowHeight * 4, "OPTIONS: GET MODS AND ADD MODS BRING THEM",
-                 nullptr);
+        drawText(look, 28, kListTop + kRowHeight * 4,
+                 "NEW LEVELS ARE IN MAPS. FOR MORE OF BOTH:", nullptr);
+        drawText(look, 28, kListTop + kRowHeight * 5, "OPTIONS, GET MODS OR ADD MODS", nullptr);
     } else {
         modRow_ = std::clamp(modRow_, 0, static_cast<int>(rows.size()) - 1);
-        const int visible = (kFooterTop - kListTop) / kRowHeight;
-        const int top = std::clamp(modRow_ - visible + 1, 0,
-                                   std::max(0, static_cast<int>(rows.size()) - visible));
-        for (int i = top; i < static_cast<int>(rows.size()) && i < top + visible; ++i) {
+        drawNames(look, static_cast<int>(rows.size()), modRow_, [&](int i) {
             const CatalogMod& m = *rows[static_cast<std::size_t>(i)];
-            const int y = kListTop + (i - top) * kRowHeight;
-            const bool selected = i == modRow_;
-            const bool fits = whyNot(m, e).empty();
-            const bool on = fits && modChoices_.isOn(e.key, m.key);
-            if (selected)
-                drawText(look, 18, y, ">", look.white);
-            const std::string value = !fits ? "-" : on ? "< ON >" : "< OFF >";
-            const int valueX = SCREENWIDTH - 12 - textWidth(look, value);
-            drawText(look, 28, y, fit(look, m.title, valueX - 8 - 28),
-                     !fits      ? look.grey
-                     : selected ? look.white
-                                : nullptr);
-            drawText(look, valueX, y, value,
-                     !fits      ? look.grey
-                     : on       ? look.gold
-                     : selected ? look.white
-                                : look.grey);
-        }
+            const bool on = modChoices_.isOn(e.key, m.key);
+            NameRow r;
+            r.title = m.title;
+            r.greyed = !whyNot(m, e).empty();
+            r.value = r.greyed ? "-" : on ? "ON" : "OFF";
+            r.valueColour = !r.greyed && on ? look.gold : look.grey;
+            return r;
+        });
         const CatalogMod& chosen = *rows[static_cast<std::size_t>(modRow_)];
         note = whyNot(chosen, e);
+        drawChosen(look, "w" + chosen.key, true, chosen.title,
+                   {{"GAMEPLAY MOD", look.white},
+                    {!note.empty()                         ? ""
+                     : modChoices_.isOn(e.key, chosen.key) ? "ON FOR THIS GAME"
+                                                           : "OFF",
+                     look.grey}});
         canChange = note.empty();
         if (canChange)
             note = D_ModMadeForOther(chosen, e) ? "MADE FOR DOOM II: SOME PARTS MAY NOT SHOW"
@@ -252,6 +252,9 @@ auto Launcher::handleMods(const Input& in) -> void
     const bool turn = in.down(platform::PadButton::Left) || in.down(platform::PadButton::Right) ||
                       in.down(in.confirm);
     const CatalogMod& mod = *rows[static_cast<std::size_t>(modRow_)];
+    getMods_.worker.open();
+    pollGetMods();
+    wantLocalPicture("w" + mod.key, mod.files);
     if (!turn || !whyNot(mod, e).empty())
         return;
     const std::string key = e.key;

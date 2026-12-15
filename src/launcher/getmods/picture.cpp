@@ -111,6 +111,8 @@ ModPicture PictureOf(const std::vector<std::string>& wads, const std::vector<std
         WadReader reader(*wad);
         if (lump.empty() && reader.size("TITLEPIC") <= kLumpMost)
             lump = reader.read("TITLEPIC");
+        if (lump.empty() && reader.size("INTERPIC") <= kLumpMost)
+            lump = reader.read("INTERPIC"); // (the BFG Edition's Doom has no TITLEPIC)
         if (palette.empty() && reader.size("PLAYPAL") <= 14 * kPalette * 2)
             palette = reader.read("PLAYPAL");
     }

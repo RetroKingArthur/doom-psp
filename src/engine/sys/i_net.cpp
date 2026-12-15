@@ -1323,11 +1323,13 @@ bool I_WifiConnect(const std::function<bool()>& progress)
 void I_WifiPrepare()
 {
     platform::Network* network = platform::network();
-    const std::string remembered = M_Settings().wifi_name;
-    if (!network || M_Settings().wifi_ask || remembered.empty() || wifiArgument() > 0 ||
+    const int given = wifiArgument();
+    const std::string remembered =
+        given > 0 ? "CONNECTION " + std::to_string(given) : M_Settings().wifi_name;
+    if (!network || (given <= 0 && M_Settings().wifi_ask) || remembered.empty() ||
         !g_wifiPreparing.empty() || network->connecting() == platform::Network::Connecting::Up)
         return;
-    const int number = network->connectionNumber(remembered);
+    const int number = given > 0 ? given : network->connectionNumber(remembered);
     if (number > 0 && network->beginInternet(number)) {
         I_Printf("I_Net: Wi-Fi: %s (connection %d), in the background\n", remembered.c_str(),
                  number);

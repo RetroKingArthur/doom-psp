@@ -96,8 +96,9 @@ level of theirs loads in this game. SEARCH (Square) looks through the whole arch
 is marked NOT TESTED may not work, and mods made for GZDoom are refused. Cross shows what a mod is,
 START fetches it, and once you have it, plays it on the game it was made for. You can go on looking
 around meanwhile, and choose more: they are fetched one after another. START on one under way stops
-it. MY MODS lists what you have, to play or delete. Many mods have a picture (their title screen);
-those seen are kept on the Memory Stick, in a `PICTURES` folder beside the settings.
+it. MY MODS lists what you have, to play or delete. Many mods have a picture (their title screen),
+shown beside the list, here and in a game's MAPS and MODS; those fetched are kept on the Memory Stick,
+in a `PICTURES` folder beside the settings.
 
 **Adding your own without a cable:** OPTIONS > ADD MODS connects the PSP to your Wi-Fi and shows an
 address, such as `http://192.168.1.23`. Open it in the browser of a phone or computer on the same

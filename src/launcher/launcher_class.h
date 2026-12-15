@@ -658,7 +658,7 @@ private:
         bool stopArmed = false;  // pressed once on what stops a download
         bool leaveArmed = false; // (and it was BACK)
         std::uint64_t moved = 0; // when another row was last chosen
-        bool wifiAsked = false;  // (for a picture: once a visit)
+        std::string wantedKey;   // the picture looked at (since `moved`)
         // Pictures, by pictureKey: the last few.
         struct Picture
         {
@@ -688,6 +688,7 @@ private:
     void drawMyMods(const Look& look);
     bool isHere(const ArchiveMod& m) const;
     bool getModsOnline(platform::PadButton cancel);
+    void nowOnline();
     void searchMods(platform::PadButton cancel);
     // START on a mod: played, fetched (after those before it), or stopped.
     const CatalogEntry* startMod(const ArchiveMod& mod, platform::PadButton cancel);
@@ -709,16 +710,36 @@ private:
     bool askPicture(const ArchiveMod& m);
     const std::vector<std::uint8_t>& gamePalette();
     void keepInMind(const std::string& key, ModPicture picture, bool unreached);
-    // At x, y, `width` wide: its height; 0: none (`expected`: a frame where
-    // one is on its way).
-    int drawPicture(const Look& look, const std::string& key, bool expected, int x, int y,
-                    int width);
+    // A picture of files here, asked for once its row is stayed on.
+    void wantLocalPicture(const std::string& key, const std::vector<std::string>& files);
+    // Whether `key` is looked at for long enough to be worth asking for.
+    bool staysOn(const std::string& key);
+    // At x, y, `width` wide, framed: the picture; without it, what is said
+    // in its place (`possible`: it may have one).
+    void drawPicture(const Look& look, const std::string& key, bool possible, int x, int y,
+                     int width);
+    bool hasNoPicture(const std::string& key, bool possible) const;
+    // The lists with pictures (GET MODS, a game's MAPS and MODS): at the
+    // left the chosen one's picture, its details under it; at the right the
+    // names.
+    struct NameRow
+    {
+        std::string title;
+        std::string value;                         // at the right ("ON", "45%")
+        const std::uint8_t* colour = nullptr;      // (chosen: white)
+        const std::uint8_t* valueColour = nullptr; //
+        bool greyed = false;                       // (chosen too)
+    };
+    using Detail = std::pair<std::string, const std::uint8_t*>;
+    static void drawNames(const Look& look, int count, int at,
+                          const std::function<NameRow(int)>& row);
+    void drawChosen(const Look& look, const std::string& key, bool possible,
+                    const std::string& title, const std::vector<Detail>& details);
     static int pictureWidth() { return SCREENWIDTH >= 400 ? ModPicture::kWidth : 104; }
     // Text over lines no wider than `width` (the first `firstLines`:
     // `firstWidth`).
     static std::vector<std::string> wrapped(const Look& look, const std::string& text, int width,
                                             int firstLines = 0, int firstWidth = 0);
-    void picturesOnline(const ArchiveMod& m, platform::PadButton cancel);
     void drawGetPage(const Look& look, const ArchiveMod& m);
     void getModsNote(const Look& look, Footer& footer);
     void drawGetMods(const Look& look);
