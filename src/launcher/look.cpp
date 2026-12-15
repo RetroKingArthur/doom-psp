@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -140,6 +141,61 @@ const std::vector<std::uint8_t>* glyph(const Look& look, int c)
         return nullptr;
     const Look& from = g_fontLook && g_fontLook->font[c].size() >= 8 ? *g_fontLook : look;
     return from.font[c].size() >= 8 ? &from.font[c] : nullptr;
+}
+
+FontHue fontHue(const Look& look)
+{
+    constexpr double kTurn = 3.14159265358979323846 / 180;
+    double x = 0, y = 0, vivid = 0;
+    int pixels = 0;
+    for (int c = 'A' - 33; c <= 'Z' - 33; ++c) {
+        const std::vector<std::uint8_t>* const letter = glyph(look, c);
+        if (!letter)
+            continue;
+        const std::vector<std::uint8_t>& p = *letter;
+        const std::size_t width = p[0] | static_cast<std::size_t>(p[1]) << 8;
+        for (std::size_t column = 0; column < width && 12 + column * 4 <= p.size(); ++column) {
+            const std::size_t entry = 8 + column * 4;
+            std::size_t at = p[entry] | static_cast<std::size_t>(p[entry + 1]) << 8 |
+                             static_cast<std::size_t>(p[entry + 2]) << 16 |
+                             static_cast<std::size_t>(p[entry + 3]) << 24;
+            while (at + 3 < p.size() && p[at] != 0xff && at + 3 + p[at + 1] < p.size()) {
+                for (std::size_t i = 0; i < p[at + 1]; ++i) {
+                    const std::uint8_t* const rgb =
+                        &look.playpal[static_cast<std::size_t>(p[at + 3 + i]) * 3];
+                    const double r = rgb[0] / 255.0, g = rgb[1] / 255.0, b = rgb[2] / 255.0;
+                    const double most = std::max({r, g, b}), d = most - std::min({r, g, b});
+                    ++pixels;
+                    if (d <= 0)
+                        continue;
+                    const double hue = 60 * (most == r   ? (g - b) / d
+                                             : most == g ? (b - r) / d + 2
+                                                         : (r - g) / d + 4);
+                    x += std::cos(hue * kTurn) * d;
+                    y += std::sin(hue * kTurn) * d;
+                    vivid += d;
+                }
+                at += 4 + static_cast<std::size_t>(p[at + 1]);
+            }
+        }
+    }
+    FontHue out;
+    if (pixels == 0 || vivid / pixels < 0.055)
+        return out;
+    out.hue = std::atan2(y, x) / kTurn;
+    out.saturation = std::min(0.88, 0.3 + vivid / pixels * 1.3);
+    return out;
+}
+
+std::uint8_t FontHue::shade(const Look& look, double strength, double light) const
+{
+    const double s = saturation * strength, a = s * std::min(light, 1 - light);
+    const auto channel = [&](double n) {
+        const double k = std::fmod(n + hue / 30 + 12, 12);
+        return static_cast<int>(
+            std::lround(255 * (light - a * std::max(-1.0, std::min({k - 3, 9 - k, 1.0})))));
+    };
+    return static_cast<std::uint8_t>(nearest(look.playpal, channel(0), channel(8), channel(4)));
 }
 
 int textWidth(const Look& look, const std::string& text)

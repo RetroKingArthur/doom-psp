@@ -24,6 +24,7 @@ auto Launcher::openGetMods() -> void
     uploadNote_.clear();
     RemoveUnfinishedDownload();
     getMods_.worker.open();
+    loadSounds({"DSPSTOP", "DSTINK", "DSPISTOL", "DSSWTCHX", "DSITEMUP", "DSOOF"});
     // (For the pictures; meanwhile the list is there. Nothing is said if it
     // does not connect: START and SEARCH ask for it then.)
     I_WifiPrepare();
@@ -330,16 +331,20 @@ auto Launcher::searchMods(platform::PadButton cancel) -> void
     getMods_.tab = kGetSearch;
     getMods_.row[kGetSearch] = 0;
     getMods_.note.clear();
-    const auto matching = [this](const std::string& typed) {
+    // (In capitals once: at each letter it would hold the keyboard up.)
+    std::vector<std::string> names;
+    names.reserve(getMods_.checked.size());
+    for (const ArchiveMod& m : getMods_.checked)
+        names.push_back(upperCase(m.title + "\n" + m.author));
+    const auto matching = [this, &names](const std::string& typed) {
         const std::string wanted = upperCase(typed);
         getMods_.found.clear();
         getMods_.row[kGetSearch] = 0;
         if (wanted.find_first_not_of(' ') == std::string::npos)
             return;
-        for (const ArchiveMod& m : getMods_.checked)
-            if (upperCase(m.title).find(wanted) != std::string::npos ||
-                upperCase(m.author).find(wanted) != std::string::npos)
-                getMods_.found.push_back(m);
+        for (std::size_t i = 0; i < names.size(); ++i)
+            if (names[i].find(wanted) != std::string::npos)
+                getMods_.found.push_back(getMods_.checked[i]);
     };
     std::string words;
     getMods_.typing = true;

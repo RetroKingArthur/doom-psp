@@ -46,6 +46,16 @@ extern const Look* g_fontLook;
 
 // Character c's glyph (33 + c), or null if there is none.
 const std::vector<std::uint8_t>* glyph(const Look& look, int c);
+// The colour of the launcher's letters, as this look shows them: their hue,
+// and how strong it is (0: grey letters). For what should go with them.
+struct FontHue
+{
+    double hue = 0, saturation = 0; // degrees; 0 to 1
+    // A shade of it: `strength` of its saturation, so light (0 to 1), as the
+    // nearest of the look's colours.
+    std::uint8_t shade(const Look& look, double strength, double light) const;
+};
+FontHue fontHue(const Look& look);
 int textWidth(const Look& look, const std::string& text);
 // Cut to fit `width` pixels, with "..." when shortened.
 std::string fit(const Look& look, std::string text, int width);

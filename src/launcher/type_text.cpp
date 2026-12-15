@@ -15,23 +15,25 @@ namespace {
 
 constexpr int kPanelTop = 96; // when it is up
 constexpr int kKeyWide = 24, kKeyHigh = 13;
-constexpr int kKeysTop = 24; // from the panel's top
-constexpr int kComing = 7;   // frames it takes to come up
+constexpr int kKeysTop = 24;              // from the panel's top
+constexpr std::uint64_t kComing = 180000; // how long it takes to come up (us)
 
 } // namespace
 
 auto Launcher::drawKeyboard(const Look& look, const Keyboard& keys, const std::string& title,
-                            int down, bool blink) -> void
+                            bool blink) -> void
 {
-    const int top = kPanelTop + down;
+    constexpr int top = kPanelTop;
     const auto fill = [](int x0, int y0, int x1, int y1, int colour) {
         for (int y = std::max(y0, 0); y < std::min(y1, SCREENHEIGHT); ++y)
             for (int x = std::max(x0, 0); x < std::min(x1, SCREENWIDTH); ++x)
                 screens[0][y * SCREENWIDTH + x] = static_cast<std::uint8_t>(colour);
     };
     const std::vector<std::uint8_t>& pal = look.playpal;
-    const int back = nearest(pal, 24, 18, 16), edge = nearest(pal, 140, 120, 100);
-    const int keyColour = nearest(pal, 52, 40, 34), chosenColour = nearest(pal, 150, 20, 10);
+    // (In the colour of the launcher's letters: SETTINGS, FONT.)
+    const FontHue& hue = keyboardHue_;
+    const int back = hue.shade(look, 0.14, 0.07), edge = hue.shade(look, 0.4, 0.45);
+    const int keyColour = hue.shade(look, 0.3, 0.15), chosenColour = hue.shade(look, 1, 0.3);
     fill(0, top, SCREENWIDTH, SCREENHEIGHT, back);
     fill(0, top, SCREENWIDTH, top + 1, edge);
 
@@ -50,7 +52,7 @@ auto Launcher::drawKeyboard(const Look& look, const Keyboard& keys, const std::s
         drawText(look, kLeft, top + 8, fit(look, shown, right - kLeft), look.white);
     if (blink) {
         const int x = kLeft + textWidth(look, keys.text().substr(from, keys.caret() - from));
-        fill(x, top + 7, x + 1, top + 17, nearest(pal, 255, 200, 60));
+        fill(x, top + 7, x + 1, top + 17, hue.shade(look, 1, 0.64));
     }
 
     const int keysLeft = (SCREENWIDTH - Keyboard::kColumns * kKeyWide) / 2;
@@ -66,8 +68,6 @@ auto Launcher::drawKeyboard(const Look& look, const Keyboard& keys, const std::s
             drawText(look, x + (kKeyWide - textWidth(look, letter)) / 2, y + 3, letter,
                      chosen ? look.white : nullptr);
         }
-    if (down > 0)
-        return;
     const std::vector<Hint> hints = {{V_ConfirmButton(), "TYPE"},
                                      {PadGlyph::Square, "DELETE"},
                                      {PadGlyph::Triangle, "SPACE"},
@@ -96,7 +96,21 @@ auto Launcher::typeText(const std::string& title, std::string& text, std::size_t
     const auto cancel = crossConfirms ? platform::PadButton::East : platform::PadButton::South;
     std::uint32_t previous = ~0u; // (what opened it is still down)
     int held = 0;
+    // Its sounds had now: the first of each is read from the Memory Stick.
+    loadSounds({"DSPSTOP", "DSTINK", "DSPISTOL", "DSSWTCHX"});
+    // What is behind it, and the keys: each drawn only as it changes, and a
+    // frame is the two put together (it slides up as one picture). Behind it
+    // `changed` changes things a moment after a key: the letter shows first.
+    const std::size_t wide = static_cast<std::size_t>(SCREENWIDTH);
+    const std::size_t panelAt = wide * kPanelTop, screen = wide * SCREENHEIGHT;
+    std::vector<byte> behind, panel;
+    bool panelDrawn = false, blinked = false;
+    std::uint64_t opened = 0; // when it began to come up
+    int tell = 0;             // frames until `changed` is told (0: nothing to tell)
+    // (How quick it is, for the log: a frame's work, its waits left out.)
+    std::uint64_t worked = 0, longest = 0;
     for (int frame = 0;; ++frame) {
+        const std::uint64_t began = platform::system().microseconds();
         if (platform::system().quitRequested())
             platform::system().exit();
         const std::uint32_t buttons = padButtons();
@@ -104,7 +118,7 @@ auto Launcher::typeText(const std::string& title, std::string& text, std::size_t
         held = buttons && buttons == previous ? held + 1 : 0;
         previous = buttons;
         // (Held: again and again, but for what ends it.)
-        const bool repeat = held > 18 && held % 4 == 0;
+        const bool repeat = held > 22 && held % 6 == 0;
         const auto down = [&](platform::PadButton b, bool repeats = false) {
             return ((pressed | (repeats && repeat ? buttons : 0u)) &
                     static_cast<std::uint32_t>(b)) != 0;
@@ -133,24 +147,61 @@ auto Launcher::typeText(const std::string& title, std::string& text, std::size_t
             keys.turn();
         if (typed) {
             sound("DSTINK");
-            if (changed)
-                changed(keys.text());
+            tell = changed ? 4 : 0;
+        } else if (tell > 0 && --tell == 0) {
+            changed(keys.text());
+            behind.clear();
         }
         const bool done = down(PadButton::Start);
         if (done || down(cancel)) {
             if (done)
                 text = keys.text();
+            if (tell > 0)
+                changed(keys.text());
             sound(done ? "DSPISTOL" : "DSSWTCHX");
+            const std::uint64_t average = worked / static_cast<std::uint64_t>(std::max(1, frame));
+            I_Printf("launcher: keyboard: %d frames, %u.%u ms of work each, %u at most\n", frame,
+                     static_cast<unsigned>(average / 1000),
+                     static_cast<unsigned>(average / 100 % 10),
+                     static_cast<unsigned>(longest / 1000));
             return done;
         }
-        draw();
-        const int coming = std::max(0, kComing - frame);
-        drawKeyboard(*shown_, keys, title,
-                     (SCREENHEIGHT - kPanelTop) * coming * coming / (kComing * kComing),
-                     frame / 20 % 2 == 0);
+        if (behind.empty()) {
+            draw();
+            behind.assign(screens[0], screens[0] + screen);
+        }
+        if (opened == 0)
+            keyboardHue_ = fontHue(*shown_);
+        if (const bool blink = frame / 30 % 2 == 0;
+            !panelDrawn || pressed || repeat || blink != blinked) {
+            drawKeyboard(*shown_, keys, title, blink);
+            panel.assign(screens[0] + panelAt, screens[0] + screen);
+            panelDrawn = true;
+            blinked = blink;
+        }
+        if (opened == 0)
+            opened = platform::system().microseconds();
+        // (Quick at first, then slower: by the clock, however long a frame.)
+        const double left =
+            1.0 - std::min(1.0, static_cast<double>(platform::system().microseconds() - opened) /
+                                    static_cast<double>(kComing));
+        const std::size_t hidden =
+            wide *
+            static_cast<std::size_t>(std::lround((SCREENHEIGHT - kPanelTop) * left * left * left));
+        std::copy(behind.begin(), behind.begin() + static_cast<std::ptrdiff_t>(panelAt + hidden),
+                  screens[0]);
+        std::copy(panel.begin(), panel.end() - static_cast<std::ptrdiff_t>(hidden),
+                  screens[0] + panelAt + hidden);
+        const std::uint64_t spent = platform::system().microseconds() - began;
+        worked += spent;
+        longest = std::max(longest, spent);
         platform::video().present(screens[0]);
         AT_Frame();
-        platform::system().sleepMicroseconds(15000);
+        // (The display's refresh is waited for as the frame is shown, and a
+        // download goes on meanwhile; where it is not, the wait is here.)
+        const std::uint64_t taken = platform::system().microseconds() - began;
+        platform::system().sleepMicroseconds(
+            taken < 10000 ? static_cast<std::uint32_t>(16000 - taken) : 1000);
     }
 }
 

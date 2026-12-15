@@ -368,6 +368,19 @@ auto Launcher::setText(const char*& setting, const std::string& value) -> void
     setting = strdup(value.c_str()); // (kept, as the config's strings are)
 }
 
+auto Launcher::loadSounds(std::initializer_list<const char*> names) -> void
+{
+    if (!M_Settings().launcher_sounds || fallback_.empty())
+        return;
+    std::unique_ptr<WadReader> wad; // (opened once, if any is missing)
+    for (const char* name : names)
+        if (sounds_.count(name) == 0) {
+            if (!wad)
+                wad = std::make_unique<WadReader>(fallback_);
+            sounds_.emplace(name, wad->read(name));
+        }
+}
+
 auto Launcher::sound(const char* name) -> void
 {
     if (!M_Settings().launcher_sounds || fallback_.empty())
