@@ -81,6 +81,30 @@ std::vector<ArchiveMod> CheckedMods()
     return mods;
 }
 
+std::vector<ArchiveMod> Filtered(const std::vector<ArchiveMod>& mods, const ModFilter& filter,
+                                 const std::function<bool(const ArchiveMod&)>& isHere)
+{
+    static constexpr int kFewest[] = {0, 1, 2, 9, 21}, kMost[] = {9999, 1, 8, 20, 9999};
+    std::vector<ArchiveMod> out;
+    for (const ArchiveMod& m : mods) {
+        const bool game = filter.game == 0 || (m.game == "doom2") == (filter.game == 2);
+        const bool length = m.maps >= kFewest[filter.length] && m.maps <= kMost[filter.length];
+        // (Any later than the last decade named: with it.)
+        const int decade = std::min(m.year / 10 - 198, 3);
+        const bool years = filter.years == 0 || decade == filter.years;
+        if (game && length && years && (filter.show == 0 || !isHere(m)))
+            out.push_back(m);
+    }
+    if (filter.sort != 0)
+        std::stable_sort(out.begin(), out.end(),
+                         [&filter](const ArchiveMod& a, const ArchiveMod& b) {
+                             return filter.sort == 1   ? a.year > b.year
+                                    : filter.sort == 2 ? a.votes > b.votes
+                                                       : a.size < b.size;
+                         });
+    return out;
+}
+
 std::string SearchTarget(const std::string& words, const char* field)
 {
     return std::string("/idgames/api/api.php?action=search&type=") + field +

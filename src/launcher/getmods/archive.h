@@ -9,6 +9,7 @@
 #include "launcher/getmods/picture.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -50,6 +51,21 @@ inline constexpr ArchiveMirror kArchiveMirrors[] = {
 
 // The checked ones, the best first.
 std::vector<ArchiveMod> CheckedMods();
+
+// BEST's FILTER: each a choice of its names, 0 the first (all of them).
+struct ModFilter
+{
+    static constexpr const char* kGames[] = {"ANY", "DOOM", "DOOM II"};
+    static constexpr const char* kLengths[] = {"ANY", "1 MAP", "2-8 MAPS", "9-20 MAPS", "21+ MAPS"};
+    static constexpr const char* kYears[] = {"ANY", "1990S", "2000S", "2010S"};
+    static constexpr const char* kShows[] = {"ALL", "NOT HERE YET"};
+    static constexpr const char* kSorts[] = {"BEST RATED", "NEWEST", "MOST VOTED", "SMALLEST"};
+    int game = 0, length = 0, years = 0, show = 0, sort = 0;
+    bool all() const { return game == 0 && length == 0 && years == 0 && show == 0 && sort == 0; }
+};
+// Those of `mods` (the checked ones) it shows, in its order.
+std::vector<ArchiveMod> Filtered(const std::vector<ArchiveMod>& mods, const ModFilter& filter,
+                                 const std::function<bool(const ArchiveMod&)>& isHere);
 
 // What to ask kArchiveHost for, to find `words` in a field ("title",
 // "author").

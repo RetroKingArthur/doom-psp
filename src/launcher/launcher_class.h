@@ -650,7 +650,10 @@ private:
     struct GetMods
     {
         std::vector<ArchiveMod> checked, found; // BEST's and SEARCH's
-        std::vector<MyMod> mine;                // MY MODS'
+        std::vector<ArchiveMod> best;           // those of BEST the filter shows
+        bool filtering = false;                 // FILTER open
+        int filterRow = 0;
+        std::vector<MyMod> mine; // MY MODS'
         int tab = kGetBest;
         int row[kGetTabs] = {};
         int armed = -1;             // MY MODS: the row Square was pressed on once
@@ -729,6 +732,10 @@ private:
     // Whether its details are here (the kept ones read, if there are).
     bool hasDetails(const ArchiveMod& m);
     void getMod(const ArchiveMod& mod, platform::PadButton cancel);
+    // BEST's FILTER, kept with the settings; its list made anew (the one
+    // chosen stays so, if it is shown).
+    static ModFilter modFilter();
+    void filterMods();
     // REVIEWS or README of the chosen one: its lines made, drawn, scrolled.
     void makeLines(const Look& look);
     std::vector<std::string> readmeHere(const std::string& where) const;
@@ -812,6 +819,10 @@ private:
 
     // FILTER: a panel over the internet's list.
     void drawFilter(const Look& look);
+    // The panel: each thing's name and its choice; `what`: how many it shows.
+    using FilterRow = std::pair<const char*, std::string>;
+    static void drawFilterPanel(const Look& look, const std::vector<FilterRow>& rows, int at,
+                                const std::string& what);
 
     // found_: those of allFound_ the filter shows. (The row chosen stays on
     // its game as others come and go, or the filter changes.)
@@ -991,6 +1002,7 @@ private:
     const CatalogEntry* handleCache(const Input& in);
     const CatalogEntry* handleGetMods(const Input& in);
     void handleLines(const Input& in);
+    void handleModFilter(const Input& in);
     const CatalogEntry* handleMyMods(const Input& in);
     const CatalogEntry* handleAddMods(const Input& in);
     const CatalogEntry* handleSettings(const Input& in);

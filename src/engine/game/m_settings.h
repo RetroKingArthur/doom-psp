@@ -77,6 +77,12 @@ struct Settings
     int found_players = 0;
     int found_games = 1;
     int found_ping = 0;
+    // GET MODS: BEST's FILTER (launcher/getmods/archive.h: ModFilter).
+    int mods_game = 0;
+    int mods_length = 0;
+    int mods_years = 0;
+    int mods_show = 0;
+    int mods_sort = 0;
     // Network games: ping and packets a second at the top right (OPTIONS:
     // MULTIPLAYER: NET STATS).
     int net_stats = 0;
