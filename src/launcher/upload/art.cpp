@@ -184,22 +184,10 @@ struct Wanted
     std::array<const char*, 3> lumps;
 };
 constexpr Wanted kWanted[] = {
-    {"title", {"TITLEPIC", "INTERPIC", nullptr}},
-    {"logo", {"M_DOOM", nullptr, nullptr}},
-    {"tile", {"GRNROCK", "FLOOR7_2", nullptr}}, // (round a small view)
-    {"skull1", {"M_SKULL1", nullptr, nullptr}},
-    {"skull2", {"M_SKULL2", nullptr, nullptr}},
-    {"face", {"STFST01", nullptr, nullptr}},
-    {"grin", {"STFEVL0", nullptr, nullptr}},
-    {"ouch", {"STFOUCH0", nullptr, nullptr}},
-    {"dead", {"STFDEAD0", nullptr, nullptr}},
+    {"skull1", {"M_SKULL1", nullptr, nullptr}},  {"skull2", {"M_SKULL2", nullptr, nullptr}},
+    {"grin", {"STFEVL0", nullptr, nullptr}},     {"ouch", {"STFOUCH0", nullptr, nullptr}},
+    {"kill", {"STFKILL0", nullptr, nullptr}},    {"dead", {"STFDEAD0", nullptr, nullptr}},
     {"percent", {"STTPRCNT", nullptr, nullptr}},
-    {"folder", {"BPAKA0", "AMMOA0", nullptr}}, // a backpack
-    {"game", {"MEGAA0", "SOULA0", nullptr}},   // a (mega/soul) sphere
-    {"maps", {"BKEYA0", "RKEYA0", "YKEYA0"}},  // a keycard
-    {"mod", {"SHOTA0", "MGUNA0", nullptr}},    // a shotgun
-    {"patch", {"STIMA0", "MEDIA0", nullptr}},  // a stimpack
-    {"file", {"CLIPA0", nullptr, nullptr}},    // a clip
 };
 
 std::string fontOf(WadReader& wad, const Bytes& playpal)
@@ -253,6 +241,11 @@ std::string UploadArt(const std::string& iwad)
         for (const char* lump : w.lumps)
             if (lump && add(w.name, wad.read(lump)))
                 break;
+    // His face: five states of health, looking right, ahead and left.
+    for (char hurt = '0'; hurt <= '4'; ++hurt)
+        for (char way = '0'; way <= '2'; ++way)
+            add(std::string("st") + hurt + way,
+                wad.read((std::string("STFST") + hurt + way).c_str()));
     for (char digit = '0'; digit <= '9'; ++digit)
         add(std::string("n") + digit, wad.read((std::string("STTNUM") + digit).c_str()));
     return out + "}}";

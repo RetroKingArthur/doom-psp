@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The page ADD MODS serves (server.h): the WADS folder as a file manager,
-// in the look of the player's own game (its graphics come from its WAD,
+// with the letters, skull and face of the player's own game (out of its WAD,
 // art.h; without them the page is plain). One file, nothing from elsewhere
 // (the computer may reach the PSP but not the internet).
 //
@@ -20,77 +20,83 @@ inline constexpr char kUploadPage[] = R"HTML(<!doctype html>
 <title>DOOM for PSP: mods</title>
 <link rel="icon" href="data:,">
 <style>
-:root{color-scheme:dark;--red:#ef2b1d;--gold:#ffd23f;--grey:#a9a29b;--white:#fff;--hi:#8d8279;--lo:#241d19;--panel:#0d0a09}
+:root{color-scheme:dark;--red:#ff4a36;--gold:#ffd23f;--grey:#a8a19a;--white:#f3eee7;--bg:#100f0e;--panel:#191716;--bar:#211e1c;--line:#35302d;--pick:#4a1812}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:#1d2417;color:var(--grey);font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;overflow:hidden}
-body,#hud{background-size:128px;image-rendering:pixelated}
+body{background:var(--bg);color:var(--grey);font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;overflow:hidden}
 img,canvas{image-rendering:pixelated}
-#win{position:relative;display:grid;grid-template:auto auto 1fr auto/250px 1fr;width:min(1120px,calc(100vw - 48px));height:calc(100vh - 48px);margin:24px auto;background:var(--panel);border:4px solid;border-color:var(--lo) var(--hi) var(--hi) var(--lo);box-shadow:0 0 0 4px #5b524b,0 0 0 8px #15100d}
+#win{position:relative;display:grid;grid-template:auto auto 1fr auto/240px 1fr;width:min(1120px,calc(100vw - 48px));height:calc(100vh - 48px);margin:24px auto;background:var(--panel);border:2px solid var(--line)}
 #win>*{min-width:0}
-#shade{position:absolute;inset:0;background-size:cover;background-position:center;opacity:.2;image-rendering:pixelated;pointer-events:none}
-header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:10px 14px;border-bottom:2px solid #453b34;position:relative}
-#logo{height:46px;margin-right:10px}
-button{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 12px;font:inherit;font-weight:700;text-transform:uppercase;color:var(--gold);background:#2b231e;border:2px solid;border-color:#75695f #17110e #17110e #75695f;cursor:pointer}
-button:hover:not(:disabled){background:#43362e}
-button:active:not(:disabled){border-color:#17110e #75695f #75695f #17110e}
-button:disabled{opacity:.38;cursor:default}
-button:focus-visible,#rows:focus-visible,input:focus-visible{outline:2px solid var(--white);outline-offset:2px}
-#send{margin-left:auto;background:#6d120b}
-#send:hover:not(:disabled){background:#95190f}
-#crumbs{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:10px 14px 6px;position:relative}
-#crumbs button,#tree button{min-height:0;padding:5px 6px;background:none;border:0}
-#tree{grid-row:2/4;grid-column:1;border-right:2px solid #453b34;padding:10px 6px;overflow:auto;position:relative}
-#tree button{display:flex;width:100%;text-align:left}
-#tree button.on{background:rgba(255,255,255,.1)}
-#list{grid-column:2;overflow:auto;position:relative;padding:0 8px 8px}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:10px 14px;background:var(--bar);border-bottom:2px solid var(--line)}
+button{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 12px;font:inherit;font-weight:700;color:var(--white);background:#322d2a;border:2px solid;border-color:#57504b #151312 #151312 #57504b;cursor:pointer}
+button:hover:not(:disabled){background:#403935}
+button:active:not(:disabled){border-color:#151312 #57504b #57504b #151312}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,#rows:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#send{margin-left:auto;background:#a3200f}
+#send:hover:not(:disabled){background:#c22a16}
+#crumbs{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+#crumbs button,#tree button{min-height:0;background:none;border:0}
+#crumbs button{padding:3px 4px}
+#tree{grid-row:2/4;grid-column:1;border-right:2px solid var(--line);padding:8px;overflow:auto}
+#tree button{display:flex;gap:8px;width:100%;padding:6px;text-align:left;font-weight:400;color:var(--grey)}
+#tree button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tree button svg{flex:none;width:18px;height:18px}
+#tree button:hover{color:var(--white)}
+#tree button.on{background:#2c2825;color:var(--white);font-weight:700}
+#list{grid-column:2;overflow:auto;padding:0}
 #rows{list-style:none;margin:0;padding:0;min-height:100%}
-#rows li{display:grid;grid-template-columns:26px 40px 1fr auto;align-items:center;gap:8px;min-height:42px;padding:4px 8px;cursor:default;user-select:none;-webkit-user-select:none}
-#rows li:hover{background:rgba(255,255,255,.05)}
-#rows li.sel{background:rgba(190,30,15,.3)}
+#rows li{display:grid;grid-template-columns:20px 36px 1fr auto;align-items:center;gap:10px;min-height:50px;padding:5px 14px 5px 10px;border-bottom:1px solid #24201e;cursor:default;user-select:none;-webkit-user-select:none}
+#rows li:hover{background:#211e1c}
+#rows li.sel{background:var(--pick)}
 #rows li>div{min-width:0;overflow:hidden}
-#rows .icon{display:flex;justify-content:center;align-items:center;height:32px}
-#rows .skull{visibility:hidden}
+#rows .icon svg{display:block;width:32px;height:32px}
+#rows .skull{position:relative;height:32px;visibility:hidden}
+#rows .skull img{position:absolute;left:0;top:50%;transform:translateY(-50%);width:20px}
 #rows li.cur .skull{visibility:visible}
 .over{box-shadow:inset 0 0 0 2px var(--gold)}
-.sub,.size{font-size:13px;color:#c4bab0;overflow-wrap:anywhere}
-.sub.gold{color:var(--gold)}.sub.red{color:#ff6a58}
-.empty{padding:40px 12px;text-align:center}
-#jobs{list-style:none;margin:0;padding:0;grid-column:1/-1;max-height:27vh;overflow:auto;position:relative;background:#15100d}
-#jobs li{display:flex;gap:12px;align-items:center;padding:8px 14px;border-top:1px solid #453b34}
+.sub,.size{font-size:13px;color:var(--grey);overflow-wrap:anywhere}
+#rows .sub{margin-top:3px}
+#rows li.sel .sub,#rows li.sel .size{color:#e2d8ce}
+.sub.gold{color:var(--gold)}.sub.red{color:var(--red)}
+#rows .drop{display:block;margin:14px;padding:18px 12px;min-height:0;border:2px dashed #4a433e;text-align:center;color:var(--grey)}
+#rows .drop:hover{background:none}
+#jobs{list-style:none;margin:0;padding:0;max-height:27vh;overflow:auto;background:var(--bar)}
+#jobs li{display:flex;gap:12px;align-items:center;padding:9px 14px;border-top:1px solid var(--line)}
 #jobs li>div{flex:1;min-width:0}
-.bar{height:10px;margin-top:5px;background:#3a0905;border:1px solid #75695f}
-.bar i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,#e0301c 0 6px,#a71c0d 6px 8px)}
-#foot{grid-column:1/-1;position:relative}
-#hud{display:grid;grid-template-columns:1fr 1fr auto 1fr 1fr;align-items:center;border-top:4px solid var(--hi);min-height:74px;text-align:center}
-#hud>div{padding:6px 8px;border-left:2px solid var(--lo);box-shadow:inset 2px 0 0 rgba(255,255,255,.12);min-height:70px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;background:rgba(20,14,11,.55)}
+.bar{height:8px;margin-top:6px;background:#3a3430}
+.bar i{display:block;height:100%;width:0;background:var(--gold)}
+#foot{grid-column:1/-1}
+#say{padding:9px 14px;min-height:38px;border-top:2px solid var(--line);background:var(--bar)}
+#hud{display:grid;grid-template-columns:1fr 1fr 96px 1fr 1fr;align-items:center;border-top:2px solid var(--line);min-height:76px;text-align:center;background:var(--bg)}
+#hud>div{padding:6px 8px;border-left:1px solid var(--line);min-height:74px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px}
 #hud>div:first-child{border-left:0}
-#hud .big{display:flex;align-items:center;height:32px;font-size:26px;font-weight:700;color:var(--red)}
-#say{padding:8px 14px;min-height:34px;border-top:2px solid #453b34;background:rgba(0,0,0,.5)}
-.px{display:inline-block;vertical-align:middle;text-transform:uppercase;font-weight:700}
+#hud .big{display:flex;align-items:center;height:30px;font-size:26px;font-weight:700;color:var(--red)}
+#hud .label{font-size:13px}
+.px{display:inline-block;vertical-align:middle;font-weight:700}
 .px canvas{display:block}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .red{color:var(--red)}.gold{color:var(--gold)}.white{color:var(--white)}.grey{color:var(--grey)}
-dialog{width:min(520px,calc(100vw - 32px));padding:22px;color:var(--grey);background:var(--panel);border:4px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);text-align:center}
-dialog::backdrop{background:rgba(60,0,0,.55)}
+dialog{width:min(520px,calc(100vw - 32px));padding:22px;color:var(--grey);background:var(--panel);border:2px solid #57504b;text-align:center}
+dialog::backdrop{background:rgba(0,0,0,.7)}
 dialog p{margin:0 0 12px}
 dialog .choice{display:flex;justify-content:center;gap:10px;margin-top:16px}
-input[type=text]{width:100%;padding:10px;font:inherit;font-size:16px;color:var(--white);background:#000;border:2px solid #75695f}
-#drophint{display:none;position:absolute;inset:8px;z-index:2;align-items:center;justify-content:center;background:rgba(60,0,0,.75);border:4px dashed var(--gold);pointer-events:none}
+input[type=text]{width:100%;padding:10px;font:inherit;font-size:16px;color:var(--white);background:var(--bg);border:2px solid #57504b}
+#drophint{display:none;position:absolute;inset:8px;z-index:2;align-items:center;justify-content:center;background:rgba(16,15,14,.88);border:4px dashed var(--gold);pointer-events:none}
 .dropping #drophint{display:flex}
 @media(max-width:760px){
- #win{width:100vw;height:100dvh;margin:0;border:0;box-shadow:none;grid-template-columns:1fr}
+ #win{width:100vw;height:100dvh;margin:0;border:0;grid-template-columns:1fr}
  #tree{display:none}#crumbs,#list{grid-column:1}
- #logo{height:34px}header{padding:8px}button{padding:6px 9px}
- #hud{min-height:62px}#hud>div{padding:4px;min-height:58px}#hud .opt{display:none}#hud{grid-template-columns:1fr auto 1fr}
+ header{padding:8px}button{padding:6px 9px}
+ #rows .px,#say .px{max-width:100%}#rows .px canvas,#say .px canvas{max-width:100%;height:auto!important}
+ #rows li{grid-template-columns:36px 1fr auto;padding-left:14px}#rows .skull{display:none}
+ #hud{min-height:62px;grid-template-columns:1fr 80px 1fr}#hud>div{padding:4px;min-height:62px}#hud .opt{display:none}
 }
-@media(prefers-reduced-motion:no-preference){#rows .skull img:last-child{animation:b .5s steps(1) infinite}#rows .skull{position:relative}@keyframes b{50%{opacity:0}}}
-#rows .skull img{position:absolute;left:0;top:50%;transform:translateY(-50%);width:22px}
-#rows .skull{height:32px;position:relative}
+@media(prefers-reduced-motion:no-preference){#rows .skull img:last-child{animation:b .5s steps(1) infinite}@keyframes b{50%{opacity:0}}}
 </style></head><body>
 <h1 class="vh">DOOM for PSP: your WADS folder</h1>
-<div id="win"><div id="shade"></div><div id="drophint"></div>
-<header><img id="logo" alt="DOOM" hidden>
+<div id="win"><div id="drophint"></div>
+<header>
 <button id="up" title="Up one folder">Up</button><button id="new">New folder</button>
 <button id="get">Download</button><button id="ren">Rename</button><button id="del">Delete</button>
 <button id="send">Upload</button>
@@ -99,11 +105,11 @@ input[type=text]{width:100%;padding:10px;font:inherit;font-size:16px;color:var(-
 <nav id="crumbs" aria-label="Where you are"></nav>
 <div id="list"><ul id="rows" role="listbox" aria-multiselectable="true" aria-label="Files" tabindex="0"></ul></div>
 <div id="foot"><ul id="jobs"></ul><div id="say" role="status" aria-live="polite"></div>
-<div id="hud"><div><span class="big" id="hmods"></span><span id="lmods"></span></div>
-<div class="opt"><span class="big" id="hmaps"></span><span id="lmaps"></span></div>
+<div id="hud"><div><span class="big" id="hmods"></span><span id="lmods" class="label"></span></div>
+<div class="opt"><span class="big" id="hmaps"></span><span id="lmaps" class="label"></span></div>
 <div><img id="face" alt="" height="62" hidden></div>
-<div class="opt"><span class="big" id="hgames"></span><span id="lgames"></span></div>
-<div><span class="big" id="hfree"></span><span id="lfree"></span></div></div></div>
+<div class="opt"><span class="big" id="hgames"></span><span id="lgames" class="label"></span></div>
+<div><span class="big" id="hfree"></span><span id="lfree" class="label"></span></div></div></div>
 </div>
 <dialog id="ask"></dialog>
 )HTML"
@@ -131,17 +137,35 @@ async function dress(){
     // The letters in the launcher's colours: each pixel's brightness in the hue.
     const red=await load("data:image/png;base64,"+art.font.png);
     if(red){font={...art.font,ink:{red}};
-      for(const [name,rgb] of [["gold",[255,210,63]],["white",[255,255,255]],["grey",[178,171,164]]]){
+      for(const [name,rgb] of [["red",[255,90,70]],["gold",[255,210,63]],["white",[255,255,255]],["grey",[178,171,164]]]){
         const c=el("canvas");c.width=red.width;c.height=red.height;const g=c.getContext("2d");g.drawImage(red,0,0);
         const d=g.getImageData(0,0,c.width,c.height);
         for(let i=0;i<d.data.length;i+=4){const l=Math.max(d.data[i],d.data[i+1],d.data[i+2])/255;for(let k=0;k<3;k++)d.data[i+k]=rgb[k]*l}
         g.putImageData(d,0,0);font.ink[name]=c}}}
-  if(pic("logo")){$("logo").src=pic("logo");$("logo").hidden=false}
-  if(pic("title"))$("shade").style.backgroundImage="url("+pic("title")+")";
-  if(pic("tile")){document.body.style.backgroundImage=$("hud").style.backgroundImage="url("+pic("tile")+")"}
-  face("face")}
-let mood=0;
-function face(name,ms){if(!pic(name))return;$("face").src=pic(name);$("face").hidden=false;clearTimeout(mood);if(ms)mood=setTimeout(()=>face("face"),ms)}
+  look_()}
+// The face, as in the game: how he is tells how much room the stick has (hurt
+// as it fills), and he looks about; for a moment, what just happened.
+let mood=0,health=0;
+const words=t=>t===t.toUpperCase()?t.toLowerCase().replace(/(^|[ -])[a-z]/g,c=>c.toUpperCase()):t;
+const HURT=[["Plenty of room on the Memory Stick",2e9],["Getting full",1e9],["Filling up",5e8],["Nearly full",2e8],["Almost no room left",0]];
+function show(name,why){const src=pic(name)||pic("st01");if(!src)return;const f=$("face");if(f.src!==src)f.src=src;f.hidden=false;f.title=f.alt=why}
+function look_(){if(mood||stopped)return;show("st"+health+[1,1,1,0,2][Math.floor(Math.random()*5)],HURT[health][0])}
+function face(name,why,ms){clearTimeout(mood);mood=0;show(name,why);if(ms)mood=setTimeout(()=>{mood=0;look_()},ms)}
+setInterval(()=>look_(),1500);
+/* --- the icons: folders and files, in pixels --- */
+const draw_=(...parts)=>'<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">'+parts.map(([c,d])=>`<path fill="${c}" d="${d}"/>`).join("")+"</svg>";
+const folder=(back,front,edge,...mark)=>draw_([back,"M1 2h5v1h1v1h8v10H1z"],[front,"M1 6h14v8H1z"],[edge,"M1 6h14v1H1z"],...mark);
+const sheet=(...mark)=>draw_(["#d8d0c4","M3 1h7v1h1v1h1v1h1v11H3z"],["#8f877c","M10 1v3h3V4h-1V3h-1V2h-1z"],...mark);
+const ICONS={
+  folder:folder("#a97a1c","#e0a92e","#f7cf62"),
+  // (A level pack: two rooms and a door on it; a gameplay mod: a sight.)
+  maps:folder("#2d5687","#4483c4","#7fb4ea",["#fff","M3 8h10v5H3z"],["#4483c4","M4 9h3v3H4zM8 9h4v3H8zM7 10h1v1H7z"]),
+  mod:folder("#7d2118","#c03a2a","#ea6b59",["#fff","M7 8h2v1H7zM7 12h2v1H7zM5 10h2v1H5zM9 10h2v1H9z"]),
+  games:folder("#57504b","#857c74","#b1a79d",["#2a2624","M6 10h4v3H6zM6 8h1v2H6zM9 8h1v2H9zM7 7h2v1H7z"]),
+  game:sheet(["#b3261a","M4 6h8v7H4z"],["#fff","M6 7h4v1h1v2h-1v2H6v-2H5V8h1z"],["#b3261a","M6 9h1v1H6zM9 9h1v1H9zM7 11h2v1H7z"]),
+  wad:sheet(["#4483c4","M4 6h8v7H4z"],["#fff","M5 7h6v5H5z"],["#4483c4","M6 8h1v3H6zM8 8h2v3H8zM7 9h1v1H7z"]),
+  patch:sheet(["#3f9142","M7 6h2v2h2v2H9v2H7v-2H5V8h2z"]),
+  file:sheet(["#8f877c","M5 6h6v1H5zM5 8h6v1H5zM5 10h6v1H5zM5 12h4v1H5z"])};
 // Text in the game's font (2: a letter 16 pixels high); real text with it for
 // screen readers, and alone where the game has no letter for it.
 function px(text,ink,scale=2){
@@ -176,9 +200,8 @@ function kind(i){
   const e=(i.p.match(/\.([^.\/]+)$/)||["",""])[1].toLowerCase();
   return{wad:"WAD",deh:"Patch",bex:"Patch",txt:"Text"}[e]||(e?e+" file":"File")}
 function icon(i){
-  if(i.k==="game")return"game";if(i.k==="maps"||i.k==="addon")return"maps";if(i.k==="mod")return"mod";
-  if(i.s===undefined)return i.n?"maps":"folder";
-  return /\.wad$/i.test(i.p)?"maps":/\.(deh|bex)$/i.test(i.p)?"patch":"file"}
+  if(i.s===undefined)return i.x?"games":i.k==="maps"||i.k==="addon"?"maps":i.k==="mod"?"mod":"folder";
+  return i.k==="game"?"game":/\.wad$/i.test(i.p)?"wad":/\.(deh|bex)$/i.test(i.p)?"patch":"file"}
 async function refresh(){
   let r;
   try{r=JSON.parse(await call("GET","/api/list"))}catch(e){if(!busy)gone(true);return}
@@ -192,7 +215,7 @@ function draw(){
   const tree=$("tree");tree.textContent="";
   const branch=(p,depth)=>{
     const b=el("button",same(p,cwd)?"on":"");b.style.paddingLeft=6+depth*14+"px";
-    b.append(px(p?base(p):"WADS",same(p,cwd)?"white":"red",1.5));b.title=p?base(p):"WADS";b.onclick=()=>go(p);target(b,p);tree.append(b);
+    b.innerHTML=ICONS[p?icon(item(p)):"folder"];b.append(el("span","",p?item(p).t?same(item(p).t,base(p))?base(p):words(item(p).t):base(p):"WADS"));b.title=p?base(p):"WADS";b.onclick=()=>go(p);target(b,p);tree.append(b);
     if(!depth||same(p,cwd)||key(cwd+"/").startsWith(key(p)+"/"))for(const i of inside(p).filter(i=>i.s===undefined).sort(order))branch(i.p,depth+1)};
   branch("",0);
   // Where you are.
@@ -202,25 +225,27 @@ function draw(){
   // What is in it.
   const rows=$("rows");rows.textContent="";
   const all=inside(cwd).sort(order);
-  if(!all.length){const e=el("li","empty");e.style.display="block";e.append(px("Nothing here yet.","red"),el("br"),el("br"),px("Drop WADs, ZIPs or folders here.","grey"));rows.append(e)}
+  if(!all.length){rows.append(px("Nothing here yet.","white"));rows.firstChild.style.padding="26px 14px 6px"}
   all.forEach((i,n)=>{
     const li=el("li",(sel.has(i.p)?"sel ":"")+(same(cur,i.p)?"cur":""));
     li.id="r"+n;li.dataset.p=i.p;li.setAttribute("role","option");li.setAttribute("aria-selected",sel.has(i.p));
     const skull=el("span","skull");for(const s of ["skull1","skull2"])if(pic(s)){const m=el("img");m.alt="";m.src=pic(s);skull.append(m)}
-    const ic=el("span","icon");if(pic(icon(i))){const m=el("img");m.alt="";m.onload=()=>{const k=Math.min(2,40/m.naturalWidth,32/m.naturalHeight);m.style.width=m.naturalWidth*k+"px"};m.src=pic(icon(i));ic.append(m)}
-    const name=el("div");name.title=base(i.p);name.append(px(i.s===undefined&&i.t?i.t:base(i.p),sel.has(i.p)?"white":"red"));
+    const ic=el("span","icon");ic.innerHTML=ICONS[icon(i)];
+    const name=el("div");name.title=base(i.p);name.append(px(i.s===undefined&&i.t?i.t:base(i.p),"white"));
     name.append(el("div","sub"+(i.n?" gold":""),kind(i)+(i.t&&i.s!==undefined?": "+i.t:i.t&&!same(i.t,base(i.p))?" in "+base(i.p):"")));
-    li.append(skull,ic,name,el("span","size",mb(size(i))));
+    li.append(skull,ic,name,el("span","size",i.s===undefined&&!inside(i.p).length?"Empty":mb(size(i))));
     li.onclick=e=>pick(i.p,e);li.ondblclick=()=>open(i);
     if(!i.x){li.draggable=true;li.ondragstart=e=>{if(!sel.has(i.p)){sel=new Set([i.p]);cur=i.p}e.dataTransfer.setData("text/x-doom","1");e.dataTransfer.effectAllowed="move"}}
     if(i.s===undefined)target(li,i.p);
     rows.append(li)});
+  const hint=el("li","drop",touch?"Press Upload to add WADs or ZIPs":"Drop WADs, ZIPs or folders here, or press Upload");hint.setAttribute("role","presentation");rows.append(hint);
   const on=all.findIndex(i=>same(i.p,cur));if(on>=0)rows.setAttribute("aria-activedescendant","r"+on);else rows.removeAttribute("aria-activedescendant");
   // The status bar.
   const folders=[...items.values()],kinds=k=>new Set(folders.filter(i=>i.k===k).map(i=>i.t)).size+(k==="maps"?folders.filter(i=>i.n&&i.s===undefined).length:0);
   big("hmods",kinds("mod"));big("hmaps",kinds("maps"));big("hgames",folders.filter(i=>i.k==="game").length);
   const gb=free/1e9;big("hfree",free<0?0:gb>=1?Math.floor(gb):Math.floor(free/1e6));
-  put($("lmods"),px("Mods","white",1.5));put($("lmaps"),px("Level packs","white",1.5));put($("lgames"),px("Games","white",1.5));put($("lfree"),px(gb>=1?"GB free":"MB free","white",1.5));
+  $("lmods").textContent="Gameplay mods";$("lmaps").textContent="Level packs";$("lgames").textContent="Games";$("lfree").textContent=gb>=1?"GB free":"MB free";
+  health=free<0?0:Math.max(0,HURT.findIndex(h=>free>=h[1]));look_();
   buttons();if(!quiet)say(count(),"grey",0)}
 function buttons(){
   const s=[...sel].map(item).filter(Boolean),free=s.length&&!busy&&!stopped&&s.every(i=>!i.x);
@@ -238,7 +263,7 @@ function pick(p,e){
   else{sel=new Set([p]);cur=p}
   // (Not drawn anew: a second click must find the same row.)
   for(const li of $("rows").children){const q=li.dataset.p;if(!q)continue;const on=sel.has(q);li.className=(on?"sel ":"")+(same(q,cur)?"cur":"");li.setAttribute("aria-selected",on);
-    const t=li.children[2].firstChild,i=item(q);t.replaceWith(px(i.s===undefined&&i.t?i.t:base(q),on?"white":"red"))}
+  }
   buttons();
   if(sel.size)say(sel.size===1?kind(item(p))+", "+mb(size(item([...sel][0]))):sel.size+" chosen","grey",0);else say(count(),"grey",0)}
 $("rows").onkeydown=e=>{
@@ -399,7 +424,7 @@ function wrap(text,wide){
   out.push(line);return out}
 async function act(work,done){
   busy=true;buttons();
-  try{await work();face("grin",2500);say(done,"gold")}catch(e){face("ouch",3000);say(sentence(e.message)+".")}
+  try{await work();face("grin","Done",2500);say(done,"gold")}catch(e){face("ouch","That did not work",3000);say(sentence(e.message)+".")}
   busy=false;await refresh()}
 // (A mod's choices, saves and progress go by its folder's name.)
 const KEEPS=["Its saves and progress stay with the old name.","grey"];
@@ -441,11 +466,11 @@ async function add(files,dir=cwd){
   const jobs=[];
   for(const m of await group(files)){
     const li=el("li"),d=el("div"),note=el("div","sub"),bar=el("div","bar"),fill=el("i");bar.append(fill);bar.style.display="none";
-    d.append(px(m.name,"red"),note,bar);li.append(d);$("jobs").append(li);note.textContent="Waiting";jobs.push({m,li,d,note,bar,fill})}
+    d.append(px(m.name,"white"),note,bar);li.append(d);$("jobs").append(li);note.textContent="Waiting";jobs.push({m,li,d,note,bar,fill})}
   let last="",good=0;
   for(const {m,li,d,note,bar,fill} of jobs){
     const end=(text,ink,ms)=>{note.className="sub "+ink;note.textContent=text;bar.style.display="none";setTimeout(()=>li.remove(),ms)};
-    const fail=t=>{end("Not added: "+sentence(t)+".","red",20000);face("ouch",3000);last=m.name+": "+sentence(t)+"."};
+    const fail=t=>{end("Not added: "+sentence(t)+".","red",20000);face("ouch","That did not work",3000);last=m.name+": "+sentence(t)+"."};
     note.textContent="Looking at it";
     await plan(m);
     if(m.error){fail(m.error);continue}
@@ -457,14 +482,14 @@ async function add(files,dir=cwd){
       if(there.x&&there.s!==undefined){fail("that is one of your games");continue}
       if(!await ask([[m.name+" is already on your PSP.","gold"],["Replace its files?","white"]],"Yes","No")){end("Left as it was.","grey",6000);continue}
       if(there.s===undefined)into=there.p}
-    let done=0;bar.style.display="";
+    let done=0;bar.style.display="";face("kill","Taking it in");
     try{
       for(const f of m.send){
         const url=to("put",join(into,f.name)),moved=n=>{const t=done+n;fill.style.width=100*t/(m.size||1)+"%";note.textContent=f.name+": "+mb(t)+" of "+mb(m.size)};
         moved(0);
         try{await call("POST",url,f.blob,moved)}catch(e){if(e.said)throw e;await new Promise(y=>setTimeout(y,1500));await call("POST",url,f.blob,moved)}
         done+=f.blob.size}
-      good++;end("Added: "+m.what+", "+mb(m.size)+".","gold",8000);say("You got "+m.name+"!","gold");face("grin",3000)}
+      good++;end("Added: "+m.what+", "+mb(m.size)+".","gold",8000);say("You got "+m.name+"!","gold");face("grin","Got it",3000)}
     catch(e){fail(e.message)}
     await refresh()}
   busy=false;await refresh();
@@ -484,14 +509,14 @@ addEventListener("beforeunload",e=>{if(busy)e.preventDefault()});
 function gone(yes){
   if(yes===stopped)return;
   stopped=yes;
-  if(yes){face("dead");say("Your PSP does not answer. Press START in GET MODS, ADD MODS there again.","red",0)}else{face("face");say("Connected again.","gold")}
+  if(yes){face("dead","Your PSP does not answer");say("Your PSP does not answer. Press START in GET MODS, ADD MODS there again.","red",0)}else{mood=0;look_();say("Connected again.","gold")}
   buttons()}
 (async()=>{
   await dress();
-  for(const [id,text] of [["up","Up"],["new","New folder"],["get","Download"],["ren","Rename"],["del","Delete"],["send","Upload"]])put($(id),px(text,id==="send"?"white":"gold"));
+  for(const [id,text] of [["up","Up"],["new","New folder"],["get","Download"],["ren","Rename"],["del","Delete"],["send","Upload"]])put($(id),px(text,"white"));
   put($("drophint"),px("Drop them here","gold",3));
   await refresh();
-  if(!stopped)say(items.size?"Drop level packs and mods here.":"Drop WADs, ZIPs or folders here.","gold",6000);
+  if(!stopped)say(touch?"Press Upload to add mods.":"Drop level packs and mods here.","gold",6000);
   setInterval(()=>{if(!busy&&!document.hidden&&!$("ask").open)refresh()},10000)})();
 </script></body></html>
 )HTML";

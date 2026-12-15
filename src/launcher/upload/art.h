@@ -12,7 +12,7 @@ namespace engine::launcher {
 
 // The graphics in a WAD the page uses, those it has, as JSON:
 //   {"font":{"png":"<base64>","cell":12,"widths":[...]},
-//    "pics":{"logo":"<base64>",...}}
+//    "pics":{"skull1":"<base64>",...}}
 // font: the letters '!' to '`', each at the left of a cell, their widths (0:
 // none). Pictures are PNGs with the game's palette. "{}" if it is no game's.
 std::string UploadArt(const std::string& iwad);
