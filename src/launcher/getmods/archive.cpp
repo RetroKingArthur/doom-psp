@@ -158,6 +158,52 @@ bool ReadSearch(const std::string& answer, const std::vector<ArchiveMod>& checke
     return true;
 }
 
+static constexpr char kKeptDetails[] = "# GET MODS: reviews and readme 1";
+
+std::string PackDetails(const ModDetails& details)
+{
+    // (No text of them holds a tab or a line's end: PlainText.)
+    std::string out = std::string(kKeptDetails) + "\n";
+    for (const Review& r : details.reviews)
+        out += "R\t" + std::to_string(r.vote) + "\t" + r.name + "\t" + r.text + "\n";
+    for (const std::string& paragraph : details.readme)
+        out += "P\t" + paragraph + "\n";
+    return out + "END\n";
+}
+
+bool UnpackDetails(const std::string& text, ModDetails& details)
+{
+    details = {};
+    bool first = true;
+    for (std::size_t at = 0; at < text.size();) {
+        const std::size_t end = text.find('\n', at);
+        if (end == std::string::npos)
+            return false;
+        const std::string line = text.substr(at, end - at);
+        at = end + 1;
+        if (first) {
+            if (line != kKeptDetails)
+                return false;
+            first = false;
+        } else if (line == "END") {
+            return true;
+        } else if (line.compare(0, 2, "P\t") == 0) {
+            details.readme.push_back(line.substr(2));
+        } else if (line.compare(0, 2, "R\t") == 0) {
+            const std::size_t name = line.find('\t', 2);
+            const std::size_t said = name == std::string::npos ? name : line.find('\t', name + 1);
+            if (said == std::string::npos)
+                return false;
+            Review review;
+            review.vote = std::clamp(std::atoi(line.c_str() + 2), 0, 5);
+            review.name = line.substr(name + 1, said - name - 1);
+            review.text = line.substr(said + 1);
+            details.reviews.push_back(std::move(review));
+        }
+    }
+    return false; // (cut short)
+}
+
 std::vector<std::string> Paragraphs(const std::string& text)
 {
     constexpr std::size_t kMost = 24 * 1024, kFull = 50, kKeyMost = 34;

@@ -672,7 +672,9 @@ private:
         // (0: none), and whose are asked for.
         int pageTab = kPageInfo;
         int detailsOf = 0, detailsAsked = 0;
-        std::string detailsError; // ("": answered)
+        std::string detailsError;   // ("": answered)
+        int detailsLooked = 0;      // the one looked for among the kept ones
+        std::set<int> detailsFresh; // asked for since GET MODS was opened
         ModDetails details;
         // What REVIEWS or README scrolls over, made once (linesOf tells what
         // it was made from).
@@ -724,6 +726,9 @@ private:
     void searchDone(const AskTask& task);
     void detailsDone(const AskTask& task);
     void askDetails();
+    // Whether its details are here (the kept ones read, if there are).
+    bool hasDetails(const ArchiveMod& m);
+    void getMod(const ArchiveMod& mod, platform::PadButton cancel);
     // REVIEWS or README of the chosen one: its lines made, drawn, scrolled.
     void makeLines(const Look& look);
     std::vector<std::string> readmeHere(const std::string& where) const;
@@ -750,7 +755,6 @@ private:
     // in its place (`possible`: it may have one).
     void drawPicture(const Look& look, const std::string& key, bool possible, int x, int y,
                      int width);
-    bool hasNoPicture(const std::string& key, bool possible) const;
     // The lists with pictures (GET MODS, a game's MAPS and MODS): at the
     // left the chosen one's picture, its details under it; at the right the
     // names.
@@ -766,10 +770,12 @@ private:
     {
         std::string text;
         const std::uint8_t* colour = nullptr;
-        double stars = -1; // (before the text; < 0: none)
+        double stars = -1;      // (before the text; < 0: none)
+        const char* label = ""; // (before it, in grey: "YEAR: ")
     };
     static void drawNames(const Look& look, int count, int at,
                           const std::function<NameRow(int)>& row);
+    // (title "": not said again under the picture.)
     void drawChosen(const Look& look, const std::string& key, bool possible,
                     const std::string& title, const std::vector<Detail>& details);
     static int pictureWidth() { return SCREENWIDTH >= 400 ? ModPicture::kWidth : 104; }

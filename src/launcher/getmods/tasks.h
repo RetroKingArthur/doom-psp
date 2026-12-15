@@ -105,6 +105,10 @@ private:
     std::unique_ptr<HttpGet> get_;
 };
 
+// A mod's reviews and readme kept (READMES/<id>.txt in the save directory).
+bool ReadKeptDetails(int id, ModDetails& details);
+void KeepDetails(int id, const ModDetails& details);
+
 // A download's leftovers (the program ended during one).
 void RemoveUnfinishedDownload();
 

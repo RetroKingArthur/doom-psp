@@ -74,6 +74,9 @@ struct ModDetails
 };
 std::string DetailsTarget(int id);
 bool ReadDetails(const std::string& answer, ModDetails& details);
+// As kept on the Memory Stick (a line each), and read again.
+std::string PackDetails(const ModDetails& details);
+bool UnpackDetails(const std::string& text, ModDetails& details);
 
 // A mod's text file, made for 80 columns of one width, as paragraphs to be
 // wrapped anew: rules and columns of spaces gone, "Title : ..." each its own.

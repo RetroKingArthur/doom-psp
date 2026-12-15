@@ -27,16 +27,25 @@ auto Launcher::openGetMods() -> void
     // does not connect: START and SEARCH ask for it then.)
     I_WifiPrepare();
     // What is here already, by its folder's name: in WADS/, or in a folder
-    // of mods there.
+    // of mods there. (A folder whose WADs are gone: to be had again.)
     getMods_.here.clear();
     auto& files = platform::fileSystem();
-    for (const std::string& top : files.list(files.dataDirectory())) {
+    const std::string& data = files.dataDirectory();
+    const auto look = [&](const std::string& folder, const std::vector<std::string>& names) {
+        const std::string name = folder.substr(0, folder.size() - 1);
+        if (std::any_of(names.begin(), names.end(), [](const std::string& n) {
+                return n.size() > 4 && strcasecmp(n.c_str() + n.size() - 4, ".wad") == 0;
+            }))
+            getMods_.here.insert(upperCase(name.substr(name.rfind('/') + 1)));
+    };
+    for (const std::string& top : files.list(data)) {
         if (top.back() != '/')
             continue;
-        getMods_.here.insert(upperCase(top.substr(0, top.size() - 1)));
-        for (const std::string& in : files.list(files.dataDirectory() + top))
+        const std::vector<std::string> names = files.list(data + top);
+        look(top, names);
+        for (const std::string& in : names)
             if (in.back() == '/')
-                getMods_.here.insert(upperCase(in.substr(0, in.size() - 1)));
+                look(top + in, files.list(data + top + in));
     }
     listMyMods();
 }
@@ -240,6 +249,7 @@ auto Launcher::getModsOnline(platform::PadButton cancel) -> bool
 auto Launcher::nowOnline() -> void
 {
     getMods_.online = true;
+    getMods_.detailsFresh.clear();
     for (auto p = getMods_.pictures.begin(); p != getMods_.pictures.end();)
         p = p->second.unreached ? getMods_.pictures.erase(p) : std::next(p);
 }
@@ -305,7 +315,7 @@ auto Launcher::startMod(const ArchiveMod& mod, platform::PadButton cancel) -> co
 {
     getMods_.note.clear();
     const bool coming = getMods_.fetching && getMods_.fetching->mod.id == mod.id;
-    if (isHere(mod) && !coming) {
+    if (isHere(mod) && !coming && !isQueued(mod)) {
         // (Playing ends what is being fetched: asked once.)
         if (getModsBusy() && !getMods_.stopArmed) {
             getMods_.stopArmed = true;
@@ -324,11 +334,17 @@ auto Launcher::startMod(const ArchiveMod& mod, platform::PadButton cancel) -> co
                                           [&mod](const ArchiveMod& q) { return q.id == mod.id; }));
         return nullptr;
     }
-    if (getModsOnline(cancel)) {
-        getMods_.queue.push_back(mod);
-        sound("DSPISTOL");
-    }
+    getMod(mod, cancel);
     return nullptr;
+}
+
+auto Launcher::getMod(const ArchiveMod& mod, platform::PadButton cancel) -> void
+{
+    if (isQueued(mod) || (getMods_.fetching && getMods_.fetching->mod.id == mod.id) ||
+        !getModsOnline(cancel))
+        return;
+    getMods_.queue.push_back(mod);
+    sound("DSPISTOL");
 }
 
 auto Launcher::closeGetMods() -> void
@@ -339,7 +355,8 @@ auto Launcher::closeGetMods() -> void
     getMods_.wantSearch.clear();
     getMods_.searching = false;
     getMods_.stopArmed = false;
-    getMods_.detailsOf = getMods_.detailsAsked = 0;
+    getMods_.detailsOf = getMods_.detailsAsked = getMods_.detailsLooked = 0;
+    getMods_.detailsFresh.clear();
     getMods_.details = {};
     getMods_.lines.clear();
     getMods_.linesOf.clear();
@@ -371,7 +388,9 @@ auto Launcher::modDone(const ModTask& task, bool stopped) -> void
     filesChanged_ = true;
     refreshCatalog(); // (in the games' MAPS and MODS from now on)
     listMyMods();
-    getMods_.pictures.erase(pictureKey(task.mod)); // (it may have one, seen now)
+    // (Its picture anew, out of what came.)
+    ForgetPicture(std::to_string(task.mod.id));
+    getMods_.pictures.erase(pictureKey(task.mod));
     const std::vector<ArchiveMod>& list = getModsList();
     const auto at = static_cast<std::size_t>(getMods_.row[getMods_.tab]);
     const bool chosen = at < list.size() && list[at].id == task.mod.id;
@@ -415,34 +434,66 @@ auto Launcher::searchDone(const AskTask& task) -> void
 auto Launcher::detailsDone(const AskTask& task) -> void
 {
     GetMods& g = getMods_;
-    g.detailsOf = g.detailsAsked;
-    g.details = {};
+    const int id = g.detailsAsked;
+    g.detailsFresh.insert(id);
+    ModDetails now;
+    std::string error = task.error;
+    if (error.empty() && !ReadDetails(task.answers[0], now))
+        error = "ITS ANSWER COULD NOT BE READ";
+    I_Printf("get mods: %d reviews, %d paragraphs %s\n", static_cast<int>(now.reviews.size()),
+             static_cast<int>(now.readme.size()), error.c_str());
+    if (g.detailsOf == id && g.detailsError.empty()) {
+        // (The kept ones are shown: changed only if these are others.)
+        if (!error.empty() || PackDetails(now) == PackDetails(g.details))
+            return;
+    }
+    g.detailsOf = id;
+    g.details = std::move(now);
+    g.detailsError = error;
     g.linesOf.clear();
-    g.detailsError = task.error;
-    if (g.detailsError.empty() && !ReadDetails(task.answers[0], g.details))
-        g.detailsError = "ITS ANSWER COULD NOT BE READ";
-    I_Printf("get mods: %d reviews, %d paragraphs %s\n", static_cast<int>(g.details.reviews.size()),
-             static_cast<int>(g.details.readme.size()), g.detailsError.c_str());
+    if (error.empty())
+        KeepDetails(id, g.details);
 }
 
-// The chosen one's details, once its page is open for a moment (its picture
-// goes first, unless they are waited for).
+auto Launcher::hasDetails(const ArchiveMod& m) -> bool
+{
+    GetMods& g = getMods_;
+    if (g.detailsOf == m.id)
+        return true;
+    if (g.detailsLooked == m.id)
+        return false;
+    g.detailsLooked = m.id;
+    ModDetails kept;
+    if (!ReadKeptDetails(m.id, kept))
+        return false;
+    g.detailsOf = m.id;
+    g.details = std::move(kept);
+    g.detailsError.clear();
+    g.linesOf.clear();
+    return true;
+}
+
+// The chosen one's details, once its page is open for a moment: those kept
+// at once, and what the archive has now (its picture goes first, unless they
+// are waited for).
 auto Launcher::askDetails() -> void
 {
     GetMods& g = getMods_;
     const std::vector<ArchiveMod>& list = getModsList();
-    if (!g.page || !g.online || list.empty() || g.searching)
+    if (!g.page || list.empty())
         return;
     const ArchiveMod& m = list[static_cast<std::size_t>(g.row[g.tab])];
-    const int id = m.id;
+    if (g.pageTab == kPageInfo && nowMs() - g.moved < 300)
+        return;
+    hasDetails(m);
+    if (!g.online || g.searching || g.detailsAsked == m.id || g.detailsFresh.count(m.id))
+        return;
     if (g.pageTab == kPageInfo && m.picture.bytes > 0 && !g.pictures.count(pictureKey(m)))
         return;
-    if (g.detailsOf == id || g.detailsAsked == id || nowMs() - g.moved < 300)
-        return;
     if (g.worker.isFree(Worker::kQuick)) {
-        g.detailsAsked = id;
+        g.detailsAsked = m.id;
         g.worker.start(Worker::kQuick,
-                       std::make_unique<AskTask>(std::vector<std::string>{DetailsTarget(id)}));
+                       std::make_unique<AskTask>(std::vector<std::string>{DetailsTarget(m.id)}));
     } else if (g.detailsAsked || g.pageTab != kPageInfo) {
         g.worker.stop(Worker::kQuick);
     }
@@ -591,12 +642,6 @@ auto Launcher::wantPicture() -> void
             return;
 }
 
-auto Launcher::hasNoPicture(const std::string& key, bool possible) const -> bool
-{
-    const auto found = getMods_.pictures.find(key);
-    return found == getMods_.pictures.end() ? !possible : found->second.picture.empty();
-}
-
 auto Launcher::drawPicture(const Look& look, const std::string& key, bool possible, int x, int y,
                            int width) -> void
 {
@@ -704,11 +749,15 @@ auto Launcher::drawChosen(const Look& look, const std::string& key, bool possibl
     int y = kListTop + 1;
     drawPicture(look, key, possible, kLeft, y, width);
     y += width * ModPicture::kHeight / ModPicture::kWidth + 4;
-    const auto line = [&](const std::string& text, const std::uint8_t* colour, double stars = -1) {
+    const auto line = [&](const Detail& d) {
         if (y + kRowHeight > kFooterTop - 3) // (a download's bar)
             return;
-        const int after = stars < 0 ? 0 : drawStars(look, kLeft, y, stars) + 4;
-        drawText(look, kLeft + after, y, fit(look, text, width + 4 - after), colour);
+        int x = kLeft;
+        if (d.stars >= 0)
+            x += drawStars(look, x, y, d.stars) + 4;
+        drawText(look, x, y, d.label, look.grey);
+        x += textWidth(look, d.label);
+        drawText(look, x, y, fit(look, d.text, kLeft + width + 4 - x), d.colour);
         y += kRowHeight;
     };
     // (Its whole name: in the list it may be cut. As many lines as there is
@@ -719,10 +768,10 @@ auto Launcher::drawChosen(const Look& look, const std::string& key, bool possibl
         name[most - 1] += " " + name[i];
     name.resize(std::min(name.size(), most));
     for (const std::string& part : name)
-        line(part, look.gold);
+        line({part, look.gold});
     for (const Detail& d : details)
         if (!d.text.empty())
-            line(d.text, d.colour, d.stars);
+            line(d);
 }
 
 auto Launcher::wrapped(const Look& look, const std::string& text, int width, int firstLines,
@@ -787,6 +836,15 @@ auto Launcher::drawMyPage(const Look& look, const MyMod& m) -> void
     row("ON FOR", m.on.empty() ? "NO GAME" : m.on);
 }
 
+// The game a mod is for: as it was checked, else by its folder in the
+// archive ("" where that does not tell).
+static std::string madeFor(const ArchiveMod& m)
+{
+    const bool two = m.checked ? m.game == "doom2" : m.file.compare(0, 13, "levels/doom2/") == 0;
+    const bool one = m.checked ? m.game == "doom" : m.file.compare(0, 12, "levels/doom/") == 0;
+    return two ? "DOOM II" : one ? "DOOM" : "";
+}
+
 auto Launcher::drawGetPage(const Look& look, const ArchiveMod& m) -> void
 {
     constexpr int kLeft = 12, kValue = 50;
@@ -801,10 +859,8 @@ auto Launcher::drawGetPage(const Look& look, const ArchiveMod& m) -> void
     const int pictureTop = y + 1;
     const std::string key = pictureKey(m);
     const bool possible = m.picture.bytes > 0 || isHere(m);
-    const bool none = hasNoPicture(key, possible);
-    if (!none)
-        drawPicture(look, key, possible, kLeft, pictureTop, picture);
-    const int beside = none ? kLeft : kLeft + picture + 8;
+    drawPicture(look, key, possible, kLeft, pictureTop, picture);
+    const int beside = kLeft + picture + 8;
     const int room = SCREENWIDTH - kLeft - beside;
     const auto row = [&](const char* name, const std::string& value, const std::uint8_t* colour) {
         drawText(look, beside, y, name, look.grey);
@@ -822,22 +878,23 @@ auto Launcher::drawGetPage(const Look& look, const ArchiveMod& m) -> void
     drawText(look, beside + kValue + (m.votes > 0 ? 44 : 0), y, rating, look.white);
     y += kRowHeight;
     row("SIZE", megabytes(m.size), look.white);
-    if (m.checked) {
+    if (const std::string game = madeFor(m); !game.empty())
         row("FOR",
-            (m.game == "doom" ? "DOOM, " : "DOOM II, ") + std::to_string(m.maps) +
-                (m.maps == 1 ? " LEVEL" : " LEVELS"),
+            game + (!m.checked
+                        ? ""
+                        : ", " + std::to_string(m.maps) + (m.maps == 1 ? " LEVEL" : " LEVELS")),
             look.white);
+    if (m.checked) {
         row("PSP", "CHECKED: IT LOADS", look.gold);
     } else {
-        row("PSP", "NOT TESTED: IT MAY NOT WORK", nullptr);
+        row("PSP", "NOT TESTED", nullptr);
     }
     y += 4;
-    const int pictureEnd =
-        none ? 0 : pictureTop + picture * ModPicture::kHeight / ModPicture::kWidth + 2;
+    const int pictureEnd = pictureTop + picture * ModPicture::kHeight / ModPicture::kWidth + 2;
     const int lines = std::max(0, (pictureEnd - y + kRowHeight - 1) / kRowHeight);
     for (const std::string& line :
          wrapped(look, upperCase(m.about), SCREENWIDTH - 2 * kLeft, lines, room)) {
-        if (y + kRowHeight > kFooterTop)
+        if (y + kRowHeight > kFooterTop - 3) // (a download's bar)
             break;
         drawText(look, y < pictureEnd ? beside : kLeft, y, line, look.grey);
         y += kRowHeight;
@@ -877,8 +934,10 @@ auto Launcher::makeLines(const Look& look) -> void
     const int id = mine ? 0 : getModsList()[at].id;
     const bool answered = !mine && g.detailsOf == id;
     const std::string of = (mine ? pictureKey(g.mine[at]) : std::to_string(id)) + "/" +
-                           std::to_string(g.pageTab) + (answered ? "+" : "-") +
-                           (g.online ? "+" : "-");
+                           std::to_string(g.pageTab) +
+                           (answered          ? "+"
+                            : getMods_.online ? "-"
+                                              : "0");
     if (g.linesOf == of)
         return;
     g.linesOf = of;
@@ -994,8 +1053,12 @@ auto Launcher::drawGetMods(const Look& look) -> void
             if (m.votes > 0)
                 std::snprintf(rating, sizeof(rating), "%.1f", m.rating);
             // (What it takes to choose; all else is on its page.)
-            drawChosen(look, pictureKey(m), m.picture.bytes > 0 || isHere(m), upperCase(m.title),
+            drawChosen(look, pictureKey(m), m.picture.bytes > 0 || isHere(m), "",
                        {{rating, look.white, m.votes > 0 ? m.rating : -1},
+                        {m.author.empty() ? "?" : upperCase(m.author), look.white, -1, "BY: "},
+                        {m.year ? std::to_string(m.year) : "?", look.white, -1, "YEAR: "},
+                        {megabytes(m.size), look.white, -1, "SIZE: "},
+                        {madeFor(m), look.white, -1, "FOR: "},
                         {m.checked ? std::to_string(m.maps) + (m.maps == 1 ? " MAP" : " MAPS")
                                    : "NOT TESTED",
                          look.grey}});
@@ -1014,7 +1077,10 @@ auto Launcher::drawGetMods(const Look& look) -> void
                               : isHere(*chosen)             ? "PLAY"
                                                             : "GET IT";
     footer.hints = {{V_ConfirmButton(), getMods_.page ? "" : "INFO", "", !chosen},
-                    {PadGlyph::Square, getMods_.page ? "" : "SEARCH"},
+                    {PadGlyph::Square, !getMods_.page ? "SEARCH"
+                                       : chosen && isHere(*chosen) && !coming && !isQueued(*chosen)
+                                           ? "GET AGAIN"
+                                           : ""},
                     {V_BackButton(), "BACK"},
                     {PadGlyph::Start, start}};
     getModsNote(look, footer);
@@ -1087,8 +1153,10 @@ auto Launcher::drawMyMods(const Look& look) -> void
         });
     if (!mine.empty() && !getMods_.page) {
         const MyMod& m = mine[static_cast<std::size_t>(at)];
-        drawChosen(look, pictureKey(m), true, m.title,
-                   {{m.kind == "MOD" ? "GAMEPLAY MOD" : m.kind, look.grey}});
+        drawChosen(look, pictureKey(m), true, "",
+                   {{m.kind == "MOD" ? "GAMEPLAY MOD" : m.kind, look.white},
+                    {megabytes(m.size), look.white, -1, "SIZE: "},
+                    {m.on.empty() ? "NO GAME" : m.on, look.white, -1, "ON: "}});
     }
     const bool armed = getMods_.armed == at && !mine.empty();
     const MyMod* chosen = mine.empty() ? nullptr : &mine[static_cast<std::size_t>(at)];
@@ -1179,7 +1247,8 @@ auto Launcher::handleGetMods(const Input& in) -> const CatalogEntry*
             g.pageTab = tabTurn == 1 ? kPageReadme : kPageInfo;
         g.linesOf.clear();
         sound("DSPSTOP");
-        if (g.tab != kGetMine && g.pageTab != kPageInfo)
+        if (g.tab != kGetMine && g.pageTab != kPageInfo &&
+            !hasDetails(list[static_cast<std::size_t>(at)]))
             getModsOnline(in.cancel);
         return nullptr;
     }
@@ -1210,6 +1279,11 @@ auto Launcher::handleGetMods(const Input& in) -> const CatalogEntry*
         return handleMyMods(in);
     if (in.down(platform::PadButton::West) && !g.page) {
         searchMods(in.cancel);
+    } else if (in.down(platform::PadButton::West) && !list.empty() &&
+               isHere(list[static_cast<std::size_t>(at)])) {
+        // (Something of it lost, or there is a newer one.)
+        g.note.clear();
+        getMod(list[static_cast<std::size_t>(at)], in.cancel);
     } else if (in.down(platform::PadButton::Start) && !list.empty()) {
         return startMod(list[static_cast<std::size_t>(at)], in.cancel);
     } else if (in.down(in.confirm) && !g.page && !list.empty()) {

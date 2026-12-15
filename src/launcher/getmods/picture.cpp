@@ -246,6 +246,12 @@ void KeepPicture(const std::string& name, const ModPicture& picture)
         files.remove(path); // (the stick is full: made again another time)
 }
 
+void ForgetPicture(const std::string& name)
+{
+    if (HasKeptPicture(name))
+        platform::fileSystem().remove(folder() + name + ".pic");
+}
+
 bool HasKeptPicture(const std::string& name)
 {
     return platform::fileSystem().exists(folder() + name + ".pic");

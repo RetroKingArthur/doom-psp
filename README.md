@@ -97,8 +97,10 @@ author; what is marked NOT TESTED may not work, and mods made for GZDoom are ref
 there is of a mod: its details, what players said of it and its author's text (L and R). START fetches it, and once you have it, plays it on the game it was made for. You can go on looking
 around meanwhile, and choose more: they are fetched one after another. START on one under way stops
 it. MY MODS lists what you have, to play or delete. Many mods have a picture (their title screen),
-shown beside the list, here and in a game's MAPS and MODS; those fetched are kept on the Memory Stick,
-in a `PICTURES` folder beside the settings.
+shown beside the list, here and in a game's MAPS and MODS; they, the
+reviews and the authors' texts are kept on the Memory Stick once seen (`PICTURES` and `READMES`,
+beside the settings), for when there is no Wi-Fi. If something of a mod is lost, Square on its page
+fetches it again.
 
 **Adding your own without a cable:** OPTIONS > ADD MODS connects the PSP to your Wi-Fi and shows an
 address, such as `http://192.168.1.23`. Open it in the browser of a phone or computer on the same

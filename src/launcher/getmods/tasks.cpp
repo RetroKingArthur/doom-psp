@@ -48,6 +48,32 @@ void RemoveUnfinishedDownload()
         platform::fileSystem().remove(zipPath());
 }
 
+static std::string detailsPath(int id)
+{
+    return platform::fileSystem().saveDirectory() + "READMES/" + std::to_string(id) + ".txt";
+}
+
+bool ReadKeptDetails(int id, ModDetails& details)
+{
+    auto file = platform::fileSystem().open(detailsPath(id), platform::File::Mode::Read);
+    if (!file || file->size() <= 0 || file->size() > kAnswerMost)
+        return false;
+    std::string text(static_cast<std::size_t>(file->size()), '\0');
+    return file->readExact(text.data(), text.size()) && UnpackDetails(text, details);
+}
+
+void KeepDetails(int id, const ModDetails& details)
+{
+    auto& files = platform::fileSystem();
+    files.makeDirectory(files.saveDirectory() + "READMES/");
+    const std::string text = PackDetails(details);
+    auto file = files.open(detailsPath(id), platform::File::Mode::Write);
+    const bool whole = file && file->write(text.data(), text.size()) == text.size();
+    file.reset();
+    if (!whole)
+        files.remove(detailsPath(id));
+}
+
 // --- A mod --------------------------------------------------------------------
 
 bool ModTask::failed(const std::string& why)

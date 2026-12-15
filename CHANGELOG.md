@@ -203,6 +203,7 @@ Each section is a pull request; its lines are its commits.
 - Mods are fetched while you look around, one after another: how far each is stands in the list; START on it stops it
 - The lists show the chosen mod's picture (its title screen), with its details under it: GET MODS, and a game's MAPS and MODS. One not here yet has it where it is near its ZIP's beginning (84 of the best rated: only that part is fetched); those seen are kept on the Memory Stick
 - Cross on a mod shows all there is of it: INFO, the archive's REVIEWS (stars, who, what they said), its author's README
+- What was seen is kept and shown without Wi-Fi: pictures, reviews, readmes (these looked at again, quietly, once there is Wi-Fi). Square on the page of a mod you have: GET AGAIN; one whose WADs are gone can be fetched again
 - GET MODS connects to Wi-Fi while you look around
 - The launcher's own keyboard, over the screen's lower half, in place of the system's; GET MODS shows what matches as you type
 - Level packs on the games they are for: Freedoom, with DOOM II's textures in both its phases, no longer takes a pack from DOOM or DOOM II; textures in a WAD of their own are seen (Back to Saturn X is on DOOM II)

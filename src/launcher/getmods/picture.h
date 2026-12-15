@@ -72,5 +72,6 @@ private:
 bool ReadKeptPicture(const std::string& name, ModPicture& picture);
 void KeepPicture(const std::string& name, const ModPicture& picture);
 bool HasKeptPicture(const std::string& name);
+void ForgetPicture(const std::string& name);
 
 } // namespace engine::launcher
