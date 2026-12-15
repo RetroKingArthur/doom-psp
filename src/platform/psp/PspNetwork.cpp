@@ -344,6 +344,11 @@ bool PspNetwork::startInternet()
         return false;
     inetLoaded_ = true;
 
+    char line[96];
+    std::snprintf(line, sizeof(line), "PspNetwork: %u KB free outside the heap, %u in one piece\n",
+                  static_cast<unsigned>(sceKernelTotalFreeMemSize() / 1024),
+                  static_cast<unsigned>(sceKernelMaxFreeMemSize() / 1024));
+    log(line);
     if (!check("sceNetInit", sceNetInit(128 * 1024, 42, 4 * 1024, 42, 4 * 1024)))
         return false;
     netInit_ = true;

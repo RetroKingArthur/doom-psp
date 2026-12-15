@@ -220,14 +220,20 @@ void PspSystem::finishBackground()
     backgroundJob_ = nullptr;
 }
 
-// Below the program's thread (0x20): it runs while that one sleeps. (The
-// greeting of a secure connection takes much of a stack.)
+// Below the program's thread (0x20): it runs while that one sleeps. Its
+// stack is of the memory outside the heap (main.cpp: PSP_HEAP_SIZE_KB), as
+// the network's own memory is: what it took more, the Wi-Fi lacked.
 constexpr int kWorkerPriority = 0x28;
-constexpr int kWorkerStack = 128 * 1024;
+constexpr int kWorkerStack = 32 * 1024; // (a secure connection: 9 KB used)
 
 int PspSystem::workerEntry(SceSize /*args*/, void* argp)
 {
-    (*static_cast<PspSystem**>(argp))->workerJob_();
+    PspSystem& self = **static_cast<PspSystem**>(argp);
+    self.workerJob_();
+    char line[80];
+    std::snprintf(line, sizeof(line), "PspSystem: the worker left %d of its stack's %d bytes\n",
+                  sceKernelGetThreadStackFreeSize(0), kWorkerStack);
+    self.log(line);
     sceKernelExitThread(0);
     return 0;
 }
