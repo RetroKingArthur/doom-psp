@@ -58,11 +58,20 @@ std::string UrlEncoded(const std::string& text)
 
 HttpGet::HttpGet(std::unique_ptr<platform::StreamSocket> socket, const std::string& host,
                  const std::string& target, Sink sink, std::int64_t most)
-    : socket_(std::move(socket)), sink_(std::move(sink)), most_(most), moved_(now()),
+    : HttpGet(std::move(socket), host, target, std::move(sink), most, Range{})
+{}
+
+HttpGet::HttpGet(std::unique_ptr<platform::StreamSocket> socket, const std::string& host,
+                 const std::string& target, Sink sink, std::int64_t most, const Range& range)
+    : socket_(std::move(socket)), sink_(std::move(sink)), most_(most), range_(range), moved_(now()),
       buffer_(kBuffer)
 {
     out_ = "GET " + target + " HTTP/1.1\r\nHost: " + host +
-           "\r\nUser-Agent: modlist/1\r\nAccept: */*\r\nConnection: close\r\n\r\n";
+           "\r\nUser-Agent: modlist/1\r\nAccept: */*\r\n";
+    if (range_.count > 0)
+        out_ += "Range: bytes=" + std::to_string(range_.from) + "-" +
+                std::to_string(range_.from + range_.count - 1) + "\r\n";
+    out_ += "Connection: close\r\n\r\n";
     if (!socket_)
         fail("NO CONNECTION TO " + host);
 }
@@ -146,7 +155,16 @@ bool HttpGet::head()
         return false;
     }
     status_ = std::atoi(in_.c_str() + 9);
-    if (status_ != 200) {
+    if (range_.count > 0 && (status_ == 200 || status_ == 206)) {
+        // ("bytes 0-99/1234"; all of the file instead: not wanted.)
+        const std::string wanted = "bytes " + std::to_string(range_.from) + "-" +
+                                   std::to_string(range_.from + range_.count - 1) + "/" +
+                                   std::to_string(range_.whole);
+        if (status_ != 206 || headerOf(in_, "Content-Range") != wanted) {
+            fail("NOT THE PART ASKED FOR");
+            return false;
+        }
+    } else if (status_ != 200) {
         fail(status_ == 404 ? "NOT THERE ANY MORE"
                             : "THE SERVER SAID NO (" + std::to_string(status_) + ")");
         return false;

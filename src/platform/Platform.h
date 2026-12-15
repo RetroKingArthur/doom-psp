@@ -730,6 +730,18 @@ public:
     // for it too.
     virtual void finishBackground() {}
 
+    // Runs `job` on a thread of its own below the program's: it gets the time
+    // the program sleeps (a download, while the player looks around). One at
+    // a time, apart from startBackground's. false: no such thread (the
+    // caller does the work itself, bit by bit).
+    virtual bool startWorker(const std::function<void()>& job)
+    {
+        (void)job;
+        return false;
+    }
+    // Waits for it to end: the job must have been told to.
+    virtual void finishWorker() {}
+
     // Calls `frame` every `periodMs` on a thread of its own, above the
     // game's priority (a loading screen moving whatever the game is busy
     // with), until stopAnimation, which waits for a frame being drawn to

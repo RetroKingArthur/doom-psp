@@ -28,10 +28,19 @@ public:
     // What arrives, in order; false stops it (the Memory Stick is full).
     using Sink = std::function<bool(const char* data, std::size_t size)>;
 
+    // A part of a file: `count` bytes from `from` on. `whole`: the file's
+    // size (another one: not the file meant, refused).
+    struct Range
+    {
+        std::int64_t from = 0, count = 0, whole = 0;
+    };
+
     // `target` ("/a/b?c=d") from `host`, over `socket`; more than `most`
-    // bytes: refused.
+    // bytes: refused. `range`: that part only (count 0: all of it).
     HttpGet(std::unique_ptr<platform::StreamSocket> socket, const std::string& host,
             const std::string& target, Sink sink, std::int64_t most);
+    HttpGet(std::unique_ptr<platform::StreamSocket> socket, const std::string& host,
+            const std::string& target, Sink sink, std::int64_t most, const Range& range);
 
     // Goes on for at most about `micros`.
     State poll(std::uint32_t micros);
@@ -51,6 +60,7 @@ private:
     std::unique_ptr<platform::StreamSocket> socket_;
     Sink sink_;
     std::int64_t most_;
+    Range range_;
     State state_ = State::Working;
     std::string error_;
     std::string out_;      // the request, from sent_

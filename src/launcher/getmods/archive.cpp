@@ -68,6 +68,14 @@ std::vector<ArchiveMod> CheckedMods()
         m.game = j.stringOr("game");
         m.maps = static_cast<int>(j.numberOr("maps", 0));
         m.sha1 = j.stringOr("sha1");
+        if (const JsonValue& p = j["picture"]; p.array.size() >= 4) {
+            const auto number = [&p](std::size_t i) {
+                return static_cast<std::uint32_t>(p.array[i].number);
+            };
+            m.picture = {number(0), number(1), number(2), number(3)};
+            if (p.array.size() > 4)
+                m.picture.palette = number(4);
+        }
         mods.push_back(std::move(m));
     }
     return mods;

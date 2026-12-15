@@ -17,8 +17,7 @@
 #include "launcher/look.h"
 #include "launcher/rows.h"
 #include "launcher/getmods/archive.h"
-#include "launcher/getmods/http.h"
-#include "launcher/getmods/zip_install.h"
+#include "launcher/getmods/tasks.h"
 #include "launcher/upload/server.h"
 #include "launcher/wad_reader.h"
 #include "core/doomdef.h"
@@ -48,6 +47,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <deque>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
@@ -619,7 +619,6 @@ private:
     bool bringUpWifi(platform::PadButton cancel);
 
     // --- OPTIONS: GET MODS (screens/getmods, getmods/) -----------------------
-    struct GetJob; // a search, or a mod being fetched and unpacked
     enum GetTab
     {
         kGetBest,
@@ -648,13 +647,32 @@ private:
         std::set<std::string> here; // the folders in WADS/, upper case
         bool online = false;
         int taken = 0;
-        std::string note; // what came of the last job
+        std::string note; // what came of the last thing done
         bool good = false;
-        std::unique_ptr<GetJob> job;
-        GetMods();
-        ~GetMods();
-        GetMods(const GetMods&) = delete;
-        GetMods& operator=(const GetMods&) = delete;
+        // What goes on while the player looks around (getmods/worker).
+        Worker worker;
+        const ModTask* fetching = nullptr; // the worker's (only its atomics)
+        std::deque<ArchiveMod> queue;      // the next ones
+        std::string wantSearch;            // asked for once the worker is free
+        bool searching = false;
+        bool stopArmed = false;  // pressed once on what stops a download
+        bool leaveArmed = false; // (and it was BACK)
+        std::uint64_t moved = 0; // when another row was last chosen
+        bool wifiAsked = false;  // (for a picture: once a visit)
+        // Pictures, by pictureKey: the last few.
+        struct Picture
+        {
+            ModPicture picture;     // (empty: it has none)
+            bool unreached = false; // (empty: could not be asked for)
+        };
+        std::map<std::string, Picture> pictures;
+        std::deque<std::string> pictureOrder; // the oldest first
+        std::string pictureComing;            // the key of the worker's
+        // The one drawn last, in its look's colours.
+        std::vector<std::uint8_t> drawn;
+        std::string drawnKey;
+        const Look* drawnFor = nullptr;
+        int drawnWidth = 0;
     };
     GetMods getMods_;
     void openGetMods();
@@ -671,12 +689,38 @@ private:
     bool isHere(const ArchiveMod& m) const;
     bool getModsOnline(platform::PadButton cancel);
     void searchMods(platform::PadButton cancel);
-    void fetchMod(const ArchiveMod& mod, platform::PadButton cancel);
-    void fetchFromMirror();
-    void pollGetJob();
-    void endGetJob(const std::string& note, bool good);
-    static std::vector<std::string> wrapped(const Look& look, const std::string& text, int width);
+    // START on a mod: played, fetched (after those before it), or stopped.
+    const CatalogEntry* startMod(const ArchiveMod& mod, platform::PadButton cancel);
+    bool isQueued(const ArchiveMod& m) const;
+    bool getModsBusy() const { return getMods_.fetching || !getMods_.queue.empty(); }
+    // What the worker has done, and what it does next.
+    void pollGetMods();
+    void modDone(const ModTask& task, bool stopped);
+    void searchDone(const SearchTask& task);
+    void closeGetMods();
+    void sayGetMods(const std::string& note, bool good);
+    // The files of a pack or mod of WADS/ (as playMod's `where`).
+    std::vector<std::string> filesOfMod(const std::string& where) const;
+    std::string whatModNeeds(const std::string& where) const;
+    static std::string pictureKey(const ArchiveMod& m) { return "a" + std::to_string(m.id); }
+    static std::string pictureKey(const MyMod& m) { return "w" + m.path; }
+    // The next picture worth having, asked for.
+    void wantPicture();
+    bool askPicture(const ArchiveMod& m);
+    const std::vector<std::uint8_t>& gamePalette();
+    void keepInMind(const std::string& key, ModPicture picture, bool unreached);
+    // At x, y, `width` wide: its height; 0: none (`expected`: a frame where
+    // one is on its way).
+    int drawPicture(const Look& look, const std::string& key, bool expected, int x, int y,
+                    int width);
+    static int pictureWidth() { return SCREENWIDTH >= 400 ? ModPicture::kWidth : 104; }
+    // Text over lines no wider than `width` (the first `firstLines`:
+    // `firstWidth`).
+    static std::vector<std::string> wrapped(const Look& look, const std::string& text, int width,
+                                            int firstLines = 0, int firstWidth = 0);
+    void picturesOnline(const ArchiveMod& m, platform::PadButton cancel);
     void drawGetPage(const Look& look, const ArchiveMod& m);
+    void getModsNote(const Look& look, Footer& footer);
     void drawGetMods(const Look& look);
 
     // --- OPTIONS: ADD MODS (screens/addmods, upload/server) -----------------

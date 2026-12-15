@@ -6,6 +6,8 @@
 //
 #pragma once
 
+#include "launcher/getmods/picture.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -27,6 +29,7 @@ struct ArchiveMod
     std::string game;
     int maps = 0;
     std::string sha1;
+    PicturePlace picture;
 
     // Its folder's name in WADS/ ("scythe").
     std::string folder() const;

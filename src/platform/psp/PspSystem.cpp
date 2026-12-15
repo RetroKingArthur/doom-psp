@@ -220,6 +220,45 @@ void PspSystem::finishBackground()
     backgroundJob_ = nullptr;
 }
 
+// Below the program's thread (0x20): it runs while that one sleeps. (The
+// greeting of a secure connection takes much of a stack.)
+constexpr int kWorkerPriority = 0x28;
+constexpr int kWorkerStack = 128 * 1024;
+
+int PspSystem::workerEntry(SceSize /*args*/, void* argp)
+{
+    (*static_cast<PspSystem**>(argp))->workerJob_();
+    sceKernelExitThread(0);
+    return 0;
+}
+
+bool PspSystem::startWorker(const std::function<void()>& job)
+{
+    if (workerThread_ >= 0)
+        return false;
+    workerJob_ = job;
+    workerThread_ = sceKernelCreateThread("doom_worker", &PspSystem::workerEntry, kWorkerPriority,
+                                          kWorkerStack, PSP_THREAD_ATTR_USER, nullptr);
+    if (workerThread_ < 0) {
+        workerThread_ = -1;
+        workerJob_ = nullptr;
+        return false;
+    }
+    PspSystem* self = this;
+    sceKernelStartThread(workerThread_, sizeof(self), &self);
+    return true;
+}
+
+void PspSystem::finishWorker()
+{
+    if (workerThread_ < 0)
+        return;
+    sceKernelWaitThreadEnd(workerThread_, nullptr);
+    sceKernelDeleteThread(workerThread_);
+    workerThread_ = -1;
+    workerJob_ = nullptr;
+}
+
 // Above the game's thread and the background writer's (a frame on time
 // whatever they do), below the audio's and the system callbacks'.
 constexpr int kAnimationPriority = 0x16;

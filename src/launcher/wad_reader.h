@@ -35,6 +35,9 @@ public:
     // in the WAD's order.
     std::vector<std::string> names(const char* prefix) const;
 
+    // That lump's size (0: none).
+    std::size_t size(const char* name) const;
+
     // The last lump of that name (as W_GetNumForName finds it), or empty.
     std::vector<std::uint8_t> read(const char* name);
 

@@ -89,6 +89,14 @@ std::vector<std::string> WadReader::names(const char* prefix) const
     return found;
 }
 
+std::size_t WadReader::size(const char* name) const
+{
+    for (std::size_t i = directory_.size() / 16; i-- > 0;)
+        if (strncasecmp(reinterpret_cast<const char*>(&directory_[i * 16 + 8]), name, 8) == 0)
+            return le32(&directory_[i * 16 + 4]);
+    return 0;
+}
+
 std::vector<std::uint8_t> WadReader::read(const char* name)
 {
     for (std::size_t i = directory_.size() / 16; i-- > 0;) {
