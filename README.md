@@ -92,9 +92,9 @@ shows what is chosen after a game's title (`DOOM II: HELL ON EARTH + SCYTHE + MO
 
 **Getting them on the PSP itself:** OPTIONS > GET MODS fetches level packs and mods from the idgames
 archive, Doom's mods since 1994, over Wi-Fi. BEST lists the best rated ones, each checked: every
-level of theirs loads in this game. SEARCH (Square) looks through the whole archive by title; what
-is marked NOT TESTED may not work, and mods made for GZDoom are refused. Cross shows what a mod is,
-START fetches it, and once you have it, plays it on the game it was made for. You can go on looking
+level of theirs loads in this game. SEARCH (Square) looks through the whole archive by title and
+author; what is marked NOT TESTED may not work, and mods made for GZDoom are refused. Cross shows all
+there is of a mod: its details, what players said of it and its author's text (L and R). START fetches it, and once you have it, plays it on the game it was made for. You can go on looking
 around meanwhile, and choose more: they are fetched one after another. START on one under way stops
 it. MY MODS lists what you have, to play or delete. Many mods have a picture (their title screen),
 shown beside the list, here and in a game's MAPS and MODS; those fetched are kept on the Memory Stick,

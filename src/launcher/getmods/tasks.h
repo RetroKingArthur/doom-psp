@@ -58,18 +58,23 @@ private:
     std::unique_ptr<ZipInstall> install_;
 };
 
-// The archive asked for `words` in titles.
-class SearchTask final : public WorkerTask
+// The archive asked (archive.h: SearchTarget, DetailsTarget), one thing
+// after the other. The first not answered: an error; another: left "".
+class AskTask final : public WorkerTask
 {
 public:
-    explicit SearchTask(std::string wanted) : words(std::move(wanted)) {}
+    explicit AskTask(std::vector<std::string> wanted)
+        : answers(wanted.size()), targets_(std::move(wanted))
+    {}
     bool step(std::uint32_t micros) override;
     void release() override { get_.reset(); }
 
-    const std::string words;
-    std::string answer, error; // once it is over (error: "", if it answered)
+    std::vector<std::string> answers; // once it is over
+    std::string error;                // ("": answered)
 
 private:
+    std::vector<std::string> targets_;
+    std::size_t at_ = 0;
     std::unique_ptr<HttpGet> get_;
 };
 

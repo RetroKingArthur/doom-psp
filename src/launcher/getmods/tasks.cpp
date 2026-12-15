@@ -139,25 +139,34 @@ void ModTask::release()
     platform::fileSystem().remove(zipPath());
 }
 
-// --- A search -----------------------------------------------------------------
+// --- The archive asked ----------------------------------------------------------
 
-bool SearchTask::step(std::uint32_t micros)
+bool AskTask::step(std::uint32_t micros)
 {
+    if (at_ == targets_.size())
+        return false;
     if (!get_) {
-        I_Printf("get mods: searching for %s\n", words.c_str());
+        std::string& answer = answers[at_];
         get_ = std::make_unique<HttpGet>(
-            platform::network()->connect(kArchiveHost, 443, true), kArchiveHost,
-            SearchTarget(words),
-            [this](const char* data, std::size_t size) {
+            platform::network()->connect(kArchiveHost, 443, true), kArchiveHost, targets_[at_],
+            [&answer](const char* data, std::size_t size) {
                 answer.append(data, size);
                 return true;
             },
             kAnswerMost);
     }
     const HttpGet::State state = get_->poll(micros);
-    if (state == HttpGet::State::Failed)
-        error = get_->error();
-    return state == HttpGet::State::Working;
+    if (state == HttpGet::State::Working)
+        return true;
+    if (state == HttpGet::State::Failed) {
+        answers[at_].clear();
+        if (at_ == 0) {
+            error = get_->error();
+            return false;
+        }
+    }
+    get_.reset();
+    return ++at_ < targets_.size();
 }
 
 // --- A picture ----------------------------------------------------------------

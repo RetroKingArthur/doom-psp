@@ -51,12 +51,33 @@ inline constexpr ArchiveMirror kArchiveMirrors[] = {
 // The checked ones, the best first.
 std::vector<ArchiveMod> CheckedMods();
 
-// What to ask kArchiveHost for, to find `words` in titles.
-std::string SearchTarget(const std::string& words);
+// What to ask kArchiveHost for, to find `words` in a field ("title",
+// "author").
+std::string SearchTarget(const std::string& words, const char* field);
 // Its answer read: DOOM's and DOOM II's mods (a checked one as checked
 // knows it), in its order. False: not an answer it should give.
 bool ReadSearch(const std::string& answer, const std::vector<ArchiveMod>& checked,
                 std::vector<ArchiveMod>& found);
+
+// What the archive has of one mod besides: what its players said, the newest
+// first, and its author's text file (a paragraph each). What to ask for, and
+// its answer read (false: not an answer it should give).
+struct Review
+{
+    std::string name, text; // (the name mostly "")
+    int vote = 0;           // of 5 (0: none)
+};
+struct ModDetails
+{
+    std::vector<Review> reviews;
+    std::vector<std::string> readme;
+};
+std::string DetailsTarget(int id);
+bool ReadDetails(const std::string& answer, ModDetails& details);
+
+// A mod's text file, made for 80 columns of one width, as paragraphs to be
+// wrapped anew: rules and columns of spaces gone, "Title : ..." each its own.
+std::vector<std::string> Paragraphs(const std::string& text);
 
 // The archive's text (HTML, any letters) as plain words the game's font has;
 // no e-mail address.

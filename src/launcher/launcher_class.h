@@ -634,6 +634,19 @@ private:
         std::string on;          // the games it is chosen for
         std::int64_t size = 0;
     };
+    enum PageTab
+    {
+        kPageInfo,
+        kPageReviews, // (not MY MODS')
+        kPageReadme,
+        kPageTabs
+    };
+    struct PageLine
+    {
+        std::string text;
+        int stars = 0; // before it
+        bool heading = false;
+    };
     struct GetMods
     {
         std::vector<ArchiveMod> checked, found; // BEST's and SEARCH's
@@ -655,6 +668,17 @@ private:
         std::deque<ArchiveMod> queue;      // the next ones
         std::string wantSearch;            // asked for once the worker is free
         bool searching = false;
+        // The page's tab, and the archive's details for it: whose are here
+        // (0: none), and whose are asked for.
+        int pageTab = kPageInfo;
+        int detailsOf = 0, detailsAsked = 0;
+        std::string detailsError; // ("": answered)
+        ModDetails details;
+        // What REVIEWS or README scrolls over, made once (linesOf tells what
+        // it was made from).
+        std::vector<PageLine> lines;
+        std::string linesOf;
+        int linesTop = 0;        // the first one shown
         bool stopArmed = false;  // pressed once on what stops a download
         bool leaveArmed = false; // (and it was BACK)
         std::uint64_t moved = 0; // when another row was last chosen
@@ -697,7 +721,15 @@ private:
     // What the worker has done, and what it does next.
     void pollGetMods();
     void modDone(const ModTask& task, bool stopped);
-    void searchDone(const SearchTask& task);
+    void searchDone(const AskTask& task);
+    void detailsDone(const AskTask& task);
+    void askDetails();
+    // REVIEWS or README of the chosen one: its lines made, drawn, scrolled.
+    void makeLines(const Look& look);
+    std::vector<std::string> readmeHere(const std::string& where) const;
+    void drawLines(const Look& look);
+    // Five stars, as many of them lit as the rating says; their width.
+    static int drawStars(const Look& look, int x, int y, double rating);
     void closeGetMods();
     void sayGetMods(const std::string& note, bool good);
     // The files of a pack or mod of WADS/ (as playMod's `where`).
@@ -730,7 +762,12 @@ private:
         const std::uint8_t* valueColour = nullptr; //
         bool greyed = false;                       // (chosen too)
     };
-    using Detail = std::pair<std::string, const std::uint8_t*>;
+    struct Detail
+    {
+        std::string text;
+        const std::uint8_t* colour = nullptr;
+        double stars = -1; // (before the text; < 0: none)
+    };
     static void drawNames(const Look& look, int count, int at,
                           const std::function<NameRow(int)>& row);
     void drawChosen(const Look& look, const std::string& key, bool possible,
@@ -740,7 +777,9 @@ private:
     // `firstWidth`).
     static std::vector<std::string> wrapped(const Look& look, const std::string& text, int width,
                                             int firstLines = 0, int firstWidth = 0);
+    void drawPageTabs(const Look& look, const std::string& title);
     void drawGetPage(const Look& look, const ArchiveMod& m);
+    void drawMyPage(const Look& look, const MyMod& m);
     void getModsNote(const Look& look, Footer& footer);
     void drawGetMods(const Look& look);
 
@@ -945,6 +984,7 @@ private:
     const CatalogEntry* handleHelp(const Input& in);
     const CatalogEntry* handleCache(const Input& in);
     const CatalogEntry* handleGetMods(const Input& in);
+    void handleLines(const Input& in);
     const CatalogEntry* handleMyMods(const Input& in);
     const CatalogEntry* handleAddMods(const Input& in);
     const CatalogEntry* handleSettings(const Input& in);

@@ -81,10 +81,45 @@ std::vector<ArchiveMod> CheckedMods()
     return mods;
 }
 
-std::string SearchTarget(const std::string& words)
+std::string SearchTarget(const std::string& words, const char* field)
 {
-    return "/idgames/api/api.php?action=search&type=title&sort=rating&dir=desc&out=json&query=" +
-           UrlEncoded(words);
+    return std::string("/idgames/api/api.php?action=search&type=") + field +
+           "&sort=rating&dir=desc&out=json&query=" + UrlEncoded(words);
+}
+
+std::string DetailsTarget(int id)
+{
+    return "/idgames/api/api.php?action=get&out=json&id=" + std::to_string(id);
+}
+
+bool ReadDetails(const std::string& answer, ModDetails& details)
+{
+    constexpr std::size_t kMost = 150, kTextMost = 600;
+    std::vector<Review>& reviews = details.reviews;
+    reviews.clear();
+    details.readme.clear();
+    JsonValue j;
+    std::string error;
+    if (!M_ParseJson(answer.data(), answer.size(), j, error) || !j.isObject() ||
+        !j["content"].isObject())
+        return false;
+    details.readme = Paragraphs(j["content"].stringOr("textfile"));
+    // (None: null. One: not in an array. The archive has the oldest first.)
+    const JsonValue& all = j["content"]["reviews"]["review"];
+    const auto add = [&reviews](const JsonValue& from) {
+        Review review;
+        review.text = PlainText(from.stringOr("text"), kTextMost);
+        review.name = PlainText(from.stringOr("username"), 24);
+        review.vote = std::clamp(static_cast<int>(from.numberOr("vote", 0)), 0, 5);
+        if (!review.text.empty())
+            reviews.push_back(std::move(review));
+    };
+    if (all.isObject())
+        add(all);
+    for (auto review = all.array.rbegin(); review != all.array.rend() && reviews.size() < kMost;
+         ++review)
+        add(*review);
+    return true;
 }
 
 bool ReadSearch(const std::string& answer, const std::vector<ArchiveMod>& checked,
@@ -121,6 +156,46 @@ bool ReadSearch(const std::string& answer, const std::vector<ArchiveMod>& checke
     for (const JsonValue& f : files.array)
         add(f);
     return true;
+}
+
+std::vector<std::string> Paragraphs(const std::string& text)
+{
+    constexpr std::size_t kMost = 24 * 1024, kFull = 50, kKeyMost = 34;
+    std::vector<std::string> out;
+    bool goesOn = false; // the line before was full: this one belongs to it
+    for (std::size_t at = 0; at < std::min(text.size(), kMost);) {
+        const std::size_t end = std::min(text.find('\n', at), text.size());
+        const std::string raw = text.substr(at, end - at);
+        at = end + 1;
+        // (A rule: nothing to read in it.)
+        if (std::none_of(raw.begin(), raw.end(),
+                         [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; })) {
+            if (!out.empty() && !out.back().empty())
+                out.emplace_back();
+            goesOn = false;
+            continue;
+        }
+        std::string line = PlainText(raw, kMost);
+        const std::size_t from = raw.find_first_not_of(" \t");
+        const std::size_t colon = raw.find(':');
+        const bool key = from == 0 && colon != std::string::npos && colon < kKeyMost &&
+                         colon + 1 < raw.size() && raw[colon + 1] == ' ';
+        if (key)
+            if (const std::size_t gap = line.find(" :"); gap != std::string::npos)
+                line.erase(gap, 1);
+        // (Its author's address, left out: nothing after the colon.)
+        if (key && !line.empty() && line.back() == ':' && raw.find('@') != std::string::npos)
+            line.clear();
+        if (goesOn && !key && !out.empty() && !out.back().empty())
+            out.back() += " " + line;
+        else if (!line.empty())
+            out.push_back(line);
+        // (By its end's column: a value's lines stand far to the right.)
+        goesOn = raw.find_last_not_of(" \t\r") >= kFull;
+    }
+    while (!out.empty() && out.back().empty())
+        out.pop_back();
+    return out;
 }
 
 std::string PlainText(const std::string& text, std::size_t most)
