@@ -82,10 +82,12 @@ auto Launcher::openUpload(platform::PadButton cancel) -> void
     uploadHost_ = std::to_string(own.bytes[0]) + "." + std::to_string(own.bytes[1]) + "." +
                   std::to_string(own.bytes[2]) + "." + std::to_string(own.bytes[3]) +
                   (port == 80 ? "" : ":" + std::to_string(port));
-    // (Its graphics: the game's chosen in the list, if it has any.)
+    // (Its graphics: the game's chosen in the list, if it has any; its
+    // letters and colours: the launcher's font's.)
     const std::string iwad = lookOf(entry().iwad).ok ? entry().iwad : fallback_;
+    const std::string font = fontWadShown();
     upload_ = std::make_unique<UploadServer>(std::move(listener), uploadHost_, knownFiles(),
-                                             [iwad]() { return UploadArt(iwad); });
+                                             [iwad, font]() { return UploadArt(iwad, font); });
     I_Printf("launcher: ADD MODS at http://%s\n", uploadHost_.c_str());
 }
 

@@ -20,7 +20,7 @@ inline constexpr char kUploadPage[] = R"HTML(<!doctype html>
 <title>DOOM for PSP: mods</title>
 <link rel="icon" href="data:,">
 <style>
-:root{color-scheme:dark;--red:#ff4a36;--gold:#ffd23f;--grey:#a8a19a;--white:#f3eee7;--bg:#100f0e;--panel:#191716;--bar:#211e1c;--line:#35302d;--pick:#4a1812}
+:root{color-scheme:dark;--red:#ff4a36;--gold:#ffd23f;--grey:#a8a19a;--white:#f3eee7;--bg:#100f0e;--panel:#191716;--bar:#211e1c;--line:#35302d;--pick:#4a1812;--accent:#ff4a36;--send:#a3200f;--sendup:#c22a16;--row:#24201e;--up:#322d2a;--uphi:#403935;--edge:#57504b;--dent:#151312}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--grey);font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;overflow:hidden}
@@ -28,13 +28,13 @@ img,canvas{image-rendering:pixelated}
 #win{position:relative;display:grid;grid-template:auto auto 1fr auto/240px 1fr;width:min(1120px,calc(100vw - 48px));height:calc(100vh - 48px);margin:24px auto;background:var(--panel);border:2px solid var(--line)}
 #win>*{min-width:0}
 header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:10px 14px;background:var(--bar);border-bottom:2px solid var(--line)}
-button{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 12px;font:inherit;font-weight:700;color:var(--white);background:#322d2a;border:2px solid;border-color:#57504b #151312 #151312 #57504b;cursor:pointer}
-button:hover:not(:disabled){background:#403935}
-button:active:not(:disabled){border-color:#151312 #57504b #57504b #151312}
+button{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 12px;font:inherit;font-weight:700;color:var(--white);background:var(--up);border:2px solid;border-color:var(--edge) var(--dent) var(--dent) var(--edge);cursor:pointer}
+button:hover:not(:disabled){background:var(--uphi)}
+button:active:not(:disabled){border-color:var(--dent) var(--edge) var(--edge) var(--dent)}
 button:disabled{opacity:.35;cursor:default}
-button:focus-visible,#rows:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-#send{margin-left:auto;background:#a3200f}
-#send:hover:not(:disabled){background:#c22a16}
+button:focus-visible,#rows:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#send{margin-left:auto;background:var(--send)}
+#send:hover:not(:disabled){background:var(--sendup)}
 #crumbs{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
 #crumbs button,#tree button{min-height:0;background:none;border:0}
 #crumbs button{padding:3px 4px}
@@ -43,46 +43,46 @@ button:focus-visible,#rows:focus-visible,input:focus-visible{outline:2px solid v
 #tree button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #tree button svg{flex:none;width:18px;height:18px}
 #tree button:hover{color:var(--white)}
-#tree button.on{background:#2c2825;color:var(--white);font-weight:700}
+#tree button.on{background:var(--up);color:var(--white);font-weight:700}
 #list{grid-column:2;overflow:auto;padding:0}
 #rows{list-style:none;margin:0;padding:0;min-height:100%}
-#rows li{display:grid;grid-template-columns:20px 36px 1fr auto;align-items:center;gap:10px;min-height:50px;padding:5px 14px 5px 10px;border-bottom:1px solid #24201e;cursor:default;user-select:none;-webkit-user-select:none}
-#rows li:hover{background:#211e1c}
+#rows li{display:grid;grid-template-columns:20px 36px 1fr auto;align-items:center;gap:10px;min-height:50px;padding:5px 14px 5px 10px;border-bottom:1px solid var(--row);cursor:default;user-select:none;-webkit-user-select:none}
+#rows li:hover{background:var(--bar)}
 #rows li.sel{background:var(--pick)}
 #rows li>div{min-width:0;overflow:hidden}
 #rows .icon svg{display:block;width:32px;height:32px}
 #rows .skull{position:relative;height:32px;visibility:hidden}
 #rows .skull img{position:absolute;left:0;top:50%;transform:translateY(-50%);width:20px}
 #rows li.cur .skull{visibility:visible}
-.over{box-shadow:inset 0 0 0 2px var(--gold)}
+.over{box-shadow:inset 0 0 0 2px var(--accent)}
 .sub,.size{font-size:13px;color:var(--grey);overflow-wrap:anywhere}
 #rows .sub{margin-top:3px}
 #rows li.sel .sub,#rows li.sel .size{color:#e2d8ce}
 .sub.gold{color:var(--gold)}.sub.red{color:var(--red)}
-#rows .drop{display:block;margin:14px;padding:18px 12px;min-height:0;border:2px dashed #4a433e;text-align:center;color:var(--grey)}
+#rows .drop{display:block;margin:14px;padding:18px 12px;min-height:0;border:2px dashed var(--edge);text-align:center;color:var(--grey)}
 #rows .drop:hover{background:none}
 #jobs{list-style:none;margin:0;padding:0;max-height:27vh;overflow:auto;background:var(--bar)}
 #jobs li{display:flex;gap:12px;align-items:center;padding:9px 14px;border-top:1px solid var(--line)}
 #jobs li>div{flex:1;min-width:0}
-.bar{height:8px;margin-top:6px;background:#3a3430}
-.bar i{display:block;height:100%;width:0;background:var(--gold)}
+.bar{height:8px;margin-top:6px;background:var(--up)}
+.bar i{display:block;height:100%;width:0;background:var(--accent)}
 #foot{grid-column:1/-1}
 #say{padding:9px 14px;min-height:38px;border-top:2px solid var(--line);background:var(--bar)}
 #hud{display:grid;grid-template-columns:1fr 1fr 96px 1fr 1fr;align-items:center;border-top:2px solid var(--line);min-height:76px;text-align:center;background:var(--bg)}
 #hud>div{padding:6px 8px;border-left:1px solid var(--line);min-height:74px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px}
 #hud>div:first-child{border-left:0}
-#hud .big{display:flex;align-items:center;height:30px;font-size:26px;font-weight:700;color:var(--red)}
+#hud .big{display:flex;align-items:center;height:30px;font-size:26px;font-weight:700;color:var(--accent)}
 #hud .label{font-size:13px}
 .px{display:inline-block;vertical-align:middle;font-weight:700}
 .px canvas{display:block}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.red{color:var(--red)}.gold{color:var(--gold)}.white{color:var(--white)}.grey{color:var(--grey)}
-dialog{width:min(520px,calc(100vw - 32px));padding:22px;color:var(--grey);background:var(--panel);border:2px solid #57504b;text-align:center}
+.red{color:var(--red)}.gold{color:var(--gold)}.own{color:var(--accent)}.white{color:var(--white)}.grey{color:var(--grey)}
+dialog{width:min(520px,calc(100vw - 32px));padding:22px;color:var(--grey);background:var(--panel);border:2px solid var(--edge);text-align:center}
 dialog::backdrop{background:rgba(0,0,0,.7)}
 dialog p{margin:0 0 12px}
 dialog .choice{display:flex;justify-content:center;gap:10px;margin-top:16px}
-input[type=text]{width:100%;padding:10px;font:inherit;font-size:16px;color:var(--white);background:var(--bg);border:2px solid #57504b}
-#drophint{display:none;position:absolute;inset:8px;z-index:2;align-items:center;justify-content:center;background:rgba(16,15,14,.88);border:4px dashed var(--gold);pointer-events:none}
+input[type=text]{width:100%;padding:10px;font:inherit;font-size:16px;color:var(--white);background:var(--bg);border:2px solid var(--edge)}
+#drophint{display:none;position:absolute;inset:8px;z-index:2;align-items:center;justify-content:center;background:rgba(0,0,0,.85);border:4px dashed var(--accent);pointer-events:none}
 .dropping #drophint{display:flex}
 @media(max-width:760px){
  #win{width:100vw;height:100dvh;margin:0;border:0;grid-template-columns:1fr}
@@ -131,16 +131,39 @@ const clean=(n,most)=>{
 let art={pics:{}}, font=null;
 const pic=name=>art.pics[name]?"data:image/png;base64,"+art.pics[name]:"";
 const load=src=>new Promise(y=>{const i=new Image();i.onload=()=>y(i);i.onerror=()=>y(null);i.src=src});
+// The page in the letters' own colour: the buttons, the row chosen, and the
+// dark behind all of it a little. (Grey letters: a grey page.)
+function theme(d){
+  let x=0,y=0,vivid=0,all=0;
+  for(let i=0;i<d.length;i+=4){if(d[i+3]<128)continue;
+    const [h,s,l]=hsl(d[i],d[i+1],d[i+2]),w=s*Math.min(l,1-l)*2;x+=Math.cos(h*Math.PI/180)*w;y+=Math.sin(h*Math.PI/180)*w;vivid+=w;all++}
+  if(!all)return;
+  const hue=(Math.atan2(y,x)*180/Math.PI+360)%360,sat=Math.min(1,vivid/all*2.2)<.12?0:Math.min(88,30+vivid/all*130);
+  const c=(s,l)=>`hsl(${hue.toFixed()} ${(sat*s).toFixed()}% ${l}%)`;
+  // (As light as white letters on it allow.)
+  let up=44;while(up>14&&light(hue,sat*.9,up)>.16)up--;
+  for(const [name,v] of Object.entries({accent:c(1,64),send:c(.9,up),sendup:c(.9,up+5),pick:c(.6,17),bg:c(.16,5.5),panel:c(.14,9),bar:c(.14,12),row:c(.14,13),line:c(.14,20),up:c(.14,18),uphi:c(.16,24),edge:c(.12,33),dent:c(.14,7)}))document.documentElement.style.setProperty("--"+name,v);
+  return rgb(hue,sat,64)}
+const rgb=(h,s,l)=>{s/=100;l/=100;return[0,8,4].map(n=>{const k=(n+h/30)%12;return 255*(l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1)))})};
+function hsl(r,g,b){r/=255;g/=255;b/=255;const a=Math.max(r,g,b),z=Math.min(r,g,b),l=(a+z)/2,d=a-z;
+  if(!d)return[0,0,l];
+  return[60*(a===r?((g-b)/d+6)%6:a===g?(b-r)/d+2:(r-g)/d+4),d/(1-Math.abs(2*l-1)),l]}
+function light(h,s,l){s/=100;l/=100;const f=n=>{const k=(n+h/30)%12,v=l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1));return v<=.04045?v/12.92:((v+.055)/1.055)**2.4};
+  return .2126*f(0)+.7152*f(8)+.0722*f(4)}
 async function dress(){
   try{art=JSON.parse(await call("GET","/api/art"));art.pics=art.pics||{}}catch(e){return}
   if(art.font){
     // The letters in the launcher's colours: each pixel's brightness in the hue.
     const red=await load("data:image/png;base64,"+art.font.png);
     if(red){font={...art.font,ink:{red}};
-      for(const [name,rgb] of [["red",[255,90,70]],["gold",[255,210,63]],["white",[255,255,255]],["grey",[178,171,164]]]){
+      const c=el("canvas");c.width=red.width;c.height=red.height;const g=c.getContext("2d");g.drawImage(red,0,0);
+      const all=g.getImageData(0,0,c.width,c.height).data,own=theme(all)||[255,90,70];
+      // (Some fonts are dark: all as light as the lightest.)
+      let most=1;for(let i=0;i<all.length;i+=4)if(all[i+3]>127)most=Math.max(most,all[i],all[i+1],all[i+2]);
+      for(const [name,rgb] of [["own",own],["red",[255,90,70]],["gold",[255,210,63]],["white",[255,255,255]],["grey",[178,171,164]]]){
         const c=el("canvas");c.width=red.width;c.height=red.height;const g=c.getContext("2d");g.drawImage(red,0,0);
         const d=g.getImageData(0,0,c.width,c.height);
-        for(let i=0;i<d.data.length;i+=4){const l=Math.max(d.data[i],d.data[i+1],d.data[i+2])/255;for(let k=0;k<3;k++)d.data[i+k]=rgb[k]*l}
+        for(let i=0;i<d.data.length;i+=4){const l=Math.min(1,Math.max(d.data[i],d.data[i+1],d.data[i+2])/most);for(let k=0;k<3;k++)d.data[i+k]=rgb[k]*l}
         g.putImageData(d,0,0);font.ink[name]=c}}}
   look_()}
 // The face, as in the game: how he is tells how much room the stick has (hurt
@@ -173,9 +196,9 @@ function px(text,ink,scale=2){
   if(!font){out.textContent=text;return out}
   const up=String(text).toUpperCase(),w=c=>{const i=c.charCodeAt(0)-33;return i>=0&&i<64&&font.widths[i]||4};
   let wide=0;for(const c of up)wide+=w(c);
-  const c=el("canvas");c.width=Math.max(1,wide)*2;c.height=18;c.style.width=wide*scale+"px";c.style.height=9*scale+"px";c.setAttribute("aria-hidden","true");
+  const c=el("canvas");c.width=Math.max(1,wide)*2;c.height=font.high*2;c.style.width=wide*scale+"px";c.style.height=font.high*scale+"px";c.setAttribute("aria-hidden","true");
   const g=c.getContext("2d");g.imageSmoothingEnabled=false;let x=0;
-  for(const ch of up){const i=ch.charCodeAt(0)-33;if(i>=0&&i<64&&font.widths[i])g.drawImage(font.ink[ink],i*font.cell,0,font.widths[i],9,x*2,0,font.widths[i]*2,18);x+=w(ch)}
+  for(const ch of up){const i=ch.charCodeAt(0)-33;if(i>=0&&i<64&&font.widths[i])g.drawImage(font.ink[ink],i*font.cell,0,font.widths[i],font.high,x*2,0,font.widths[i]*2,font.high*2);x+=w(ch)}
   out.append(c,el("span","vh",text));return out}
 function big(where,n,percent){
   const b=$(where);b.textContent="";b.setAttribute("aria-label",n+(percent?" percent":""));
@@ -221,7 +244,7 @@ function draw(){
   // Where you are.
   const crumbs=$("crumbs");crumbs.textContent="";
   let at="";
-  for(const part of ["",...cwd.split("/").filter(Boolean)]){at=join(at,part);const here=at,b=el("button");b.append(px(part||"WADS",same(here,cwd)?"gold":"grey"));b.onclick=()=>go(here);target(b,here);if(part)crumbs.append(px("/","grey"));crumbs.append(b)}
+  for(const part of ["",...cwd.split("/").filter(Boolean)]){at=join(at,part);const here=at,b=el("button");b.append(px(part||"WADS",same(here,cwd)?"own":"grey"));b.onclick=()=>go(here);target(b,here);if(part)crumbs.append(px("/","grey"));crumbs.append(b)}
   // What is in it.
   const rows=$("rows");rows.textContent="";
   const all=inside(cwd).sort(order);
@@ -412,7 +435,7 @@ function ask(lines,yes,no,value){return new Promise(done=>{
   for(const [text,ink] of lines)for(const part of wrap(text,Math.min(460,innerWidth-90))){const p=el("p");p.append(px(part,ink));d.append(p)}
   let input;
   if(value!==undefined){input=el("input");input.type="text";input.value=value;input.maxLength=80;input.setAttribute("aria-label",lines[0][0]);d.append(input)}
-  const row=el("div","choice"),y=el("button"),n=el("button");y.append(px(yes,"gold"));n.append(px(no,"grey"));row.append(y,n);d.append(row);
+  const row=el("div","choice"),y=el("button"),n=el("button");y.append(px(yes,"white"));n.append(px(no,"grey"));row.append(y,n);d.append(row);
   const end=v=>{d.onkeydown=null;d.oncancel=null;d.close();done(v);$("rows").focus()};
   y.onclick=()=>end(input?input.value.trim():true);n.onclick=()=>end(null);d.oncancel=e=>{e.preventDefault();end(null)};
   d.onkeydown=e=>{if(input){if(e.key==="Enter"){e.preventDefault();y.click()}}else if(e.key==="y"||e.key==="Y")y.click();else if(e.key==="n"||e.key==="N")n.click()};
@@ -424,16 +447,16 @@ function wrap(text,wide){
   out.push(line);return out}
 async function act(work,done){
   busy=true;buttons();
-  try{await work();face("grin","Done",2500);say(done,"gold")}catch(e){face("ouch","That did not work",3000);say(sentence(e.message)+".")}
+  try{await work();face("grin","Done",2500);say(done,"own")}catch(e){face("ouch","That did not work",3000);say(sentence(e.message)+".")}
   busy=false;await refresh()}
 // (A mod's choices, saves and progress go by its folder's name.)
 const KEEPS=["Its saves and progress stay with the old name.","grey"];
 const played=i=>i.k==="maps"||i.k==="mod"||[...items.values()].some(x=>key(x.p).startsWith(key(i.p)+"/")&&(x.k==="maps"||x.k==="mod"));
 
 $("up").onclick=()=>go(up(cwd));
-$("new").onclick=async()=>{const n=await ask([["New folder","gold"]],"Make it","Cancel","");if(n)act(()=>call("POST",to("mkdir",join(cwd,clean(n,40)))),"Folder made.")};
+$("new").onclick=async()=>{const n=await ask([["New folder","own"]],"Make it","Cancel","");if(n)act(()=>call("POST",to("mkdir",join(cwd,clean(n,40)))),"Folder made.")};
 $("ren").onclick=async()=>{const i=item([...sel][0]),old=base(i.p);
-  const n=await ask([["Rename","gold"]].concat(played(i)?[KEEPS]:[]),"Rename","Cancel",old);
+  const n=await ask([["Rename","own"]].concat(played(i)?[KEEPS]:[]),"Rename","Cancel",old);
   if(!n||n===old)return;
   const ext=i.s!==undefined&&(old.match(/\.[^.]+$/)||[""])[0]||"",name=clean(ext&&!n.toLowerCase().endsWith(ext.toLowerCase())?n+ext:n,ext?60:40);
   act(async()=>{await call("POST",to("move",i.p,join(up(i.p),name)));sel.clear()},"Renamed.")};
@@ -447,7 +470,7 @@ $("get").onclick=()=>{[...sel].forEach((p,n)=>setTimeout(()=>{const a=el("a");a.
 async function moveTo(dir){
   const all=[...sel].map(item).filter(i=>i&&!i.x&&!same(up(i.p),dir)&&!same(i.p,dir)&&!key(dir+"/").startsWith(key(i.p)+"/"));
   if(!all.length)return;
-  if(all.some(played)&&!await ask([["Move to "+(dir||"WADS")+"?","gold"],KEEPS],"Move","Cancel"))return;
+  if(all.some(played)&&!await ask([["Move to "+(dir||"WADS")+"?","own"],KEEPS],"Move","Cancel"))return;
   act(async()=>{for(const i of all)await call("POST",to("move",i.p,join(dir,base(i.p))));sel.clear()},"Moved to "+(dir||"WADS")+".")}
 // Rows dropped on a folder go there; files from the computer too.
 function target(e,dir){
@@ -489,7 +512,7 @@ async function add(files,dir=cwd){
         moved(0);
         try{await call("POST",url,f.blob,moved)}catch(e){if(e.said)throw e;await new Promise(y=>setTimeout(y,1500));await call("POST",url,f.blob,moved)}
         done+=f.blob.size}
-      good++;end("Added: "+m.what+", "+mb(m.size)+".","gold",8000);say("You got "+m.name+"!","gold");face("grin","Got it",3000)}
+      good++;end("Added: "+m.what+", "+mb(m.size)+".","gold",8000);say("You got "+m.name+"!","own");face("grin","Got it",3000)}
     catch(e){fail(e.message)}
     await refresh()}
   busy=false;await refresh();
@@ -509,14 +532,14 @@ addEventListener("beforeunload",e=>{if(busy)e.preventDefault()});
 function gone(yes){
   if(yes===stopped)return;
   stopped=yes;
-  if(yes){face("dead","Your PSP does not answer");say("Your PSP does not answer. Press START in GET MODS, ADD MODS there again.","red",0)}else{mood=0;look_();say("Connected again.","gold")}
+  if(yes){face("dead","Your PSP does not answer");say("Your PSP does not answer. Press START in GET MODS, ADD MODS there again.","red",0)}else{mood=0;look_();say("Connected again.","own")}
   buttons()}
 (async()=>{
   await dress();
   for(const [id,text] of [["up","Up"],["new","New folder"],["get","Download"],["ren","Rename"],["del","Delete"],["send","Upload"]])put($(id),px(text,"white"));
-  put($("drophint"),px("Drop them here","gold",3));
+  put($("drophint"),px("Drop them here","own",3));
   await refresh();
-  if(!stopped)say(touch?"Press Upload to add mods.":"Drop level packs and mods here.","gold",6000);
+  if(!stopped)say(touch?"Press Upload to add mods.":"Drop level packs and mods here.","own",6000);
   setInterval(()=>{if(!busy&&!document.hidden&&!$("ask").open)refresh()},10000)})();
 </script></body></html>
 )HTML";

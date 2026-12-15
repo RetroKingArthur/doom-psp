@@ -55,7 +55,16 @@ bool patchSize(const Bytes& patch, int& width, int& height)
 }
 
 // A patch (its columns of posts) into a picture, its left top at x, 0.
-void addPatch(Picture& to, const Bytes& patch, int x)
+// How far below the line's top a patch is drawn (its offset, upside down).
+int lowered(const Bytes& patch)
+{
+    return patch.size() < 8
+               ? 0
+               : std::clamp(-static_cast<int>(static_cast<std::int16_t>(patch[6] | patch[7] << 8)),
+                            0, 12);
+}
+
+void addPatch(Picture& to, const Bytes& patch, int x, int y = 0)
 {
     int width = 0, height = 0;
     if (!patchSize(patch, width, height))
@@ -69,7 +78,7 @@ void addPatch(Picture& to, const Bytes& patch, int x)
             if (at + 3 + static_cast<std::size_t>(length) > patch.size())
                 break;
             for (int i = 0; i < length; ++i)
-                to.set(x + column, top + i, patch[at + 3 + static_cast<std::size_t>(i)]);
+                to.set(x + column, y + top + i, patch[at + 3 + static_cast<std::size_t>(i)]);
             at += 4 + static_cast<std::size_t>(length);
         }
     }
@@ -192,7 +201,8 @@ constexpr Wanted kWanted[] = {
 
 std::string fontOf(WadReader& wad, const Bytes& playpal)
 {
-    constexpr int kLetters = 64, kHigh = 12;
+    constexpr int kLetters = 64, kHigh = 14;
+    int high = 1;
     std::vector<Bytes> letters;
     std::string widths;
     int cell = 1;
@@ -202,9 +212,11 @@ std::string fontOf(WadReader& wad, const Bytes& playpal)
         std::snprintf(name, sizeof(name), "STCFN%.3d", c + 33);
         letters.push_back(wad.read(name));
         int width = 0, height = 0;
-        if (patchSize(letters.back(), width, height) && width <= 32) {
+        const int lower = patchSize(letters.back(), width, height) ? lowered(letters.back()) : 0;
+        if (width > 0 && width <= 32) {
             any = true;
             cell = std::max(cell, width);
+            high = std::min(std::max(high, height + lower), kHigh);
         } else {
             width = 0;
         }
@@ -214,40 +226,59 @@ std::string fontOf(WadReader& wad, const Bytes& playpal)
         return {};
     Picture strip(cell * kLetters, kHigh);
     for (int c = 0; c < kLetters; ++c)
-        addPatch(strip, letters[static_cast<std::size_t>(c)], c * cell);
+        addPatch(strip, letters[static_cast<std::size_t>(c)], c * cell,
+                 lowered(letters[static_cast<std::size_t>(c)]));
     return "\"font\":{\"png\":\"" + base64(pngOf(strip, playpal)) +
-           "\",\"cell\":" + std::to_string(cell) + ",\"widths\":[" + widths + "]},";
+           "\",\"high\":" + std::to_string(high + 1) + ",\"cell\":" + std::to_string(cell) +
+           ",\"widths\":[" + widths + "]},";
 }
 
 } // namespace
 
-std::string UploadArt(const std::string& iwad)
+std::string UploadArt(const std::string& iwad, const std::string& fontWad)
 {
     WadReader wad(iwad);
     const Bytes playpal = wad.read("PLAYPAL");
     if (playpal.size() < 768)
         return "{}";
-    std::string out = "{" + fontOf(wad, playpal) + "\"pics\":{";
+    // The launcher's font's WAD, in its own colours if it has any: its
+    // digits, skull and face too, where it has them.
+    WadReader other(fontWad.empty() ? iwad : fontWad);
+    const Bytes own = other.read("PLAYPAL");
+    const Bytes& otherPal = own.size() < 768 ? playpal : own;
+    std::string font = fontOf(other, otherPal);
+    if (font.empty())
+        font = fontOf(wad, playpal);
+    std::string out = "{" + font + "\"pics\":{";
     bool first = true;
-    const auto add = [&](const std::string& name, const Bytes& lump) {
-        const Picture p = pictureOf(lump);
+    // (All of a set, or none: not two men's faces, nor two kinds of digits.)
+    const bool faces =
+        other.size("STFST01") > 64 && other.size("STFST41") > 64 && other.size("STFEVL0") > 64;
+    const bool digits = other.size("STTNUM0") > 64 && other.size("STTNUM9") > 64;
+    const auto add = [&](const std::string& name, const char* lump) {
+        const std::string l = lump;
+        const bool use = l.compare(0, 3, "STF") == 0   ? faces
+                         : l.compare(0, 3, "STT") == 0 ? digits
+                                                       : other.size("M_SKULL1") > 64;
+        const Bytes theirs = use ? other.read(lump) : Bytes{};
+        const Picture p = pictureOf(theirs.empty() ? wad.read(lump) : theirs);
         if (p.pixels.empty())
             return false;
-        out += (first ? "\"" : ",\"") + name + "\":\"" + base64(pngOf(p, playpal)) + "\"";
+        out += (first ? "\"" : ",\"") + name + "\":\"" +
+               base64(pngOf(p, theirs.empty() ? playpal : otherPal)) + "\"";
         first = false;
         return true;
     };
     for (const Wanted& w : kWanted)
         for (const char* lump : w.lumps)
-            if (lump && add(w.name, wad.read(lump)))
+            if (lump && add(w.name, lump))
                 break;
     // His face: five states of health, looking right, ahead and left.
     for (char hurt = '0'; hurt <= '4'; ++hurt)
         for (char way = '0'; way <= '2'; ++way)
-            add(std::string("st") + hurt + way,
-                wad.read((std::string("STFST") + hurt + way).c_str()));
+            add(std::string("st") + hurt + way, (std::string("STFST") + hurt + way).c_str());
     for (char digit = '0'; digit <= '9'; ++digit)
-        add(std::string("n") + digit, wad.read((std::string("STTNUM") + digit).c_str()));
+        add(std::string("n") + digit, (std::string("STTNUM") + digit).c_str());
     return out + "}}";
 }
 

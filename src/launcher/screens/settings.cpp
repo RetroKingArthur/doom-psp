@@ -51,6 +51,14 @@ auto Launcher::applyFont() -> void
     }
 }
 
+auto Launcher::fontWadShown() -> std::string
+{
+    const std::string chosen = M_Settings().launcher_font_wad;
+    if (chosen == kEachGamesFont)
+        return {};
+    return chosen.empty() || fontMissing() ? autoFont() : fullPath(chosen);
+}
+
 auto Launcher::fontName() -> std::string
 {
     const std::string chosen = M_Settings().launcher_font_wad;

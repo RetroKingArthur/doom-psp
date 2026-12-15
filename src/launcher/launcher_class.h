@@ -259,6 +259,8 @@ private:
     std::string autoFont() const;
 
     void applyFont();
+    // The WAD whose font is shown ("": each game's own).
+    std::string fontWadShown();
 
     std::string fontName();
 
@@ -319,6 +321,8 @@ private:
     // One of Doom's menu sounds (DSPSTOP...), from the game whose look the
     // launcher falls back on; none if SOUNDS is off or it has none.
     void sound(const char* name);
+    // Read ahead, so that the first time is not late.
+    void loadSounds(std::initializer_list<const char*> names);
 
     // How deep a screen is: going deeper sounds as a menu opening, back up
     // as one closing.
@@ -606,7 +610,8 @@ private:
                   platform::Input::TextKind kind = platform::Input::TextKind::Any,
                   const std::function<void(const std::string&)>& changed = {});
     void drawKeyboard(const Look& look, const class Keyboard& keys, const std::string& title,
-                      int down, bool blink);
+                      bool blink);
+    FontHue keyboardHue_; // (its colours)
     // The pad's buttons down, the stick as the d-pad.
     static std::uint32_t padButtons();
 

@@ -11,10 +11,12 @@
 namespace engine::launcher {
 
 // The graphics in a WAD the page uses, those it has, as JSON:
-//   {"font":{"png":"<base64>","cell":12,"widths":[...]},
+//   {"font":{"png":"<base64>","high":9,"cell":12,"widths":[...]},
 //    "pics":{"skull1":"<base64>",...}}
-// font: the letters '!' to '`', each at the left of a cell, their widths (0:
-// none). Pictures are PNGs with the game's palette. "{}" if it is no game's.
-std::string UploadArt(const std::string& iwad);
+// font: the letters '!' to '`', each at the left of a cell, how high they are
+// and their widths (0: none). Pictures are PNGs with the game's palette. "{}" if it is no game's.
+// fontWad: the launcher's font's WAD (SETTINGS: FONT; "": the game's own): the
+// letters are its, and the digits, the skull and the face where it has them.
+std::string UploadArt(const std::string& iwad, const std::string& fontWad = {});
 
 } // namespace engine::launcher
