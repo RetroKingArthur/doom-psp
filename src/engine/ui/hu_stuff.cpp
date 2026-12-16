@@ -472,6 +472,14 @@ bool HU_ChatOn()
     return chat_on;
 }
 
+void HU_DropMessage()
+{
+    message_on = false;
+    message_counter = 0;
+    if (plr)
+        plr->message = nullptr;
+}
+
 void HU_ShowNextMessage()
 {
     message_dontfuckwithme = true;

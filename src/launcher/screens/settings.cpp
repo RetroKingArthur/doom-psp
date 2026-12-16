@@ -220,6 +220,10 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawGameDetails(look, backKey);
         return;
     }
+    if (screen_ == Screen::Gallery) {
+        drawGallery(look);
+        return;
+    }
     if (screen_ == Screen::Cache) {
         drawCache(look);
         return;
@@ -229,7 +233,7 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
         static const char* const kOptions[kOptionCount] = {
             "KEY BINDINGS", "SETTINGS", "MULTIPLAYER", "CUSTOMIZATION",
-            "GET MODS",     "CACHE",    "HELP"};
+            "GET MODS",     "CACHE",    "GALLERY",     "HELP"};
         for (int i = 0; i < kOptionCount; ++i) {
             const int y = kListTop + i * kRowHeight;
             if (i == option_)
@@ -237,7 +241,9 @@ auto Launcher::drawSettings(const Look& look) -> void
             drawText(look, 28, y, kOptions[i], i == option_ ? look.white : nullptr);
         }
         // (What it is: not all said by its name.)
-        const std::string note = option_ == 4 ? "FROM THE INTERNET, YOUR COMPUTER OR PHONE" : "";
+        const std::string note = option_ == 4   ? "FROM THE INTERNET, YOUR COMPUTER OR PHONE"
+                                 : option_ == 6 ? "YOUR SCREENSHOTS (THE SOUND BUTTON)"
+                                                : "";
         drawFooter(look,
                    {note, Tone::Grey, {{V_ConfirmButton(), "OPEN"}, {V_BackButton(), "BACK"}}});
         return;

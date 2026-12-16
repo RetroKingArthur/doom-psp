@@ -8,6 +8,7 @@
 #include "PspInput.h"
 #include "PspNetwork.h"
 #include "PspSaveStorage.h"
+#include "PspShots.h"
 #include "PspSystem.h"
 #include "PspRenderer3D.h"
 #include "PspVideo.h"
@@ -52,6 +53,9 @@ int main(int argc, char** argv)
     services.network = &network;
     services.renderer3d = &renderer3d;
     platform::install(services);
+    // The sound button: a screenshot when tapped (after the services: its
+    // log line).
+    psp::shots::watch();
 
     program::run(argc, argv);
 }

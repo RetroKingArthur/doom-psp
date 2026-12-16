@@ -185,6 +185,34 @@ public:
         present(pixels);
     }
 
+    // A screenshot: what the display shows at the next frame (the 3D view
+    // too), saved without holding the game up. false: none can be taken
+    // now (news says why).
+    virtual bool takeScreenshot() { return false; }
+    // What came of the last one, once ("": nothing new).
+    virtual std::string screenshotNews() { return {}; }
+    // Whether a button of the console's takes them (the PSP's sound button).
+    virtual bool screenshotButton() const { return false; }
+    // One is about to be taken: what should not be in it (a message that
+    // the last was saved) is left out of the frames drawn now.
+    virtual bool screenshotWanted() const { return false; }
+    // Where they are saved (a folder, '/' at its end; "": nowhere).
+    virtual std::string screenshotFolder() const { return {}; }
+
+    // Behind the next frame, filling the screen: a picture in full colour
+    // (0xAABBGGRR, `stride` pixels a row; at most 512 x 512 here), the
+    // frame drawn over it with palette index `key` see-through. false: not
+    // here (the frame alone is shown).
+    virtual bool drawBehind(const std::uint32_t* pixels, int width, int height, int stride, int key)
+    {
+        (void)pixels;
+        (void)width;
+        (void)height;
+        (void)stride;
+        (void)key;
+        return false;
+    }
+
     // Asks a debugging host (an emulator) to capture what is on the
     // display, for automated tests. Does nothing elsewhere.
     virtual void captureDisplay() {}

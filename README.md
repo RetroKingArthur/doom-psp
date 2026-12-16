@@ -146,10 +146,18 @@ it on. Without it, some firmware gives the game only a PSP-1000's memory.
 | L and R | Strafe | |
 | Start | Menu | Close menu |
 | Select | Automap; hold it online for quick chat | |
+| Sound (♪), a short press | A screenshot | A screenshot |
 
 On PSPs set to confirm with Circle (Japanese consoles), Circle confirms and Cross goes back.
 OPTIONS → KEY BINDINGS changes every button but Start, or picks the SHOOTER preset (R fires,
 L uses).
+
+A short press of the sound button (♪) takes a screenshot, without stopping the game; held, it
+mutes the sound as it always does. OPTIONS → GALLERY shows them (Cross: on the whole screen,
+Square twice: deleted); they are PNG files in the PSP's Photo too, folder DOOM (`PICTURE/DOOM` on
+the Memory Stick). The sound button needs custom firmware with a kernel bridge
+(ARK-4, ARK-5 or PRO), as the Media Engine's sound does. With headphones, a press also changes the
+sound mode, as the system does.
 
 ## Known issues
 

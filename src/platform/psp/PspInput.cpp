@@ -3,6 +3,7 @@
 
 #include "GuContext.h"
 #include "PspDialogs.h"
+#include "PspShots.h"
 
 #include <pspctrl.h>
 #include <psputility.h>
@@ -70,6 +71,8 @@ platform::PadState PspInput::poll()
 {
     SceCtrlData data{};
     sceCtrlPeekBufferPositive(&data, 1);
+    if (shots::tapped()) // (the sound button: kernel mode's, seen apart)
+        shots::request();
 
     platform::PadState state;
     for (const auto& m : kButtonMap) {

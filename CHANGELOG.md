@@ -207,3 +207,10 @@ Each section is a pull request; its lines are its commits.
 - ADD MODS, GET MODS' last tab: START opens a page on the PSP, and a browser on the same Wi-Fi sends it level packs and mods, no cable: WADs, ZIPs (unpacked by the browser) or folders, each checked first (made for GZDoom: said at once). Only the WADS folder, never the games themselves, and only while the screen is open
 - Its page is a file manager for the WADS folder (folders, rename, move, download, delete): a dark background, folders and files with icons of their own, the face shows how much room the Memory Stick has; its letters and colours are the launcher's font's (SETTINGS: FONT)
 - The launcher looks at its files again after it, without a restart, and says what is new
+
+## Screenshots with the sound button, and a GALLERY to see them
+
+- A short press of the sound button (♪) takes a screenshot, in a game or in the launcher; held, the sound mutes as always. The game does not stop for it: the GE copies the display as a frame is shown, a thread below the game's saves it as a PNG in the PSP's Photo (PICTURE/DOOM)
+- HELP: SCREENSHOTS says so, and whether this PSP has the button for it
+- OPTIONS: GALLERY: the screenshots on a grid, the newest first; Cross shows one on the whole screen in its own colours, left and right the next, Square twice deletes it
+- What says a screenshot was saved is not in the next one, and one pressed for while the last is saved is taken after it

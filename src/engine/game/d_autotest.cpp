@@ -252,6 +252,10 @@ void runCommand(const Command& c)
         }
         I_Printf("autotest: frame %d: census %d alive, %d dead, %d friends (%d fighting)\n",
                  g_frame, alive, dead, friends, fighting);
+    } else if (c.verb == "photo") {
+        // A screenshot, as the console's button takes one (platform's).
+        I_Printf("autotest: frame %d: a screenshot %s\n", g_frame,
+                 platform::video().takeScreenshot() ? "asked for" : "refused");
     } else if (c.verb == "display") {
         // Capture the real display after the next frame is presented (the
         // emulator's GPU output, which a .pcx of the indexed frame lacks).

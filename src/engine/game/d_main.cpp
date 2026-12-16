@@ -251,6 +251,10 @@ static void D_DrawCrosshair();
 
 static void D_Display()
 {
+    // A screenshot about to be taken: Doom's message not in it (the last
+    // one's "saved" with it).
+    if (platform::video().screenshotWanted())
+        HU_DropMessage();
     static boolean viewactivestate = false;
     static boolean menuactivestate = false;
     static boolean inhelpscreensstate = false;
@@ -405,6 +409,15 @@ static void D_Display()
     M_Drawer();  // menu is drawn even on top of everything
     NetUpdate(); // send out any new accumulation
 
+
+    // A screenshot saved (the console's button): said as Doom's messages are.
+    // (Taken from the frame before, it does not show this.)
+    if (std::string news = platform::video().screenshotNews(); !news.empty()) {
+        static std::string said;
+        said = news;
+        if (G_Session().gamestate == GS_LEVEL)
+            players[G_Session().consoleplayer].message = said.c_str();
+    }
 
     // normal update
     if (!wipe) {
