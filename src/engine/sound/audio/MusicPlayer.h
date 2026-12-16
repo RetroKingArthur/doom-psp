@@ -11,7 +11,8 @@
 // DMX library did, and the chip is emulated sample by sample.
 //
 // Thread model: same as SoundMixer -- render() on the audio thread, the rest
-// on the game thread under platform::AudioLock.
+// on the game thread before audio starts; once it runs, the AudioRenderer
+// alone (the game: AudioControl).
 //
 #pragma once
 
@@ -71,6 +72,13 @@ public:
     ScorePtr convert(const std::uint8_t* data, std::size_t length) const;
     bool install(ScorePtr score); // false (and nothing loaded) if null
     void unload();
+    // As install(), but the score taken out is given back rather than freed
+    // (the renderer frees nothing, nor allocates: the game does). Null:
+    // none (unloading). The player holds the score object itself and never
+    // writes it.
+    ScorePtr swapScore(ScorePtr score);
+    // A song plays (looping or not, paused or not).
+    bool playing() const;
 
     void play(bool looping);
     void stop();

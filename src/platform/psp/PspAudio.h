@@ -14,10 +14,10 @@
 // the hardware, and falls back to producing them itself if the Media Engine
 // fails to start or stops delivering.
 //
-// Engine/audio exclusion: a kernel lightweight mutex against the audio
-// thread, plus, while the Media Engine runs, the lock shared with
-// it and a data cache flush on each side (the two CPUs' caches are not
-// coherent).
+// The engine shares no state with the renderer: it sends commands through
+// a queue in memory both CPUs see uncached (sharedMemory()), and makes the
+// data it hands over visible with ranged cache operations (publish() here,
+// acquire() on the Media Engine). The two CPUs' caches are not coherent.
 //
 #pragma once
 
@@ -44,8 +44,14 @@ public:
     bool start(platform::AudioSource& source, int sampleRate) override;
     void stop() override;
     int sampleRate() const override { return sampleRate_; }
-    void lock() override;
-    void unlock() override;
+    void* sharedMemory(std::size_t bytes) override;
+    void fence() override;
+    void publish(const void* data, std::size_t bytes) override;
+    void publishAll() override;
+    void acquire(const void* data, std::size_t bytes) override;
+    void acquireAll() override;
+    void giveBackAll() override;
+    void receiveAll() override;
     std::uint32_t busyMicros() const override { return busyMicros_.load(); }
 
 private:
@@ -63,37 +69,16 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<std::uint32_t> busyMicros_{0}; // 32-bit: no 64-bit atomics on the PSP
     std::uint32_t lateBlocks_ = 0; // Media Engine blocks replaced by silence (audio thread)
-    SceLwMutexWorkarea mutex_{};
-    bool mutexCreated_ = false;
+    // The queue's memory (sharedMemory(): AudioShared is about 9 KB).
+    static constexpr std::size_t kSharedBytes = 16 * 1024;
 
     bool useMediaEngine_ = false;
     bool mainCpuMixing_ = false; // -nomediaengine (emulators) only
     std::atomic<bool> mediaEngineActive_{false};
     bool mediaEngineStarted_ = false; // came up at start (restarted after sleep)
-    int lockDepth_ = 0;               // engine-side nesting (under mutex_)
-    bool holdsMeLock_ = false;        // this side holds the lock shared with the Media Engine
-
-    // Diagnostics for late blocks (read by the audio thread without the
-    // lock; approximate is enough): who on this side took the Media Engine
-    // mutex (the return address of the outermost lock(), see doom.map) and
-    // since when (0: not held), and the longest hold so far.
-    volatile std::uint32_t holder_ = 0;
-    volatile std::uint32_t heldSince_ = 0; // low 32 bits of the system clock
-    volatile std::uint32_t longestHold_ = 0;
-    // The lock this minute (the log): times taken, the game's wait for the
-    // Media Engine in all and at most, the cache flushes' time (us).
-    volatile std::uint32_t lockCount_ = 0;
-    volatile std::uint32_t lockWaitMicros_ = 0;
-    volatile std::uint32_t lockWaitMax_ = 0;
-    volatile std::uint32_t flushMicros_ = 0;
-    volatile std::uint32_t longestHolder_ = 0;
-    volatile std::uint32_t longestRelease_ = 0; // of the longest hold: in the release call
-    volatile bool releasing_ = false;           // in unlock's release call now
     std::uint64_t startedAt_ = 0;
     SceUID mainThread_ = -1; // the thread that started audio (the game's)
     void reportLate();       // a late block: what each side was doing
-    void reportLongHold(std::uint32_t held, std::uint32_t releasing);
-    int longHolds_ = 0;
 };
 
 } // namespace psp

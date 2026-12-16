@@ -50,10 +50,11 @@ void SoundMixer::setParams(Voice& v, int volume, int separation) const
                                         static_cast<std::uint32_t>(outputRate_));
 }
 
-int SoundMixer::start(int soundId, const SoundSample& sample, int volume, int separation)
+bool SoundMixer::start(int handle, int soundId, const SoundSample& sample, int volume,
+                       int separation)
 {
-    if (!sample.data || sample.length == 0)
-        return 0;
+    if (!sample.data || sample.length == 0 || handle == 0)
+        return false;
 
     Voice* slot = nullptr;
     if (isSingleInstance(soundId)) {
@@ -86,11 +87,9 @@ int SoundMixer::start(int soundId, const SoundSample& sample, int volume, int se
     v.fraction = 0;
     v.soundId = soundId;
     v.age = ++clock_;
-    v.handle = nextHandle_++;
-    if (nextHandle_ <= 0)
-        nextHandle_ = 1;
+    v.handle = handle;
     setParams(v, volume, separation);
-    return v.handle;
+    return true;
 }
 
 SoundMixer::Voice* SoundMixer::find(int handle)
@@ -122,6 +121,12 @@ void SoundMixer::stopAll()
 bool SoundMixer::isPlaying(int handle) const
 {
     return find(handle) != nullptr;
+}
+
+void SoundMixer::handles(std::int32_t* out) const
+{
+    for (std::size_t i = 0; i < voices_.size(); ++i)
+        out[i] = voices_[i].data ? voices_[i].handle : 0;
 }
 
 void SoundMixer::update(int handle, int volume, int separation)

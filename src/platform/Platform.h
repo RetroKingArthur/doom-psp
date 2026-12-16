@@ -17,6 +17,7 @@
 #pragma once
 
 #include <cstddef>
+#include <new>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -447,28 +448,39 @@ public:
     virtual void stop() = 0;
     virtual int sampleRate() const = 0;
 
-    // Mutual exclusion with the audio thread, used by the engine when it
-    // mutates state that render() reads. Keep critical sections tiny.
-    virtual void lock() = 0;
-    virtual void unlock() = 0;
+    // Sharing with the renderer (the AudioSource, maybe on a CPU of its own
+    // whose cache the game's writes do not reach, as the PSP's Media
+    // Engine). The engine shares no state with it under a lock: it sends
+    // commands (sound/audio/AudioQueue.h). Defaults: one CPU, nothing to do.
+    //
+    // Memory both sides read and write as it is, the queue's (the PSP: an
+    // uncached view). Whole cache lines; kept for the program's life.
+    virtual void* sharedMemory(std::size_t bytes)
+    {
+        return ::operator new((bytes + 63) & ~std::size_t{63}, std::align_val_t(64));
+    }
+    // The order of writes to that memory, as written (between a command's
+    // contents and the index that hands it over).
+    virtual void fence() {}
+    // The game: data it wrote, for the renderer to read (to memory, past
+    // its own cache). All: everything (rare, big things).
+    virtual void publish(const void* /*data*/, std::size_t /*bytes*/) {}
+    virtual void publishAll() {}
+    // The renderer: before it reads data the game wrote (its own copy of
+    // that memory, from before, dropped). All: everything.
+    virtual void acquire(const void* /*data*/, std::size_t /*bytes*/) {}
+    virtual void acquireAll() {}
+    // The renderer: what it wrote, back to memory and dropped from its
+    // cache, before it gives the memory back to the game to free.
+    virtual void giveBackAll() {}
+    // The game: before it reads and frees what was given back, its own
+    // older copies of it dropped (rare: a song or SoundFont replaced).
+    virtual void receiveAll() {}
 
     // Total time the audio thread has spent producing audio (rendering the
     // source), for performance readouts; wraps around, so use differences.
     // 0 if not measured.
     virtual std::uint32_t busyMicros() const { return 0; }
-};
-
-// RAII helper for Audio::lock()/unlock().
-class AudioLock
-{
-public:
-    explicit AudioLock(Audio& a) : audio_(a) { audio_.lock(); }
-    ~AudioLock() { audio_.unlock(); }
-    AudioLock(const AudioLock&) = delete;
-    AudioLock& operator=(const AudioLock&) = delete;
-
-private:
-    Audio& audio_;
 };
 
 // ---------------------------------------------------------------------------

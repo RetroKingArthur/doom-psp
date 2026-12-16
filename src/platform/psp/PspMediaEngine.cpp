@@ -35,13 +35,9 @@ struct alignas(64) Shared
     std::uint32_t gp;      // the main CPU's $gp, for the engine code it runs
     platform::AudioSource* source;
     // Diagnostics, for the log when the main CPU gives up on it.
-    std::uint32_t stage;  // 0 waiting, 1 locking, 2 rendering, 3 copying, 4 syncing
+    std::uint32_t stage;  // 0 waiting, 2 rendering, 3 copying
     std::uint32_t blocks; // blocks delivered
     std::uint32_t wakes;  // times the Media Engine woke from a halt
-    // The lock on the source's state (Peterson's, see enter()): each CPU's
-    // wish to hold it, and whose turn it is to wait.
-    std::uint32_t want[2]; // [kMainCpu], [kMediaEngine]
-    std::uint32_t turn;
     // Before a sleep (park): asked by the main CPU; set by the Media
     // Engine once it has stopped between blocks, touching no memory.
     std::uint32_t park;
@@ -82,44 +78,6 @@ volatile Shared* shared()
 } // namespace
 } // namespace psp::mediaengine
 
-namespace psp::mediaengine {
-namespace {
-
-// The lock on the source's state, between the two CPUs: Peterson's
-// algorithm on the uncached control block, so plain code on either CPU.
-// (The hardware mutex at 0xbc100048 needs kernel mode on the main CPU: a
-// call through the custom firmware's kernel bridge each time, ~125 us, for
-// every sound started or changed.) Each step is a sync apart, so each CPU
-// sees the other's writes in order.
-constexpr int kMainCpu = 0;
-constexpr int kMediaEngine = 1;
-
-// One attempt: true if `self` now holds the lock; false (its wish withdrawn)
-// while the other holds it, or wants it and it is ours to wait.
-bool tryEnter(volatile Shared* s, int self)
-{
-    const int other = self ^ 1;
-    s->want[self] = 1;
-    meLibSync();
-    s->turn = static_cast<std::uint32_t>(other);
-    meLibSync();
-    if (s->want[other] != 0 && s->turn == static_cast<std::uint32_t>(other)) {
-        s->want[self] = 0;
-        meLibSync();
-        return false;
-    }
-    return true;
-}
-
-void leave(volatile Shared* s, int self)
-{
-    meLibSync(); // everything written while holding it, first
-    s->want[self] = 0;
-    meLibSync();
-}
-
-} // namespace
-} // namespace psp::mediaengine
 
 // The Media Engine's exceptions (faults, not interrupts), for the log:
 // cause, address of the faulting instruction, count, bad address. Written
@@ -242,7 +200,6 @@ __attribute__((noinline)) void renderLoop()
     std::uint32_t done = s->doneSeq;
     meLibExceptionHandlerInit(1); // its timer, every millisecond
     interruptsOff();
-    s->want[kMediaEngine] = 0; // (a start after a reset: not holding it)
     s->alive = 1;
     meLibSync();
     for (;;) {
@@ -253,6 +210,9 @@ __attribute__((noinline)) void renderLoop()
             // could not wake again. Here, between blocks, it waits for the
             // reset doing nothing (no timer, no memory: the loop is in its
             // instruction cache).
+            // Its cache written back first: the renderer's state is in it
+            // (the main CPU never needs it), and the reset would lose it.
+            meLibDcacheWritebackInvalidateAll();
             s->parked = 1;
             meLibSync();
             interruptsOff();
@@ -265,14 +225,9 @@ __attribute__((noinline)) void renderLoop()
             s->wakes = s->wakes + 1;
             continue;
         }
-        s->stage = 1;
-        while (!tryEnter(s, kMediaEngine)) {
-            // Back off longer than one attempt so the main CPU can get in.
-            for (int i = 0; i < 64; ++i)
-                meLibDelayPipeline();
-        }
-        s->stage = 4;
-        meLibDcacheWritebackInvalidateAll(); // see the main CPU's latest state
+        // (No lock, no cache flush: the renderer takes the game's commands
+        // from a queue in uncached memory, and drops from its cache, line by
+        // line, only what the game hands it: platform::Audio::acquire.)
         s->stage = 2;
         const std::uint32_t start = countRegister();
         s->source->render(g_scratch, kBlockFrames);
@@ -286,8 +241,6 @@ __attribute__((noinline)) void renderLoop()
             s->renderMaxVoices = t[platform::kTraceVoices];
             s->renderMaxSounds = t[platform::kTraceSounds];
         }
-        meLibDcacheWritebackInvalidateAll(); // publish ours
-        leave(s, kMediaEngine);
         s->stage = 3;
 
         auto* out = uncached(reinterpret_cast<volatile std::uint32_t*>(g_out[s->requestBuffer]));
@@ -379,12 +332,10 @@ int resetInKernel()
 bool restart(const char*& error)
 {
     volatile Shared* s = shared();
-    // Held in reset since the console slept: whatever it was doing is gone,
-    // the lock included (it may have held it when it stopped).
+    // Held in reset since the console slept: whatever it was doing is gone.
     s->alive = 0;
     s->park = 0;
     s->parked = 0;
-    s->want[kMediaEngine] = 0;
     s->requestSeq = g_requested;
     s->doneSeq = g_requested;
     s->stage = 0;
@@ -442,14 +393,14 @@ std::int16_t* buffer(int index)
     return uncached(g_out[index]);
 }
 
-bool tryLock()
+void invalidateRange(std::uintptr_t first, std::uint32_t bytes)
 {
-    return tryEnter(shared(), kMainCpu);
+    meLibDcacheInvalidateRange(static_cast<u32>(first), bytes);
 }
 
-void unlock()
+void writebackInvalidateAll()
 {
-    leave(shared(), kMainCpu);
+    meLibDcacheWritebackInvalidateAll();
 }
 
 namespace {
@@ -485,7 +436,7 @@ bool renderStats(RenderStats& stats)
 
 void describe(char* text, std::size_t size)
 {
-    static const char* const kStages[] = {"waiting", "locking", "rendering", "copying", "syncing"};
+    static const char* const kStages[] = {"waiting", "?", "rendering", "copying", "?"};
     volatile Shared* s = shared();
     const std::uint32_t stage = s->stage;
     const int n = std::snprintf(text, size, "%s, %u blocks delivered, request %u done %u, %u wakes",

@@ -286,8 +286,13 @@ struct alignas(64) MusicPlayer::Impl
     MusicSynth* active = &opl; // what plays (the OPL chip when there is no SoundFont)
     bool haveBank = false;
 
-    // Score, pre-converted to timestamped events (MUS or MIDI source).
-    std::vector<Event> events;
+    // Score, pre-converted to timestamped events (MUS or MIDI source): the
+    // object as the game made it, held and read, never written (the game
+    // frees it when it comes back: no line of it in the renderer's cache to
+    // be written over it).
+    ScorePtr score;
+    const std::vector<Event> none{};
+    const std::vector<Event>* events = &none;
     std::size_t cursor = 0;
     std::uint32_t sampleClock = 0; // output samples since the song (re)started
     bool playing = false;
@@ -356,8 +361,8 @@ struct alignas(64) MusicPlayer::Impl
         constexpr int kSustain = 64;
         std::uint8_t held[16][128] = {}; // velocity; bit 7: held by the pedal only
         bool pedal[16] = {};
-        for (std::size_t i = 0; i < cursor && i < events.size(); ++i) {
-            const Event& e = events[i];
+        for (std::size_t i = 0; i < cursor && i < events->size(); ++i) {
+            const Event& e = (*events)[i];
             const int ch = e.channel & 15;
             switch (e.kind) {
             case EventKind::NoteOn:
@@ -398,13 +403,13 @@ struct alignas(64) MusicPlayer::Impl
     void dispatchDue()
     {
         for (int pass = 0; pass < 2; ++pass) {
-            while (playing && cursor < events.size() && events[cursor].sample <= sampleClock)
-                dispatch(events[cursor++]);
-            if (!playing || cursor < events.size())
+            while (playing && cursor < events->size() && (*events)[cursor].sample <= sampleClock)
+                dispatch((*events)[cursor++]);
+            if (!playing || cursor < events->size())
                 return;
             // (A score of no length, as Legacy of Rust's D_BLANK, plays
             // once: looped, it would never get past its start.)
-            if (looping && !events.empty() && events.back().sample > 0) {
+            if (looping && !events->empty() && events->back().sample > 0) {
                 cursor = 0;
                 sampleClock = 0;
                 active->startSong(); // as Doom restarts a song: its channels anew
@@ -419,9 +424,9 @@ struct alignas(64) MusicPlayer::Impl
     // Samples until the next event (or `limit`).
     int untilNextEvent(int limit) const
     {
-        if (playing && cursor < events.size())
-            return static_cast<int>(std::min<std::uint32_t>(static_cast<std::uint32_t>(limit),
-                                                            events[cursor].sample - sampleClock));
+        if (playing && cursor < events->size())
+            return static_cast<int>(std::min<std::uint32_t>(
+                static_cast<std::uint32_t>(limit), (*events)[cursor].sample - sampleClock));
         return limit;
     }
 
@@ -452,7 +457,8 @@ struct alignas(64) MusicPlayer::Impl
             platform::traceAudio(platform::kTraceLoops, ++loops);
             platform::traceAudio(platform::kTraceCursor, static_cast<std::uint32_t>(cursor));
             platform::traceAudio(platform::kTraceClock, sampleClock);
-            platform::traceAudio(platform::kTraceEvents, static_cast<std::uint32_t>(events.size()));
+            platform::traceAudio(platform::kTraceEvents,
+                                 static_cast<std::uint32_t>(events->size()));
             int n = count - done;
             if (!paused) {
                 platform::traceAudio(platform::kTraceStep, platform::kStepDispatch);
@@ -535,11 +541,23 @@ MusicPlayer::ScorePtr MusicPlayer::convert(const std::uint8_t* data, std::size_t
 
 bool MusicPlayer::install(ScorePtr score)
 {
-    unload();
-    if (!score)
-        return false;
-    impl_->events.swap(score->events); // the old events are freed with `score`
-    return true;
+    const bool any = score != nullptr;
+    swapScore(std::move(score)); // (the old events freed with what it gives back)
+    return any;
+}
+
+MusicPlayer::ScorePtr MusicPlayer::swapScore(ScorePtr score)
+{
+    stop();
+    ScorePtr old = std::move(impl_->score);
+    impl_->score = std::move(score);
+    impl_->events = impl_->score ? &impl_->score->events : &impl_->none;
+    return old; // (null if there was none)
+}
+
+bool MusicPlayer::playing() const
+{
+    return impl_->playing;
 }
 
 bool MusicPlayer::load(const std::uint8_t* data, std::size_t length)
@@ -549,13 +567,12 @@ bool MusicPlayer::load(const std::uint8_t* data, std::size_t length)
 
 void MusicPlayer::unload()
 {
-    stop();
-    std::vector<Event>().swap(impl_->events); // (its memory too: up to half a MB)
+    swapScore(nullptr); // (its memory too: up to half a MB)
 }
 
 void MusicPlayer::play(bool looping)
 {
-    if (impl_->events.empty() || !impl_->haveBank)
+    if (impl_->events->empty() || !impl_->haveBank)
         return;
     impl_->active->releaseAll();
     impl_->active->startSong();

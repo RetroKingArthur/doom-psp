@@ -6,6 +6,8 @@
 #include "sys/i_sound.h"
 #include "core/per_game.h"
 
+#include "sound/audio/AudioControl.h"
+#include "sound/audio/AudioRenderer.h"
 #include "sound/audio/MusicPlayer.h"
 #include "sound/audio/SoundFontSynth.h"
 #include "sound/audio/SoundLump.h"
@@ -35,16 +37,24 @@ static void I_InitMusic();
 
 namespace {
 
+using engine::audio::AudioControl;
+using engine::audio::AudioRenderer;
+using engine::audio::AudioShared;
 using engine::audio::decodeSoundLump;
 using engine::audio::MusicPlayer;
-using engine::audio::SoundMixer;
 using engine::audio::SoundSample;
 
 // The output's rate: the platform's (asked once the device is first started).
 int g_outputRate = 44100;
 
-SoundMixer g_mixer;
-MusicPlayer g_music;
+// The renderer (the mixer and the music: the platform's AudioSource) and
+// the game's way to it; made as the device starts, kept for the program's
+// life. Nothing else touches the renderer: commands go through g_control.
+AudioRenderer* g_renderer = nullptr;
+AudioControl* g_control = nullptr;
+// For converting scores, on the game's side (MusicPlayer::convert: the
+// output rate only).
+MusicPlayer g_converter;
 bool g_audioRunning = false;
 
 // Decoded sound lumps, loaded on first use and kept for the session
@@ -84,6 +94,9 @@ const SoundSample& sampleFor(int id)
     if (!g_sampleLoaded[id]) {
         g_samples[id] = loadSample(id);
         g_sampleLoaded[id] = true;
+        // (Read by the renderer, maybe on a CPU of its own: past this cache.)
+        if (g_samples[id].data)
+            platform::audio().publish(g_samples[id].data, g_samples[id].length);
     }
     return g_samples[id];
 }
@@ -97,15 +110,20 @@ static bool startDevice()
 {
     if (g_audioRunning)
         return true;
-    g_outputRate = platform::audio().preferredSampleRate();
-    g_mixer.setOutputRate(g_outputRate);
-    g_music.setOutputRate(g_outputRate);
-    g_mixer.setMusicSource(&g_music);
+    platform::Audio& audio = platform::audio();
+    g_outputRate = audio.preferredSampleRate();
+    if (!g_renderer) {
+        auto* shared = new (audio.sharedMemory(sizeof(AudioShared))) AudioShared{};
+        g_renderer = new AudioRenderer(*shared, audio);
+        g_control = new AudioControl(*shared, audio, &platform::system());
+    }
+    g_renderer->setOutputRate(g_outputRate);
+    g_converter.setOutputRate(g_outputRate);
     // Mixing and music synthesis on a coprocessor when there is one (the
     // PSP's Media Engine); the backend falls back to its own thread.
     // -nomediaengine: emulators that cannot run it (automated tests).
     platform::audio().setUseCoprocessor(!M_CheckParm("-nomediaengine"));
-    g_audioRunning = platform::audio().start(g_mixer, g_outputRate);
+    g_audioRunning = audio.start(*g_renderer, g_outputRate);
     if (g_audioRunning)
         I_ApplyMusicSynth();
     return g_audioRunning;
@@ -116,8 +134,8 @@ void I_InitSound()
     if (M_CheckParm("-nosound"))
         return;
 
-    I_InitMusic();
     startDevice();
+    I_InitMusic();
     // Every sound now, rather than from disk the first time each plays.
     if (g_audioRunning)
         for (int id = 1; id < numsfx; ++id)
@@ -137,11 +155,11 @@ void I_ShutdownSound()
 
 void I_UnloadSounds()
 {
-    {
-        platform::AudioLock lock(platform::audio());
-        g_music.unload();
-        g_music.setInstrumentBank(nullptr, 0);
-        g_mixer.stopAll();
+    if (g_audioRunning) {
+        g_control->musicUnload();
+        g_control->musicBank(nullptr, 0);
+        g_control->stopAllSounds();
+        g_control->sync(); // (then nothing reads the sounds freed below)
     }
     // (Freed with the game's variables: nothing reads them now.)
 }
@@ -168,32 +186,28 @@ int I_StartSound(int id, int vol, int sep, int /*pitch*/, int /*priority*/)
     if (!g_audioRunning || id <= 0 || id >= numsfx)
         return 0;
     const SoundSample& sample = sampleFor(id);
-    platform::AudioLock lock(platform::audio());
-    return g_mixer.start(id, sample, toMixerVolume(vol), sep);
+    return g_control->startSound(id, sample, toMixerVolume(vol), sep);
 }
 
 void I_StopSound(int handle)
 {
     if (!g_audioRunning)
         return;
-    platform::AudioLock lock(platform::audio());
-    g_mixer.stop(handle);
+    g_control->stopSound(handle);
 }
 
 int I_SoundIsPlaying(int handle)
 {
     if (!g_audioRunning)
         return 0;
-    platform::AudioLock lock(platform::audio());
-    return g_mixer.isPlaying(handle) ? 1 : 0;
+    return g_control->isPlaying(handle) ? 1 : 0;
 }
 
 void I_UpdateSoundParams(int handle, int vol, int sep, int /*pitch*/)
 {
     if (!g_audioRunning)
         return;
-    platform::AudioLock lock(platform::audio());
-    g_mixer.update(handle, toMixerVolume(vol), sep);
+    g_control->updateSound(handle, toMixerVolume(vol), sep);
 }
 
 //
@@ -208,17 +222,17 @@ static void I_InitMusic()
         I_Printf("I_InitMusic: no GENMIDI lump, music disabled\n");
         return;
     }
+    if (!g_audioRunning)
+        return;
     const auto* bank = W_CacheLumpNumAs<const std::uint8_t>(lump, PU_STATIC);
-    platform::AudioLock lock(platform::audio());
-    g_music.setInstrumentBank(bank, static_cast<std::size_t>(W_LumpLength(lump)));
+    g_control->musicBank(bank, static_cast<std::size_t>(W_LumpLength(lump)));
 }
 
 void I_ShutdownMusic()
 {
     if (!g_audioRunning)
         return;
-    platform::AudioLock lock(platform::audio());
-    g_music.stop();
+    g_control->musicStop();
 }
 
 namespace {
@@ -269,10 +283,11 @@ void I_ApplyMusicSynth()
     using Synth = audio::MusicPlayer::Synth;
     const int choice = M_Settings().snd_synth;
     const std::string name = choice == 2 ? M_Settings().snd_soundfont : "";
-    std::unique_ptr<audio::SoundFontSynth> old;
+    if (!g_audioRunning)
+        return;
     if (name != g_soundFontName) {
-        // Read without the lock (a megabyte or more from the Memory Stick);
-        // the one before freed after it (with no lock either).
+        // Read here (a megabyte or more from the Memory Stick), then the
+        // renderer's; the one before comes back to be freed.
         std::unique_ptr<audio::SoundFontSynth> font;
         if (!name.empty()) {
             font = std::make_unique<audio::SoundFontSynth>();
@@ -288,59 +303,57 @@ void I_ApplyMusicSynth()
             }
         }
         g_soundFontName = font ? name : "";
-        platform::AudioLock lock(platform::audio());
-        old = g_music.setSoundFont(std::move(font));
+        g_control->musicFont(std::move(font));
     }
-    platform::AudioLock lock(platform::audio());
-    g_music.setSynth(choice == 1 ? Synth::Opl3 : choice == 2 ? Synth::SoundFont : Synth::Opl2);
+    g_control->musicSynth(choice == 1 ? Synth::Opl3 : choice == 2 ? Synth::SoundFont : Synth::Opl2);
 }
 
 void I_SetMusicVolume(int volume)
 {
-    platform::AudioLock lock(platform::audio());
-    g_music.setVolume(std::clamp(volume, 0, 15));
+    if (g_audioRunning)
+        g_control->musicVolume(std::clamp(volume, 0, 15));
 }
 
 void I_PauseSong(int /*handle*/)
 {
-    platform::AudioLock lock(platform::audio());
-    g_music.pause(true);
+    if (g_audioRunning)
+        g_control->musicPause(true);
 }
 
 void I_ResumeSong(int /*handle*/)
 {
-    platform::AudioLock lock(platform::audio());
-    g_music.pause(false);
+    if (g_audioRunning)
+        g_control->musicPause(false);
 }
 
 int I_RegisterSong(void* data, int length)
 {
-    // Converted without the lock: the Media Engine waited out the whole
-    // conversion of a level's song, and the audio thread gave up on it.
-    auto score =
-        g_music.convert(static_cast<const std::uint8_t*>(data), static_cast<std::size_t>(length));
-    platform::AudioLock lock(platform::audio());
-    return g_music.install(std::move(score)) ? 1 : 0;
+    // Converted here (thousands of events), then the renderer's.
+    auto score = g_converter.convert(static_cast<const std::uint8_t*>(data),
+                                     static_cast<std::size_t>(length));
+    const int handle = score ? 1 : 0;
+    if (g_audioRunning)
+        g_control->musicScore(std::move(score));
+    return handle;
 }
 
 void I_PlaySong(int handle, int looping)
 {
-    if (!handle)
+    if (!handle || !g_audioRunning)
         return;
-    platform::AudioLock lock(platform::audio());
-    g_music.play(looping != 0);
+    g_control->musicPlay(looping != 0);
 }
 
 void I_StopSong(int /*handle*/)
 {
-    platform::AudioLock lock(platform::audio());
-    g_music.stop();
+    if (g_audioRunning)
+        g_control->musicStop();
 }
 
 void I_UnRegisterSong(int /*handle*/)
 {
-    platform::AudioLock lock(platform::audio());
-    g_music.unload();
+    if (g_audioRunning)
+        g_control->musicUnload();
 }
 
 //
@@ -363,20 +376,18 @@ void I_PlayLauncherSong(const std::uint8_t* genmidi, std::size_t genmidiLength,
 {
     if (!g_audioRunning)
         return;
-    {
-        platform::AudioLock lock(platform::audio());
-        g_music.stop();
-        g_music.unload();
-    }
+    g_control->musicStop();
+    g_control->musicUnload();
     if (!song || !genmidi)
         return;
-    // Converted without the lock (see I_RegisterSong).
-    auto score = g_music.convert(song, songLength);
-    platform::AudioLock lock(platform::audio());
-    g_music.setInstrumentBank(genmidi, genmidiLength);
-    g_music.setVolume(std::clamp(M_Settings().snd_MusicVolume, 0, 15));
-    if (g_music.install(std::move(score)))
-        g_music.play(true);
+    // Converted here (see I_RegisterSong).
+    auto score = g_converter.convert(song, songLength);
+    const bool any = score != nullptr;
+    g_control->musicBank(genmidi, genmidiLength);
+    g_control->musicVolume(std::clamp(M_Settings().snd_MusicVolume, 0, 15));
+    g_control->musicScore(std::move(score));
+    if (any)
+        g_control->musicPlay(true);
 }
 
 void I_PlayLauncherSound(const std::uint8_t* dmx, std::size_t length)
@@ -389,8 +400,9 @@ void I_PlayLauncherSound(const std::uint8_t* dmx, std::size_t length)
     const SoundSample sample = decodeSoundLump(dmx, length, converted);
     if (!sample.data || !converted.empty())
         return;
-    platform::AudioLock lock(platform::audio());
-    const int handle = g_mixer.start(0, sample, toMixerVolume(M_Settings().snd_SfxVolume), 128);
+    platform::audio().publish(sample.data, sample.length); // (the launcher's, read by the renderer)
+    const int handle =
+        g_control->startSound(0, sample, toMixerVolume(M_Settings().snd_SfxVolume), 128);
     g_launcherVoices.push_back(handle);
     if (g_launcherVoices.size() > 16)
         g_launcherVoices.erase(g_launcherVoices.begin());
@@ -400,12 +412,12 @@ void I_StopLauncherAudio()
 {
     if (!g_audioRunning)
         return;
-    platform::AudioLock lock(platform::audio());
-    g_music.stop();
-    g_music.unload();
+    g_control->musicStop();
+    g_control->musicUnload();
     for (int handle : g_launcherVoices)
-        g_mixer.stop(handle);
+        g_control->stopSound(handle);
     std::vector<int>().swap(g_launcherVoices); // (nothing of it stays in memory)
+    g_control->sync(); // (the launcher's sounds and song: then it may free them)
 }
 
 // A game's, gone with it (core/per_game.h).

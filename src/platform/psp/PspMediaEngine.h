@@ -58,10 +58,11 @@ bool waitDone(std::uint32_t timeoutMicros);
 // The shared output buffer `index` (uncached, kBlockFrames stereo frames).
 std::int16_t* buffer(int index);
 
-// The lock guarding the source's state, from the main CPU. tryLock()
-// returns false while the Media Engine holds it (or is waiting its turn).
-bool tryLock();
-void unlock();
+// Cache operations, run ON the Media Engine (the renderer's acquire and
+// give-back, platform::Audio): its lines of a range (from a line's start)
+// dropped; all of them written back and dropped.
+void invalidateRange(std::uintptr_t first, std::uint32_t bytes);
+void writebackInvalidateAll();
 
 // Where the Media Engine is (for the log).
 void describe(char* text, std::size_t size);

@@ -18,7 +18,8 @@
 // of clipping). A band or a stage is added in the constructor.
 //
 // Thread model: render() runs on the audio thread; every other member is
-// called from the game thread. Callers serialise them with platform::AudioLock.
+// called before audio starts or by the AudioRenderer, which alone touches it
+// once it runs (the game: AudioControl).
 //
 #pragma once
 
@@ -50,11 +51,14 @@ public:
 
     void setOutputRate(int rate);
 
-    // Returns a non-zero handle identifying the voice.
-    int start(int soundId, const SoundSample& sample, int volume, int separation);
+    // `handle` (non-zero, the caller's) names the voice from now on. False
+    // if the sound has no samples.
+    bool start(int handle, int soundId, const SoundSample& sample, int volume, int separation);
     void stop(int handle);
     void stopAll();
     bool isPlaying(int handle) const;
+    // The handles playing, one a voice (0: none), kChannels of them.
+    void handles(std::int32_t* out) const;
     void update(int handle, int volume, int separation);
 
     void setMusicSource(platform::AudioSource* music) { music_ = music; }
@@ -125,7 +129,6 @@ private:
     Chain masterChain_;                // everything, the music too: the Limiter last
     int playing_ = 0;                  // voices that played in the last block (the log)
     int outputRate_ = 44100;
-    int nextHandle_ = 1;
     unsigned clock_ = 0;
 };
 
