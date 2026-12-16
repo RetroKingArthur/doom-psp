@@ -33,9 +33,17 @@ void* sfAlloc(std::size_t n)
     return p + kLine;
 }
 
+// A SoundFont loaded in place (built in): its samples are its own memory,
+// never freed here.
+const unsigned char* g_inPlaceBegin = nullptr;
+const unsigned char* g_inPlaceEnd = nullptr;
+
 void sfFree(void* q)
 {
     if (!q)
+        return;
+    const auto* c = static_cast<const unsigned char*>(q);
+    if (c >= g_inPlaceBegin && c < g_inPlaceEnd)
         return;
     ::operator delete(static_cast<unsigned char*>(q) - kLine, std::align_val_t(kLine));
 }
@@ -153,6 +161,45 @@ float sfTan(float x)
 #define TSF_LOG10   sfLog10
 #define TSF_SQRT    sfSqrt
 #define TSF_SQRTF   sfSqrt
+
+namespace {
+// A SoundFont in memory, read as a stream; its samples left where they are.
+struct MemoryStream
+{
+    const unsigned char* at;
+    const unsigned char* end;
+};
+int memoryRead(void* data, void* ptr, unsigned int size)
+{
+    auto* m = static_cast<MemoryStream*>(data);
+    if (static_cast<std::size_t>(m->end - m->at) < size)
+        return 0;
+    std::memcpy(ptr, m->at, size);
+    m->at += size;
+    return static_cast<int>(size);
+}
+int memorySkip(void* data, unsigned int count)
+{
+    auto* m = static_cast<MemoryStream*>(data);
+    if (static_cast<std::size_t>(m->end - m->at) < count)
+        return 0;
+    m->at += count;
+    return 1;
+}
+bool littleEndian()
+{
+    const std::uint16_t one = 1;
+    unsigned char first = 0;
+    std::memcpy(&first, &one, 1);
+    return first == 1;
+}
+
+} // namespace
+
+struct tsf_stream;
+static bool sfSamplesInPlace(tsf_stream* stream, unsigned int bytes, short** samples);
+#define TSF_SAMPLES_IN_PLACE(stream, bytes, samples) sfSamplesInPlace(stream, bytes, samples)
+
 #define TSF_NO_STDIO
 #define TSF_IMPLEMENTATION
 #if defined(__GNUC__)
@@ -168,6 +215,20 @@ float sfTan(float x)
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
+
+// (In memory, 2-byte aligned, and the CPU's byte order the file's.)
+static bool sfSamplesInPlace(tsf_stream* stream, unsigned int bytes, short** samples)
+{
+    if (stream->read != &memoryRead || !littleEndian())
+        return false;
+    auto* m = static_cast<MemoryStream*>(stream->data);
+    if (static_cast<std::size_t>(m->end - m->at) < bytes ||
+        reinterpret_cast<std::uintptr_t>(m->at) % 2 != 0)
+        return false;
+    *samples = reinterpret_cast<short*>(const_cast<unsigned char*>(m->at));
+    m->at += bytes;
+    return true;
+}
 
 namespace engine::audio {
 
@@ -196,6 +257,22 @@ SoundFontSynth::~SoundFontSynth()
 
 bool SoundFontSynth::load(platform::File& file, int sampleRate)
 {
+    tsf_stream stream{&file, &readStream, &skipStream};
+    return loadFrom(&stream, sampleRate);
+}
+
+bool SoundFontSynth::loadInPlace(const void* data, std::size_t bytes, int sampleRate)
+{
+    const auto* begin = static_cast<const unsigned char*>(data);
+    MemoryStream memory{begin, begin + bytes};
+    g_inPlaceBegin = begin;
+    g_inPlaceEnd = begin + bytes;
+    tsf_stream stream{&memory, &memoryRead, &memorySkip};
+    return loadFrom(&stream, sampleRate);
+}
+
+bool SoundFontSynth::loadFrom(tsf_stream* stream, int sampleRate)
+{
     if (font_) {
         tsf_close(font_);
         font_ = nullptr;
@@ -204,8 +281,7 @@ bool SoundFontSynth::load(platform::File& file, int sampleRate)
     g_allocated = 0;
     g_allocFailed = false;
     outOfMemory_ = false;
-    tsf_stream stream{&file, &readStream, &skipStream};
-    tsf* font = tsf_load(&stream);
+    tsf* font = tsf_load(stream);
     if (!font) {
         outOfMemory_ = g_allocFailed;
         return false;

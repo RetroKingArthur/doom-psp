@@ -52,6 +52,7 @@ public:
     void acquireAll() override;
     void giveBackAll() override;
     void receiveAll() override;
+    Data builtinSoundFont() const override;
     std::uint32_t busyMicros() const override { return busyMicros_.load(); }
 
 private:

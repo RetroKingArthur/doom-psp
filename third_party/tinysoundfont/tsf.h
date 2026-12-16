@@ -993,6 +993,10 @@ static int tsf_load_samples(void** pRawBuffer, short** pFloatBuffer, unsigned in
 	// DOOM for PSP: the samples kept as 16-bit, as the file has them
 	(void)pRawBuffer;
 	*pSmplCount = chunkSmpl->size / (unsigned int)sizeof(short);
+	#ifdef TSF_SAMPLES_IN_PLACE
+	// DOOM for PSP: or used where they are (a SoundFont in memory already).
+	if (TSF_SAMPLES_IN_PLACE(stream, *pSmplCount * (unsigned int)sizeof(short), pFloatBuffer)) return 1;
+	#endif
 	*pFloatBuffer = (short*)TSF_MALLOC(*pSmplCount * sizeof(short));
 	if (!*pFloatBuffer || !stream->read(stream->data, *pFloatBuffer, *pSmplCount * sizeof(short))) return 0;
 	{

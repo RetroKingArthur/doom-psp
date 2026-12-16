@@ -173,11 +173,6 @@ void AudioControl::reverb(int mode, int amount, int room, int brightness)
     send({AudioOp::Reverb, mode, amount, room, brightness, nullptr, 0, 0});
 }
 
-void AudioControl::musicOplFast(bool fast)
-{
-    send({AudioOp::MusicOplFast, fast ? 1 : 0, 0, 0, 0, nullptr, 0, 0});
-}
-
 void AudioControl::musicFont(std::unique_ptr<SoundFontSynth> font)
 {
     audio_.publishAll(); // (the font: many blocks of memory)

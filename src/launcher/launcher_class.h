@@ -421,7 +421,7 @@ private:
     static std::vector<int> settingsRows(int tab);
     static bool subRow(int row);
     static std::string soundFontName(const std::string& file);
-    void changeOplBank(int turn);
+    void changeOpl(int turn);
     void changeSoundFont(int turn);
 
     // `titles`' tab bar, `current` underlined (ONLINE's too).
@@ -956,9 +956,7 @@ private:
         kSettingCrosshair,
         kSettingFrameRate,
         kSettingMusicKind, // SOUND: OPL or a SoundFont, then each one's rows
-        kSettingOplChip,
-        kSettingOplBank,
-        kSettingOplFast,
+        kSettingOpl,
         kSettingSoundFont,
         kSettingReverb, // then its rows, while on
         kSettingReverbAmount,

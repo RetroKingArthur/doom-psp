@@ -358,12 +358,31 @@ struct alignas(64) MusicPlayer::Impl
     // song switched in its middle goes on as it was, not on the defaults.
     void catchUp()
     {
+        // Each channel as the score has left it: the last of each controller,
+        // program and bend, not every one on the way (a song minutes in has
+        // thousands: replayed, one block took 1.8 s on the PSP). MUS has no
+        // sequences of controllers (no RPNs), so the last value is the value.
         constexpr int kSustain = 64;
+        constexpr int kBank = 0;
+        constexpr int kResetAll = 121;
+        struct Channel
+        {
+            std::int8_t controller[128]; // (-1: none; values are 0 to 127)
+            std::int8_t program = -1;
+            std::int8_t bankAtProgram = -1; // (MIDI takes the bank at a program change)
+            bool reset = false;
+            bool bent = false;
+            Event bend{};
+        };
+        Channel channels[16];
+        for (Channel& c : channels)
+            std::fill(std::begin(c.controller), std::end(c.controller), std::int8_t{-1});
         std::uint8_t held[16][128] = {}; // velocity; bit 7: held by the pedal only
         bool pedal[16] = {};
         for (std::size_t i = 0; i < cursor && i < events->size(); ++i) {
             const Event& e = (*events)[i];
             const int ch = e.channel & 15;
+            Channel& c = channels[ch];
             switch (e.kind) {
             case EventKind::NoteOn:
                 held[ch][e.a & 127] = static_cast<std::uint8_t>(e.b & 127);
@@ -376,21 +395,57 @@ struct alignas(64) MusicPlayer::Impl
             case EventKind::Controller:
                 if (e.a == 120 || e.a == 123) {
                     std::fill(std::begin(held[ch]), std::end(held[ch]), std::uint8_t{0});
-                } else if (e.a == kSustain) {
+                    break; // (nothing sounds yet: no need to send it)
+                }
+                if (e.a == kSustain) {
                     pedal[ch] = e.b >= 64;
                     if (!pedal[ch])
                         for (std::uint8_t& h : held[ch])
                             h = (h & 128) ? 0 : h;
                 }
-                dispatch(e);
+                if (e.a == kResetAll) { // (what came before it is gone)
+                    std::fill(std::begin(c.controller), std::end(c.controller), std::int8_t{-1});
+                    c.reset = true;
+                    c.bent = false;
+                    pedal[ch] = false;
+                    break;
+                }
+                c.controller[e.a & 127] = static_cast<std::int8_t>(e.b & 127);
                 break;
             case EventKind::Program:
+                c.program = static_cast<std::int8_t>(e.a & 127);
+                c.bankAtProgram = c.controller[kBank];
+                break;
             case EventKind::Bend:
-                dispatch(e);
+                c.bend = e;
+                c.bent = true;
                 break;
             case EventKind::End:
                 break;
             }
+        }
+        for (int ch = 0; ch < 16; ++ch) {
+            const Channel& c = channels[ch];
+            const auto send = [&](EventKind kind, int a, int b) {
+                Event e{};
+                e.kind = kind;
+                e.channel = static_cast<std::uint8_t>(ch);
+                e.a = static_cast<std::uint8_t>(a);
+                e.b = static_cast<std::uint8_t>(b);
+                dispatch(e);
+            };
+            if (c.reset)
+                send(EventKind::Controller, kResetAll, 0);
+            if (c.program >= 0) {
+                if (c.bankAtProgram >= 0)
+                    send(EventKind::Controller, kBank, c.bankAtProgram);
+                send(EventKind::Program, c.program, 0);
+            }
+            for (int n = 0; n < 128; ++n)
+                if (c.controller[n] >= 0 && !(n == kBank && c.controller[n] == c.bankAtProgram))
+                    send(EventKind::Controller, n, c.controller[n]);
+            if (c.bent)
+                dispatch(c.bend);
         }
         for (int ch = 0; ch < 16; ++ch)
             for (int key = 0; key < 128; ++key)
@@ -495,14 +550,6 @@ void MusicPlayer::setSynth(Synth synth)
         return;
     impl_->synth = synth;
     impl_->applySynth();
-}
-
-void MusicPlayer::setOplFast(bool fast)
-{
-    if (impl_->opl.fastChip() == fast)
-        return;
-    impl_->opl.useFastChip(fast);
-    impl_->applySynth(); // (on the OPL: its chip reset, the song caught up)
 }
 
 MusicPlayer::Synth MusicPlayer::synth() const

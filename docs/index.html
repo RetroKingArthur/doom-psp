@@ -119,19 +119,19 @@
   <div class="copy wide">
     <p>Choose how the music sounds in SETTINGS &rarr; SOUND (L and R change the tabs). The launcher's song goes on as you change it, so you hear the difference at once.</p>
     <ul class="rows">
-      <li><b>OPL, as on DOS:</b> an exact emulation of the FM chip on 90s Sound Blaster cards, driven the way DOOM drove it. OPL2 sounds as most players heard it, OPL3 adds stereo and more voices. FAST uses DOSBox's lighter emulation.</li>
-      <li><b>DMXOPL3 instruments:</b> a redone instrument set for the OPL3, modelled on the Roland Sound Canvas, by <a href="https://github.com/sneakernets/DMXOPL">sneakernets</a>. Built in: choose it under INSTRUMENTS.</li>
-      <li><b>SoundFonts:</b> General MIDI music on recorded instruments, from any <code>.sf2</code> file you add.</li>
+      <li><b>SoundFonts:</b> General MIDI music on recorded instruments. <a href="https://github.com/nitro-shoe/sonifont">SoniFont</a> by NitroShoe is built in and plays from the first start; add any other <code>.sf2</code> file.</li>
+      <li><b>OPL, as on DOS:</b> the FM chip on 90s Sound Blaster cards, emulated and driven the way DOOM drove it. OPL2 sounds as most players heard it, OPL3 adds stereo and more voices.</li>
+      <li><b>DMXOPL3:</b> the OPL3 with a redone instrument set, modelled on the Roland Sound Canvas, by <a href="https://github.com/sneakernets/DMXOPL">sneakernets</a>. Built in: the third choice under OPL.</li>
       <li><b>Reverb:</b> a room's echo on the music, or on everything. Set how loud it is, how big the room, how bright.</li>
       <li><b>Sound effects:</b> in stereo, following monsters as they move; loud fights are turned down smoothly instead of crackling.</li>
     </ul>
     <h3><span class="px px-gold">Adding a SoundFont</span></h3>
     <ol class="steps">
-      <li><span class="step-n px px-gold">1</span><div><b>Download one:</b> a small one is best (the PSP keeps the whole file in memory). Under about 15 MB suits a PSP-2000 or later; a PSP-1000 has room for less. <a href="https://github.com/nitro-shoe/sc-55-soundfont/releases/latest">NitroShoe's Roland SC-55</a> is modelled on the SC-55, the card DOOM's music was written on: 14 MB, free to use with credit (CC BY 4.0). Find more at <a href="https://musical-artifacts.com/artifacts?formats=sf2">Musical Artifacts</a> and <a href="https://www.polyphone.io/en/soundfonts">Polyphone</a>: look for "General MIDI" ones, and check each one's license.</div></li>
+      <li><span class="step-n px px-gold">1</span><div><b>Download one:</b> a small one is best (the PSP keeps the whole file in memory). Under about 15 MB suits a PSP-2000 or later; a PSP-1000 has room for less. <a href="https://github.com/nitro-shoe/sc-55-soundfont/releases/latest">NitroShoe's Roland SC-55</a> is modelled on the SC-55, the card DOOM's music was written on: 14 MB, the author's license is CC BY 4.0. Find more at <a href="https://musical-artifacts.com/artifacts?formats=sf2">Musical Artifacts</a> and <a href="https://www.polyphone.io/en/soundfonts">Polyphone</a>: look for "General MIDI" ones, and check each one's license.</div></li>
       <li><span class="step-n px px-gold">2</span><div><b>Copy it</b> to <code>PSP/GAME/DOOM/WADS/SOUNDFONTS/</code>, by cable, or over Wi-Fi: OPTIONS &rarr; GET MODS &rarr; ADD MODS, then drop it on the page.</div></li>
-      <li><span class="step-n px px-gold">3</span><div><b>Choose it:</b> SETTINGS &rarr; SOUND, MUSIC: SOUNDFONT.</div></li>
+      <li><span class="step-n px px-gold">3</span><div><b>Choose it:</b> SETTINGS &rarr; SOUND, MUSIC: SOUNDFONT, then pick it under SOUNDFONT.</div></li>
     </ol>
-    <p class="note">OPL instrument banks (<code>.op2</code>, the GENMIDI files that DOOM's music uses) go in the same folder and show up under INSTRUMENTS. Mods that bring their own music play it too, and a mod's own instruments are kept.</p>
+    <p class="note">OPL instrument banks (<code>.op2</code>, the GENMIDI files that DOOM's music uses) go in the same folder and show up under OPL, after DMXOPL3. Mods that bring their own music play it too, and a mod's own instruments are kept.</p>
   </div>
 </section>
 
@@ -226,14 +226,15 @@
   <h2><span class="px px-gold">Install</span></h2>
   <div class="copy wide">
     <ol class="steps">
-      <li><span class="step-n px px-gold">1</span><div><b>Download</b> <code>EBOOT.PBP</code> from the <a href="https://github.com/RetroKingArthur/doom-psp/releases/latest">latest release</a>.</div></li>
-      <li><span class="step-n px px-gold">2</span><div><b>Copy it</b> to your Memory Stick (or a PSP Go's internal storage) as <code>PSP/GAME/DOOM/EBOOT.PBP</code>.</div></li>
+      <li><span class="step-n px px-gold">1</span><div><b>Download</b> the zip from the <a href="https://github.com/RetroKingArthur/doom-psp/releases/latest">latest release</a>.</div></li>
+      <li><span class="step-n px px-gold">2</span><div><b>Extract it</b> at the top of your Memory Stick (or a PSP Go's internal storage): it puts <code>PSP/GAME/DOOM/EBOOT.PBP</code> and the <code>WADS/SOUNDFONTS/</code> folder in place. To update, extract the new one over it.</div></li>
       <li><span class="step-n px px-gold">3</span><div><b>Add games</b> to <code>PSP/GAME/DOOM/WADS/</code>, in any subfolders (the first start makes the folder): your own DOOM or DOOM II files (<code>DOOM.WAD</code>, <code>DOOM2.WAD</code>…), or <a href="https://freedoom.github.io/">Freedoom</a>, a complete game that's free.</div></li>
       <li><span class="step-n px px-gold">4</span><div><b>Play:</b> start DOOM from the PSP's Game menu and choose from the launcher.</div></li>
     </ol>
 <pre class="tree" aria-label="Example Memory Stick layout">ms0:/PSP/GAME/DOOM/
 ├── EBOOT.PBP
 └── WADS/
+    ├── SOUNDFONTS/
     ├── freedoom1.wad
     ├── freedoom2.wad
     ├── steam/DOOM2.WAD

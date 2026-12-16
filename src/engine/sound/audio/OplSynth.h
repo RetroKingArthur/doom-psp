@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // Doom's music as DOS played it: the DMX library driving an OPL chip, with
-// the instruments of the IWAD's GENMIDI lump, on an emulated chip (Nuked
-// OPL3). The driver's rules (which voice a note takes, which is given up
+// the instruments of the IWAD's GENMIDI lump, on an emulated chip (OplChip:
+// DOSBox's DBOPL). The driver's rules (which voice a note takes, which is given up
 // when all are busy, how note and channel volume combine, the frequency
 // table, the stereo of OPL3 mode) follow Doom 1.9's, as Chocolate Doom
 // reproduces them in i_oplmusic.c (Copyright 2005-2014 Simon Howard), from
@@ -32,11 +32,6 @@ class OplSynth final : public MusicSynth
 {
 public:
     static constexpr int kChannels = 16;
-
-    // Which emulator plays: DOSBox's DBOPL (fast) or Nuked OPL3 (exact, the
-    // default). Takes effect at the next reset().
-    void useFastChip(bool fast) { chip_ = fast ? fast_.get() : exact_.get(); }
-    bool fastChip() const { return chip_ == fast_.get(); }
 
     // The chip reset, its registers set as Doom does at start-up, every voice
     // free. OPL3: 18 voices and stereo; else OPL2's 9.
@@ -133,10 +128,8 @@ private:
     void channelPan(int channel, int pan);
     void allNotesOff(int channel);
 
-    // The emulators (made here, on the main CPU) and the one playing.
-    std::unique_ptr<OplChip> exact_ = makeNukedChip();
-    std::unique_ptr<OplChip> fast_ = makeDbOplChip();
-    OplChip* chip_ = exact_.get();
+    // The emulated chip (made here, on the main CPU: its tables).
+    std::unique_ptr<OplChip> chip_ = makeDbOplChip();
     Instrument instruments_[kInstruments + kPercussion]{};
     bool haveBank_ = false;
     bool opl3_ = false;

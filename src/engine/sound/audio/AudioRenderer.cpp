@@ -83,9 +83,6 @@ bool AudioRenderer::apply(const AudioCommand& c)
     case AudioOp::MusicSynth:
         music_.setSynth(static_cast<MusicPlayer::Synth>(c.a));
         break;
-    case AudioOp::MusicOplFast:
-        music_.setOplFast(c.a != 0);
-        break;
     case AudioOp::Reverb:
         mixer_.setReverb(c.a, c.b, c.c, c.d);
         break;

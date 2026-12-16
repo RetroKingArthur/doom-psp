@@ -55,13 +55,8 @@ target_compile_options(doom_engine PUBLIC -fno-math-errno)
 # strict ISO C++ mode.
 target_compile_definitions(doom_engine PUBLIC _DEFAULT_SOURCE)
 target_compile_definitions(doom_engine PRIVATE DOOM_PSP_VERSION="${PROJECT_VERSION}")
-# The music's FM chip (third_party/nuked-opl3, LGPL-2.1+: an emulator of the
-# OPL3). Third-party code: built as upstream does, warnings off.
-add_library(nuked_opl3 STATIC ${CMAKE_SOURCE_DIR}/third_party/nuked-opl3/opl3.c)
-target_compile_options(nuked_opl3 PRIVATE -w)
-target_include_directories(nuked_opl3 SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party/nuked-opl3)
-target_link_libraries(doom_engine PUBLIC nuked_opl3)
-# The fast choice (third_party/dbopl, GPL-2.0+: DOSBox's emulator).
+# The music's FM chip (third_party/dbopl, GPL-2.0+: DOSBox's emulator of the
+# OPL2 and OPL3). Third-party code: built as upstream does, warnings off.
 add_library(dbopl STATIC ${CMAKE_SOURCE_DIR}/third_party/dbopl/dbopl.c)
 target_compile_options(dbopl PRIVATE -w)
 target_include_directories(dbopl SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party/dbopl)
@@ -116,6 +111,7 @@ add_executable(doom
     src/platform/psp/PspInput.cpp
     src/platform/psp/KernelCall.c
     src/platform/psp/KUBridge.S
+    src/platform/psp/BuiltinSoundFont.S
     src/platform/psp/PspMediaEngine.cpp
     src/platform/psp/PspNetwork.cpp
     src/platform/psp/PspPng.cpp
@@ -132,6 +128,10 @@ target_compile_options(doom PRIVATE -Wall -Wextra)
 # A link map, to turn an address from the log (a Media Engine fault, say)
 # into a function: the EBOOT's ELF is stripped.
 target_link_options(doom PRIVATE -Wl,-Map=${CMAKE_BINARY_DIR}/doom.map)
+# The built-in SoundFont (third_party/sonifont), its bytes taken in by .incbin.
+set_source_files_properties(src/platform/psp/BuiltinSoundFont.S PROPERTIES
+    COMPILE_OPTIONS "-Wa,-I${CMAKE_SOURCE_DIR}/third_party/sonifont"
+    OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/third_party/sonifont/SoniFont.sf2)
 target_link_libraries(doom PRIVATE
     doom_engine
     psp_me_core

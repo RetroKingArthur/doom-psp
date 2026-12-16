@@ -80,8 +80,8 @@ void I_UnloadSounds();
 
 // Volume.
 void I_SetMusicVolume(int volume);
-// What plays the music, from the settings (snd_music, snd_opl3, snd_oplbank,
-// snd_oplfast, snd_soundfont) and the reverb (snd_reverb...), at
+// What plays the music, from the settings (snd_music, snd_opl, snd_soundfont)
+// and the reverb (snd_reverb...), at
 // once: a SoundFont is read now (a second or so), the one before freed.
 void I_ApplyMusicSynth();
 // Where SoundFonts are (WADS/SOUNDFONTS/), and the .sf2 files there; the

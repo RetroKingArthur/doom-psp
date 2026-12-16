@@ -259,20 +259,16 @@ auto Launcher::drawSettings(const Look& look) -> void
         static const char* const kScreens[] = {"FULL", "4:3", "WIDE"};
         static const char* const kReverbs[] = {"OFF", "MUSIC", "MUSIC + EFFECTS"};
         const std::string font = M_Settings().snd_soundfont;
-        const std::string bank = M_Settings().snd_oplbank;
-        const bool dmxopl3 = bank == "DMXOPL3";
+        const std::string opl = M_Settings().snd_opl;
+        const bool builtInOpl = opl == "OPL2" || opl == "OPL3" || opl == "DMXOPL3";
         const std::string rows[kSettingRows][2] = {
             {"SCREEN", kScreens[std::clamp(M_Settings().video_keep_aspect, 0, 2)]},
             {"SMOOTHING", M_Settings().video_smooth ? "ON" : "OFF"},
             {"CROSSHAIR", M_CrosshairName(M_Settings().video_crosshair)},
             {"FRAME RATE", M_Settings().video_interpolate ? "60 FPS" : "35 FPS"},
             {"MUSIC", M_Settings().snd_music ? "SOUNDFONT" : "OPL"},
-            {"OPL CHIP", M_Settings().snd_opl3 || dmxopl3 ? "OPL3" : "OPL2"},
-            {"INSTRUMENTS", bank.empty() ? "THE GAME'S"
-                            : dmxopl3    ? "DMXOPL3"
-                                         : soundFontName(bank)},
-            {"EMULATOR", M_Settings().snd_oplfast ? "FAST" : "EXACT"},
-            {"SOUNDFONT", font.empty() ? "NONE" : soundFontName(font)},
+            {"OPL", builtInOpl ? opl : soundFontName(opl)},
+            {"SOUNDFONT", font.empty() ? "SONIFONT (BUILT IN)" : soundFontName(font)},
             {"REVERB", kReverbs[std::clamp(M_Settings().snd_reverb, 0, 2)]},
             {"AMOUNT", std::to_string(M_Settings().snd_reverb_amount)},
             {"ROOM SIZE", std::to_string(M_Settings().snd_reverb_room)},
@@ -308,11 +304,9 @@ auto Launcher::drawSettings(const Look& look) -> void
             "SOFTER PIXELS AS THE PICTURE IS SCALED UP",
             "A MARK WHERE YOU AIM: OFF, OR ITS COLOUR",
             "60 DRAWS WHAT MOVES BETWEEN DOOM'S 35 TICS",
-            "THE OPL CHIP AS ON DOS, OR A SOUNDFONT",
-            "OPL2 AS A SOUND BLASTER, OPL3 IN STEREO",
-            "THE GAME'S, DMXOPL3, OR .OP2 FILES",
-            "EXACT TO THE CHIP, OR FAST: 5 TIMES QUICKER",
-            "A .SF2 FILE IN WADS/SOUNDFONTS",
+            "A SOUNDFONT, OR THE OPL CHIP AS ON DOS",
+            "OPL2 AS ON DOS, OPL3 IN STEREO, DMXOPL3",
+            "BUILT IN, OR A .SF2 IN WADS/SOUNDFONTS",
             "A ROOM'S ECHO: ON THE MUSIC, OR ON ALL",
             "HOW LOUD THE ECHO IS",
             "A SMALL ROOM TO A LARGE HALL",
@@ -331,12 +325,12 @@ auto Launcher::drawSettings(const Look& look) -> void
             std::clamp(setting_, 0, static_cast<int>(tabRows.size()) - 1))];
         // (The SoundFont: why it does not play, if it does not.)
         std::string note = kNotes[chosen];
-        if (chosen == kSettingSoundFont && I_SoundFonts().empty())
-            note = "PUT .SF2 FILES IN WADS/SOUNDFONTS";
-        else if (chosen == kSettingSoundFont && !I_SoundFontProblem().empty())
+        if (chosen == kSettingSoundFont && !I_SoundFontProblem().empty())
             note = I_SoundFontProblem();
-        else if (chosen == kSettingOplBank && dmxopl3)
-            note = "DMXOPL3'S: FOR THE OPL3, CHOSEN WITH IT";
+        else if (chosen == kSettingOpl && opl == "DMXOPL3")
+            note = "THE OPL3 WITH DMXOPL3'S INSTRUMENTS";
+        else if (chosen == kSettingOpl && !builtInOpl)
+            note = "A .OP2 BANK'S INSTRUMENTS, ON THE OPL3";
         drawFooter(look,
                    {note, Tone::Grey, {{PadGlyph::LeftRight, "CHANGE"}, {V_BackButton(), "BACK"}}});
         return;
@@ -441,7 +435,7 @@ auto Launcher::settingsRows(int tab) -> std::vector<int>
         if (M_Settings().snd_music)
             rows.push_back(kSettingSoundFont);
         else
-            rows.insert(rows.end(), {kSettingOplChip, kSettingOplBank, kSettingOplFast});
+            rows.push_back(kSettingOpl);
         rows.push_back(kSettingReverb);
         if (M_Settings().snd_reverb)
             rows.insert(rows.end(),
@@ -459,9 +453,7 @@ auto Launcher::settingsRows(int tab) -> std::vector<int>
 auto Launcher::subRow(int row) -> bool
 {
     switch (row) {
-    case kSettingOplChip:
-    case kSettingOplBank:
-    case kSettingOplFast:
+    case kSettingOpl:
     case kSettingSoundFont:
     case kSettingReverbAmount:
     case kSettingReverbRoom:
@@ -484,37 +476,34 @@ auto Launcher::soundFontName(const std::string& file) -> std::string
     return name;
 }
 
-// SOUND's INSTRUMENTS: the game's, DMXOPL3's (the OPL3's: chosen with it),
-// or a .op2 bank's; at once (the launcher's song again, on them).
-auto Launcher::changeOplBank(int turn) -> void
+// SOUND's OPL: OPL2, OPL3, DMXOPL3 (the OPL3 with its instruments), then
+// the .op2 banks in WADS/SOUNDFONTS/; at once (the launcher's song again).
+auto Launcher::changeOpl(int turn) -> void
 {
-    std::vector<std::string> choices{"", "DMXOPL3"};
+    std::vector<std::string> choices{"OPL2", "OPL3", "DMXOPL3"};
     const std::vector<std::string> banks = I_OplBanks();
     choices.insert(choices.end(), banks.begin(), banks.end());
-    const auto found =
-        std::find(choices.begin(), choices.end(), std::string(M_Settings().snd_oplbank));
+    const auto found = std::find(choices.begin(), choices.end(), std::string(M_Settings().snd_opl));
     const int count = static_cast<int>(choices.size());
     const int at = found == choices.end() ? 0 : static_cast<int>(found - choices.begin());
-    const std::string& chosen =
-        choices[static_cast<std::size_t>(((at + turn) % count + count) % count)];
-    setText(M_EditSettings().snd_oplbank, chosen);
-    if (chosen == "DMXOPL3")
-        M_EditSettings().snd_opl3 = 1;
+    setText(M_EditSettings().snd_opl,
+            choices[static_cast<std::size_t>(((at + turn) % count + count) % count)]);
     I_ApplyMusicSynth();
-    playMusic();
+    playMusic(); // (its instruments may be others)
 }
 
+// SOUND's SOUNDFONT: the one built in (""), then the .sf2 files.
 auto Launcher::changeSoundFont(int turn) -> void
 {
+    std::vector<std::string> choices{""};
     const std::vector<std::string> fonts = I_SoundFonts();
-    if (fonts.empty())
-        return;
-    const auto at = std::find(fonts.begin(), fonts.end(), std::string(M_Settings().snd_soundfont));
-    const int count = static_cast<int>(fonts.size());
-    int i = at == fonts.end() ? 0 : static_cast<int>(at - fonts.begin());
-    if (at != fonts.end())
-        i = (i + (turn > 0 ? 1 : count - 1)) % count;
-    setText(M_EditSettings().snd_soundfont, fonts[static_cast<std::size_t>(i)]);
+    choices.insert(choices.end(), fonts.begin(), fonts.end());
+    const auto found =
+        std::find(choices.begin(), choices.end(), std::string(M_Settings().snd_soundfont));
+    const int count = static_cast<int>(choices.size());
+    const int at = found == choices.end() ? 0 : static_cast<int>(found - choices.begin());
+    setText(M_EditSettings().snd_soundfont,
+            choices[static_cast<std::size_t>(((at + turn) % count + count) % count)]);
     M_EditSettings().snd_music = 1; // (choosing one is to hear it)
     I_ApplyMusicSynth();
 }
@@ -557,26 +546,10 @@ auto Launcher::handleSettings(const Input& in) -> const CatalogEntry*
             M_EditSettings().video_interpolate = !M_Settings().video_interpolate;
         else if (row == kSettingMusicKind) {
             M_EditSettings().snd_music = !M_Settings().snd_music;
-            const std::vector<std::string> fonts = I_SoundFonts();
-            if (M_Settings().snd_music && !fonts.empty() &&
-                std::find(fonts.begin(), fonts.end(), std::string(M_Settings().snd_soundfont)) ==
-                    fonts.end())
-                setText(M_EditSettings().snd_soundfont, fonts.front());
             I_ApplyMusicSynth();
-        } else if (row == kSettingOplChip) {
-            M_EditSettings().snd_opl3 = !M_Settings().snd_opl3;
-            const bool bankChanges =
-                !M_Settings().snd_opl3 && std::string(M_Settings().snd_oplbank) == "DMXOPL3";
-            if (bankChanges) // (DMXOPL3's are the OPL3's: the game's on the OPL2)
-                setText(M_EditSettings().snd_oplbank, "");
-            I_ApplyMusicSynth();
-            if (bankChanges)
-                playMusic();
-        } else if (row == kSettingOplBank)
-            changeOplBank(turn);
-        else if (row == kSettingOplFast) {
-            M_EditSettings().snd_oplfast = !M_Settings().snd_oplfast;
-            I_ApplyMusicSynth();
+            playMusic(); // (the OPL's instruments, or none)
+        } else if (row == kSettingOpl) {
+            changeOpl(turn);
         } else if (row == kSettingSoundFont)
             changeSoundFont(turn);
         else if (row == kSettingReverb) {

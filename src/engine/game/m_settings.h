@@ -23,16 +23,13 @@ struct Settings
     int snd_SfxVolume = 15;   // 0-15
     int snd_MusicVolume = 15; // 0-15
     int numChannels = 0;      // sound effects playing at once
-    // The music (SETTINGS: SOUND): 0 the OPL chip, 1 a SoundFont
-    // (snd_soundfont, a .sf2 in WADS/SOUNDFONTS/; without it, the OPL).
-    int snd_music = 0;
-    // The OPL: 1 OPL3 (DMX's own: 18 voices, stereo), else OPL2 (as on a
-    // Sound Blaster: 9, mono); its instruments (snd_oplbank: "" the game's,
-    // "DMXOPL3" built in and OPL3 only, else a .op2 in WADS/SOUNDFONTS/; a
-    // mod's own are kept); 1 DOSBox's emulator (fast), else Nuked OPL3.
-    int snd_opl3 = 0;
-    const char* snd_oplbank = "";
-    int snd_oplfast = 0;
+    // The music (SETTINGS: SOUND): 1 a SoundFont (snd_soundfont: a .sf2 in
+    // WADS/SOUNDFONTS/, "" the one built in), 0 the OPL chip: snd_opl, "OPL2"
+    // (as on a Sound Blaster: 9 voices, mono), "OPL3" (DMX's own: 18, stereo),
+    // "DMXOPL3" (the OPL3 with DMXOPL3's instruments, built in), or a .op2
+    // bank in WADS/SOUNDFONTS/ (on the OPL3). A mod's own instruments are kept.
+    int snd_music = 1;
+    const char* snd_opl = "OPL2";
     const char* snd_soundfont = "";
     // The reverb: 0 off, 1 on the music, 2 on all sound; how loud, how big
     // a room, how bright (1..10).

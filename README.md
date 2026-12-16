@@ -20,12 +20,12 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
 - **Smooth 3D:** the world is drawn at the PSP's full resolution, with lighting that fades
   smoothly with distance. Choose 4:3, WIDE or FULL, and 35 or 60 frames a second. The original
   1993 renderer is one switch away.
-- **Music and sound:** SETTINGS > SOUND. OPL, as on DOS: an exact emulation of the Sound
-  Blaster's FM chip played the way DOOM played it, OPL2 or OPL3, with the game's own instruments
-  or DMXOPL3's (built in). Or a SoundFont: General MIDI on recorded instruments, any `.sf2` you put
-  in `WADS/SOUNDFONTS/`, for example [NitroShoe's Roland SC-55](https://github.com/nitro-shoe/sc-55-soundfont/releases/latest)
-  (14 MB, CC BY 4.0); keep them small, the PSP holds the whole file in memory. A reverb you can set
-  (amount, room size, brightness). Sound effects are in stereo, loud fights turned down smoothly
+- **Music and sound:** SETTINGS > SOUND. A SoundFont, General MIDI on recorded instruments:
+  NitroShoe's SoniFont is built in, or any `.sf2` you put in `WADS/SOUNDFONTS/`, for example
+  [NitroShoe's Roland SC-55](https://github.com/nitro-shoe/sc-55-soundfont/releases/latest);
+  keep them small, the PSP holds the whole file in memory. Or OPL, as on DOS: the Sound
+  Blaster's FM chip played the way DOOM played it, as OPL2, OPL3, or DMXOPL3 (the OPL3 with
+  DMXOPL3's instruments, built in). A reverb you can set (amount, room size, brightness). Sound effects are in stereo, loud fights turned down smoothly
   rather than crackling.
 - **Online, 2 to 4 players:** co-op, deathmatch or altdeath, over ad-hoc, Wi-Fi or the
   internet. Chocolate Doom and Crispy Doom players can join your games, and you can join
@@ -58,20 +58,23 @@ All screenshots are of Freedoom.
 You need a PSP with **ARK-4, ARK-5 or PRO** custom firmware: the game's sound uses its kernel
 bridge. On other custom firmware the game plays without sound.
 
-1. Download `EBOOT.PBP` from the [Releases page](../../releases/latest).
-2. Copy it to your Memory Stick, or a PSP Go's internal storage, as `PSP/GAME/DOOM/EBOOT.PBP`.
+1. Download the zip from the [Releases page](../../releases/latest).
+2. Extract it at the top of your Memory Stick, or a PSP Go's internal storage: it puts
+   `PSP/GAME/DOOM/EBOOT.PBP` and the `WADS/SOUNDFONTS/` folder in place.
 3. Put your WADs in `PSP/GAME/DOOM/WADS/`, in any folders. The first start creates `WADS/`
    if it isn't there. No DOOM? [Freedoom](https://freedoom.github.io/) is a complete game
    that's free: put its `freedoom1.wad`, `freedoom2.wad` or `freedm.wad` there.
 4. Start DOOM from the PSP's Game menu and choose a game in the launcher.
 
-To update, copy the new `EBOOT.PBP` over the old one: your WADs, settings and saves stay.
+To update, extract the new zip the same way, over the old files: your WADs, settings and saves
+stay.
 
 ```
 PSP/GAME/DOOM/
 ├── EBOOT.PBP
 ├── doomargs.txt     (written by the first start)
 └── WADS/
+    ├── SOUNDFONTS/  (.sf2 SoundFonts and .op2 OPL banks)
     ├── freedoom1.wad
     ├── freedoom2.wad
     ├── steam/DOOM2.WAD
@@ -197,14 +200,15 @@ DOOM for PSP is free software under the GNU General Public License, version 2 or
 - Bot skills follow ZDoom's "Cajun" bots.
 - Sound uses [psp-media-engine-custom-core](https://github.com/mcidclan/psp-media-engine-custom-core)
   by mcidclan, under the MIT license (`third_party/psp-me-core/LICENSE.md`).
-- The music's OPL chip is [Nuked OPL3](https://github.com/nukeykt/Nuked-OPL3) by Nuke.YKT
-  (LGPL 2.1 or later, `third_party/nuked-opl3`), or DOSBox's DBOPL (GPL 2 or later, from
-  Chocolate Doom 2.2.1, `third_party/dbopl`); Doom's music driver on it is ported from Chocolate
-  Doom's `i_oplmusic.c` by Simon Howard.
+- The music's OPL chip is DOSBox's DBOPL (GPL 2 or later, from Chocolate Doom 2.2.1,
+  `third_party/dbopl`); Doom's music driver on it is ported from Chocolate Doom's
+  `i_oplmusic.c` by Simon Howard.
 - DMXOPL3's instruments are [DMXOPL](https://github.com/sneakernets/DMXOPL) by sneakernets, under
   the MIT license (`third_party/dmxopl`).
 - SoundFont music is [TinySoundFont](https://github.com/schellingb/TinySoundFont) by Bernhard
   Schelling, under the MIT license (`third_party/tinysoundfont`).
+- The built-in SoundFont is [SoniFont](https://github.com/nitro-shoe/sonifont) by NitroShoe, under
+  the Creative Commons Attribution 4.0 license (`third_party/sonifont`).
 - The screenshots and the website's artwork are from Freedoom 0.13.0 and FreeDM, © 2001–2024
   Contributors to the Freedoom project, under the BSD license (`docs/FREEDOOM-LICENSE.txt`).
 

@@ -21,5 +21,7 @@ repository, from upstream's file):
   double counted from the start of all the samples; single precision would
   lose the fraction).
 - `tsf_voice_render` rewritten for these, interleaved stereo only.
+- A hook (`TSF_SAMPLES_IN_PLACE`) to use the samples where they already are,
+  for a SoundFont built into the program, rather than copy them.
 - Single precision throughout: `double` is `float`, and so are its constants
   (the PSP's FPU has no double precision; doubles run in software).

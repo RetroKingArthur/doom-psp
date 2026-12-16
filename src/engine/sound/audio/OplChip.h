@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // An emulated OPL chip, as OplSynth plays on it: its registers written, its
-// output rendered. Two of them: Nuked OPL3 (exact to the chip, the default)
-// and DOSBox's DBOPL (several times cheaper, a little less exact). Another
-// emulator is one more class.
+// output rendered. DOSBox's DBOPL. (An emulator exact to the chip, Nuked
+// OPL3, needed more than the PSP's Media Engine has: 15 to 21 ms for each
+// 11.6 ms block. Another emulator is one more class.)
 //
 // generate() runs on the PSP's Media Engine: no allocation, no C library
 // beyond memset; reset() too (a choice changed while music plays).
@@ -28,8 +28,6 @@ public:
     virtual void generate(std::int16_t* out, std::size_t frames) = 0;
 };
 
-// Nuked OPL3 (third_party/nuked-opl3).
-std::unique_ptr<OplChip> makeNukedChip();
 // DOSBox's DBOPL (third_party/dbopl). Made on the main CPU: its tables.
 std::unique_ptr<OplChip> makeDbOplChip();
 

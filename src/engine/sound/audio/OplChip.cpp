@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "sound/audio/OplChip.h"
 
-#include "opl3.h"
 extern "C" {
 #include "dbopl.h"
 }
@@ -11,25 +10,6 @@ extern "C" {
 namespace engine::audio {
 
 namespace {
-
-class alignas(64) NukedChip final : public OplChip
-{
-public:
-    const char* name() const override { return "Nuked OPL3"; }
-    void reset(std::uint32_t rate) override { OPL3_Reset(&chip_, rate); }
-    void write(std::uint16_t reg, std::uint8_t value) override
-    {
-        OPL3_WriteReg(&chip_, reg, value);
-    }
-    void generate(std::int16_t* out, std::size_t frames) override
-    {
-        for (std::size_t i = 0; i < frames; ++i, out += 2)
-            OPL3_GenerateResampled(&chip_, out);
-    }
-
-private:
-    opl3_chip chip_{};
-};
 
 class alignas(64) DbOplChip final : public OplChip
 {
@@ -78,11 +58,6 @@ private:
 };
 
 } // namespace
-
-std::unique_ptr<OplChip> makeNukedChip()
-{
-    return std::make_unique<NukedChip>();
-}
 
 std::unique_ptr<OplChip> makeDbOplChip()
 {

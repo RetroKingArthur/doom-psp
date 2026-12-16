@@ -51,7 +51,16 @@ void log(const char* message)
 
 } // namespace
 
+extern "C" const unsigned char g_builtinSoundFont[];
+extern "C" const unsigned char g_builtinSoundFontEnd[];
+
 PspAudio::PspAudio() = default;
+
+platform::Audio::Data PspAudio::builtinSoundFont() const
+{
+    return {g_builtinSoundFont,
+            static_cast<std::size_t>(g_builtinSoundFontEnd - g_builtinSoundFont)};
+}
 
 PspAudio::~PspAudio()
 {

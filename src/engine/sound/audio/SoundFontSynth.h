@@ -16,6 +16,7 @@
 #include <cstdint>
 
 struct tsf;
+struct tsf_stream;
 
 namespace platform {
 class File;
@@ -36,6 +37,9 @@ public:
     // A SoundFont read from `file` (the main CPU, outside the audio lock:
     // it takes a while). False if it is none, or there is no memory for it.
     bool load(platform::File& file, int sampleRate);
+    // One already in memory, kept there for the program's life (built in):
+    // its samples played where they are, not copied (a little-endian CPU).
+    bool loadInPlace(const void* data, std::size_t bytes, int sampleRate);
     bool loaded() const { return font_ != nullptr; }
     // load() failed for want of memory (else: no SoundFont it can read).
     bool outOfMemory() const { return outOfMemory_; }
@@ -56,6 +60,7 @@ public:
     void render(std::int16_t* out, std::size_t frames) override;
 
 private:
+    bool loadFrom(tsf_stream* stream, int sampleRate);
     static constexpr int kChunk = 128;
     tsf* font_ = nullptr;
     std::size_t bytes_ = 0;

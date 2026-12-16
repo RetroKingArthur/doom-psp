@@ -77,8 +77,6 @@ const std::vector<SettingRule>& settingRules()
         {"detaillevel", 0, 1},
         {"snd_channels", 1, 16},
         {"snd_music", 0, 1},
-        {"snd_opl3", 0, 1},
-        {"snd_oplfast", 0, 1},
         {"snd_reverb", 0, 2},
         {"snd_reverb_amount", 1, 10},
         {"snd_reverb_room", 1, 10},
