@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Doom's music as DOS played it: the DMX library driving an OPL chip, with
+// the instruments of the IWAD's GENMIDI lump, on an emulated chip (Nuked
+// OPL3). The driver's rules (which voice a note takes, which is given up
+// when all are busy, how note and channel volume combine, the frequency
+// table, the stereo of OPL3 mode) follow Doom 1.9's, as Chocolate Doom
+// reproduces them in i_oplmusic.c (Copyright 2005-2014 Simon Howard), from
+// which this is ported.
+//
+// OPL2 is what Doom used on a Sound Blaster: 9 voices, mono. OPL3 is DMX's
+// own extension (its "-opl3" option): 18 voices, double-voice instruments in
+// full, and left or right by channel.
+//
+// Everything is plain arithmetic and fixed memory: render() runs on the
+// PSP's Media Engine, which must not call the C library.
+//
+#pragma once
+
+#include "opl3.h"
+
+#include <cstddef>
+#include <cstdint>
+
+namespace engine::audio {
+
+class OplDriver
+{
+public:
+    static constexpr int kChannels = 16;
+
+    // The chip reset, its registers set as Doom does at start-up, every voice
+    // free. OPL3: 18 voices and stereo; else OPL2's 9.
+    void reset(bool opl3, int sampleRate);
+
+    // GENMIDI lump contents (copied). False if it is not one.
+    bool setBank(const std::uint8_t* genmidi, std::size_t length);
+
+    // Doom's music volume, 0..127 (the menu's 0..15 times 8).
+    void setMusicVolume(int volume);
+
+    // A song starts (or loops): every channel back to its defaults.
+    void startSong();
+    // Every voice let go (a song stopped).
+    void releaseAll();
+    // Paused: the melodic voices' keys let go, as Doom does.
+    void pauseNotes();
+
+    // MIDI channel numbering: 9 is percussion.
+    void noteOn(int channel, int key, int velocity);
+    void noteOff(int channel, int key);
+    void programChange(int channel, int program);
+    void channelVolume(int channel, int volume);
+    void channelPan(int channel, int pan);
+    void pitchBend(int channel, int msb); // Doom reads only the MSB
+    void allNotesOff(int channel);
+
+    // `frames` stereo frames at the sample rate given to reset().
+    void render(std::int16_t* out, std::size_t frames);
+
+private:
+    struct Operator
+    {
+        std::uint8_t tremolo, attack, sustain, waveform, scale, level;
+    };
+    struct VoiceData
+    {
+        Operator modulator;
+        std::uint8_t feedback;
+        Operator carrier;
+        std::int16_t baseNoteOffset;
+    };
+    struct Instrument
+    {
+        std::uint16_t flags;
+        std::uint8_t fineTuning;
+        std::uint8_t fixedNote;
+        VoiceData voices[2];
+    };
+    struct Channel
+    {
+        const Instrument* instrument = nullptr;
+        int volume = 0;
+        int volumeBase = 0;
+        int pan = 0x30;
+        int bend = 0;
+    };
+    struct Voice
+    {
+        int index = 0;
+        int op1 = 0, op2 = 0;
+        int array = 0;
+        const Instrument* instrument = nullptr;
+        int instrumentVoice = 0;
+        Channel* channel = nullptr;
+        int key = 0;
+        int note = 0;
+        unsigned freq = 0;
+        int noteVolume = 0;
+        int carVolume = 0;
+        int modVolume = 0;
+        int regPan = 0;
+        int priority = 0;
+    };
+
+    static constexpr int kInstruments = 128;
+    static constexpr int kPercussion = 47;
+    static constexpr int kChipVoices = 9;
+
+    void write(int reg, int value)
+    {
+        OPL3_WriteReg(&chip_, static_cast<std::uint16_t>(reg), static_cast<std::uint8_t>(value));
+    }
+    void initRegisters();
+    Channel& channelFor(int midiChannel);
+    Voice* freeVoice();
+    void releaseVoice(int index);
+    void replaceExistingVoice();
+    void loadOperator(int op, const Operator& data, bool maxLevel, int& volume);
+    void setInstrument(Voice& v, const Instrument* instrument, int instrumentVoice);
+    void setVolume(Voice& v, int volume);
+    void setPan(Voice& v, int pan);
+    void keyOff(Voice& v);
+    unsigned frequencyFor(const Voice& v) const;
+    void updateFrequency(Voice& v);
+    void keyOn(Channel& channel, const Instrument* instrument, int instrumentVoice, int note,
+               int key, int volume);
+    void setChannelVolume(Channel& channel, int volume, bool clipStart);
+
+    opl3_chip chip_{};
+    Instrument instruments_[kInstruments + kPercussion]{};
+    bool haveBank_ = false;
+    bool opl3_ = false;
+    int voiceCount_ = kChipVoices;
+    Voice voices_[kChipVoices * 2]{};
+    Voice* freeList_[kChipVoices * 2]{};
+    Voice* allocatedList_[kChipVoices * 2]{};
+    int freeCount_ = 0;
+    int allocatedCount_ = 0;
+    Channel channels_[kChannels]{};
+    int musicVolume_ = 64;
+    int startMusicVolume_ = 64;
+};
+
+} // namespace engine::audio

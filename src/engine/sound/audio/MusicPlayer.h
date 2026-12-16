@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// MUS music: sequencer + 2-operator FM synthesizer, rendered as an AudioSource.
+// MUS and MIDI music, played as Doom played it on DOS: through its OPL music
+// driver on an emulated OPL chip (OplDriver), rendered as an AudioSource.
 //
-// Doom's music is stored as MUS scores and was originally played on an OPL2
-// (AdLib/Sound Blaster) FM chip using the instrument patches in the IWAD's
-// GENMIDI lump. This player interprets MUS directly and voices it with a
-// compact FM synthesizer driven by those same GENMIDI patches (envelopes,
-// waveforms, feedback, connection mode, double voices, percussion map), so
-// the soundtrack keeps its characteristic sound without a MIDI synth.
+// Doom's music is stored as MUS scores and was played on an OPL2 (AdLib,
+// Sound Blaster) FM chip with the instrument patches of the IWAD's GENMIDI
+// lump. Scores (MUS, or MIDI from mods) are converted to timestamped events
+// first; the driver turns each into the chip's register writes, as Doom's
+// DMX library did, and the chip is emulated sample by sample.
 //
 // Thread model: same as SoundMixer -- render() on the audio thread, the rest
 // on the game thread under platform::AudioLock.
@@ -31,7 +31,13 @@ public:
 
     void setOutputRate(int rate);
 
-    // GENMIDI lump contents. Must stay alive for the player's lifetime.
+    // The chip: OPL3 (18 voices, stereo; DMX's -opl3) or OPL2 (9, as Doom
+    // on a Sound Blaster). Changing it resets the chip: what sounds is cut,
+    // the song goes on. Under the audio lock, as everything but render().
+    void setOpl3(bool opl3);
+    bool opl3() const;
+
+    // GENMIDI lump contents (copied).
     // Without a bank, music is silent.
     void setInstrumentBank(const std::uint8_t* genmidi, std::size_t length);
 

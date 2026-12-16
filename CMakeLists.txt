@@ -55,6 +55,12 @@ target_compile_options(doom_engine PUBLIC -fno-math-errno)
 # strict ISO C++ mode.
 target_compile_definitions(doom_engine PUBLIC _DEFAULT_SOURCE)
 target_compile_definitions(doom_engine PRIVATE DOOM_PSP_VERSION="${PROJECT_VERSION}")
+# The music's FM chip (third_party/nuked-opl3, LGPL-2.1+: an emulator of the
+# OPL3). Third-party code: built as upstream does, warnings off.
+add_library(nuked_opl3 STATIC ${CMAKE_SOURCE_DIR}/third_party/nuked-opl3/opl3.c)
+target_compile_options(nuked_opl3 PRIVATE -w)
+target_include_directories(nuked_opl3 SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party/nuked-opl3)
+target_link_libraries(doom_engine PUBLIC nuked_opl3)
 # zlib: PNG pictures (core/m_png: players' icons). The PSP toolchain's
 # libz, else the system's.
 if(PLATFORM_PSP)

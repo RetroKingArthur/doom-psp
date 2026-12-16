@@ -77,6 +77,7 @@ const std::vector<SettingRule>& settingRules()
         {"detaillevel", 0, 1},
         {"snd_channels", 1, 16},
         {"snd_pitchshift", 0, 1},
+        {"snd_synth", 0, 1},
         {"usegamma", 0, 4},
         {"video_keep_aspect", 0, 2},
         {"video_smooth", 0, 1},

@@ -27,6 +27,9 @@ struct Settings
     // source still does); the DOS releases after it played every sound at
     // its own pitch. Off unless set (default.cfg: snd_pitchshift 1).
     int snd_pitchshift = 0;
+    // The music's sound: 0 OPL2 (Doom on a Sound Blaster: 9 voices, mono),
+    // 1 OPL3 (DMX's own: 18 voices, left and right).
+    int snd_synth = 0;
 
     // Display
     int screenblocks = 0; // view size, 3-11

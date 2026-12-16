@@ -78,6 +78,8 @@ void I_UnloadSounds();
 
 // Volume.
 void I_SetMusicVolume(int volume);
+// The music's sound from the settings (snd_synth), at once.
+void I_ApplyMusicSynth();
 // PAUSE game handling.
 void I_PauseSong(int handle);
 void I_ResumeSong(int handle);

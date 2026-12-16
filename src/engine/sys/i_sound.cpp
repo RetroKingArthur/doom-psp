@@ -94,6 +94,7 @@ static bool startDevice()
         return true;
     g_mixer.setOutputRate(kOutputRate);
     g_music.setOutputRate(kOutputRate);
+    g_music.setOpl3(M_Settings().snd_synth == 1);
     g_mixer.setMusicSource(&g_music);
     // Mixing and music synthesis on a coprocessor when there is one (the
     // PSP's Media Engine); the backend falls back to its own thread.
@@ -201,7 +202,7 @@ void I_UpdateSoundParams(int handle, int vol, int sep, int pitch)
 
 static void I_InitMusic()
 {
-    // OPL instrument patches used by the FM synthesizer.
+    // The OPL instrument patches the music driver plays.
     const int lump = W_CheckNumForName("GENMIDI");
     if (lump < 0) {
         I_Printf("I_InitMusic: no GENMIDI lump, music disabled\n");
@@ -218,6 +219,12 @@ void I_ShutdownMusic()
         return;
     platform::AudioLock lock(platform::audio());
     g_music.stop();
+}
+
+void I_ApplyMusicSynth()
+{
+    platform::AudioLock lock(platform::audio());
+    g_music.setOpl3(M_Settings().snd_synth == 1);
 }
 
 void I_SetMusicVolume(int volume)
