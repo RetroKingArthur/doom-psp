@@ -214,3 +214,7 @@ Each section is a pull request; its lines are its commits.
 - HELP: SCREENSHOTS says so, and whether this PSP has the button for it
 - OPTIONS: GALLERY: the screenshots on a grid, the newest first; Cross shows one on the whole screen in its own colours, left and right the next, Square twice deletes it
 - What says a screenshot was saved is not in the next one, and one pressed for while the last is saved is taken after it
+
+## Release 1.5.0
+
+- Release 1.5.0: VERSION, the site's changelog and mods, README
