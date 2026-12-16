@@ -152,24 +152,17 @@ int I_GetSfxLumpNum(sfxinfo_t* sfx)
     return W_CheckNumForName(name);
 }
 
-// The pitch S_StartSound chose (at random, as Doom's source has it), or the
-// sound's own: the setting snd_pitchshift (the random numbers are drawn either
-// way, so nothing else that uses them changes).
-namespace {
-int pitchFor(int pitch)
-{
-    constexpr int kNormalPitch = 128;
-    return M_Settings().snd_pitchshift ? pitch : kNormalPitch;
-}
-} // namespace
-
-int I_StartSound(int id, int vol, int sep, int pitch, int /*priority*/)
+// Each sound plays at its own pitch, as Doom did from 1.4 on: the pitch
+// S_StartSound varies at random (as 1.2 did, and Doom's source still does)
+// is not used. (The random numbers are drawn all the same: nothing else
+// that uses them changes.)
+int I_StartSound(int id, int vol, int sep, int /*pitch*/, int /*priority*/)
 {
     if (!g_audioRunning || id <= 0 || id >= numsfx)
         return 0;
     const SoundSample& sample = sampleFor(id);
     platform::AudioLock lock(platform::audio());
-    return g_mixer.start(id, sample, toMixerVolume(vol), sep, pitchFor(pitch));
+    return g_mixer.start(id, sample, toMixerVolume(vol), sep);
 }
 
 void I_StopSound(int handle)
@@ -188,12 +181,12 @@ int I_SoundIsPlaying(int handle)
     return g_mixer.isPlaying(handle) ? 1 : 0;
 }
 
-void I_UpdateSoundParams(int handle, int vol, int sep, int pitch)
+void I_UpdateSoundParams(int handle, int vol, int sep, int /*pitch*/)
 {
     if (!g_audioRunning)
         return;
     platform::AudioLock lock(platform::audio());
-    g_mixer.update(handle, toMixerVolume(vol), sep, pitchFor(pitch));
+    g_mixer.update(handle, toMixerVolume(vol), sep);
 }
 
 //
@@ -322,8 +315,7 @@ void I_PlayLauncherSound(const std::uint8_t* dmx, std::size_t length)
     if (!sample.data || !converted.empty())
         return;
     platform::AudioLock lock(platform::audio());
-    const int handle =
-        g_mixer.start(0, sample, toMixerVolume(M_Settings().snd_SfxVolume), 128, 128);
+    const int handle = g_mixer.start(0, sample, toMixerVolume(M_Settings().snd_SfxVolume), 128);
     g_launcherVoices.push_back(handle);
     if (g_launcherVoices.size() > 16)
         g_launcherVoices.erase(g_launcherVoices.begin());

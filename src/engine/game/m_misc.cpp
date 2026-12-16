@@ -172,7 +172,6 @@ const IntSetting intSettings[] = {
     {"screenblocks", &M_EditSettings().screenblocks, 10},
     {"detaillevel", &M_EditSettings().detailLevel, 0},
     {"snd_channels", &M_EditSettings().numChannels, 8},
-    {"snd_pitchshift", &M_EditSettings().snd_pitchshift, 0},
     {"snd_synth", &M_EditSettings().snd_synth, 0},
     {"usegamma", &M_EditSettings().usegamma, 0},
 

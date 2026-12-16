@@ -23,10 +23,6 @@ struct Settings
     int snd_SfxVolume = 15;   // 0-15
     int snd_MusicVolume = 15; // 0-15
     int numChannels = 0;      // sound effects playing at once
-    // Each sound's pitch varied at random, as Doom did up to 1.2 (and its
-    // source still does); the DOS releases after it played every sound at
-    // its own pitch. Off unless set (default.cfg: snd_pitchshift 1).
-    int snd_pitchshift = 0;
     // The music's sound: 0 OPL2 (Doom on a Sound Blaster: 9 voices, mono),
     // 1 OPL3 (DMX's own: 18 voices, left and right).
     int snd_synth = 0;

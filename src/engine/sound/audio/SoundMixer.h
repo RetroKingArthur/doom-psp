@@ -4,7 +4,8 @@
 //
 // Mixes up to kChannels 8-bit unsigned PCM voices (DMX lumps, typically
 // 11025 Hz) into interleaved 16-bit stereo at the device rate, using the same
-// volume/separation curves and pitch table as the original DOS/Linux code.
+// volume and separation curves as the original DOS/Linux code, each sound
+// at its own pitch.
 // An optional secondary source (music) is mixed on top.
 //
 // The sum is kept in 32 bits and goes through a limiter that looks ahead a
@@ -45,11 +46,11 @@ public:
     void setOutputRate(int rate);
 
     // Returns a non-zero handle identifying the voice.
-    int start(int soundId, const SoundSample& sample, int volume, int separation, int pitch);
+    int start(int soundId, const SoundSample& sample, int volume, int separation);
     void stop(int handle);
     void stopAll();
     bool isPlaying(int handle) const;
-    void update(int handle, int volume, int separation, int pitch);
+    void update(int handle, int volume, int separation);
 
     void setMusicSource(platform::AudioSource* music) { music_ = music; }
 
@@ -83,7 +84,7 @@ private:
     static constexpr int kDelayFrames = 2 * kChunkFrames; // its look-ahead
     static constexpr int kGainUnity = 1 << 16;            // gains in 16.16
 
-    void setParams(Voice& v, int volume, int separation, int pitch) const;
+    void setParams(Voice& v, int volume, int separation) const;
     void designLowpass();
     // The voices' next `frames` into narrow_ (to be low-passed) and wide_;
     // whether a voice played into narrow_.

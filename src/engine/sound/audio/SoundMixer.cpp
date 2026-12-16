@@ -10,23 +10,6 @@ namespace engine::audio {
 
 namespace {
 
-// 2^(i/64) in 16.16 for i in [-128, 127]: pitch 128 is unity.
-struct PitchTable
-{
-    std::array<std::uint32_t, 256> step{};
-    PitchTable()
-    {
-        for (int i = 0; i < 256; ++i)
-            step[i] = static_cast<std::uint32_t>(std::pow(2.0, (i - 128) / 64.0) * 65536.0);
-    }
-};
-
-const PitchTable& pitchTable()
-{
-    static const PitchTable table;
-    return table;
-}
-
 // Sounds that cut themselves off instead of stacking (vanilla behaviour).
 bool isSingleInstance(int id)
 {
@@ -43,15 +26,10 @@ inline std::int16_t clamp16(int v)
 
 SoundMixer::SoundMixer()
 {
-    // The pitch table now, not at the first sound: start() runs under the
-    // audio lock, and 256 double-precision pow() calls (software on the PSP)
-    // held it for 20 ms, long enough for the Media Engine, waiting for the
-    // lock, to miss its block.
-    pitchTable();
     designLowpass();
 }
 
-void SoundMixer::setParams(Voice& v, int volume, int separation, int pitch) const
+void SoundMixer::setParams(Voice& v, int volume, int separation) const
 {
     volume = std::clamp(volume, 0, 127);
     // Vanilla's quadratic panning law; separation 0 = left, 255 = right.
@@ -62,12 +40,13 @@ void SoundMixer::setParams(Voice& v, int volume, int separation, int pitch) cons
     v.leftVolume = std::clamp(left, 0, 127);
     v.rightVolume = std::clamp(right, 0, 127);
 
-    const std::uint64_t pitchStep = pitchTable().step[std::clamp(pitch, 0, 255)];
-    v.step =
-        static_cast<std::uint32_t>((pitchStep * v.rate) / static_cast<std::uint32_t>(outputRate_));
+    // Each sound at its own rate (Doom's are 11025 Hz), stepped through in
+    // 16.16 at the output's.
+    v.step = static_cast<std::uint32_t>((static_cast<std::uint64_t>(v.rate) << 16) /
+                                        static_cast<std::uint32_t>(outputRate_));
 }
 
-int SoundMixer::start(int soundId, const SoundSample& sample, int volume, int separation, int pitch)
+int SoundMixer::start(int soundId, const SoundSample& sample, int volume, int separation)
 {
     if (!sample.data || sample.length == 0)
         return 0;
@@ -106,7 +85,7 @@ int SoundMixer::start(int soundId, const SoundSample& sample, int volume, int se
     v.handle = nextHandle_++;
     if (nextHandle_ <= 0)
         nextHandle_ = 1;
-    setParams(v, volume, separation, pitch);
+    setParams(v, volume, separation);
     return v.handle;
 }
 
@@ -141,10 +120,10 @@ bool SoundMixer::isPlaying(int handle) const
     return find(handle) != nullptr;
 }
 
-void SoundMixer::update(int handle, int volume, int separation, int pitch)
+void SoundMixer::update(int handle, int volume, int separation)
 {
     if (Voice* v = find(handle))
-        setParams(*v, volume, separation, pitch);
+        setParams(*v, volume, separation);
 }
 
 void SoundMixer::setOutputRate(int rate)
