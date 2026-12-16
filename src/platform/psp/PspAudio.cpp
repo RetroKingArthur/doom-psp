@@ -366,14 +366,16 @@ void PspAudio::threadLoop()
         if (blocks % 5000 == 0) {
             mediaengine::RenderStats stats;
             if (mediaengine::renderStats(stats)) {
-                char line[200];
+                char line[240];
                 std::snprintf(line, sizeof(line),
                               "audio: the Media Engine renders a block (11.6 ms) in %u us on "
-                              "average, %u us at most (music on %s, %u notes; %u sounds)\n",
+                              "average, %u us at most (music on %s, %u notes; %u sounds; "
+                              "commands %#x: bit n, engine::audio::AudioOp n)\n",
                               static_cast<unsigned>(stats.averageMicros),
                               static_cast<unsigned>(stats.maxMicros), stats.maxSynth,
                               static_cast<unsigned>(stats.maxVoices),
-                              static_cast<unsigned>(stats.maxSounds));
+                              static_cast<unsigned>(stats.maxSounds),
+                              static_cast<unsigned>(stats.maxOps));
                 log(line);
                 std::snprintf(line, sizeof(line),
                               "audio: by synthesizer: none %u us (%u blocks), OPL2 %u us (%u), "

@@ -60,6 +60,7 @@ struct RenderStats
     const char* maxSynth = "";   // the music's synthesizer: OPL2, OPL3...
     std::uint32_t maxVoices = 0; // its notes sounding
     std::uint32_t maxSounds = 0; // sound effects playing
+    std::uint32_t maxOps = 0;    // the commands it took (platform::kTraceOps)
     // By what played the music (none, OPL2, OPL3, a SoundFont): the
     // average (us) and how many blocks.
     std::uint32_t synthMicros[4] = {};

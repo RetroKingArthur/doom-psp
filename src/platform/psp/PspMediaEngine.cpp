@@ -50,6 +50,7 @@ struct alignas(64) Shared
     std::uint32_t renderMaxSynth;
     std::uint32_t renderMaxVoices;
     std::uint32_t renderMaxSounds;
+    std::uint32_t renderMaxOps;
     // By what played the music (platform::kTraceSynth: none, OPL2, OPL3,
     // a SoundFont): ticks and blocks.
     std::uint32_t synthTicks[4];
@@ -249,6 +250,7 @@ __attribute__((noinline)) void renderLoop()
             s->renderMaxSynth = t[platform::kTraceSynth];
             s->renderMaxVoices = t[platform::kTraceVoices];
             s->renderMaxSounds = t[platform::kTraceSounds];
+            s->renderMaxOps = t[platform::kTraceOps];
         }
         s->stage = 3;
 
@@ -288,6 +290,7 @@ bool start(platform::AudioSource& source, const char*& error)
     s->renderMaxSynth = 0;
     s->renderMaxVoices = 0;
     s->renderMaxSounds = 0;
+    s->renderMaxOps = 0;
     for (int i = 0; i < 4; ++i) {
         s->synthTicks[i] = 0;
         s->synthBlocks[i] = 0;
@@ -450,6 +453,7 @@ bool renderStats(RenderStats& stats)
     stats.maxSynth = musicSynthName(s->renderMaxSynth);
     stats.maxVoices = s->renderMaxVoices;
     stats.maxSounds = s->renderMaxSounds;
+    stats.maxOps = s->renderMaxOps;
     for (int i = 0; i < 4; ++i) {
         stats.synthBlocks[i] = s->synthBlocks[i];
         stats.synthMicros[i] =
@@ -465,6 +469,7 @@ bool renderStats(RenderStats& stats)
     s->renderMaxSynth = 0;
     s->renderMaxVoices = 0;
     s->renderMaxSounds = 0;
+    s->renderMaxOps = 0;
     return true;
 }
 

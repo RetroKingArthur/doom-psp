@@ -113,14 +113,17 @@ void AudioRenderer::render(std::int16_t* out, std::size_t frames)
 {
     platform::Audio& audio = audio_;
     AudioRing<AudioCommand, 256>& commands = shared_.commands;
+    std::uint32_t ops = 0; // (for the log: what the slowest block did)
     while (!commands.empty()) {
         const AudioCommand c = commands.slot(commands.tail);
         if (!apply(c))
             break; // (no room to give back yet: this one waits a block)
+        ops |= 1u << (static_cast<std::uint32_t>(c.op) & 31);
         audio.fence();
         commands.tail = commands.tail + 1;
     }
 
+    platform::traceAudio(platform::kTraceOps, ops);
     if (idle_)
         std::memset(out, 0, frames * 2 * sizeof(std::int16_t));
     else

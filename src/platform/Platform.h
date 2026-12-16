@@ -400,7 +400,8 @@ enum AudioTrace : int
     kTraceSynth,  // music: what plays it, 1 + MusicPlayer::Synth (0: nothing)
     kTraceVoices, // music: notes sounding
     kTraceSounds, // sound effects playing
-    kTraceSlots = 8,
+    kTraceOps,    // the commands this block took: bit n, engine::audio::AudioOp n
+    kTraceSlots = 9,
 };
 enum AudioTraceStep : std::uint32_t
 {
