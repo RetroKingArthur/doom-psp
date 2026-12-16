@@ -255,12 +255,19 @@ auto Launcher::drawSettings(const Look& look) -> void
     if (screen_ == Screen::Settings) {
         const std::string heading = "SETTINGS";
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+        drawTabBar(look, {"GRAPHICS", "SOUND", "LAUNCHER", "DEBUG"}, settingsTab_);
         static const char* const kScreens[] = {"FULL", "4:3", "WIDE"};
+        static const char* const kSynths[] = {"OPL2", "OPL3", "SOUNDFONT"};
+        const std::string font = M_Settings().snd_soundfont;
         const std::string rows[kSettingRows][2] = {
             {"SCREEN", kScreens[std::clamp(M_Settings().video_keep_aspect, 0, 2)]},
             {"SMOOTHING", M_Settings().video_smooth ? "ON" : "OFF"},
             {"CROSSHAIR", M_CrosshairName(M_Settings().video_crosshair)},
             {"FRAME RATE", M_Settings().video_interpolate ? "60 FPS" : "35 FPS"},
+            {"MUSIC PLAYED ON", kSynths[std::clamp(M_Settings().snd_synth, 0, 2)]},
+            {"SOUNDFONT", font.empty() ? "NONE" : soundFontName(font)},
+            {"MUSIC VOLUME", std::to_string(M_Settings().snd_MusicVolume)},
+            {"EFFECTS VOLUME", std::to_string(M_Settings().snd_SfxVolume)},
             {"MUSIC", M_Settings().launcher_music ? "ON" : "OFF"},
             {"MUSIC FROM", musicName()},
             {"SONG", songName()},
@@ -269,42 +276,29 @@ auto Launcher::drawSettings(const Look& look) -> void
             {"DEBUG OPTIONS", M_Settings().debug_options ? "ON" : "OFF"},
             {"LOGGING", M_Settings().debug_logging ? "ON" : "OFF"},
         };
-        // In sections, as the list's groups: a heading, its rows, a gap.
-        struct Section
-        {
-            const char* title;
-            int first, last;
-        };
-        static const Section kSections[] = {
-            {"GRAPHICS", kSettingScreen, kSettingFrameRate},
-            {"LAUNCHER", kSettingMusicOn, kSettingFont},
-            {"DEBUG", kSettingDebug, kSettingLogging},
-        };
-        // (A row higher than the other lists: with FRAME RATE the sections
-        // reach the foot.)
-        int y = kListTop - kRowHeight;
-        for (const Section& section : kSections) {
-            drawText(look, 12, y, section.title, look.gold);
-            y += kRowHeight;
-            for (int i = section.first; i <= section.last; ++i) {
-                const bool selected = i == setting_;
-                if (selected)
-                    drawText(look, 18, y, ">", look.white);
-                drawText(look, 28, y, rows[i][0], selected ? look.white : nullptr);
-                const int right = SCREENWIDTH - 12;
-                const std::string value = fit(look, "< " + rows[i][1] + " >",
-                                              right - 28 - textWidth(look, rows[i][0]) - 12);
-                drawText(look, right - textWidth(look, value), y, value,
-                         selected ? look.white : look.grey);
-                y += kRowHeight;
-            }
-            y += 3; // (between sections; a row more since CROSSHAIR: 3, not 5)
+        const std::vector<int>& tabRows = settingsRows(settingsTab_);
+        for (int r = 0; r < static_cast<int>(tabRows.size()); ++r) {
+            const int i = tabRows[static_cast<std::size_t>(r)];
+            const int y = kListTop + r * kRowHeight;
+            const bool selected = r == setting_;
+            if (selected)
+                drawText(look, 18, y, ">", look.white);
+            drawText(look, 28, y, rows[i][0], selected ? look.white : nullptr);
+            const int right = SCREENWIDTH - 12;
+            const std::string value =
+                fit(look, "< " + rows[i][1] + " >", right - 28 - textWidth(look, rows[i][0]) - 12);
+            drawText(look, right - textWidth(look, value), y, value,
+                     selected ? look.white : look.grey);
         }
         static const char* const kNotes[kSettingRows] = {
             "WIDE FILLS THE SCREEN, 4:3 AS MADE, FULL STRETCHED",
             "SOFTER PIXELS AS THE PICTURE IS SCALED UP",
             "A MARK WHERE YOU AIM: OFF, OR ITS COLOUR",
             "60 DRAWS WHAT MOVES BETWEEN DOOM'S 35 TICS",
+            "THE OPL CHIP AS ON DOS, OR A SOUNDFONT",
+            "A .SF2 FILE IN WADS/SOUNDFONTS",
+            "THE MUSIC'S VOLUME, IN THE GAMES TOO",
+            "THE SOUNDS' VOLUME, IN THE GAMES TOO",
             "MUSIC IN THE LAUNCHER: ON OR OFF",
             "A WAD YOU HAVE WITH SONGS (EACH SET ONCE)",
             "THAT WAD'S SONGS: CHANGING ONE PLAYS IT",
@@ -313,7 +307,10 @@ auto Launcher::drawSettings(const Look& look) -> void
             "FPS COUNTER AND HW TEST IN GAME MENUS",
             "WRITES DOOM.LOG, TO FIND PROBLEMS",
         };
-        drawFooter(look, {kNotes[setting_],
+        const int chosen = tabRows[static_cast<std::size_t>(
+            std::clamp(setting_, 0, static_cast<int>(tabRows.size()) - 1))];
+        const bool noFonts = chosen == kSettingSoundFont && I_SoundFonts().empty();
+        drawFooter(look, {noFonts ? "PUT .SF2 FILES IN WADS/SOUNDFONTS" : kNotes[chosen],
                           Tone::Grey,
                           {{PadGlyph::LeftRight, "CHANGE"}, {V_BackButton(), "BACK"}}});
         return;
@@ -406,46 +403,118 @@ auto Launcher::drawSettings(const Look& look) -> void
                       {{PadGlyph::LeftRight, fixedRow ? "" : "CHANGE"}, {V_BackButton(), "BACK"}}});
 }
 
+// SETTINGS' tabs: the rows of each.
+auto Launcher::settingsRows(int tab) -> const std::vector<int>&
+{
+    static const std::vector<int> kTabs[] = {
+        {kSettingScreen, kSettingSmooth, kSettingCrosshair, kSettingFrameRate},
+        {kSettingSynth, kSettingSoundFont, kSettingMusicVolume, kSettingEffectsVolume},
+        {kSettingMusicOn, kSettingMusic, kSettingSong, kSettingSounds, kSettingFont},
+        {kSettingDebug, kSettingLogging},
+    };
+    return kTabs[std::clamp(tab, 0, 3)];
+}
+
+// A SoundFont's file name as shown: without ".sf2", in capitals.
+auto Launcher::soundFontName(const std::string& file) -> std::string
+{
+    std::string name = file;
+    const std::size_t dot = name.rfind('.');
+    if (dot != std::string::npos)
+        name.erase(dot);
+    for (char& c : name)
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return name;
+}
+
+// SOUND's MUSIC PLAYED ON and SOUNDFONT: what plays the music, at once (the
+// launcher's song goes on, on it).
+auto Launcher::changeSynth(int turn) -> void
+{
+    const std::vector<std::string> fonts = I_SoundFonts();
+    int synth = (M_Settings().snd_synth + (turn > 0 ? 1 : 2)) % 3;
+    if (synth == 2 && fonts.empty()) // (no SoundFont to play on)
+        synth = (synth + (turn > 0 ? 1 : 2)) % 3;
+    M_EditSettings().snd_synth = synth;
+    if (synth == 2 && std::find(fonts.begin(), fonts.end(),
+                                std::string(M_Settings().snd_soundfont)) == fonts.end())
+        setText(M_EditSettings().snd_soundfont, fonts.front());
+    I_ApplyMusicSynth();
+}
+
+auto Launcher::changeSoundFont(int turn) -> void
+{
+    const std::vector<std::string> fonts = I_SoundFonts();
+    if (fonts.empty())
+        return;
+    const auto at = std::find(fonts.begin(), fonts.end(), std::string(M_Settings().snd_soundfont));
+    const int count = static_cast<int>(fonts.size());
+    int i = at == fonts.end() ? 0 : static_cast<int>(at - fonts.begin());
+    if (at != fonts.end())
+        i = (i + (turn > 0 ? 1 : count - 1)) % count;
+    setText(M_EditSettings().snd_soundfont, fonts[static_cast<std::size_t>(i)]);
+    M_EditSettings().snd_synth = 2; // (choosing one is to hear it)
+    I_ApplyMusicSynth();
+}
+
 // Screen::Settings's buttons.
 auto Launcher::handleSettings(const Input& in) -> const CatalogEntry*
 {
-    // SCREEN, SMOOTHING, CROSSHAIR, FRAME RATE (the game's, as its
-    // Controls & Display menu: used as it starts), MUSIC (a WAD's, or none), SONG
-    // (its songs), SOUNDS, DEBUG OPTIONS: left/right change,
-    // Cross turns on and off.
-    setting_ = std::clamp(setting_ + in.upDown, 0, kSettingRows - 1);
+    // L and R: the tabs. In a tab: up and down choose, left and right
+    // (and Cross) change.
+    const int tabTurn = in.down(platform::PadButton::RShoulder)   ? 1
+                        : in.down(platform::PadButton::LShoulder) ? 3
+                                                                  : 0;
+    if (tabTurn) {
+        settingsTab_ = (settingsTab_ + tabTurn) % 4;
+        setting_ = 0;
+        sound("DSPSTOP");
+    }
+    const std::vector<int>& tabRows = settingsRows(settingsTab_);
+    setting_ = std::clamp(setting_ + in.upDown, 0, static_cast<int>(tabRows.size()) - 1);
+    const int row = tabRows[static_cast<std::size_t>(setting_)];
     const int turn = in.down(platform::PadButton::Right)  ? 1
                      : in.down(platform::PadButton::Left) ? -1
                      : in.down(in.confirm)                ? 1
                                                           : 0;
     if (turn) {
-        if (setting_ == kSettingScreen) {
+        if (row == kSettingScreen) {
             // 4:3, WIDE, FULL in turn (the setting's 1, 2, 0).
             static const int kOrder[] = {1, 2, 0};
             int at = 0;
             while (at < 2 && kOrder[at] != M_Settings().video_keep_aspect)
                 ++at;
             M_EditSettings().video_keep_aspect = kOrder[(at + (turn > 0 ? 1 : 2)) % 3];
-        } else if (setting_ == kSettingSmooth)
+        } else if (row == kSettingSmooth)
             M_EditSettings().video_smooth = !M_Settings().video_smooth;
-        else if (setting_ == kSettingCrosshair)
+        else if (row == kSettingCrosshair)
             M_EditSettings().video_crosshair =
                 (M_Settings().video_crosshair + (turn > 0 ? 1 : kCrosshairChoices - 1)) %
                 kCrosshairChoices;
-        else if (setting_ == kSettingFrameRate)
+        else if (row == kSettingFrameRate)
             M_EditSettings().video_interpolate = !M_Settings().video_interpolate;
-        else if (setting_ == kSettingMusicOn) {
+        else if (row == kSettingSynth)
+            changeSynth(turn);
+        else if (row == kSettingSoundFont)
+            changeSoundFont(turn);
+        else if (row == kSettingMusicVolume) {
+            M_EditSettings().snd_MusicVolume =
+                std::clamp(M_Settings().snd_MusicVolume + turn, 0, 15);
+            I_SetMusicVolume(M_Settings().snd_MusicVolume);
+        } else if (row == kSettingEffectsVolume)
+            M_EditSettings().snd_SfxVolume = std::clamp(M_Settings().snd_SfxVolume + turn, 0, 15);
+        else if (row == kSettingMusicOn) {
             M_EditSettings().launcher_music = !M_Settings().launcher_music;
             playMusic();
-        } else if (setting_ == kSettingMusic)
+        } else if (row == kSettingMusic)
             changeMusic(turn);
-        else if (setting_ == kSettingSong)
+        else if (row == kSettingSong)
             changeSong(turn);
-        else if (setting_ == kSettingSounds)
+        else if (row == kSettingSounds)
             M_EditSettings().launcher_sounds = !M_Settings().launcher_sounds;
-        else if (setting_ == kSettingFont)
+        else if (row == kSettingFont)
             changeFont(turn);
-        else if (setting_ == kSettingLogging) {
+        else if (row == kSettingLogging) {
             M_EditSettings().debug_logging = !M_Settings().debug_logging;
             platform::system().setLogging(M_Settings().debug_logging != 0);
         } else

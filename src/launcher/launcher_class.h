@@ -415,6 +415,11 @@ private:
     // The tabs: as many as fit around the current one, between the L and R
     // buttons that switch them.
     void drawTabs(const Look& look);
+    // SETTINGS: each tab's rows; its sound rows' changes.
+    static const std::vector<int>& settingsRows(int tab);
+    static std::string soundFontName(const std::string& file);
+    void changeSynth(int turn);
+    void changeSoundFont(int turn);
 
     // `titles`' tab bar, `current` underlined (ONLINE's too).
     static void drawTabBar(const Look& look, const std::vector<std::string>& titles, int current);
@@ -947,6 +952,10 @@ private:
         kSettingSmooth,
         kSettingCrosshair,
         kSettingFrameRate,
+        kSettingSynth,
+        kSettingSoundFont,
+        kSettingMusicVolume,
+        kSettingEffectsVolume,
         kSettingMusicOn,
         kSettingMusic,
         kSettingSong,
@@ -956,7 +965,8 @@ private:
         kSettingLogging,
         kSettingRows
     };
-    int setting_ = 0;
+    int setting_ = 0;     // the row chosen, of its tab's
+    int settingsTab_ = 0; // GRAPHICS, SOUND, LAUNCHER, DEBUG
     // KEY BINDINGS' rows: PRESET, STICK, then the buttons.
     static constexpr int kBindingStick = 1;
     static constexpr int kBindingFirstButton = 2;
