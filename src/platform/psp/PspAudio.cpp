@@ -381,6 +381,20 @@ void PspAudio::threadLoop()
                 static_cast<unsigned>(longestRelease_), static_cast<unsigned>(longestHolder_));
             log(line);
         }
+        // Every 5000 blocks (about a minute): how long a block takes it
+        // to render, of the 11.6 ms it has.
+        if (blocks % 5000 == 0) {
+            std::uint32_t average = 0;
+            std::uint32_t most = 0;
+            if (mediaengine::renderStats(average, most)) {
+                char line[160];
+                std::snprintf(line, sizeof(line),
+                              "audio: the Media Engine renders a block (11.6 ms) in %u us on "
+                              "average, %u us at most\n",
+                              static_cast<unsigned>(average), static_cast<unsigned>(most));
+                log(line);
+            }
+        }
     }
 }
 

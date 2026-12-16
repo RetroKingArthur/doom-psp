@@ -46,6 +46,11 @@ struct alignas(64) Shared
     // Engine once it has stopped between blocks, touching no memory.
     std::uint32_t park;
     std::uint32_t parked;
+    // How long render() takes, in the Media Engine's CP0 Count ticks (half
+    // its clock: 166.5 per microsecond at 333 MHz), since renderStats().
+    std::uint32_t renderTicks;
+    std::uint32_t renderMaxTicks;
+    std::uint32_t renderBlocks;
 };
 
 static_assert(sizeof(Shared) % 64 == 0, "the control block must fill whole cache lines");
@@ -185,6 +190,15 @@ __attribute__((noinline)) void interruptsOff()
 // Interrupts on (a pending one is taken at once), halt unless a request has
 // arrived meanwhile, interrupts off again. Every instruction an interrupt
 // can land on here is safe to run twice.
+// The CP0 Count register: it runs at half the CPU's clock and wraps (so
+// only differences mean anything).
+inline std::uint32_t countRegister()
+{
+    std::uint32_t count;
+    asm volatile("mfc0 %0, $9" : "=r"(count));
+    return count;
+}
+
 __attribute__((noinline)) void haltUntilRequest(volatile std::uint32_t* requestSeq,
                                                 std::uint32_t done)
 {
@@ -256,7 +270,13 @@ __attribute__((noinline)) void renderLoop()
         s->stage = 4;
         meLibDcacheWritebackInvalidateAll(); // see the main CPU's latest state
         s->stage = 2;
+        const std::uint32_t start = countRegister();
         s->source->render(g_scratch, kBlockFrames);
+        const std::uint32_t ticks = countRegister() - start;
+        s->renderTicks = s->renderTicks + ticks;
+        s->renderBlocks = s->renderBlocks + 1;
+        if (ticks > s->renderMaxTicks)
+            s->renderMaxTicks = ticks;
         meLibDcacheWritebackInvalidateAll(); // publish ours
         leave(s, kMediaEngine);
         s->stage = 3;
@@ -291,6 +311,9 @@ bool start(platform::AudioSource& source, const char*& error)
     s->wakes = 0;
     s->park = 0;
     s->parked = 0;
+    s->renderTicks = 0;
+    s->renderMaxTicks = 0;
+    s->renderBlocks = 0;
     for (int i = 0; i < 16; ++i) {
         uncached(&g_meException[0])[i] = 0;
         uncached(&g_trace[0])[i] = 0;
@@ -415,6 +438,23 @@ bool tryLock()
 void unlock()
 {
     leave(shared(), kMainCpu);
+}
+
+bool renderStats(std::uint32_t& averageMicros, std::uint32_t& maxMicros)
+{
+    constexpr std::uint32_t kTicksPerMicro = 166; // 166.5 at 333 MHz
+    volatile Shared* s = shared();
+    const std::uint32_t blocks = s->renderBlocks;
+    if (blocks == 0)
+        return false;
+    averageMicros = s->renderTicks / blocks / kTicksPerMicro;
+    maxMicros = s->renderMaxTicks / kTicksPerMicro;
+    // (Racing the Media Engine: a block counted now may be lost. These
+    // are for the log.)
+    s->renderTicks = 0;
+    s->renderMaxTicks = 0;
+    s->renderBlocks = 0;
+    return true;
 }
 
 void describe(char* text, std::size_t size)

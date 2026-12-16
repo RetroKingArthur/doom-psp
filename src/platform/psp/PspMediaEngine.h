@@ -39,6 +39,10 @@ bool park(std::uint32_t timeoutMicros);
 // Asks for the next block, rendered into buffer `index` (0 or 1).
 void request(int index);
 
+// How long a block took the Media Engine to render since the last call,
+// on average and at most (microseconds at 333 MHz); false before the first.
+bool renderStats(std::uint32_t& averageMicros, std::uint32_t& maxMicros);
+
 // Waits up to `timeoutMicros` for the last request; false on time-out.
 bool waitDone(std::uint32_t timeoutMicros);
 
