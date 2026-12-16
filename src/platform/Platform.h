@@ -396,6 +396,9 @@ enum AudioTrace : int
     kTraceClock,  // music: synth sample clock
     kTraceEvents, // music: events in the score
     kTraceLoops,  // music: generate() iterations this block
+    kTraceSynth,  // music: what plays it, 1 + MusicPlayer::Synth (0: nothing)
+    kTraceVoices, // music: notes sounding
+    kTraceSounds, // sound effects playing
     kTraceSlots = 8,
 };
 enum AudioTraceStep : std::uint32_t

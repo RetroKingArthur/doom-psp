@@ -40,8 +40,17 @@ bool park(std::uint32_t timeoutMicros);
 void request(int index);
 
 // How long a block took the Media Engine to render since the last call,
-// on average and at most (microseconds at 333 MHz); false before the first.
-bool renderStats(std::uint32_t& averageMicros, std::uint32_t& maxMicros);
+// on average and at most (microseconds at 333 MHz), and what the longest
+// played; false before the first.
+struct RenderStats
+{
+    std::uint32_t averageMicros = 0;
+    std::uint32_t maxMicros = 0;
+    const char* maxSynth = "";   // the music's synthesizer: OPL2, OPL3...
+    std::uint32_t maxVoices = 0; // its notes sounding
+    std::uint32_t maxSounds = 0; // sound effects playing
+};
+bool renderStats(RenderStats& stats);
 
 // Waits up to `timeoutMicros` for the last request; false on time-out.
 bool waitDone(std::uint32_t timeoutMicros);

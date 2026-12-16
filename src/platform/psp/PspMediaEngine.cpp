@@ -51,6 +51,10 @@ struct alignas(64) Shared
     std::uint32_t renderTicks;
     std::uint32_t renderMaxTicks;
     std::uint32_t renderBlocks;
+    // What the longest of them played (platform::kTraceSynth, Voices, Sounds).
+    std::uint32_t renderMaxSynth;
+    std::uint32_t renderMaxVoices;
+    std::uint32_t renderMaxSounds;
 };
 
 static_assert(sizeof(Shared) % 64 == 0, "the control block must fill whole cache lines");
@@ -275,8 +279,13 @@ __attribute__((noinline)) void renderLoop()
         const std::uint32_t ticks = countRegister() - start;
         s->renderTicks = s->renderTicks + ticks;
         s->renderBlocks = s->renderBlocks + 1;
-        if (ticks > s->renderMaxTicks)
+        if (ticks > s->renderMaxTicks) {
             s->renderMaxTicks = ticks;
+            const volatile std::uint32_t* t = uncached(&g_trace[0]);
+            s->renderMaxSynth = t[platform::kTraceSynth];
+            s->renderMaxVoices = t[platform::kTraceVoices];
+            s->renderMaxSounds = t[platform::kTraceSounds];
+        }
         meLibDcacheWritebackInvalidateAll(); // publish ours
         leave(s, kMediaEngine);
         s->stage = 3;
@@ -314,6 +323,9 @@ bool start(platform::AudioSource& source, const char*& error)
     s->renderTicks = 0;
     s->renderMaxTicks = 0;
     s->renderBlocks = 0;
+    s->renderMaxSynth = 0;
+    s->renderMaxVoices = 0;
+    s->renderMaxSounds = 0;
     for (int i = 0; i < 16; ++i) {
         uncached(&g_meException[0])[i] = 0;
         uncached(&g_trace[0])[i] = 0;
@@ -440,20 +452,34 @@ void unlock()
     leave(shared(), kMainCpu);
 }
 
-bool renderStats(std::uint32_t& averageMicros, std::uint32_t& maxMicros)
+namespace {
+const char* musicSynthName(std::uint32_t traced)
+{
+    static const char* const kNames[] = {"nothing", "OPL2", "OPL3", "a SoundFont"};
+    return traced < 4 ? kNames[traced] : "?";
+}
+} // namespace
+
+bool renderStats(RenderStats& stats)
 {
     constexpr std::uint32_t kTicksPerMicro = 166; // 166.5 at 333 MHz
     volatile Shared* s = shared();
     const std::uint32_t blocks = s->renderBlocks;
     if (blocks == 0)
         return false;
-    averageMicros = s->renderTicks / blocks / kTicksPerMicro;
-    maxMicros = s->renderMaxTicks / kTicksPerMicro;
+    stats.averageMicros = s->renderTicks / blocks / kTicksPerMicro;
+    stats.maxMicros = s->renderMaxTicks / kTicksPerMicro;
+    stats.maxSynth = musicSynthName(s->renderMaxSynth);
+    stats.maxVoices = s->renderMaxVoices;
+    stats.maxSounds = s->renderMaxSounds;
     // (Racing the Media Engine: a block counted now may be lost. These
     // are for the log.)
     s->renderTicks = 0;
     s->renderMaxTicks = 0;
     s->renderBlocks = 0;
+    s->renderMaxSynth = 0;
+    s->renderMaxVoices = 0;
+    s->renderMaxSounds = 0;
     return true;
 }
 
@@ -471,12 +497,16 @@ void describe(char* text, std::size_t size)
     if (used < size)
         used += static_cast<std::size_t>(
             std::max(0, std::snprintf(text + used, size - used,
-                                      "; render step %u (cursor %u of %u, clock %u, %u loops)",
+                                      "; render step %u (cursor %u of %u, clock %u, %u loops); "
+                                      "music on %s, %u notes; %u sounds",
                                       static_cast<unsigned>(t[platform::kTraceStep]),
                                       static_cast<unsigned>(t[platform::kTraceCursor]),
                                       static_cast<unsigned>(t[platform::kTraceEvents]),
                                       static_cast<unsigned>(t[platform::kTraceClock]),
-                                      static_cast<unsigned>(t[platform::kTraceLoops]))));
+                                      static_cast<unsigned>(t[platform::kTraceLoops]),
+                                      musicSynthName(t[platform::kTraceSynth]),
+                                      static_cast<unsigned>(t[platform::kTraceVoices]),
+                                      static_cast<unsigned>(t[platform::kTraceSounds]))));
     const volatile std::uint32_t* e = uncached(&g_meException[0]);
     if (e[2] != 0 && used < size)
         std::snprintf(text + used, size - used,
