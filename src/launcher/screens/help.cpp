@@ -16,12 +16,13 @@ auto Launcher::padButtonFor(int key) -> std::string
 
 auto Launcher::drawHelp(const Look& look) -> void
 {
-    static const char* const kTopics[kHelpTopics] = {"QUICK CHAT", "CONTROLS"};
+    static const char* const kTopics[kHelpTopics] = {"QUICK CHAT", "CONTROLS", "SCREENSHOTS"};
     const std::string heading = helpOpen_ ? kTopics[help_] : "HELP";
     drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
     if (!helpOpen_) {
         static const char* const kAbout[kHelpTopics] = {"MESSAGES IN NETWORK GAMES: HOW, AND YOURS",
-                                                        "WHAT EACH BUTTON DOES, AND THE PRESETS"};
+                                                        "WHAT EACH BUTTON DOES, AND THE PRESETS",
+                                                        "PICTURES OF THE SCREEN: THE SOUND BUTTON"};
         for (int i = 0; i < kHelpTopics; ++i) {
             const int y = kListTop + i * kRowHeight;
             if (i == help_)
@@ -51,6 +52,24 @@ auto Launcher::drawHelp(const Look& look) -> void
             {"", nullptr},
             {"TWO LISTS, CO-OP AND DEATHMATCH,", look.white},
             {std::to_string(kQuickChatMessages) + " MESSAGES EACH, YOURS TO WRITE", look.grey},
+        };
+    } else if (help_ == kHelpShots) {
+        const bool works = platform::video().screenshotButton();
+        lines = {
+            {"THE SOUND BUTTON, UNDER THE SCREEN:", look.white},
+            {"A SHORT PRESS: A SCREENSHOT", look.gold},
+            {"HELD: THE SOUND MUTES, AS ALWAYS", look.grey},
+            {"", nullptr},
+            {"THE GAME DOES NOT STOP FOR IT,", look.grey},
+            {"IN A GAME OR IN THE LAUNCHER", look.grey},
+            {"", nullptr},
+            {"IN THE PSP'S PHOTO: FOLDER DOOM", look.white},
+            {"(PICTURE/DOOM, AS PNG FILES)", look.grey},
+            {"", nullptr},
+            {"WITH HEADPHONES, A PRESS ALSO", look.grey},
+            {"CHANGES THE SOUND MODE", look.grey},
+            {works ? "THE BUTTON IS WATCHED" : "IT NEEDS ARK-4 OR PRO FIRMWARE",
+             works ? look.gold : nullptr},
         };
     } else {
         lines.emplace_back("STICK  MOVE (UP, DOWN), TURN (LEFT, RIGHT)", look.white);
@@ -83,10 +102,13 @@ auto Launcher::drawHelp(const Look& look) -> void
             drawText(look, 28, y, fit(look, text, SCREENWIDTH - 40), colour);
         y += kRowHeight;
     }
-    drawFooter(look, {help_ == kHelpQuickChat ? "SET IN OPTIONS: MULTIPLAYER: QUICK CHAT"
-                                              : "SET IN OPTIONS: KEY BINDINGS",
+    drawFooter(look, {help_ == kHelpQuickChat  ? "SET IN OPTIONS: MULTIPLAYER: QUICK CHAT"
+                      : help_ == kHelpControls ? "SET IN OPTIONS: KEY BINDINGS"
+                                               : "",
                       Tone::Grey,
-                      {{V_ConfirmButton(), help_ == kHelpQuickChat ? "EDIT MESSAGES" : "CHANGE"},
+                      {{V_ConfirmButton(), help_ == kHelpQuickChat  ? "EDIT MESSAGES"
+                                           : help_ == kHelpControls ? "CHANGE"
+                                                                    : ""},
                        {V_BackButton(), "BACK"}}});
 }
 
@@ -103,7 +125,7 @@ auto Launcher::handleHelp(const Input& in) -> const CatalogEntry*
         } else if (in.back) {
             screen_ = Screen::Options;
         }
-    } else if (in.down(in.confirm)) {
+    } else if (in.down(in.confirm) && help_ != kHelpShots) {
         fromHelp_ = true;
         if (help_ == kHelpQuickChat) {
             chatRow_ = 0;

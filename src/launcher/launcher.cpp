@@ -328,6 +328,18 @@ auto Launcher::run() -> const CatalogEntry&
             sound("DSPSTOP");
 
         draw();
+        // A screenshot saved (the console's button): said over the bottom
+        // line for a moment. (Taken from the frame before: not in it.)
+        if (std::string news = platform::video().screenshotNews(); !news.empty()) {
+            shotNote_ = news;
+            shotUntil_ = nowMs() + 2500;
+            sound(news.compare(0, 10, "SCREENSHOT") == 0 ? "DSITEMUP" : "DSOOF");
+        }
+        if (nowMs() < shotUntil_ && shown_) {
+            for (int y = kFooterTop; y < kFooterTop + 11; ++y)
+                std::memset(screens[0] + y * SCREENWIDTH, 0, static_cast<std::size_t>(SCREENWIDTH));
+            drawText(*shown_, kFooterEdge, kFooterTop + 2, shotNote_, shown_->gold);
+        }
         platform::video().present(screens[0]);
         AT_Frame();
         platform::system().keepAwake(false); // (its screens: the player acts)

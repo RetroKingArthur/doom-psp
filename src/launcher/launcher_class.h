@@ -611,7 +611,9 @@ private:
                   const std::function<void(const std::string&)>& changed = {});
     void drawKeyboard(const Look& look, const class Keyboard& keys, const std::string& title,
                       bool blink);
-    FontHue keyboardHue_; // (its colours)
+    FontHue keyboardHue_;  // (its colours)
+    std::string shotNote_; // a screenshot saved, said until shotUntil_
+    std::uint64_t shotUntil_ = 0;
     // The pad's buttons down, the stick as the d-pad.
     static std::uint32_t padButtons();
 
@@ -906,7 +908,7 @@ private:
     static constexpr int kOptionCount = 7;
     // HELP's topics: QUICK CHAT, CONTROLS; helpOpen_: one shown; fromHelp_:
     // its Cross went to where it is set up (back comes to HELP again).
-    static constexpr int kHelpQuickChat = 0, kHelpControls = 1, kHelpTopics = 2;
+    static constexpr int kHelpQuickChat = 0, kHelpControls = 1, kHelpShots = 2, kHelpTopics = 3;
     int help_ = 0;
     bool helpOpen_ = false;
     bool fromHelp_ = false;

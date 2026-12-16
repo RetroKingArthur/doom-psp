@@ -29,6 +29,14 @@ int kuKernelCall(void* func, struct KernelCallArg* args);
 // its module, library and NID.
 u32 sctrlHENFindFunction(const char* module, const char* library, u32 nid);
 
+// The controller driver's sceCtrl_driver library:
+// sceCtrlSetSpecialButtonCallback, by its NID on 6.60 and later (uOFW) and by
+// the SDK's older one.
+#define NID_SET_BUTTON_CALLBACK_660 0xDF53E160
+#define NID_SET_BUTTON_CALLBACK_OLD 0x5C56C779
+#define BUTTON_NOTE                 0x00800000 // the sound button (kernel mode only)
+#define NOTE_SLOT                   2          // of the driver's four (0, 1: the system's)
+
 // The system memory manager's sceSysEventForKernel library (the name it
 // exports it by): sceKernelReferSysEventHandler, by the SDK's NID.
 #define NID_REFER_SYS_EVENT_HANDLER 0x68D55505
@@ -95,4 +103,44 @@ int kinit(const void* const handler)
     args.arg1 = (u32)handler;
     args.arg2 = refer;
     return run((void*)hookMeEvents, &args);
+}
+
+// In an interrupt, in kernel mode (the controller driver, at a vertical
+// blank where a watched button changed): the sound button's presses and
+// releases counted where counts says. Nothing else of ours is read.
+static void noteChanged(u32 now, u32 before, void* counts)
+{
+    volatile unsigned* const c = (volatile unsigned*)counts;
+    if ((now ^ before) & BUTTON_NOTE) {
+        if (now & BUTTON_NOTE)
+            ++c[0];
+        else
+            ++c[1];
+    }
+}
+
+typedef int (*SetButtonCallback)(u32 slot, u32 mask, void* callback, void* opt);
+
+// In kernel mode: set (or, with no mask, clear) the slot's callback.
+static int setNoteCallback(u32 set, u32 mask, u32 callback, u32 counts)
+{
+    return ((SetButtonCallback)set)(NOTE_SLOT, mask, (void*)callback, (void*)counts);
+}
+
+int knotewatch(volatile unsigned* counts, int on)
+{
+    u32 set = sctrlHENFindFunction("sceController_Service", "sceCtrl_driver",
+                                   NID_SET_BUTTON_CALLBACK_660);
+    if (set == 0)
+        set = sctrlHENFindFunction("sceController_Service", "sceCtrl_driver",
+                                   NID_SET_BUTTON_CALLBACK_OLD);
+    if (set == 0)
+        return -1;
+    struct KernelCallArg args = {0};
+    args.arg1 = set;
+    args.arg2 = on ? BUTTON_NOTE : 0;
+    args.arg3 = on ? (u32)noteChanged : 0;
+    // (Seen past the cache by the interrupt: the kernel's uncached view.)
+    args.arg4 = on ? (((u32)counts & 0x1FFFFFFF) | 0xA0000000) : 0;
+    return run((void*)setNoteCallback, &args) < 0 ? -1 : 0;
 }

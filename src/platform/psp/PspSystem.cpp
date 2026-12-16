@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "PspSystem.h"
 
+#include "PspShots.h"
+
 #include "PspDialogs.h"
 #include "SceIo.h"
 
@@ -152,7 +154,8 @@ std::size_t PspSystem::largestHeapBlock()
 
 void PspSystem::fatalError(const char* message)
 {
-    stopAnimation(); // (the dialog draws with the GE alone)
+    shots::unwatch(); // (the driver would call into a program gone)
+    stopAnimation();  // (the dialog draws with the GE alone)
     log(message);
     flushLog();
     // Closed before the dialog: the player may well switch the PSP off on
@@ -333,6 +336,7 @@ void PspSystem::noteActivity()
 
 void PspSystem::exit()
 {
+    shots::unwatch();   // (the driver would call into a program gone)
     finishBackground(); // (a file half written: finished first; the wheel turning)
     stopAnimation();
     flushLog();

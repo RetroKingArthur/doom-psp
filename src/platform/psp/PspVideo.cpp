@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "PspVideo.h"
 
+#include "PspShots.h"
+
 #include "GuContext.h"
 #include "SceIo.h"
 
@@ -226,6 +228,12 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
     const bool needsClear =
         !overlay && (dstW_ != GuContext::kScreenWidth || dstH_ != GuContext::kScreenHeight);
     gu.beginFrame(needsClear);
+    // A screenshot: the frame shown now (the one before this), copied by the
+    // GE into memory first.
+    std::uint32_t* const shot = shots::target();
+    if (shot)
+        sceGuCopyImage(GU_PSM_8888, 0, 0, shots::kWidth, shots::kHeight, GuContext::kBufferWidth,
+                       vramAddress(gu.shownBuffer()), 0, 0, shots::kStride, shot);
     overlayKey_ = -1;
     overlayShade_ = -1;
 
@@ -285,8 +293,25 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
     const std::uint64_t t0 = sceKernelGetSystemTimeWide();
     gu.endFrame();
     presentStats_ = {static_cast<std::uint32_t>(sceKernelGetSystemTimeWide() - t0)};
+    if (shot)
+        shots::captured();
     gu.swap(options_.vsync && sceDisplayGetVcount() == lastVcount_);
     lastVcount_ = sceDisplayGetVcount();
+}
+
+bool PspVideo::takeScreenshot()
+{
+    return shots::request();
+}
+
+std::string PspVideo::screenshotNews()
+{
+    return shots::news();
+}
+
+bool PspVideo::screenshotButton() const
+{
+    return shots::watched();
 }
 
 void PspVideo::captureDisplay()

@@ -185,6 +185,15 @@ public:
         present(pixels);
     }
 
+    // A screenshot: what the display shows at the next frame (the 3D view
+    // too), saved without holding the game up. false: none can be taken
+    // now (news says why).
+    virtual bool takeScreenshot() { return false; }
+    // What came of the last one, once ("": nothing new).
+    virtual std::string screenshotNews() { return {}; }
+    // Whether a button of the console's takes them (the PSP's sound button).
+    virtual bool screenshotButton() const { return false; }
+
     // Asks a debugging host (an emulator) to capture what is on the
     // display, for automated tests. Does nothing elsewhere.
     virtual void captureDisplay() {}

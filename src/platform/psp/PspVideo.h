@@ -30,6 +30,9 @@ public:
     void presentMelting(const std::uint8_t* pixels, const int* drops, int columns,
                         int height) override;
     void captureDisplay() override;
+    bool takeScreenshot() override;
+    std::string screenshotNews() override;
+    bool screenshotButton() const override;
     PresentStats lastPresentStats() const override { return presentStats_; }
 
     // Where the indexed frame lands on the 480x272 screen.
