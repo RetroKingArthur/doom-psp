@@ -528,6 +528,7 @@ void S_ChangeMusic(int musicnum, int looping)
     }
 
     // load & it
+    I_Printf("music: D_%s\n", music->name ? music->name : "?");
     music->data = W_CacheLumpNumAs<void>(music->lumpnum, PU_MUSIC);
     music->handle = I_RegisterSong(music->data, W_LumpLength(music->lumpnum));
 

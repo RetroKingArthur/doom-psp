@@ -577,6 +577,21 @@ struct MusicPlayer::Score
     std::vector<Event> events;
 };
 
+std::size_t MusicPlayer::events(const Score& score)
+{
+    return score.events.size();
+}
+
+const void* MusicPlayer::eventData(const Score& score)
+{
+    return score.events.data();
+}
+
+std::size_t MusicPlayer::eventBytes(const Score& score)
+{
+    return score.events.size() * sizeof(Event);
+}
+
 void MusicPlayer::ScoreDeleter::operator()(Score* score) const
 {
     delete score;

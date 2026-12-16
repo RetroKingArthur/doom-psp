@@ -17,19 +17,36 @@ namespace {
 // ---------------------------------------------------------------------------
 constexpr std::size_t kLine = 64;
 std::size_t g_allocated = 0; // (load(): what the font took)
-bool g_allocFailed = false;  // (load(): memory was asked for and not given)
+void* g_largest = nullptr;   // (load(): its largest block, the samples)
+std::size_t g_largestBytes = 0;
+bool g_allocFailed = false; // (load(): memory was asked for and not given)
+
+// Large blocks (the samples: nearly all of a SoundFont) through the
+// platform, which places them so they do not split the free memory
+// (System::allocateLarge); the rest from the heap.
+constexpr std::size_t kLarge = 256 * 1024;
+platform::System* largeBlocks()
+{
+    return platform::services().system;
+}
 
 void* sfAlloc(std::size_t n)
 {
     const std::size_t body = (n + kLine - 1) & ~(kLine - 1);
+    platform::System* large = body >= kLarge ? largeBlocks() : nullptr;
     auto* p = static_cast<unsigned char*>(
-        ::operator new(body + kLine, std::align_val_t(kLine), std::nothrow));
+        large ? large->allocateLarge(body + kLine, kLine)
+              : ::operator new(body + kLine, std::align_val_t(kLine), std::nothrow));
     if (!p) {
         g_allocFailed = true;
         return nullptr;
     }
     *reinterpret_cast<std::size_t*>(p) = n;
     g_allocated += body + kLine;
+    if (n > g_largestBytes) {
+        g_largest = p + kLine;
+        g_largestBytes = n;
+    }
     return p + kLine;
 }
 
@@ -45,7 +62,13 @@ void sfFree(void* q)
     const auto* c = static_cast<const unsigned char*>(q);
     if (c >= g_inPlaceBegin && c < g_inPlaceEnd)
         return;
-    ::operator delete(static_cast<unsigned char*>(q) - kLine, std::align_val_t(kLine));
+    auto* p = static_cast<unsigned char*>(q) - kLine;
+    const std::size_t body = (*reinterpret_cast<std::size_t*>(p) + kLine - 1) & ~(kLine - 1);
+    platform::System* large = body >= kLarge ? largeBlocks() : nullptr;
+    if (large)
+        large->freeLarge(p, kLine);
+    else
+        ::operator delete(p, std::align_val_t(kLine));
 }
 
 void* sfRealloc(void* q, std::size_t n)
@@ -279,6 +302,8 @@ bool SoundFontSynth::loadFrom(tsf_stream* stream, int sampleRate)
         bytes_ = 0;
     }
     g_allocated = 0;
+    g_largest = nullptr;
+    g_largestBytes = 0;
     g_allocFailed = false;
     outOfMemory_ = false;
     tsf* font = tsf_load(stream);
@@ -297,6 +322,8 @@ bool SoundFontSynth::loadFrom(tsf_stream* stream, int sampleRate)
     }
     font_ = font;
     bytes_ = g_allocated;
+    samples_ = font->fontSamples;
+    samplesBytes_ = samples_ == g_largest ? g_largestBytes : 0; // (in place: not ours)
     startSong();
     return true;
 }

@@ -17,10 +17,10 @@
 #pragma once
 
 #include <cstddef>
-#include <new>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <new>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -752,6 +752,22 @@ public:
     // The largest block the heap could give now (0: not known). For the
     // log, where something big does not fit.
     virtual std::size_t largestHeapBlock() { return 0; }
+
+    // A large block kept a while (a SoundFont's samples), placed so it does
+    // not split the free memory: where the heap allows (the PSP's), at the
+    // top of its largest free run. What is allocated while it is held goes
+    // below it, and once it is freed the run is whole again for the next
+    // game's zone. (Allocated anywhere, a 14 MB SoundFont freed left the
+    // launcher's small blocks made meanwhile in the middle: the next zone
+    // got 18 MB of the 32, too little for some levels.) Null: no memory.
+    virtual void* allocateLarge(std::size_t bytes, std::size_t alignment)
+    {
+        return ::operator new(bytes, std::align_val_t(alignment), std::nothrow);
+    }
+    virtual void freeLarge(void* block, std::size_t alignment)
+    {
+        ::operator delete(block, std::align_val_t(alignment));
+    }
 
     // Set when the OS asks the application to close (e.g. PSP HOME -> Exit).
     virtual bool quitRequested() const = 0;

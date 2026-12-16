@@ -173,12 +173,13 @@ void PERF_FrameDone()
             I_Printf("perf audio a/b: the window before, audio %s\n",
                      abIdle ? "IDLE (silent)" : "RENDERING");
         I_Printf("perf: %d fps, %d tics/s | game %.1f ms/tic | view %.1f, 2d %.1f, "
-                 "show %.1f (gpu %.1f) ms/frame | audio %d%%%s\n",
+                 "show %.1f (gpu %.1f) ms/frame | audio %d%%%s, music %s\n",
                  r.framesPerSecond, r.ticsPerSecond, r.msPerTic,
                  r.msPerFrame[static_cast<int>(PerfSection::View)],
                  r.msPerFrame[static_cast<int>(PerfSection::Draw2D)],
                  r.msPerFrame[static_cast<int>(PerfSection::Present)], r.gpuWaitMs, r.audioPercent,
-                 r.audioOnCoprocessor ? " (on the Media Engine)" : "");
+                 r.audioOnCoprocessor ? " (on the Media Engine)" : "",
+                 I_MusicPlaying() ? "playing" : "not playing");
         if (abTest) {
             abIdle = !abIdle;
             I_SetAudioIdle(abIdle);

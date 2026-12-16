@@ -80,6 +80,9 @@ void I_UnloadSounds();
 
 // Volume.
 void I_SetMusicVolume(int volume);
+// Whether a song plays (the renderer's, as of its last block): for the log.
+bool I_MusicPlaying();
+
 // A measurement (-audioab): the audio renders silence (true), only taking
 // the game's commands, or plays again (false).
 void I_SetAudioIdle(bool idle);

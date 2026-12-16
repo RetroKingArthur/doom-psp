@@ -45,6 +45,10 @@ public:
     bool outOfMemory() const { return outOfMemory_; }
     // Its memory in bytes (its samples, mostly).
     std::size_t bytes() const { return bytes_; }
+    // Where its samples are (its largest block; 0 bytes: in place, not
+    // allocated), for the platform to check its coprocessor reaches them.
+    const void* samples() const { return samples_; }
+    std::size_t samplesBytes() const { return samplesBytes_; }
 
     // MusicSynth. (A song's start: program 0 everywhere, the drum kit on 9.)
     const char* name() const override { return "SOUNDFONT"; }
@@ -64,6 +68,8 @@ private:
     static constexpr int kChunk = 128;
     tsf* font_ = nullptr;
     std::size_t bytes_ = 0;
+    const void* samples_ = nullptr;
+    std::size_t samplesBytes_ = 0;
     bool outOfMemory_ = false;
     float gain_ = 0.0f;
     alignas(64) float mix_[kChunk * 2] = {};

@@ -44,11 +44,15 @@ ticcmd_t* I_BaseTiccmd()
 byte* I_ZoneBase(int* size)
 {
     std::size_t bytes = 0;
+    // (The largest free block before: less than the memory free when it is
+    // split, as by something left in the middle of it.)
+    const std::size_t largest = platform::system().largestHeapBlock();
     void* block = platform::system().allocateZone(bytes);
     if (!block)
         I_Error("I_ZoneBase: not enough memory for the zone");
     *size = static_cast<int>(bytes);
-    I_Printf("I_ZoneBase: %d KiB zone\n", *size / 1024);
+    I_Printf("I_ZoneBase: %d KiB zone (the largest free block was %u KiB)\n", *size / 1024,
+             static_cast<unsigned>(largest / 1024));
     return static_cast<byte*>(block);
 }
 

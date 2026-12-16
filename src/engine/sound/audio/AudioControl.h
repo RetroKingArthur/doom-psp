@@ -53,6 +53,8 @@ public:
     void musicPause(bool paused);
     void musicVolume(int volume); // 0..15
     void musicSynth(MusicPlayer::Synth synth);
+    // Whether the renderer plays a song (as of its last block).
+    bool musicPlaying() const { return shared_.musicPlaying != 0; }
     // A measurement (-audioab): the renderer renders silence, only taking
     // commands, so the game's frame rate shows what rendering costs it.
     void idle(bool idle);

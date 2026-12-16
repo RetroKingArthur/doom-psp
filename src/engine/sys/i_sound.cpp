@@ -402,6 +402,11 @@ void I_ApplyMusicSynth()
                       set.snd_reverb_bright);
 }
 
+bool I_MusicPlaying()
+{
+    return g_audioRunning && g_control->musicPlaying();
+}
+
 void I_SetAudioIdle(bool idle)
 {
     if (g_audioRunning)
@@ -432,6 +437,16 @@ int I_RegisterSong(void* data, int length)
     auto score = g_converter.convert(static_cast<const std::uint8_t*>(data),
                                      static_cast<std::size_t>(length));
     const int handle = score ? 1 : 0;
+    // (For the log: a song that will not play says why.)
+    const auto* bytes = static_cast<const std::uint8_t*>(data);
+    if (!score)
+        I_Printf("music: a song of %d bytes not read (it begins %02x %02x %02x %02x): none plays\n",
+                 length, length > 0 ? bytes[0] : 0, length > 1 ? bytes[1] : 0,
+                 length > 2 ? bytes[2] : 0, length > 3 ? bytes[3] : 0);
+    else
+        I_Printf("music: %u events (%d bytes)%s\n",
+                 static_cast<unsigned>(MusicPlayer::events(*score)), length,
+                 g_audioRunning ? "" : ", no audio");
     if (g_audioRunning)
         g_control->musicScore(std::move(score));
     return handle;
