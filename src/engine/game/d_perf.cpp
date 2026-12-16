@@ -3,6 +3,8 @@
 #include "core/per_game.h"
 
 #include "platform/Platform.h"
+#include "core/m_argv.h"
+#include "sys/i_sound.h"
 #include "sys/i_system.h"
 #include "sys/i_video.h"
 #include "game/m_settings.h"
@@ -162,6 +164,14 @@ void PERF_FrameDone()
                      static_cast<unsigned>((disk.bytes - g_diskLogged.bytes) / 1024),
                      static_cast<float>(disk.micros - g_diskLogged.micros) / 1000.0f);
         g_diskLogged = disk;
+        // -audioab: each window in turn with the audio rendering and idle
+        // (silent: the Media Engine takes commands only), named in the log;
+        // standing still, the two kinds of window compare the same frames.
+        static const bool abTest = M_CheckParm("-audioab") != 0;
+        static bool abIdle = false;
+        if (abTest)
+            I_Printf("perf audio a/b: the window before, audio %s\n",
+                     abIdle ? "IDLE (silent)" : "RENDERING");
         I_Printf("perf: %d fps, %d tics/s | game %.1f ms/tic | view %.1f, 2d %.1f, "
                  "show %.1f (gpu %.1f) ms/frame | audio %d%%%s\n",
                  r.framesPerSecond, r.ticsPerSecond, r.msPerTic,
@@ -169,6 +179,10 @@ void PERF_FrameDone()
                  r.msPerFrame[static_cast<int>(PerfSection::Draw2D)],
                  r.msPerFrame[static_cast<int>(PerfSection::Present)], r.gpuWaitMs, r.audioPercent,
                  r.audioOnCoprocessor ? " (on the Media Engine)" : "");
+        if (abTest) {
+            abIdle = !abIdle;
+            I_SetAudioIdle(abIdle);
+        }
         if (g_sightTics > 0)
             I_Printf("perf sight: %.1f checks a tic (%.1f traced, the rest settled by REJECT), "
                      "%.2f ms/tic\n",

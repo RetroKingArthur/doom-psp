@@ -30,6 +30,7 @@ enum class AudioOp : std::uint32_t
     MusicSynth,    // a: MusicPlayer::Synth
     MusicFont,     // ptr: a SoundFontSynth (or null), the one before given back
     Reverb,        // a: 0 off, 1 the music, 2 all; b, c, d: amount, room, brightness
+    Idle,          // a: 1 renders silence, only taking commands (-audioab: what rendering costs)
 };
 
 struct AudioCommand

@@ -80,6 +80,10 @@ void I_UnloadSounds();
 
 // Volume.
 void I_SetMusicVolume(int volume);
+// A measurement (-audioab): the audio renders silence (true), only taking
+// the game's commands, or plays again (false).
+void I_SetAudioIdle(bool idle);
+
 // What plays the music, from the settings (snd_music, snd_opl, snd_soundfont)
 // and the reverb (snd_reverb...), at
 // once: a SoundFont is read now (a second or so), the one before freed.

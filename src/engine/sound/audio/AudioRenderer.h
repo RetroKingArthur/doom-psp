@@ -35,6 +35,7 @@ private:
     AudioShared& shared_;
     platform::Audio& audio_;
     SoundMixer mixer_;
+    bool idle_ = false; // (AudioOp::Idle)
     MusicPlayer music_;
 };
 

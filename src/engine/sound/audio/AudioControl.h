@@ -53,6 +53,9 @@ public:
     void musicPause(bool paused);
     void musicVolume(int volume); // 0..15
     void musicSynth(MusicPlayer::Synth synth);
+    // A measurement (-audioab): the renderer renders silence, only taking
+    // commands, so the game's frame rate shows what rendering costs it.
+    void idle(bool idle);
     // The reverb (SoundMixer::setReverb).
     void reverb(int mode, int amount, int room, int brightness);
     void musicFont(std::unique_ptr<SoundFontSynth> font); // (null: none)

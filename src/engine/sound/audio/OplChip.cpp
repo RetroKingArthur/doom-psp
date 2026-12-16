@@ -35,11 +35,11 @@ public:
             if (opl3_) {
                 Chip__GenerateBlock3(&chip_, n, mix_);
                 for (std::size_t i = 0; i < n * 2; ++i)
-                    out[i] = clamp(mix_[i]);
+                    out[i] = clamp((mix_[i] * kGainOpl3) >> 8);
             } else { // (OPL2: one side, on both)
                 Chip__GenerateBlock2(&chip_, n, mix_);
                 for (std::size_t i = 0; i < n; ++i)
-                    out[i * 2] = out[i * 2 + 1] = clamp(mix_[i]);
+                    out[i * 2] = out[i * 2 + 1] = clamp((mix_[i] * kGainOpl2) >> 8);
             }
             out += n * 2;
             frames -= n;
@@ -48,6 +48,13 @@ public:
 
 private:
     static constexpr std::size_t kChunk = 256;
+    // Its level matched to a SoundFont's as heard (LUFS, over DOOM's
+    // songs): the chip's sound has less of the treble the ear hears best,
+    // so at the same signal level it sounded 3 dB quieter (OPL3), 4 dB
+    // (OPL2). In 1/256ths: +3 dB, +4 dB. (DOOM's loudest songs at full
+    // volume peak at 28,000 with it, under the clamp.)
+    static constexpr std::int32_t kGainOpl3 = 362;
+    static constexpr std::int32_t kGainOpl2 = 406;
     static std::int16_t clamp(std::int32_t v)
     {
         return static_cast<std::int16_t>(v > 32767 ? 32767 : v < -32768 ? -32768 : v);

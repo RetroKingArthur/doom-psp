@@ -164,6 +164,7 @@ const std::vector<Validation::Option>& Validation::options()
             {"-nosound", Value::None, 0, 0, kSound, "-nosound", "no sound or music"},
 
             // The others: not in doomargs.txt (the launcher passes most).
+            {"-audioab", Value::None}, // (a measurement: d_perf.cpp)
             {"-episode", Value::Number, 1, 9},
             {"-altdeath", Value::None},
             {"-avg", Value::None},

@@ -3,6 +3,8 @@
 
 #include "sound/audio/SoundFontSynth.h"
 
+#include <cstring>
+
 static_assert(engine::audio::AudioShared::kVoices == engine::audio::SoundMixer::kChannels,
               "a status slot a voice");
 
@@ -86,6 +88,9 @@ bool AudioRenderer::apply(const AudioCommand& c)
     case AudioOp::Reverb:
         mixer_.setReverb(c.a, c.b, c.c, c.d);
         break;
+    case AudioOp::Idle:
+        idle_ = c.a != 0;
+        break;
     case AudioOp::MusicFont: {
         if (shared_.garbage.full())
             return false;
@@ -116,7 +121,10 @@ void AudioRenderer::render(std::int16_t* out, std::size_t frames)
         commands.tail = commands.tail + 1;
     }
 
-    mixer_.render(out, frames);
+    if (idle_)
+        std::memset(out, 0, frames * 2 * sizeof(std::int16_t));
+    else
+        mixer_.render(out, frames);
 
     std::int32_t playing[AudioShared::kVoices];
     mixer_.handles(playing);

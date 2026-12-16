@@ -402,6 +402,12 @@ void I_ApplyMusicSynth()
                       set.snd_reverb_bright);
 }
 
+void I_SetAudioIdle(bool idle)
+{
+    if (g_audioRunning)
+        g_control->idle(idle);
+}
+
 void I_SetMusicVolume(int volume)
 {
     if (g_audioRunning)
