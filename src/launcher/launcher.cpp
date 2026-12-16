@@ -272,6 +272,9 @@ auto Launcher::run() -> const CatalogEntry&
         case Screen::Help:
             chosen = handleHelp(in);
             break;
+        case Screen::Gallery:
+            chosen = handleGallery(in);
+            break;
         case Screen::Cache:
             chosen = handleCache(in);
             break;
@@ -333,9 +336,10 @@ auto Launcher::run() -> const CatalogEntry&
         if (std::string news = platform::video().screenshotNews(); !news.empty()) {
             shotNote_ = news;
             shotUntil_ = nowMs() + 2500;
+            galleryNews();
             sound(news.compare(0, 10, "SCREENSHOT") == 0 ? "DSITEMUP" : "DSOOF");
         }
-        if (nowMs() < shotUntil_ && shown_) {
+        if (nowMs() < shotUntil_ && shown_ && !platform::video().screenshotWanted()) {
             for (int y = kFooterTop; y < kFooterTop + 11; ++y)
                 std::memset(screens[0] + y * SCREENWIDTH, 0, static_cast<std::size_t>(SCREENWIDTH));
             drawText(*shown_, kFooterEdge, kFooterTop + 2, shotNote_, shown_->gold);

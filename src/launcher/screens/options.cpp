@@ -20,6 +20,7 @@ auto Launcher::handleOptions(const Input& in) -> const CatalogEntry*
                   : option_ == 3 ? Screen::Customize
                   : option_ == 4 ? Screen::GetMods
                   : option_ == 5 ? Screen::Cache
+                  : option_ == 6 ? Screen::Gallery
                                  : Screen::Help;
         if (screen_ == Screen::GetMods)
             openGetMods();
@@ -28,6 +29,8 @@ auto Launcher::handleOptions(const Input& in) -> const CatalogEntry*
             botRow_ = 0;
             deleteArmed_ = -1;
         }
+        if (screen_ == Screen::Gallery)
+            openGallery();
         if (screen_ == Screen::Cache) {
             cacheRow_ = 0;
             cacheBytes_ = DC_TotalBytes();

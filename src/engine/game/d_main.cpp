@@ -251,6 +251,10 @@ static void D_DrawCrosshair();
 
 static void D_Display()
 {
+    // A screenshot about to be taken: Doom's message not in it (the last
+    // one's "saved" with it).
+    if (platform::video().screenshotWanted())
+        HU_DropMessage();
     static boolean viewactivestate = false;
     static boolean menuactivestate = false;
     static boolean inhelpscreensstate = false;

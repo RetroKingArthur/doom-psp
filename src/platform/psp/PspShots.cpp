@@ -44,6 +44,10 @@ enum class Stage
     Saving,
 };
 volatile Stage g_stage = Stage::Idle;
+// Frames shown before it is taken: one (those drawn since it was asked for
+// leave out what should not be in it); another one asked for meanwhile.
+int g_wait = 0;
+volatile bool g_again = false;
 std::uint32_t* g_pixels = nullptr;
 SceUID g_thread = -1, g_go = -1;
 // What came of it: the program's (request), the thread's (saved, written
@@ -58,12 +62,16 @@ void say(const std::string& what)
     g_news = what;
 }
 
+} // namespace
+
 std::string folder()
 {
     // (The PSP Go's own memory too: where the game runs from.)
     const std::string& save = platform::fileSystem().saveDirectory();
     return save.substr(0, save.find('/') + 1) + "PICTURE/DOOM/";
 }
+
+namespace {
 
 void put32(std::vector<unsigned char>& to, std::uint32_t v)
 {
@@ -161,6 +169,13 @@ int saver(SceSize /*args*/, void* /*argp*/)
                       ok ? "saved" : "NOT saved",
                       static_cast<unsigned>((sceKernelGetSystemTimeWide() - began) / 1000));
         platform::system().log(line);
+        if (g_again) {
+            // (Pressed again while it was saved: the next, in the same memory.)
+            g_again = false;
+            g_wait = 1;
+            g_stage = Stage::Wanted;
+            continue;
+        }
         std::free(g_pixels);
         g_pixels = nullptr;
         std::snprintf(g_savedNews, sizeof(g_savedNews), "%s%s",
@@ -214,10 +229,12 @@ bool tapped()
 
 bool request()
 {
-    if (g_stage != Stage::Idle) {
-        say("A SCREENSHOT IS STILL BEING SAVED");
-        return false;
+    if (g_stage == Stage::Saving) {
+        g_again = true; // (taken as soon as the last is saved)
+        return true;
     }
+    if (g_stage == Stage::Wanted)
+        return true;
     if (g_thread < 0) {
         // (Below the game's thread, 0x20: it saves while the game waits.)
         g_go = sceKernelCreateSema("doom_shot", 0, 0, 1, nullptr);
@@ -235,13 +252,25 @@ bool request()
         say("NO MEMORY FOR A SCREENSHOT NOW");
         return false;
     }
+    g_wait = 1;
     g_stage = Stage::Wanted;
     return true;
 }
 
+bool wanted()
+{
+    return g_stage == Stage::Wanted || g_again;
+}
+
 std::uint32_t* target()
 {
-    return g_stage == Stage::Wanted ? g_pixels : nullptr;
+    if (g_stage != Stage::Wanted)
+        return nullptr;
+    if (g_wait > 0) {
+        --g_wait;
+        return nullptr;
+    }
+    return g_pixels;
 }
 
 void captured()

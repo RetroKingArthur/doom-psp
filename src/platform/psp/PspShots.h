@@ -28,6 +28,10 @@ bool tapped();
 // One asked for: the next frame shown is taken. false: one is still being
 // saved, or there is no room for it (said by news()).
 bool request();
+// One wanted, not taken yet (the frames drawn now are the ones it is of).
+bool wanted();
+// Where they go: PICTURE/DOOM/ on the device the game runs from.
+std::string folder();
 // For the frame being made: the memory the GE copies the display into
 // (480 x 272, 32 bits a pixel, `kStride` pixels a row), if one is wanted.
 std::uint32_t* target();

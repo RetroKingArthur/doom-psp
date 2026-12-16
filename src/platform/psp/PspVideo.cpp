@@ -211,7 +211,12 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
     // Over a 3D scene (recorded by PspRenderer3D, which also clears the
     // screen) the frame is drawn with the transparent index letting the
     // scene through.
-    const bool overlay = gu.scenePending() && overlayKey_ >= 0;
+    // (A picture behind it: drawn first, its key as a scene's.)
+    const Behind behind = behind_;
+    behind_ = {};
+    if (behind.pixels)
+        overlayKey_ = behind.key;
+    const bool overlay = (gu.scenePending() || behind.pixels) && overlayKey_ >= 0;
     // A shade in the frame: blended (only then: the GE's blending reads the
     // screen back).
     const bool shade = overlay && overlayShade_ >= 0 && overlayShade_ != overlayKey_;
@@ -236,6 +241,32 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
                        vramAddress(gu.shownBuffer()), 0, 0, shots::kStride, shot);
     overlayKey_ = -1;
     overlayShade_ = -1;
+    if (behind.pixels) {
+        sceKernelDcacheWritebackRange(behind.pixels,
+                                      static_cast<unsigned>(behind.stride * behind.height * 4));
+        sceGuEnable(GU_TEXTURE_2D);
+        sceGuTexMode(GU_PSM_8888, 0, 0, GU_FALSE);
+        sceGuTexImage(0, 512, 512, behind.stride, behind.pixels);
+        sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+        sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+        sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+        sceGuTexFlush();
+        const int slices = (behind.width + kSliceWidth - 1) / kSliceWidth;
+        auto* verts = static_cast<SpriteVertex*>(sceGuGetMemory(slices * 2 * sizeof(SpriteVertex)));
+        for (int i = 0; i < slices; ++i) {
+            const int u0 = i * kSliceWidth, u1 = std::min(u0 + kSliceWidth, behind.width);
+            verts[i * 2] = {static_cast<std::uint16_t>(u0), 0,
+                            static_cast<std::int16_t>(u0 * GuContext::kScreenWidth / behind.width),
+                            0, 0};
+            verts[i * 2 + 1] = {
+                static_cast<std::uint16_t>(u1), static_cast<std::uint16_t>(behind.height),
+                static_cast<std::int16_t>(u1 * GuContext::kScreenWidth / behind.width),
+                static_cast<std::int16_t>(GuContext::kScreenHeight), 0};
+        }
+        sceKernelDcacheWritebackRange(verts,
+                                      static_cast<unsigned>(slices * 2 * sizeof(SpriteVertex)));
+        sceGuDrawArray(GU_SPRITES, kVertexFormat, slices * 2, nullptr, verts);
+    }
 
     sceGuClutMode(GU_PSM_8888, 0, 0xff, 0);
     sceGuClutLoad(256 / 8, clut); // loads in blocks of 8 entries
@@ -312,6 +343,25 @@ std::string PspVideo::screenshotNews()
 bool PspVideo::screenshotButton() const
 {
     return shots::watched();
+}
+
+bool PspVideo::screenshotWanted() const
+{
+    return shots::wanted();
+}
+
+std::string PspVideo::screenshotFolder() const
+{
+    return shots::folder();
+}
+
+bool PspVideo::drawBehind(const std::uint32_t* pixels, int width, int height, int stride, int key)
+{
+    if (!pixels || width <= 0 || height <= 0 || width > 512 || height > 512 || stride < width ||
+        key < 0 || key > 255)
+        return false;
+    behind_ = {pixels, width, height, stride, key};
+    return true;
 }
 
 void PspVideo::captureDisplay()

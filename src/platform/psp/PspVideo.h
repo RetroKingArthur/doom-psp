@@ -33,6 +33,10 @@ public:
     bool takeScreenshot() override;
     std::string screenshotNews() override;
     bool screenshotButton() const override;
+    bool screenshotWanted() const override;
+    std::string screenshotFolder() const override;
+    bool drawBehind(const std::uint32_t* pixels, int width, int height, int stride,
+                    int key) override;
     PresentStats lastPresentStats() const override { return presentStats_; }
 
     // Where the indexed frame lands on the 480x272 screen.
@@ -57,6 +61,13 @@ public:
 
 private:
     void computeLayout();
+    // drawBehind's, for the next frame.
+    struct Behind
+    {
+        const std::uint32_t* pixels = nullptr;
+        int width = 0, height = 0, stride = 0, key = -1;
+    };
+    Behind behind_;
     // present's, with the kept frame's columns over it (drops: none).
     void presentFrame(const std::uint8_t* pixels, const int* drops, int columns, int height);
     // keepShownFrame's columns, each moved down (into the list being made).

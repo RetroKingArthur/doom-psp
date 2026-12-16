@@ -80,6 +80,7 @@ class Launcher
         Help,        // OPTIONS: HELP (its topics, or one of them)
         GetMods,     // OPTIONS: GET MODS (from the idgames archive)
         Cache,       // OPTIONS: CACHE (its size, its limit, every game's)
+        Gallery,     // OPTIONS: GALLERY (the screenshots)
     };
     // GAME DETAILS' rows choosing how PLAY starts the game.
     enum StartRow
@@ -613,6 +614,16 @@ private:
                       bool blink);
     FontHue keyboardHue_;  // (its colours)
     std::string shotNote_; // a screenshot saved, said until shotUntil_
+    // --- OPTIONS: GALLERY (screens/gallery) ----------------------------------
+    struct Gallery;
+    std::shared_ptr<Gallery> gallery_; // (while it is open)
+    void openGallery();
+    void closeGallery();
+    static int galleryColumns();
+    void makeThumb(const Look& look);
+    void drawGallery(const Look& look);
+    static int galleryKey(const Look& look);
+    void galleryNews();
     std::uint64_t shotUntil_ = 0;
     // The pad's buttons down, the stick as the d-pad.
     static std::uint32_t padButtons();
@@ -904,8 +915,8 @@ private:
     std::string status_;        // what SEARCH is doing (drawn while it waits)
     std::map<std::string, std::uint32_t> fingerprints_; // the entries', by key
     // KEY BINDINGS, SETTINGS, MULTIPLAYER, CUSTOMIZATION, GET MODS, CACHE,
-    // HELP
-    static constexpr int kOptionCount = 7;
+    // GALLERY, HELP
+    static constexpr int kOptionCount = 8;
     // HELP's topics: QUICK CHAT, CONTROLS; helpOpen_: one shown; fromHelp_:
     // its Cross went to where it is set up (back comes to HELP again).
     static constexpr int kHelpQuickChat = 0, kHelpControls = 1, kHelpShots = 2, kHelpTopics = 3;
@@ -1011,6 +1022,7 @@ private:
     const CatalogEntry* handleCache(const Input& in);
     const CatalogEntry* handleGetMods(const Input& in);
     void handleLines(const Input& in);
+    const CatalogEntry* handleGallery(const Input& in);
     void handleModFilter(const Input& in);
     const CatalogEntry* handleMyMods(const Input& in);
     // ADD MODS' buttons, and the server's turn; false: not its own (another

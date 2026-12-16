@@ -64,7 +64,7 @@ auto Launcher::drawHelp(const Look& look) -> void
             {"IN A GAME OR IN THE LAUNCHER", look.grey},
             {"", nullptr},
             {"IN THE PSP'S PHOTO: FOLDER DOOM", look.white},
-            {"(PICTURE/DOOM, AS PNG FILES)", look.grey},
+            {"(PICTURE/DOOM): OPTIONS, GALLERY", look.grey},
             {"", nullptr},
             {"WITH HEADPHONES, A PRESS ALSO", look.grey},
             {"CHANGES THE SOUND MODE", look.grey},

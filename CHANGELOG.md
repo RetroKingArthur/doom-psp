@@ -212,3 +212,5 @@ Each section is a pull request; its lines are its commits.
 
 - A short press of the sound button (♪) takes a screenshot, in a game or in the launcher; held, the sound mutes as always. The game does not stop for it: the GE copies the display as a frame is shown, a thread below the game's saves it as a PNG in the PSP's Photo (PICTURE/DOOM)
 - HELP: SCREENSHOTS says so, and whether this PSP has the button for it
+- OPTIONS: GALLERY: the screenshots on a grid, the newest first; Cross shows one on the whole screen in its own colours, left and right the next, Square twice deletes it
+- What says a screenshot was saved is not in the next one, and one pressed for while the last is saved is taken after it

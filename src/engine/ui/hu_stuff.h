@@ -72,6 +72,8 @@ bool HU_ChatOn();
 
 // Shows the player's next message even when messages are off (the menu's
 // "Messages OFF").
+// The message shown, gone at once (a screenshot is about to be taken).
+void HU_DropMessage();
 void HU_ShowNextMessage();
 
 // Frame rate and frame-time breakdown (top right).
