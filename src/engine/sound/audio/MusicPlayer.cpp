@@ -497,6 +497,14 @@ void MusicPlayer::setSynth(Synth synth)
     impl_->applySynth();
 }
 
+void MusicPlayer::setOplFast(bool fast)
+{
+    if (impl_->opl.fastChip() == fast)
+        return;
+    impl_->opl.useFastChip(fast);
+    impl_->applySynth(); // (on the OPL: its chip reset, the song caught up)
+}
+
 MusicPlayer::Synth MusicPlayer::synth() const
 {
     return impl_->synth;
@@ -623,11 +631,12 @@ void MusicPlayer::render(std::int16_t* out, std::size_t frames)
             m.advanceSilently(static_cast<int>(frames));
         return;
     }
-    m.generate(out, static_cast<int>(frames));
-    // What played it, for the log (a slow block: on what, how many notes).
+    // What plays it, for the log, before it does (a block caught late in
+    // the middle of it says so too).
     const Synth playing = m.active == &m.opl ? (m.synth == Synth::Opl3 ? Synth::Opl3 : Synth::Opl2)
                                              : Synth::SoundFont;
     platform::traceAudio(platform::kTraceSynth, 1 + static_cast<std::uint32_t>(playing));
+    m.generate(out, static_cast<int>(frames));
     platform::traceAudio(platform::kTraceVoices,
                          static_cast<std::uint32_t>(m.active->activeVoices()));
     // Two seconds after a song has ended its last notes have died away:

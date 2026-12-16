@@ -19,7 +19,9 @@
 
 #include "sound/audio/MusicSynth.h"
 
-#include "opl3.h"
+#include "sound/audio/OplChip.h"
+
+#include <memory>
 
 #include <cstddef>
 #include <cstdint>
@@ -30,6 +32,11 @@ class OplSynth final : public MusicSynth
 {
 public:
     static constexpr int kChannels = 16;
+
+    // Which emulator plays: DOSBox's DBOPL (fast) or Nuked OPL3 (exact, the
+    // default). Takes effect at the next reset().
+    void useFastChip(bool fast) { chip_ = fast ? fast_.get() : exact_.get(); }
+    bool fastChip() const { return chip_ == fast_.get(); }
 
     // The chip reset, its registers set as Doom does at start-up, every voice
     // free. OPL3: 18 voices and stereo; else OPL2's 9.
@@ -105,7 +112,7 @@ private:
 
     void write(int reg, int value)
     {
-        OPL3_WriteReg(&chip_, static_cast<std::uint16_t>(reg), static_cast<std::uint8_t>(value));
+        chip_->write(static_cast<std::uint16_t>(reg), static_cast<std::uint8_t>(value));
     }
     void initRegisters();
     Channel& channelFor(int midiChannel);
@@ -126,7 +133,10 @@ private:
     void channelPan(int channel, int pan);
     void allNotesOff(int channel);
 
-    opl3_chip chip_{};
+    // The emulators (made here, on the main CPU) and the one playing.
+    std::unique_ptr<OplChip> exact_ = makeNukedChip();
+    std::unique_ptr<OplChip> fast_ = makeDbOplChip();
+    OplChip* chip_ = exact_.get();
     Instrument instruments_[kInstruments + kPercussion]{};
     bool haveBank_ = false;
     bool opl3_ = false;

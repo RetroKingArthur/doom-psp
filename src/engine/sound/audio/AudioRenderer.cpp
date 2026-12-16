@@ -83,6 +83,9 @@ bool AudioRenderer::apply(const AudioCommand& c)
     case AudioOp::MusicSynth:
         music_.setSynth(static_cast<MusicPlayer::Synth>(c.a));
         break;
+    case AudioOp::MusicOplFast:
+        music_.setOplFast(c.a != 0);
+        break;
     case AudioOp::MusicFont: {
         if (shared_.garbage.full())
             return false;

@@ -53,6 +53,7 @@ public:
     void musicPause(bool paused);
     void musicVolume(int volume); // 0..15
     void musicSynth(MusicPlayer::Synth synth);
+    void musicOplFast(bool fast);
     void musicFont(std::unique_ptr<SoundFontSynth> font); // (null: none)
 
     // Until the renderer has applied everything sent (before the game frees

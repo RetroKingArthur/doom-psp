@@ -954,6 +954,7 @@ private:
         kSettingFrameRate,
         kSettingSynth,
         kSettingSoundFont,
+        kSettingOplFast,
         kSettingMusicVolume,
         kSettingEffectsVolume,
         kSettingMusicOn,

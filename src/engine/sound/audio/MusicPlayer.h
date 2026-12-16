@@ -46,6 +46,8 @@ public:
         SoundFont
     };
     void setSynth(Synth synth);
+    // The OPL chip's emulator: DOSBox's (fast) or Nuked OPL3 (exact).
+    void setOplFast(bool fast);
     Synth synth() const;
     // The SoundFont (loaded beforehand, without the lock: SoundFontSynth::
     // load). The player keeps it; the old one is given back to be freed

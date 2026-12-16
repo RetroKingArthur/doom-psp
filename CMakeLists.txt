@@ -61,8 +61,15 @@ add_library(nuked_opl3 STATIC ${CMAKE_SOURCE_DIR}/third_party/nuked-opl3/opl3.c)
 target_compile_options(nuked_opl3 PRIVATE -w)
 target_include_directories(nuked_opl3 SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party/nuked-opl3)
 target_link_libraries(doom_engine PUBLIC nuked_opl3)
+# The fast choice (third_party/dbopl, GPL-2.0+: DOSBox's emulator).
+add_library(dbopl STATIC ${CMAKE_SOURCE_DIR}/third_party/dbopl/dbopl.c)
+target_compile_options(dbopl PRIVATE -w)
+target_include_directories(dbopl SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party/dbopl)
+target_link_libraries(doom_engine PUBLIC dbopl)
 # TinySoundFont (third_party/tinysoundfont, MIT, header only): the SoundFont music.
 target_include_directories(doom_engine SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/tinysoundfont)
+# DMXOPL3 (third_party/dmxopl, MIT): an OPL instrument bank, built in (a header).
+target_include_directories(doom_engine SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/dmxopl)
 # zlib: PNG pictures (core/m_png: players' icons). The PSP toolchain's
 # libz, else the system's.
 if(PLATFORM_PSP)

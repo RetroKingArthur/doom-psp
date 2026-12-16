@@ -26,8 +26,12 @@ struct Settings
     // What plays the music: 0 the OPL chip as OPL2 (Doom on a Sound Blaster:
     // 9 voices, mono), 1 as OPL3 (DMX's own: 18 voices, left and right),
     // 2 a SoundFont (recorded instruments): snd_soundfont, a file in
-    // WADS/SOUNDFONTS/ (without it, OPL2).
+    // WADS/SOUNDFONTS/ (without it, OPL2), 3 the OPL3 with DMXOPL3's
+    // instruments in place of the game's (a mod's own are kept).
     int snd_synth = 0;
+    // The OPL chip's emulator: 0 Nuked OPL3 (exact), 1 DOSBox's (several
+    // times quicker).
+    int snd_oplfast = 0;
     const char* snd_soundfont = "";
 
     // Display

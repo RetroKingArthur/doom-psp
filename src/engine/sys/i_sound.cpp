@@ -6,6 +6,7 @@
 #include "sys/i_sound.h"
 #include "core/per_game.h"
 
+#include "dmxopl3.h"
 #include "sound/audio/AudioControl.h"
 #include "sound/audio/AudioRenderer.h"
 #include "sound/audio/MusicPlayer.h"
@@ -56,6 +57,20 @@ AudioControl* g_control = nullptr;
 // output rate only).
 MusicPlayer g_converter;
 bool g_audioRunning = false;
+
+// SETTINGS' MUSIC PLAYED ON (snd_synth): DMXOPL3, the OPL3 with its
+// instruments.
+constexpr int kSynthDmxopl3 = 3;
+
+// The instrument bank for the OPL: the one given, or DMXOPL3's if chosen
+// and that one is the game's own (a mod's is kept: its music was made for it).
+void sendBank(const std::uint8_t* own, std::size_t length, bool fromMod)
+{
+    if (M_Settings().snd_synth == kSynthDmxopl3 && !fromMod)
+        g_control->musicBank(kDmxopl3Genmidi, sizeof(kDmxopl3Genmidi));
+    else
+        g_control->musicBank(own, length);
+}
 
 // Decoded sound lumps, loaded on first use and kept for the session
 // (the whole set is ~1.5 MB for Doom II).
@@ -225,7 +240,8 @@ static void I_InitMusic()
     if (!g_audioRunning)
         return;
     const auto* bank = W_CacheLumpNumAs<const std::uint8_t>(lump, PU_STATIC);
-    g_control->musicBank(bank, static_cast<std::size_t>(W_LumpLength(lump)));
+    // (Not the IWAD's, the first file: a mod's.)
+    sendBank(bank, static_cast<std::size_t>(W_LumpLength(lump)), lumpinfo[lump].source != 0);
 }
 
 void I_ShutdownMusic()
@@ -305,7 +321,10 @@ void I_ApplyMusicSynth()
         g_soundFontName = font ? name : "";
         g_control->musicFont(std::move(font));
     }
-    g_control->musicSynth(choice == 1 ? Synth::Opl3 : choice == 2 ? Synth::SoundFont : Synth::Opl2);
+    g_control->musicOplFast(M_Settings().snd_oplfast != 0);
+    g_control->musicSynth(choice == 1 || choice == kSynthDmxopl3 ? Synth::Opl3
+                          : choice == 2                          ? Synth::SoundFont
+                                                                 : Synth::Opl2);
 }
 
 void I_SetMusicVolume(int volume)
@@ -383,7 +402,7 @@ void I_PlayLauncherSong(const std::uint8_t* genmidi, std::size_t genmidiLength,
     // Converted here (see I_RegisterSong).
     auto score = g_converter.convert(song, songLength);
     const bool any = score != nullptr;
-    g_control->musicBank(genmidi, genmidiLength);
+    sendBank(genmidi, genmidiLength, false); // (the launcher's songs: the games' own)
     g_control->musicVolume(std::clamp(M_Settings().snd_MusicVolume, 0, 15));
     g_control->musicScore(std::move(score));
     if (any)

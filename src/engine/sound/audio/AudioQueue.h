@@ -29,6 +29,7 @@ enum class AudioOp : std::uint32_t
     MusicVolume,   // a: 0..15
     MusicSynth,    // a: MusicPlayer::Synth
     MusicFont,     // ptr: a SoundFontSynth (or null), the one before given back
+    MusicOplFast,  // a: the OPL chip's emulator, DOSBox's (1) or Nuked OPL3 (0)
 };
 
 struct AudioCommand

@@ -257,15 +257,16 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
         drawTabBar(look, {"GRAPHICS", "SOUND", "LAUNCHER", "DEBUG"}, settingsTab_);
         static const char* const kScreens[] = {"FULL", "4:3", "WIDE"};
-        static const char* const kSynths[] = {"OPL2", "OPL3", "SOUNDFONT"};
+        static const char* const kSynths[] = {"OPL2", "OPL3", "SOUNDFONT", "DMXOPL3"};
         const std::string font = M_Settings().snd_soundfont;
         const std::string rows[kSettingRows][2] = {
             {"SCREEN", kScreens[std::clamp(M_Settings().video_keep_aspect, 0, 2)]},
             {"SMOOTHING", M_Settings().video_smooth ? "ON" : "OFF"},
             {"CROSSHAIR", M_CrosshairName(M_Settings().video_crosshair)},
             {"FRAME RATE", M_Settings().video_interpolate ? "60 FPS" : "35 FPS"},
-            {"MUSIC PLAYED ON", kSynths[std::clamp(M_Settings().snd_synth, 0, 2)]},
+            {"MUSIC PLAYED ON", kSynths[std::clamp(M_Settings().snd_synth, 0, 3)]},
             {"SOUNDFONT", font.empty() ? "NONE" : soundFontName(font)},
+            {"OPL EMULATOR", M_Settings().snd_oplfast ? "FAST" : "EXACT"},
             {"MUSIC VOLUME", std::to_string(M_Settings().snd_MusicVolume)},
             {"EFFECTS VOLUME", std::to_string(M_Settings().snd_SfxVolume)},
             {"MUSIC", M_Settings().launcher_music ? "ON" : "OFF"},
@@ -295,8 +296,9 @@ auto Launcher::drawSettings(const Look& look) -> void
             "SOFTER PIXELS AS THE PICTURE IS SCALED UP",
             "A MARK WHERE YOU AIM: OFF, OR ITS COLOUR",
             "60 DRAWS WHAT MOVES BETWEEN DOOM'S 35 TICS",
-            "THE OPL CHIP AS ON DOS, OR A SOUNDFONT",
+            "OPL AS ON DOS, DMXOPL3, OR A SOUNDFONT",
             "A .SF2 FILE IN WADS/SOUNDFONTS",
+            "EXACT TO THE CHIP, OR FAST: 5 TIMES QUICKER",
             "THE MUSIC'S VOLUME, IN THE GAMES TOO",
             "THE SOUNDS' VOLUME, IN THE GAMES TOO",
             "MUSIC IN THE LAUNCHER: ON OR OFF",
@@ -408,7 +410,8 @@ auto Launcher::settingsRows(int tab) -> const std::vector<int>&
 {
     static const std::vector<int> kTabs[] = {
         {kSettingScreen, kSettingSmooth, kSettingCrosshair, kSettingFrameRate},
-        {kSettingSynth, kSettingSoundFont, kSettingMusicVolume, kSettingEffectsVolume},
+        {kSettingSynth, kSettingSoundFont, kSettingOplFast, kSettingMusicVolume,
+         kSettingEffectsVolume},
         {kSettingMusicOn, kSettingMusic, kSettingSong, kSettingSounds, kSettingFont},
         {kSettingDebug, kSettingLogging},
     };
@@ -431,15 +434,22 @@ auto Launcher::soundFontName(const std::string& file) -> std::string
 // launcher's song goes on, on it).
 auto Launcher::changeSynth(int turn) -> void
 {
+    // In the order shown: OPL2, OPL3, DMXOPL3, SOUNDFONT (snd_synth 0, 1, 3, 2).
+    static const int kOrder[] = {0, 1, 3, 2};
     const std::vector<std::string> fonts = I_SoundFonts();
-    int synth = (M_Settings().snd_synth + (turn > 0 ? 1 : 2)) % 3;
-    if (synth == 2 && fonts.empty()) // (no SoundFont to play on)
-        synth = (synth + (turn > 0 ? 1 : 2)) % 3;
+    int at = 0;
+    while (at < 3 && kOrder[at] != M_Settings().snd_synth)
+        ++at;
+    at = (at + (turn > 0 ? 1 : 3)) % 4;
+    if (kOrder[at] == 2 && fonts.empty()) // (no SoundFont to play on)
+        at = (at + (turn > 0 ? 1 : 3)) % 4;
+    const int synth = kOrder[at];
     M_EditSettings().snd_synth = synth;
     if (synth == 2 && std::find(fonts.begin(), fonts.end(),
                                 std::string(M_Settings().snd_soundfont)) == fonts.end())
         setText(M_EditSettings().snd_soundfont, fonts.front());
     I_ApplyMusicSynth();
+    playMusic(); // (its song again, with the instruments chosen: DMXOPL3's or the game's)
 }
 
 auto Launcher::changeSoundFont(int turn) -> void
@@ -497,7 +507,10 @@ auto Launcher::handleSettings(const Input& in) -> const CatalogEntry*
             changeSynth(turn);
         else if (row == kSettingSoundFont)
             changeSoundFont(turn);
-        else if (row == kSettingMusicVolume) {
+        else if (row == kSettingOplFast) {
+            M_EditSettings().snd_oplfast = !M_Settings().snd_oplfast;
+            I_ApplyMusicSynth();
+        } else if (row == kSettingMusicVolume) {
             M_EditSettings().snd_MusicVolume =
                 std::clamp(M_Settings().snd_MusicVolume + turn, 0, 15);
             I_SetMusicVolume(M_Settings().snd_MusicVolume);

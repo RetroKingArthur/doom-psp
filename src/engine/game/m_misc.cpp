@@ -173,6 +173,7 @@ const IntSetting intSettings[] = {
     {"detaillevel", &M_EditSettings().detailLevel, 0},
     {"snd_channels", &M_EditSettings().numChannels, 8},
     {"snd_synth", &M_EditSettings().snd_synth, 0},
+    {"snd_oplfast", &M_EditSettings().snd_oplfast, 0},
     {"usegamma", &M_EditSettings().usegamma, 0},
 
     // PSP display

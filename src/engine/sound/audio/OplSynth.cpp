@@ -102,7 +102,7 @@ constexpr std::size_t kInstrumentBytes = 36;
 
 void OplSynth::reset(bool opl3, int sampleRate)
 {
-    OPL3_Reset(&chip_, static_cast<std::uint32_t>(sampleRate));
+    chip_->reset(static_cast<std::uint32_t>(sampleRate));
     opl3_ = opl3;
     voiceCount_ = opl3 ? kChipVoices * 2 : kChipVoices;
     initRegisters();
@@ -502,8 +502,7 @@ void OplSynth::controller(int midiChannel, int number, int value)
 
 void OplSynth::render(std::int16_t* out, std::size_t frames)
 {
-    for (std::size_t i = 0; i < frames; ++i, out += 2)
-        OPL3_GenerateResampled(&chip_, out);
+    chip_->generate(out, frames);
 }
 
 } // namespace engine::audio
