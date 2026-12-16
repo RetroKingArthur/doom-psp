@@ -25,7 +25,11 @@ inline std::int16_t clamp16(int v)
 
 SoundMixer::SoundMixer()
 {
-    narrowChain_.add(lowpass_);
+    bands_[0].maxRate = 12000;
+    bands_[0].chain.add(lowpass11k_);
+    bands_[1].maxRate = 24000;
+    bands_[1].chain.add(lowpass22k_);
+    bands_[2].maxRate = 0xffffffffu; // (no stage: 44 kHz sounds have their highs)
     masterChain_.add(limiter_);
 }
 
@@ -129,24 +133,25 @@ void SoundMixer::update(int handle, int volume, int separation)
 void SoundMixer::setOutputRate(int rate)
 {
     outputRate_ = rate;
-    narrowChain_.setRate(rate);
+    for (Band& band : bands_)
+        band.chain.setRate(rate);
     masterChain_.setRate(rate);
 }
 
-bool SoundMixer::mixVoices(int frames)
+void SoundMixer::mixVoices(int frames)
 {
-    // Up to this rate a sound is low-passed (Doom's are 11025 Hz; a mod's of
-    // 22 or 44 kHz have their own highs, and are left as they are).
-    constexpr std::uint32_t kNarrowRate = 12000;
-    std::fill(narrow_.begin(), narrow_.end(), 0);
-    std::fill(wide_.begin(), wide_.end(), 0);
-    bool anyNarrow = false;
+    for (Band& band : bands_) {
+        std::fill(band.bus.begin(), band.bus.end(), 0);
+        band.input = false;
+    }
     for (auto& v : voices_) {
         if (!v.data)
             continue;
-        const bool narrow = v.rate <= kNarrowRate;
-        anyNarrow = anyNarrow || narrow;
-        std::int32_t* o = narrow ? narrow_.data() : wide_.data();
+        Band* band = &bands_[0];
+        while (v.rate > band->maxRate)
+            ++band;
+        band->input = true;
+        std::int32_t* o = band->bus.data();
         // A full-volume sound peaks at half the 16-bit range (128 * 127):
         // the room left is for the others and the music; the limiter takes
         // care of the rest.
@@ -171,7 +176,6 @@ bool SoundMixer::mixVoices(int frames)
             }
         }
     }
-    return anyNarrow;
 }
 
 void SoundMixer::render(std::int16_t* out, std::size_t frames)
@@ -189,12 +193,17 @@ void SoundMixer::render(std::int16_t* out, std::size_t frames)
     platform::traceAudio(platform::kTraceSounds, static_cast<std::uint32_t>(playing_));
     for (std::size_t done = 0; done < frames; done += kChunkFrames) {
         const int n = static_cast<int>(std::min<std::size_t>(kChunkFrames, frames - done));
-        narrowChain_.process(narrow_.data(), n, mixVoices(n));
+        mixVoices(n);
+        for (Band& band : bands_)
+            band.chain.process(band.bus.data(), n, band.input);
         // Everything together (the music in out), through the master chain.
         std::int16_t* o = out + done * 2;
-        std::int32_t* bus = wide_.data();
-        for (int i = 0; i < n * 2; ++i)
-            bus[i] += narrow_[static_cast<std::size_t>(i)] + o[i];
+        std::int32_t* bus = bands_[kBands - 1].bus.data();
+        for (int i = 0; i < n * 2; ++i) {
+            for (int b = 0; b + 1 < kBands; ++b)
+                bus[i] += bands_[static_cast<std::size_t>(b)].bus[static_cast<std::size_t>(i)];
+            bus[i] += o[i];
+        }
         masterChain_.process(bus, n, true);
         for (int i = 0; i < n * 2; ++i)
             o[i] = clamp16(static_cast<int>(bus[i]));

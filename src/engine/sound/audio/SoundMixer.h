@@ -8,11 +8,14 @@
 // at its own pitch.
 // An optional secondary source (music) is mixed on top.
 //
-// The sum is kept in 32 bits and goes through two chains of AudioEffect
-// stages: the sounds of 11 kHz or less through narrowChain_ (Lowpass: their
-// images above their band, a fizz), then everything, music included,
-// through masterChain_ (Limiter: several loud sounds and the music turned
-// down smoothly instead of clipping). A stage is added in the constructor.
+// The sum is kept in 32 bits. Each sound goes to the band of its rate, and
+// each band through its own chain of AudioEffect stages: a sound played
+// faster than it was made leaves images of itself above its own band, heard
+// as a fizz (a sound card's output filter took them away), so 11 kHz sounds
+// (Doom's) are low-passed at 5 kHz, 22 kHz ones at 10 kHz, the others left
+// as they are. Then everything, music included, goes through masterChain_
+// (Limiter: several loud sounds and the music turned down smoothly instead
+// of clipping). A band or a stage is added in the constructor.
 //
 // Thread model: render() runs on the audio thread; every other member is
 // called from the game thread. Callers serialise them with platform::AudioLock.
@@ -96,22 +99,31 @@ private:
     };
 
     void setParams(Voice& v, int volume, int separation) const;
-    // The voices' next `frames` into narrow_ (to be low-passed) and wide_;
-    // whether a voice played into narrow_.
-    bool mixVoices(int frames);
+    // A band of sound rates: those up to maxRate (the first band that takes
+    // them), mixed into bus and sent through chain.
+    struct Band
+    {
+        std::uint32_t maxRate = 0;
+        Chain chain;
+        std::array<std::int32_t, kChunkFrames * 2> bus{};
+        bool input = false; // a sound played into it this chunk
+    };
+    static constexpr int kBands = 3;
+
+    // The voices' next `frames`, each into its band's bus.
+    void mixVoices(int frames);
     Voice* find(int handle);
     const Voice* find(int handle) const;
 
     std::array<Voice, kChannels> voices_{};
     platform::AudioSource* music_ = nullptr;
 
-    Lowpass lowpass_{5000.0f}; // (an 11 kHz sound has nothing of its own above 5.5 kHz)
+    Lowpass lowpass11k_{5000.0f};  // an 11 kHz sound has nothing of its own above 5.5 kHz
+    Lowpass lowpass22k_{10000.0f}; // a 22 kHz one, above 11 kHz
     Limiter limiter_;
-    Chain narrowChain_; // the sounds of 11 kHz or less
-    Chain masterChain_; // everything, the music too: the Limiter last
-    std::array<std::int32_t, kChunkFrames * 2> narrow_{};
-    std::array<std::int32_t, kChunkFrames * 2> wide_{};
-    int playing_ = 0; // voices that played in the last block (the log)
+    std::array<Band, kBands> bands_{}; // 11 kHz, 22 kHz, the rest
+    Chain masterChain_;                // everything, the music too: the Limiter last
+    int playing_ = 0;                  // voices that played in the last block (the log)
     int outputRate_ = 44100;
     int nextHandle_ = 1;
     unsigned clock_ = 0;
