@@ -8,12 +8,11 @@
 // at its own pitch.
 // An optional secondary source (music) is mixed on top.
 //
-// The sum is kept in 32 bits and goes through a limiter that looks ahead a
-// little (two chunks of kChunkFrames), so several loud sounds and the music
-// together turn down smoothly instead of clipping. Sounds of 11 kHz or less
-// are low-passed first: played at 44.1 kHz they leave images of themselves
-// above their own band, heard as a fizz (a sound card's output filter took
-// them away).
+// The sum is kept in 32 bits and goes through two chains of AudioEffect
+// stages: the sounds of 11 kHz or less through narrowChain_ (Lowpass: their
+// images above their band, a fizz), then everything, music included,
+// through masterChain_ (Limiter: several loud sounds and the music turned
+// down smoothly instead of clipping). A stage is added in the constructor.
 //
 // Thread model: render() runs on the audio thread; every other member is
 // called from the game thread. Callers serialise them with platform::AudioLock.
@@ -21,6 +20,9 @@
 #pragma once
 
 #include "platform/Platform.h"
+#include "sound/audio/AudioEffect.h"
+#include "sound/audio/Limiter.h"
+#include "sound/audio/Lowpass.h"
 
 #include <array>
 #include <cstdint>
@@ -72,42 +74,44 @@ private:
         unsigned age = 0;
     };
 
-    // One section of the low-pass (transposed direct form II), per side.
-    struct Biquad
+    static constexpr int kChunkFrames = Limiter::kChunkFrames; // mixed at a time
+    static constexpr int kMaxStages = 4;
+
+    // A chain of stages, in order (fixed: the Media Engine allocates nothing).
+    struct Chain
     {
-        float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
-        float z1[2] = {0.0f, 0.0f};
-        float z2[2] = {0.0f, 0.0f};
+        std::array<AudioEffect*, kMaxStages> stages{};
+        int count = 0;
+        void add(AudioEffect& stage) { stages[static_cast<std::size_t>(count++)] = &stage; }
+        void setRate(int rate)
+        {
+            for (int i = 0; i < count; ++i)
+                stages[static_cast<std::size_t>(i)]->setRate(rate);
+        }
+        void process(std::int32_t* frames, int n, bool input)
+        {
+            for (int i = 0; i < count; ++i)
+                stages[static_cast<std::size_t>(i)]->process(frames, n, input);
+        }
     };
 
-    static constexpr int kChunkFrames = 64;               // limiter step: 1.5 ms
-    static constexpr int kDelayFrames = 2 * kChunkFrames; // its look-ahead
-    static constexpr int kGainUnity = 1 << 16;            // gains in 16.16
-
     void setParams(Voice& v, int volume, int separation) const;
-    void designLowpass();
     // The voices' next `frames` into narrow_ (to be low-passed) and wide_;
     // whether a voice played into narrow_.
     bool mixVoices(int frames);
-    void lowpass(int frames, bool input);
-    void limit(std::int32_t left, std::int32_t right, std::int16_t* out);
     Voice* find(int handle);
     const Voice* find(int handle) const;
 
     std::array<Voice, kChannels> voices_{};
     platform::AudioSource* music_ = nullptr;
 
-    std::array<Biquad, 2> lowpass_{}; // 4th order: two sections
+    Lowpass lowpass_{5000.0f}; // (an 11 kHz sound has nothing of its own above 5.5 kHz)
+    Limiter limiter_;
+    Chain narrowChain_; // the sounds of 11 kHz or less
+    Chain masterChain_; // everything, the music too: the Limiter last
     std::array<std::int32_t, kChunkFrames * 2> narrow_{};
     std::array<std::int32_t, kChunkFrames * 2> wide_{};
-    std::array<std::int32_t, kDelayFrames * 2> delay_{};
-    int delayPos_ = 0;
-    int chunkCount_ = 0;
-    int chunkPeak_ = 0;
-    int gain_ = kGainUnity;          // applied to the frame leaving the delay
-    int gainStep_ = 0;               // per frame, through the chunk going out
-    int gainEnd_ = kGainUnity;       // where that ramp ends
-    int waitingTarget_ = kGainUnity; // the gain the chunk going out next needs
+    int playing_ = 0; // voices that played in the last block (the log)
     int outputRate_ = 44100;
     int nextHandle_ = 1;
     unsigned clock_ = 0;
