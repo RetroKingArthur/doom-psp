@@ -191,7 +191,7 @@ Each section is a pull request; its lines are its commits.
 
 - Release 1.4.2: VERSION, the site's changelog
 
-## Mods over Wi-Fi: get them on the PSP, or add your own
+## Mod support: get mods on the PSP over Wi-Fi, or add your own
 
 - OPTIONS: GET MODS: level packs and mods from the idgames archive, fetched by the PSP over Wi-Fi: the best rated (195, every level of each loaded by this game first), or the whole archive searched by title and author; one press fetches, unpacks and adds a mod, the next plays it. MY MODS: those you have, to play or delete
 - Mods are fetched while you look around, one after another: how far each is stands in the list; START on it stops it
