@@ -148,10 +148,18 @@ void PspAudio::lock()
         }
         sceKernelDelayThread(20);
     }
+    const std::uint32_t got = sceKernelGetSystemTimeLow();
+    const auto waited = static_cast<std::uint32_t>(sceKernelGetSystemTimeWide() - start);
     holdsMeLock_ = true;
     holder_ = reinterpret_cast<std::uint32_t>(__builtin_return_address(0));
-    heldSince_ = sceKernelGetSystemTimeLow() | 1; // never 0 while held
+    heldSince_ = got | 1; // never 0 while held
     sceKernelDcacheWritebackInvalidateAll();
+    // (For the log: how often, how long the game waited for the Media
+    // Engine to finish a block, how long the cache took.)
+    ++lockCount_;
+    lockWaitMicros_ += waited;
+    lockWaitMax_ = waited > lockWaitMax_ ? waited : lockWaitMax_;
+    flushMicros_ += sceKernelGetSystemTimeLow() - got;
 }
 
 void PspAudio::unlock()
@@ -161,6 +169,7 @@ void PspAudio::unlock()
         const std::uint32_t releaseStart = sceKernelGetSystemTimeLow();
         releasing_ = true;
         sceKernelDcacheWritebackInvalidateAll();
+        flushMicros_ += sceKernelGetSystemTimeLow() - releaseStart;
         mediaengine::unlock();
         releasing_ = false;
         holdsMeLock_ = false;
@@ -396,6 +405,22 @@ void PspAudio::threadLoop()
                               static_cast<unsigned>(stats.maxVoices),
                               static_cast<unsigned>(stats.maxSounds));
                 log(line);
+                // The game's side of it: the audio lock, taken this minute.
+                const std::uint32_t count = lockCount_;
+                std::snprintf(line, sizeof(line),
+                              "audio: the game took the audio lock %u times (%u a second), "
+                              "waited %u ms for the Media Engine (%u us at most), its cache "
+                              "flushed in %u ms\n",
+                              static_cast<unsigned>(count),
+                              static_cast<unsigned>(count / 58), // (5000 blocks: 58 s)
+                              static_cast<unsigned>(lockWaitMicros_ / 1000),
+                              static_cast<unsigned>(lockWaitMax_),
+                              static_cast<unsigned>(flushMicros_ / 1000));
+                log(line);
+                lockCount_ = 0;
+                lockWaitMicros_ = 0;
+                lockWaitMax_ = 0;
+                flushMicros_ = 0;
             }
         }
     }

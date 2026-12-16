@@ -80,6 +80,12 @@ private:
     volatile std::uint32_t holder_ = 0;
     volatile std::uint32_t heldSince_ = 0; // low 32 bits of the system clock
     volatile std::uint32_t longestHold_ = 0;
+    // The lock this minute (the log): times taken, the game's wait for the
+    // Media Engine in all and at most, the cache flushes' time (us).
+    volatile std::uint32_t lockCount_ = 0;
+    volatile std::uint32_t lockWaitMicros_ = 0;
+    volatile std::uint32_t lockWaitMax_ = 0;
+    volatile std::uint32_t flushMicros_ = 0;
     volatile std::uint32_t longestHolder_ = 0;
     volatile std::uint32_t longestRelease_ = 0; // of the longest hold: in the release call
     volatile bool releasing_ = false;           // in unlock's release call now
