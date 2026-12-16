@@ -4,6 +4,7 @@
 #include "platform/Platform.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <new>
 
@@ -116,7 +117,11 @@ float sfLog10(float x)
 }
 float sfSqrt(float x)
 {
-    return x <= 0.0f ? 0.0f : __builtin_sqrtf(x); // (the FPU's instruction)
+#if defined(__GNUC__)
+    return x <= 0.0f ? 0.0f : __builtin_sqrtf(x); // (the FPU's instruction, no errno)
+#else
+    return x <= 0.0f ? 0.0f : std::sqrt(x);
+#endif
 }
 // tan for [0, pi/2): sin and cos by their series (the low-pass's corner).
 float sfTan(float x)
@@ -263,40 +268,18 @@ void SoundFontSynth::programChange(int channel, int program)
         tsf_channel_set_presetnumber(font_, channel, program & 127, channel == kDrums);
 }
 
-void SoundFontSynth::channelVolume(int channel, int volume)
-{
-    if (font_)
-        tsf_channel_midi_control(font_, channel, 7, volume & 127);
-}
-
-void SoundFontSynth::channelPan(int channel, int pan)
-{
-    if (font_)
-        tsf_channel_midi_control(font_, channel, 10, pan & 127);
-}
-
 void SoundFontSynth::pitchBend(int channel, int value14)
 {
     if (font_)
         tsf_channel_set_pitchwheel(font_, channel, value14 & 0x3fff);
 }
 
-void SoundFontSynth::allNotesOff(int channel)
+// Every controller TinySoundFont knows: volume, expression, pan, sustain,
+// bank, the pitch bend range (RPN 0), all sounds and notes off, reset.
+void SoundFontSynth::controller(int channel, int number, int value)
 {
     if (font_)
-        tsf_channel_note_off_all(font_, channel);
-}
-
-void SoundFontSynth::allSoundOff(int channel)
-{
-    if (font_)
-        tsf_channel_sounds_off_all(font_, channel);
-}
-
-void SoundFontSynth::resetControllers(int channel)
-{
-    if (font_)
-        tsf_channel_midi_control(font_, channel, 121, 0);
+        tsf_channel_midi_control(font_, channel, number & 127, value & 127);
 }
 
 void SoundFontSynth::render(std::int16_t* out, std::size_t frames)

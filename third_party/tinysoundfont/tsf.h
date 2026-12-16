@@ -990,11 +990,20 @@ static int tsf_load_samples(void** pRawBuffer, short** pFloatBuffer, unsigned in
 	*pSmplCount = resNum;
 	return (*pFloatBuffer ? 1 : 0);
 	#else
-	// DOOM for PSP: the samples kept as 16-bit (little-endian, as the PSP)
+	// DOOM for PSP: the samples kept as 16-bit, as the file has them
 	(void)pRawBuffer;
 	*pSmplCount = chunkSmpl->size / (unsigned int)sizeof(short);
 	*pFloatBuffer = (short*)TSF_MALLOC(*pSmplCount * sizeof(short));
 	if (!*pFloatBuffer || !stream->read(stream->data, *pFloatBuffer, *pSmplCount * sizeof(short))) return 0;
+	{
+		// (A big-endian machine: the file's little-endian samples swapped.)
+		const unsigned short one = 1;
+		if (!*(const unsigned char*)&one)
+		{
+			unsigned short* w = (unsigned short*)*pFloatBuffer;
+			for (unsigned int i = 0; i < *pSmplCount; i++) w[i] = (unsigned short)((w[i] >> 8) | (w[i] << 8));
+		}
+	}
 	return 1;
 	#endif
 }

@@ -19,10 +19,10 @@
 #include "game/m_settings.h"
 
 #include <algorithm>
+#include <cctype>
 #include <array>
 #include <memory>
 #include <string>
-#include <strings.h>
 #include <vector>
 #include <cstdio>
 #include <cstring>
@@ -40,7 +40,8 @@ using engine::audio::MusicPlayer;
 using engine::audio::SoundMixer;
 using engine::audio::SoundSample;
 
-constexpr int kOutputRate = 44100;
+// The output's rate: the platform's (asked once the device is first started).
+int g_outputRate = 44100;
 
 SoundMixer g_mixer;
 MusicPlayer g_music;
@@ -96,14 +97,15 @@ static bool startDevice()
 {
     if (g_audioRunning)
         return true;
-    g_mixer.setOutputRate(kOutputRate);
-    g_music.setOutputRate(kOutputRate);
+    g_outputRate = platform::audio().preferredSampleRate();
+    g_mixer.setOutputRate(g_outputRate);
+    g_music.setOutputRate(g_outputRate);
     g_mixer.setMusicSource(&g_music);
     // Mixing and music synthesis on a coprocessor when there is one (the
     // PSP's Media Engine); the backend falls back to its own thread.
     // -nomediaengine: emulators that cannot run it (automated tests).
     platform::audio().setUseCoprocessor(!M_CheckParm("-nomediaengine"));
-    g_audioRunning = platform::audio().start(g_mixer, kOutputRate);
+    g_audioRunning = platform::audio().start(g_mixer, g_outputRate);
     if (g_audioRunning)
         I_ApplyMusicSynth();
     return g_audioRunning;
@@ -122,7 +124,7 @@ void I_InitSound()
             sampleFor(id);
     I_Printf(g_audioRunning ? "I_InitSound: audio started at %d Hz\n"
                             : "I_InitSound: no audio device (%d Hz)\n",
-             kOutputRate);
+             g_outputRate);
 }
 
 void I_ShutdownSound()
@@ -229,17 +231,36 @@ std::string I_SoundFontDirectory()
     return platform::fileSystem().dataDirectory() + "SOUNDFONTS/";
 }
 
+namespace {
+// Case-blind, for file names (the C library's own is POSIX only).
+char lowered(char c)
+{
+    return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+}
+bool sameText(const std::string& a, const char* b)
+{
+    std::size_t i = 0;
+    for (; i < a.size() && b[i]; ++i)
+        if (lowered(a[i]) != lowered(b[i]))
+            return false;
+    return i == a.size() && !b[i];
+}
+bool lessText(const std::string& a, const std::string& b)
+{
+    return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(),
+                                        [](char x, char y) { return lowered(x) < lowered(y); });
+}
+} // namespace
+
 std::vector<std::string> I_SoundFonts()
 {
     std::vector<std::string> names;
     for (const std::string& name : platform::fileSystem().list(I_SoundFontDirectory())) {
         const std::size_t dot = name.rfind('.');
-        if (dot != std::string::npos && strcasecmp(name.c_str() + dot, ".sf2") == 0)
+        if (dot != std::string::npos && sameText(name.substr(dot), ".sf2"))
             names.push_back(name);
     }
-    std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) {
-        return strcasecmp(a.c_str(), b.c_str()) < 0;
-    });
+    std::sort(names.begin(), names.end(), lessText);
     return names;
 }
 
@@ -257,7 +278,7 @@ void I_ApplyMusicSynth()
             font = std::make_unique<audio::SoundFontSynth>();
             auto file = platform::fileSystem().open(I_SoundFontDirectory() + name,
                                                     platform::File::Mode::Read);
-            if (!file || !font->load(*file, kOutputRate)) {
+            if (!file || !font->load(*file, g_outputRate)) {
                 I_Printf("I_ApplyMusicSynth: SoundFont %s not loaded (%s)\n", name.c_str(),
                          file ? "not one, or no memory for it" : "no such file");
                 font.reset();

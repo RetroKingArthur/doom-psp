@@ -438,6 +438,10 @@ public:
     // Whether audio is being produced on the coprocessor right now.
     virtual bool usesCoprocessor() const { return false; }
 
+    // The rate the device plays best (the engine mixes and synthesizes at
+    // it): the PSP's hardware is 44.1 kHz; another may want 48.
+    virtual int preferredSampleRate() const { return 44100; }
+
     // Starts streaming from `source` on a backend-owned real-time thread.
     virtual bool start(AudioSource& source, int sampleRate) = 0;
     virtual void stop() = 0;

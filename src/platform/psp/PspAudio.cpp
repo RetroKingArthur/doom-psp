@@ -18,9 +18,10 @@ namespace {
 
 alignas(64) std::int16_t g_blocks[2][PspAudio::kBlockFrames * 2];
 
-// Higher priority (lower number) than the main thread (0x20) so mixing is
-// never starved by the renderer.
-constexpr int kThreadPriority = 0x12;
+// Higher priority (lower number) than the main thread (0x20), and the
+// system callbacks' (0x11), so a block is never handed over late because a
+// long frame (20 ms and more in big maps) held the CPU: it mostly waits.
+constexpr int kThreadPriority = 0x10;
 constexpr int kThreadStack = 16 * 1024;
 
 static_assert(PspAudio::kBlockFrames == mediaengine::kBlockFrames, "block sizes must match");

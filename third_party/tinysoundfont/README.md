@@ -14,7 +14,8 @@ memory and maths (see there). It renders on the PSP's Media Engine, so
 `tsf.h` has these local changes (made by `tools/patch_tsf.py` in the dev
 repository, from upstream's file):
 
-- The samples are kept 16-bit, as the file has them (upstream converts them
+- The samples are kept 16-bit, as the file has them (swapped on a big-endian
+  machine; upstream converts them
   to floats: twice the memory).
 - A voice's play position is a whole sample and a fraction (upstream: a
   double counted from the start of all the samples; single precision would
