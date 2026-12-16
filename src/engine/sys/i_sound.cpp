@@ -151,13 +151,24 @@ int I_GetSfxLumpNum(sfxinfo_t* sfx)
     return W_CheckNumForName(name);
 }
 
+// The pitch S_StartSound chose (at random, as Doom's source has it), or the
+// sound's own: the setting snd_pitchshift (the random numbers are drawn either
+// way, so nothing else that uses them changes).
+namespace {
+int pitchFor(int pitch)
+{
+    constexpr int kNormalPitch = 128;
+    return M_Settings().snd_pitchshift ? pitch : kNormalPitch;
+}
+} // namespace
+
 int I_StartSound(int id, int vol, int sep, int pitch, int /*priority*/)
 {
     if (!g_audioRunning || id <= 0 || id >= numsfx)
         return 0;
     const SoundSample& sample = sampleFor(id);
     platform::AudioLock lock(platform::audio());
-    return g_mixer.start(id, sample, toMixerVolume(vol), sep, pitch);
+    return g_mixer.start(id, sample, toMixerVolume(vol), sep, pitchFor(pitch));
 }
 
 void I_StopSound(int handle)
@@ -181,7 +192,7 @@ void I_UpdateSoundParams(int handle, int vol, int sep, int pitch)
     if (!g_audioRunning)
         return;
     platform::AudioLock lock(platform::audio());
-    g_mixer.update(handle, toMixerVolume(vol), sep, pitch);
+    g_mixer.update(handle, toMixerVolume(vol), sep, pitchFor(pitch));
 }
 
 //
