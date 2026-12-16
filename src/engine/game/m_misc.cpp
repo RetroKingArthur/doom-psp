@@ -231,6 +231,7 @@ const StringSetting stringSettings[] = {
     {"chatmacro7", &M_EditSettings().chat_macros[7], HUSTR_CHATMACRO7},
     {"chatmacro8", &M_EditSettings().chat_macros[8], HUSTR_CHATMACRO8},
     {"chatmacro9", &M_EditSettings().chat_macros[9], HUSTR_CHATMACRO9},
+    {"snd_soundfont", &M_EditSettings().snd_soundfont, ""},
     {"launcher_music_wad", &M_EditSettings().launcher_music_wad, ""},
     {"launcher_music_song", &M_EditSettings().launcher_music_song, ""},
     {"launcher_font_wad", &M_EditSettings().launcher_font_wad, ""},

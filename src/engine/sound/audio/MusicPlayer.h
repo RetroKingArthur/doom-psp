@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // MUS and MIDI music, played as Doom played it on DOS: through its OPL music
-// driver on an emulated OPL chip (OplDriver), rendered as an AudioSource.
+// driver on an emulated OPL chip (OplDriver), or on a SoundFont
+// (SoundFontSynth); rendered as an AudioSource.
 //
 // Doom's music is stored as MUS scores and was played on an OPL2 (AdLib,
 // Sound Blaster) FM chip with the instrument patches of the IWAD's GENMIDI
@@ -22,6 +23,8 @@
 
 namespace engine::audio {
 
+class SoundFontSynth;
+
 // 64-byte aligned like SoundMixer (it may be rendered on the Media Engine).
 class alignas(64) MusicPlayer final : public platform::AudioSource
 {
@@ -31,11 +34,22 @@ public:
 
     void setOutputRate(int rate);
 
-    // The chip: OPL3 (18 voices, stereo; DMX's -opl3) or OPL2 (9, as Doom
-    // on a Sound Blaster). Changing it resets the chip: what sounds is cut,
-    // the song goes on. Under the audio lock, as everything but render().
-    void setOpl3(bool opl3);
-    bool opl3() const;
+    // What plays the music: the OPL chip as OPL2 (9 voices, as Doom on a
+    // Sound Blaster) or OPL3 (18, stereo; DMX's -opl3), or a SoundFont's
+    // recorded instruments (General MIDI). Changing it cuts what sounds; the
+    // song goes on. Under the audio lock, as everything but render().
+    enum class Synth
+    {
+        Opl2,
+        Opl3,
+        SoundFont
+    };
+    void setSynth(Synth synth);
+    Synth synth() const;
+    // The SoundFont (loaded beforehand, without the lock: SoundFontSynth::
+    // load). The player keeps it; the old one is given back to be freed
+    // outside the lock. Without one, Synth::SoundFont plays on OPL2.
+    std::unique_ptr<SoundFontSynth> setSoundFont(std::unique_ptr<SoundFontSynth> font);
 
     // GENMIDI lump contents (copied).
     // Without a bank, music is silent.

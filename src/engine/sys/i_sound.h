@@ -26,6 +26,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace engine {
 
@@ -78,8 +80,12 @@ void I_UnloadSounds();
 
 // Volume.
 void I_SetMusicVolume(int volume);
-// The music's sound from the settings (snd_synth), at once.
+// What plays the music, from the settings (snd_synth, snd_soundfont), at
+// once: a SoundFont is read now (a second or so), the one before freed.
 void I_ApplyMusicSynth();
+// Where SoundFonts are (WADS/SOUNDFONTS/), and the .sf2 files there.
+std::string I_SoundFontDirectory();
+std::vector<std::string> I_SoundFonts();
 // PAUSE game handling.
 void I_PauseSong(int handle);
 void I_ResumeSong(int handle);

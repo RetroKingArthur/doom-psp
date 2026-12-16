@@ -7,6 +7,7 @@
 #include "core/per_game.h"
 
 #include "sound/audio/MusicPlayer.h"
+#include "sound/audio/SoundFontSynth.h"
 #include "sound/audio/SoundLump.h"
 #include "sound/audio/SoundMixer.h"
 #include "sys/i_system.h"
@@ -19,6 +20,9 @@
 
 #include <algorithm>
 #include <array>
+#include <memory>
+#include <string>
+#include <strings.h>
 #include <vector>
 #include <cstdio>
 #include <cstring>
@@ -94,13 +98,14 @@ static bool startDevice()
         return true;
     g_mixer.setOutputRate(kOutputRate);
     g_music.setOutputRate(kOutputRate);
-    g_music.setOpl3(M_Settings().snd_synth == 1);
     g_mixer.setMusicSource(&g_music);
     // Mixing and music synthesis on a coprocessor when there is one (the
     // PSP's Media Engine); the backend falls back to its own thread.
     // -nomediaengine: emulators that cannot run it (automated tests).
     platform::audio().setUseCoprocessor(!M_CheckParm("-nomediaengine"));
     g_audioRunning = platform::audio().start(g_mixer, kOutputRate);
+    if (g_audioRunning)
+        I_ApplyMusicSynth();
     return g_audioRunning;
 }
 
@@ -214,10 +219,59 @@ void I_ShutdownMusic()
     g_music.stop();
 }
 
+namespace {
+// The SoundFont loaded (its file's name; "" none).
+std::string g_soundFontName;
+} // namespace
+
+std::string I_SoundFontDirectory()
+{
+    return platform::fileSystem().dataDirectory() + "SOUNDFONTS/";
+}
+
+std::vector<std::string> I_SoundFonts()
+{
+    std::vector<std::string> names;
+    for (const std::string& name : platform::fileSystem().list(I_SoundFontDirectory())) {
+        const std::size_t dot = name.rfind('.');
+        if (dot != std::string::npos && strcasecmp(name.c_str() + dot, ".sf2") == 0)
+            names.push_back(name);
+    }
+    std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) {
+        return strcasecmp(a.c_str(), b.c_str()) < 0;
+    });
+    return names;
+}
+
 void I_ApplyMusicSynth()
 {
+    using Synth = audio::MusicPlayer::Synth;
+    const int choice = M_Settings().snd_synth;
+    const std::string name = choice == 2 ? M_Settings().snd_soundfont : "";
+    std::unique_ptr<audio::SoundFontSynth> old;
+    if (name != g_soundFontName) {
+        // Read without the lock (a megabyte or more from the Memory Stick);
+        // the one before freed after it (with no lock either).
+        std::unique_ptr<audio::SoundFontSynth> font;
+        if (!name.empty()) {
+            font = std::make_unique<audio::SoundFontSynth>();
+            auto file = platform::fileSystem().open(I_SoundFontDirectory() + name,
+                                                    platform::File::Mode::Read);
+            if (!file || !font->load(*file, kOutputRate)) {
+                I_Printf("I_ApplyMusicSynth: SoundFont %s not loaded (%s)\n", name.c_str(),
+                         file ? "not one, or no memory for it" : "no such file");
+                font.reset();
+            } else {
+                I_Printf("I_ApplyMusicSynth: SoundFont %s, %u KB\n", name.c_str(),
+                         static_cast<unsigned>(font->bytes() / 1024));
+            }
+        }
+        g_soundFontName = font ? name : "";
+        platform::AudioLock lock(platform::audio());
+        old = g_music.setSoundFont(std::move(font));
+    }
     platform::AudioLock lock(platform::audio());
-    g_music.setOpl3(M_Settings().snd_synth == 1);
+    g_music.setSynth(choice == 1 ? Synth::Opl3 : choice == 2 ? Synth::SoundFont : Synth::Opl2);
 }
 
 void I_SetMusicVolume(int volume)

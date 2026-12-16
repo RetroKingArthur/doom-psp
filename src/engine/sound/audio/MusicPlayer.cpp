@@ -2,6 +2,7 @@
 #include "sound/audio/MusicPlayer.h"
 
 #include "sound/audio/OplDriver.h"
+#include "sound/audio/SoundFontSynth.h"
 
 #include <algorithm>
 #include <cstring>
@@ -293,8 +294,10 @@ bool convertMidi(const std::uint8_t* data, std::size_t length, float synthRate,
 struct alignas(64) MusicPlayer::Impl
 {
     int outputRate = 44100;
-    bool opl3 = false;
+    Synth synth = Synth::Opl2;
     OplDriver opl;
+    std::unique_ptr<SoundFontSynth> font;
+    bool onFont = false; // the SoundFont plays (chosen, and there is one)
     bool haveBank = false;
 
     // Score, pre-converted to timestamped events (MUS or MIDI source).
@@ -310,6 +313,41 @@ struct alignas(64) MusicPlayer::Impl
 
     void dispatch(const Event& e)
     {
+        if (onFont) {
+            SoundFontSynth& f = *font;
+            switch (e.kind) {
+            case EventKind::NoteOn:
+                f.noteOn(e.channel, e.a, e.b);
+                break;
+            case EventKind::NoteOff:
+                f.noteOff(e.channel, e.a);
+                break;
+            case EventKind::Program:
+                f.programChange(e.channel, e.a);
+                break;
+            case EventKind::Volume:
+                f.channelVolume(e.channel, e.a);
+                break;
+            case EventKind::Pan:
+                f.channelPan(e.channel, e.a);
+                break;
+            case EventKind::Bend:
+                f.pitchBend(e.channel, e.a | (e.b << 7));
+                break;
+            case EventKind::AllNotesOff:
+                f.allNotesOff(e.channel);
+                break;
+            case EventKind::AllSoundOff:
+                f.allSoundOff(e.channel);
+                break;
+            case EventKind::ResetControllers:
+                f.resetControllers(e.channel);
+                break;
+            case EventKind::End:
+                break;
+            }
+            return;
+        }
         switch (e.kind) {
         case EventKind::NoteOn:
             opl.noteOn(e.channel, e.a, e.b);
@@ -339,6 +377,44 @@ struct alignas(64) MusicPlayer::Impl
         }
     }
 
+    // The synthesizer playing now: the OPL chip or the SoundFont.
+    void startSong()
+    {
+        if (onFont)
+            font->startSong();
+        else
+            opl.startSong();
+    }
+    void releaseAll()
+    {
+        if (onFont)
+            font->releaseAll();
+        else
+            opl.releaseAll();
+    }
+    void applyVolume()
+    {
+        opl.setMusicVolume(volume * 8);
+        if (font)
+            font->setMusicVolume(volume);
+    }
+    // Chooses what plays from `synth` and the SoundFont there is; what
+    // sounded is cut (the OPL chip reset), the song goes on.
+    void applySynth()
+    {
+        const bool wasPlaying = playing;
+        releaseAll();
+        onFont = synth == Synth::SoundFont && font != nullptr;
+        if (!onFont)
+            opl.reset(synth == Synth::Opl3, outputRate);
+        applyVolume();
+        startSong();
+        sounding = wasPlaying;
+        playing = wasPlaying;
+        // (The song's instruments and volumes are set by its first events;
+        // those since its start are not played again: it goes on as it is.)
+    }
+
     // Dispatches the events due at sampleClock; handles the end of the
     // score (loop or stop).
     void dispatchDue()
@@ -353,11 +429,11 @@ struct alignas(64) MusicPlayer::Impl
             if (looping && !events.empty() && events.back().sample > 0) {
                 cursor = 0;
                 sampleClock = 0;
-                opl.startSong(); // as Doom restarts a song: its channels anew
-                continue;        // the events at the start are due now
+                startSong(); // as Doom restarts a song: its channels anew
+                continue;    // the events at the start are due now
             }
             playing = false;
-            opl.releaseAll();
+            releaseAll();
             return;
         }
     }
@@ -384,7 +460,7 @@ struct alignas(64) MusicPlayer::Impl
             sampleClock += static_cast<std::uint32_t>(n);
             done += n;
         }
-        opl.releaseAll();
+        releaseAll();
     }
 
     // Renders `count` frames, in pieces that end at score events so every
@@ -406,7 +482,11 @@ struct alignas(64) MusicPlayer::Impl
                 n = std::max(1, untilNextEvent(n));
             }
             platform::traceAudio(platform::kTraceStep, platform::kStepSynth);
-            opl.render(out + static_cast<std::size_t>(done) * 2, static_cast<std::size_t>(n));
+            const auto at = static_cast<std::size_t>(done) * 2;
+            if (onFont)
+                font->render(out + at, static_cast<std::size_t>(n));
+            else
+                opl.render(out + at, static_cast<std::size_t>(n));
             if (!paused)
                 sampleClock += static_cast<std::uint32_t>(n);
             done += n;
@@ -416,7 +496,7 @@ struct alignas(64) MusicPlayer::Impl
 
 MusicPlayer::MusicPlayer() : impl_(std::make_unique<Impl>())
 {
-    impl_->opl.reset(impl_->opl3, impl_->outputRate);
+    impl_->opl.reset(false, impl_->outputRate);
     setVolume(8);
 }
 
@@ -425,27 +505,31 @@ MusicPlayer::~MusicPlayer() = default;
 void MusicPlayer::setOutputRate(int rate)
 {
     impl_->outputRate = rate;
-    impl_->opl.reset(impl_->opl3, rate);
+    impl_->opl.reset(impl_->synth == Synth::Opl3, rate);
     impl_->sounding = false;
 }
 
-void MusicPlayer::setOpl3(bool opl3)
+void MusicPlayer::setSynth(Synth synth)
 {
-    if (impl_->opl3 == opl3)
+    if (impl_->synth == synth)
         return;
-    impl_->opl3 = opl3;
-    const bool wasPlaying = impl_->playing;
-    impl_->opl.reset(opl3, impl_->outputRate);
-    impl_->opl.setMusicVolume(impl_->volume * 8);
-    impl_->sounding = false;
-    // The song goes on from where it is, with what is set from now (the
-    // notes sounding are cut by the reset).
-    impl_->playing = wasPlaying;
+    impl_->synth = synth;
+    impl_->applySynth();
 }
 
-bool MusicPlayer::opl3() const
+MusicPlayer::Synth MusicPlayer::synth() const
 {
-    return impl_->opl3;
+    return impl_->synth;
+}
+
+std::unique_ptr<SoundFontSynth> MusicPlayer::setSoundFont(std::unique_ptr<SoundFontSynth> font)
+{
+    // What sounds let go on the one playing, before it may go.
+    impl_->releaseAll();
+    impl_->onFont = false;
+    std::swap(impl_->font, font);
+    impl_->applySynth();
+    return font;
 }
 
 void MusicPlayer::setInstrumentBank(const std::uint8_t* genmidi, std::size_t length)
@@ -499,8 +583,8 @@ void MusicPlayer::play(bool looping)
 {
     if (impl_->events.empty() || !impl_->haveBank)
         return;
-    impl_->opl.releaseAll();
-    impl_->opl.startSong();
+    impl_->releaseAll();
+    impl_->startSong();
     impl_->cursor = 0;
     impl_->sampleClock = 0;
     impl_->looping = looping;
@@ -513,20 +597,24 @@ void MusicPlayer::play(bool looping)
 void MusicPlayer::stop()
 {
     impl_->playing = false;
-    impl_->opl.releaseAll();
+    impl_->releaseAll();
 }
 
 void MusicPlayer::pause(bool paused)
 {
-    if (paused && !impl_->paused)
-        impl_->opl.pauseNotes();
+    if (paused && !impl_->paused) {
+        if (impl_->onFont)
+            impl_->font->pauseNotes();
+        else
+            impl_->opl.pauseNotes();
+    }
     impl_->paused = paused;
 }
 
 void MusicPlayer::setVolume(int volume)
 {
     impl_->volume = std::clamp(volume, 0, 15);
-    impl_->opl.setMusicVolume(impl_->volume * 8);
+    impl_->applyVolume();
 }
 
 void MusicPlayer::render(std::int16_t* out, std::size_t frames)

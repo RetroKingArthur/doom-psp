@@ -1,0 +1,24 @@
+# TinySoundFont (vendored)
+
+A SoundFont 2 (.sf2) synthesizer in one header: the music on recorded
+instruments, General MIDI.
+
+- Source: https://github.com/schellingb/TinySoundFont
+- Commit: a3621a1 (v0.9)
+- Author: Bernhard Schelling (based on SFZero by Steve Folta), MIT License, see `LICENSE`
+- Only `tsf.h` (the MIDI file reader, `tml.h`, is not used: the engine reads
+  scores itself).
+
+Used by `src/engine/sound/audio/SoundFontSynth.cpp`, which gives it its own
+memory and maths (see there). It renders on the PSP's Media Engine, so
+`tsf.h` has these local changes (made by `tools/patch_tsf.py` in the dev
+repository, from upstream's file):
+
+- The samples are kept 16-bit, as the file has them (upstream converts them
+  to floats: twice the memory).
+- A voice's play position is a whole sample and a fraction (upstream: a
+  double counted from the start of all the samples; single precision would
+  lose the fraction).
+- `tsf_voice_render` rewritten for these, interleaved stereo only.
+- Single precision throughout: `double` is `float`, and so are its constants
+  (the PSP's FPU has no double precision; doubles run in software).

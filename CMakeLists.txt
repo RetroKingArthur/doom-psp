@@ -61,6 +61,8 @@ add_library(nuked_opl3 STATIC ${CMAKE_SOURCE_DIR}/third_party/nuked-opl3/opl3.c)
 target_compile_options(nuked_opl3 PRIVATE -w)
 target_include_directories(nuked_opl3 SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party/nuked-opl3)
 target_link_libraries(doom_engine PUBLIC nuked_opl3)
+# TinySoundFont (third_party/tinysoundfont, MIT, header only): the SoundFont music.
+target_include_directories(doom_engine SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/tinysoundfont)
 # zlib: PNG pictures (core/m_png: players' icons). The PSP toolchain's
 # libz, else the system's.
 if(PLATFORM_PSP)

@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "sound/audio/SoundFontSynth.h"
+
+#include "platform/Platform.h"
+
+#include <algorithm>
+#include <cstring>
+#include <new>
+
+namespace {
+
+// ---------------------------------------------------------------------------
+// Memory: whole cache lines (the Media Engine writes the voices; a line
+// shared with the main CPU's data could be written back over them), the
+// size kept in a line before each block, for realloc.
+// ---------------------------------------------------------------------------
+constexpr std::size_t kLine = 64;
+std::size_t g_allocated = 0; // (load(): what the font took)
+
+void* sfAlloc(std::size_t n)
+{
+    const std::size_t body = (n + kLine - 1) & ~(kLine - 1);
+    auto* p = static_cast<unsigned char*>(
+        ::operator new(body + kLine, std::align_val_t(kLine), std::nothrow));
+    if (!p)
+        return nullptr;
+    *reinterpret_cast<std::size_t*>(p) = n;
+    g_allocated += body + kLine;
+    return p + kLine;
+}
+
+void sfFree(void* q)
+{
+    if (!q)
+        return;
+    ::operator delete(static_cast<unsigned char*>(q) - kLine, std::align_val_t(kLine));
+}
+
+void* sfRealloc(void* q, std::size_t n)
+{
+    void* p = sfAlloc(n);
+    if (p && q) {
+        const std::size_t old =
+            *reinterpret_cast<std::size_t*>(static_cast<unsigned char*>(q) - kLine);
+        std::memcpy(p, q, std::min(old, n));
+        sfFree(q);
+    }
+    return p;
+}
+
+// ---------------------------------------------------------------------------
+// Maths of its own: the C library's set errno (memory of the main CPU's)
+// and some are double precision, software on the PSP.
+// ---------------------------------------------------------------------------
+float sfExp2(float x)
+{
+    if (x < -126.0f)
+        return 0.0f;
+    if (x > 127.0f)
+        x = 127.0f;
+    int i = static_cast<int>(x);
+    if (x < static_cast<float>(i))
+        --i;
+    const float f = x - static_cast<float>(i); // [0, 1)
+    // 2^f, its series in ln 2 to the 7th power (1e-6).
+    const float p =
+        1.0f +
+        f * (0.693147181f +
+             f * (0.240226507f +
+                  f * (0.0555041087f +
+                       f * (0.00961812911f +
+                            f * (0.00133335581f + f * (0.000154035304f + f * 0.0000152527f))))));
+    union
+    {
+        std::uint32_t u;
+        float v;
+    } scale{static_cast<std::uint32_t>(i + 127) << 23};
+    return p * scale.v;
+}
+
+float sfLog2(float x)
+{
+    if (x <= 0.0f)
+        return -1000.0f;
+    union
+    {
+        float v;
+        std::uint32_t u;
+    } b{x};
+    const int e = static_cast<int>((b.u >> 23) & 0xff) - 127;
+    b.u = (b.u & 0x7fffff) | 0x3f800000; // the mantissa, [1, 2)
+    const float m = b.v;
+    // ln m = 2 atanh t, t = (m - 1) / (m + 1) <= 1/3.
+    const float t = (m - 1.0f) / (m + 1.0f);
+    const float t2 = t * t;
+    const float ln =
+        2.0f * t * (1.0f + t2 * (1.0f / 3 + t2 * (1.0f / 5 + t2 * (1.0f / 7 + t2 * (1.0f / 9)))));
+    return static_cast<float>(e) + ln * 1.44269504f;
+}
+
+float sfPow(float a, float b)
+{
+    return a <= 0.0f ? 0.0f : sfExp2(b * sfLog2(a));
+}
+float sfExp(float x)
+{
+    return sfExp2(x * 1.44269504f);
+}
+float sfLog(float x)
+{
+    return sfLog2(x) * 0.693147181f;
+}
+float sfLog10(float x)
+{
+    return sfLog2(x) * 0.301029996f;
+}
+float sfSqrt(float x)
+{
+    return x <= 0.0f ? 0.0f : __builtin_sqrtf(x); // (the FPU's instruction)
+}
+// tan for [0, pi/2): sin and cos by their series (the low-pass's corner).
+float sfTan(float x)
+{
+    const float x2 = x * x;
+    const float s =
+        x * (1.0f -
+             x2 / 6 * (1.0f - x2 / 20 * (1.0f - x2 / 42 * (1.0f - x2 / 72 * (1.0f - x2 / 110)))));
+    const float c =
+        1.0f - x2 / 2 * (1.0f - x2 / 12 * (1.0f - x2 / 30 * (1.0f - x2 / 56 * (1.0f - x2 / 90))));
+    return c > 1e-6f ? s / c : 1e6f;
+}
+
+} // namespace
+
+#define TSF_MALLOC  sfAlloc
+#define TSF_REALLOC sfRealloc
+#define TSF_FREE    sfFree
+#define TSF_MEMCPY  std::memcpy
+#define TSF_MEMSET  std::memset
+#define TSF_POW     sfPow
+#define TSF_POWF    sfPow
+#define TSF_EXPF    sfExp
+#define TSF_LOG     sfLog
+#define TSF_TAN     sfTan
+#define TSF_LOG10   sfLog10
+#define TSF_SQRT    sfSqrt
+#define TSF_SQRTF   sfSqrt
+#define TSF_NO_STDIO
+#define TSF_IMPLEMENTATION
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wall"
+#pragma GCC diagnostic ignored "-Wextra"
+#pragma GCC diagnostic ignored "-Wconversion"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+#include "tsf.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+namespace engine::audio {
+
+namespace {
+
+constexpr int kChannels = 16;
+constexpr int kDrums = 9;
+
+int readStream(void* data, void* ptr, unsigned int size)
+{
+    return static_cast<platform::File*>(data)->readExact(ptr, size) ? static_cast<int>(size) : 0;
+}
+int skipStream(void* data, unsigned int count)
+{
+    auto* file = static_cast<platform::File*>(data);
+    return file->seek(static_cast<std::int64_t>(count), platform::File::Origin::Current) ? 1 : 0;
+}
+
+} // namespace
+
+SoundFontSynth::~SoundFontSynth()
+{
+    if (font_)
+        tsf_close(font_);
+}
+
+bool SoundFontSynth::load(platform::File& file, int sampleRate)
+{
+    if (font_) {
+        tsf_close(font_);
+        font_ = nullptr;
+        bytes_ = 0;
+    }
+    g_allocated = 0;
+    tsf_stream stream{&file, &readStream, &skipStream};
+    tsf* font = tsf_load(&stream);
+    if (!font)
+        return false;
+    tsf_set_output(font, TSF_STEREO_INTERLEAVED, sampleRate, 0.0f);
+    // Everything it will need, now: voices and channels (from here on it
+    // allocates nothing, as the Media Engine must not).
+    if (!tsf_set_max_voices(font, kVoices) ||
+        !tsf_channel_set_presetnumber(font, kChannels - 1, 0, 0)) {
+        tsf_close(font);
+        return false;
+    }
+    font_ = font;
+    bytes_ = g_allocated;
+    startSong();
+    return true;
+}
+
+void SoundFontSynth::startSong()
+{
+    if (!font_)
+        return;
+    for (int c = 0; c < kChannels; ++c) {
+        tsf_channel_midi_control(font_, c, 121, 0); // reset controllers
+        tsf_channel_set_bank_preset(font_, c, c == kDrums ? 128 : 0, 0);
+        tsf_channel_set_pitchrange(font_, c, 2.0f);
+    }
+}
+
+void SoundFontSynth::releaseAll()
+{
+    if (!font_)
+        return;
+    for (int c = 0; c < kChannels; ++c)
+        tsf_channel_note_off_all(font_, c);
+}
+
+void SoundFontSynth::pauseNotes()
+{
+    releaseAll();
+}
+
+void SoundFontSynth::setMusicVolume(int volume)
+{
+    // About as loud as the OPL chip (E1M1 at the same volume on both): a
+    // SoundFont's General MIDI levels are made for full scale.
+    constexpr float kLevel = 0.37f;
+    const float v = static_cast<float>(std::clamp(volume, 0, 15)) / 15.0f;
+    gain_ = v * v * kLevel;
+}
+
+void SoundFontSynth::noteOn(int channel, int key, int velocity)
+{
+    if (font_)
+        tsf_channel_note_on(font_, channel, key, static_cast<float>(velocity) / 127.0f);
+}
+
+void SoundFontSynth::noteOff(int channel, int key)
+{
+    if (font_)
+        tsf_channel_note_off(font_, channel, key);
+}
+
+void SoundFontSynth::programChange(int channel, int program)
+{
+    if (font_)
+        tsf_channel_set_presetnumber(font_, channel, program & 127, channel == kDrums);
+}
+
+void SoundFontSynth::channelVolume(int channel, int volume)
+{
+    if (font_)
+        tsf_channel_midi_control(font_, channel, 7, volume & 127);
+}
+
+void SoundFontSynth::channelPan(int channel, int pan)
+{
+    if (font_)
+        tsf_channel_midi_control(font_, channel, 10, pan & 127);
+}
+
+void SoundFontSynth::pitchBend(int channel, int value14)
+{
+    if (font_)
+        tsf_channel_set_pitchwheel(font_, channel, value14 & 0x3fff);
+}
+
+void SoundFontSynth::allNotesOff(int channel)
+{
+    if (font_)
+        tsf_channel_note_off_all(font_, channel);
+}
+
+void SoundFontSynth::allSoundOff(int channel)
+{
+    if (font_)
+        tsf_channel_sounds_off_all(font_, channel);
+}
+
+void SoundFontSynth::resetControllers(int channel)
+{
+    if (font_)
+        tsf_channel_midi_control(font_, channel, 121, 0);
+}
+
+void SoundFontSynth::render(std::int16_t* out, std::size_t frames)
+{
+    if (!font_) {
+        std::fill(out, out + frames * 2, std::int16_t{0});
+        return;
+    }
+    const float scale = gain_ * 32767.0f;
+    while (frames > 0) {
+        const auto n = static_cast<int>(std::min<std::size_t>(frames, kChunk));
+        tsf_render_float(font_, mix_, n, 0);
+        for (int i = 0; i < n * 2; ++i) {
+            const float v = mix_[i] * scale;
+            out[i] = static_cast<std::int16_t>(v > 32767.0f ? 32767 : v < -32768.0f ? -32768 : v);
+        }
+        out += n * 2;
+        frames -= static_cast<std::size_t>(n);
+    }
+}
+
+} // namespace engine::audio

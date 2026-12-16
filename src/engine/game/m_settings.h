@@ -23,9 +23,12 @@ struct Settings
     int snd_SfxVolume = 15;   // 0-15
     int snd_MusicVolume = 15; // 0-15
     int numChannels = 0;      // sound effects playing at once
-    // The music's sound: 0 OPL2 (Doom on a Sound Blaster: 9 voices, mono),
-    // 1 OPL3 (DMX's own: 18 voices, left and right).
+    // What plays the music: 0 the OPL chip as OPL2 (Doom on a Sound Blaster:
+    // 9 voices, mono), 1 as OPL3 (DMX's own: 18 voices, left and right),
+    // 2 a SoundFont (recorded instruments): snd_soundfont, a file in
+    // WADS/SOUNDFONTS/ (without it, OPL2).
     int snd_synth = 0;
+    const char* snd_soundfont = "";
 
     // Display
     int screenblocks = 0; // view size, 3-11
