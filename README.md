@@ -30,6 +30,11 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
 - **Modern mods:** level packs made for Boom and MBF21, with their patches, episodes, music
   and endings, and gameplay mods such as Crispy n Brutal. Combine them: Scythe's levels with
   Crispy n Brutal's weapons. Mods made only for GZDoom or ZDoom are listed greyed.
+- **Mods over Wi-Fi:** OPTIONS > GET MODS browses, searches and fetches the idgames archive on
+  the PSP itself, with pictures and reviews. ADD MODS takes your own from a browser on the same
+  network, no cable.
+- **Screenshots:** a short press of the sound button saves one to the PSP's Photo. OPTIONS >
+  GALLERY shows them.
 - **Saves the PSP way:** each game, and each game with a level pack or mods, keeps its own
   slots in the XMB's Saved Data, with its title screen as the icon.
 
