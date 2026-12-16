@@ -168,6 +168,11 @@ void AudioControl::musicSynth(MusicPlayer::Synth synth)
     send({AudioOp::MusicSynth, static_cast<std::int32_t>(synth), 0, 0, 0, nullptr, 0, 0});
 }
 
+void AudioControl::reverb(int mode, int amount, int room, int brightness)
+{
+    send({AudioOp::Reverb, mode, amount, room, brightness, nullptr, 0, 0});
+}
+
 void AudioControl::musicOplFast(bool fast)
 {
     send({AudioOp::MusicOplFast, fast ? 1 : 0, 0, 0, 0, nullptr, 0, 0});

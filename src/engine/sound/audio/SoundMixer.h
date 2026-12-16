@@ -27,6 +27,7 @@
 #include "sound/audio/AudioEffect.h"
 #include "sound/audio/Limiter.h"
 #include "sound/audio/Lowpass.h"
+#include "sound/audio/Reverb.h"
 
 #include <array>
 #include <cstdint>
@@ -62,6 +63,10 @@ public:
     void update(int handle, int volume, int separation);
 
     void setMusicSource(platform::AudioSource* music) { music_ = music; }
+
+    // The reverb: 0 off, 1 on the music, 2 on everything (music and sound
+    // effects); amount, room and brightness 1..10 (Reverb::set).
+    void setReverb(int mode, int amount, int room, int brightness);
 
     void render(std::int16_t* out, std::size_t frames) override;
 
@@ -125,9 +130,12 @@ private:
     Lowpass lowpass11k_{5000.0f};  // an 11 kHz sound has nothing of its own above 5.5 kHz
     Lowpass lowpass22k_{10000.0f}; // a 22 kHz one, above 11 kHz
     Limiter limiter_;
-    std::array<Band, kBands> bands_{}; // 11 kHz, 22 kHz, the rest
-    Chain masterChain_;                // everything, the music too: the Limiter last
-    int playing_ = 0;                  // voices that played in the last block (the log)
+    Reverb reverb_;
+    int reverbMode_ = 0;
+    std::array<std::int32_t, kChunkFrames * 2> music32_{}; // the music, for the reverb
+    std::array<Band, kBands> bands_{};                     // 11 kHz, 22 kHz, the rest
+    Chain masterChain_; // everything, the music too: the Limiter last
+    int playing_ = 0;   // voices that played in the last block (the log)
     int outputRate_ = 44100;
     unsigned clock_ = 0;
 };

@@ -141,6 +141,13 @@ void SoundMixer::setOutputRate(int rate)
     for (Band& band : bands_)
         band.chain.setRate(rate);
     masterChain_.setRate(rate);
+    reverb_.setRate(rate);
+}
+
+void SoundMixer::setReverb(int mode, int amount, int room, int brightness)
+{
+    reverbMode_ = mode;
+    reverb_.set(mode ? amount : 0, room, brightness);
 }
 
 void SoundMixer::mixVoices(int frames)
@@ -201,14 +208,23 @@ void SoundMixer::render(std::int16_t* out, std::size_t frames)
         mixVoices(n);
         for (Band& band : bands_)
             band.chain.process(band.bus.data(), n, band.input);
-        // Everything together (the music in out), through the master chain.
+        // Everything together (the music in out), through the master chain;
+        // the reverb on the music alone first, or on all of it.
         std::int16_t* o = out + done * 2;
         std::int32_t* bus = bands_[kBands - 1].bus.data();
+        const bool musicReverb = reverbMode_ == 1 && reverb_.on();
+        if (musicReverb) {
+            for (int i = 0; i < n * 2; ++i)
+                music32_[static_cast<std::size_t>(i)] = o[i];
+            reverb_.process(music32_.data(), n, true);
+        }
         for (int i = 0; i < n * 2; ++i) {
             for (int b = 0; b + 1 < kBands; ++b)
                 bus[i] += bands_[static_cast<std::size_t>(b)].bus[static_cast<std::size_t>(i)];
-            bus[i] += o[i];
+            bus[i] += musicReverb ? music32_[static_cast<std::size_t>(i)] : o[i];
         }
+        if (reverbMode_ == 2)
+            reverb_.process(bus, n, true);
         masterChain_.process(bus, n, true);
         for (int i = 0; i < n * 2; ++i)
             o[i] = clamp16(static_cast<int>(bus[i]));

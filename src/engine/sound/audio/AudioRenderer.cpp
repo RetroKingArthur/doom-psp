@@ -86,6 +86,9 @@ bool AudioRenderer::apply(const AudioCommand& c)
     case AudioOp::MusicOplFast:
         music_.setOplFast(c.a != 0);
         break;
+    case AudioOp::Reverb:
+        mixer_.setReverb(c.a, c.b, c.c, c.d);
+        break;
     case AudioOp::MusicFont: {
         if (shared_.garbage.full())
             return false;

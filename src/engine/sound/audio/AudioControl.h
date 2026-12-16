@@ -54,6 +54,8 @@ public:
     void musicVolume(int volume); // 0..15
     void musicSynth(MusicPlayer::Synth synth);
     void musicOplFast(bool fast);
+    // The reverb (SoundMixer::setReverb).
+    void reverb(int mode, int amount, int room, int brightness);
     void musicFont(std::unique_ptr<SoundFontSynth> font); // (null: none)
 
     // Until the renderer has applied everything sent (before the game frees
