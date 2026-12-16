@@ -48,12 +48,8 @@ public:
     void noteOn(int channel, int key, int velocity) override;
     void noteOff(int channel, int key) override;
     void programChange(int channel, int program) override;
-    void channelVolume(int channel, int volume) override;
-    void channelPan(int channel, int pan) override;
     void pitchBend(int channel, int value14) override;
-    void allNotesOff(int channel) override;
-    void allSoundOff(int channel) override;
-    void resetControllers(int channel) override;
+    void controller(int channel, int number, int value) override;
     int activeVoices() const override;
     void render(std::int16_t* out, std::size_t frames) override;
 

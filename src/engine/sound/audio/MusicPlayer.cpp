@@ -21,12 +21,8 @@ enum class EventKind : std::uint8_t
     NoteOn,
     NoteOff,
     Program,
-    Volume,
-    Pan,
+    Controller, // a: its number (MIDI's), b: its value
     Bend,
-    AllSoundOff,
-    AllNotesOff,
-    ResetControllers,
     End
 };
 
@@ -117,24 +113,25 @@ bool convertMus(const std::uint8_t* data, std::size_t length, float synthRate,
             break;
         }
         case 3: {
+            // System events, as MIDI's controllers (as mus2mid gives them):
+            // all sounds off, all notes off, mono, poly, reset controllers.
+            static constexpr std::uint8_t kSystem[15] = {0, 0, 0,   0,   0,   0,   0,  0,
+                                                         0, 0, 120, 123, 126, 127, 121};
             const std::uint8_t ctrl = r.u8();
-            if (ctrl == 10)
-                out.push_back({at, EventKind::AllSoundOff, ch, 0, 0});
-            else if (ctrl == 11)
-                out.push_back({at, EventKind::AllNotesOff, ch, 0, 0});
-            else if (ctrl == 14)
-                out.push_back({at, EventKind::ResetControllers, ch, 0, 0});
+            if (ctrl >= 10 && ctrl <= 14)
+                out.push_back({at, EventKind::Controller, ch, kSystem[ctrl], 0});
             break;
         }
         case 4: {
+            // 0 the program; then bank, modulation, volume, pan, expression,
+            // reverb, chorus, sustain, soft pedal, as MIDI's numbers.
+            static constexpr std::uint8_t kControllers[10] = {0, 0, 1, 7, 10, 11, 91, 93, 64, 67};
             const std::uint8_t ctrl = r.u8();
             const std::uint8_t value = r.u8() & 127;
             if (ctrl == 0)
                 out.push_back({at, EventKind::Program, ch, value, 0});
-            else if (ctrl == 3)
-                out.push_back({at, EventKind::Volume, ch, value, 0});
-            else if (ctrl == 4)
-                out.push_back({at, EventKind::Pan, ch, value, 0});
+            else if (ctrl < 10)
+                out.push_back({at, EventKind::Controller, ch, kControllers[ctrl], value});
             break;
         }
         case 5:
@@ -233,20 +230,9 @@ bool convertMidi(const std::uint8_t* data, std::size_t length, float synthRate,
             case 0xa0:
                 tr.u8();
                 break; // aftertouch
-            case 0xb0: {
-                const std::uint8_t v = tr.u8() & 127;
-                if (d1 == 7)
-                    push(EventKind::Volume, v, 0);
-                else if (d1 == 10)
-                    push(EventKind::Pan, v, 0);
-                else if (d1 == 120)
-                    push(EventKind::AllSoundOff, 0, 0);
-                else if (d1 == 121)
-                    push(EventKind::ResetControllers, 0, 0);
-                else if (d1 == 123)
-                    push(EventKind::AllNotesOff, 0, 0);
+            case 0xb0: // every controller: what each synthesizer takes of them is its own
+                push(EventKind::Controller, d1 & 127, tr.u8() & 127);
                 break;
-            }
             case 0xc0:
                 push(EventKind::Program, d1 & 127, 0);
                 break;
@@ -324,23 +310,11 @@ struct alignas(64) MusicPlayer::Impl
         case EventKind::Program:
             m.programChange(e.channel, e.a);
             break;
-        case EventKind::Volume:
-            m.channelVolume(e.channel, e.a);
-            break;
-        case EventKind::Pan:
-            m.channelPan(e.channel, e.a);
+        case EventKind::Controller:
+            m.controller(e.channel, e.a, e.b);
             break;
         case EventKind::Bend:
             m.pitchBend(e.channel, e.a | (e.b << 7));
-            break;
-        case EventKind::AllNotesOff:
-            m.allNotesOff(e.channel);
-            break;
-        case EventKind::AllSoundOff:
-            m.allSoundOff(e.channel);
-            break;
-        case EventKind::ResetControllers:
-            m.resetControllers(e.channel);
             break;
         case EventKind::End:
             break;
@@ -369,8 +343,54 @@ struct alignas(64) MusicPlayer::Impl
         active->startSong();
         sounding = wasPlaying;
         playing = wasPlaying;
-        // (The song's instruments and volumes are set by its first events;
-        // those since its start are not played again: it goes on as it is.)
+        if (wasPlaying)
+            catchUp();
+    }
+
+    // The song so far, given to the synthesizer just chosen: its programs,
+    // controllers and bends up to the cursor, in order, then the notes still
+    // held there (by their key, or by the sustain pedal) started again. So a
+    // song switched in its middle goes on as it was, not on the defaults.
+    void catchUp()
+    {
+        constexpr int kSustain = 64;
+        std::uint8_t held[16][128] = {}; // velocity; bit 7: held by the pedal only
+        bool pedal[16] = {};
+        for (std::size_t i = 0; i < cursor && i < events.size(); ++i) {
+            const Event& e = events[i];
+            const int ch = e.channel & 15;
+            switch (e.kind) {
+            case EventKind::NoteOn:
+                held[ch][e.a & 127] = static_cast<std::uint8_t>(e.b & 127);
+                break;
+            case EventKind::NoteOff:
+                held[ch][e.a & 127] = pedal[ch] && held[ch][e.a & 127]
+                                          ? static_cast<std::uint8_t>(held[ch][e.a & 127] | 128)
+                                          : 0;
+                break;
+            case EventKind::Controller:
+                if (e.a == 120 || e.a == 123) {
+                    std::fill(std::begin(held[ch]), std::end(held[ch]), std::uint8_t{0});
+                } else if (e.a == kSustain) {
+                    pedal[ch] = e.b >= 64;
+                    if (!pedal[ch])
+                        for (std::uint8_t& h : held[ch])
+                            h = (h & 128) ? 0 : h;
+                }
+                dispatch(e);
+                break;
+            case EventKind::Program:
+            case EventKind::Bend:
+                dispatch(e);
+                break;
+            case EventKind::End:
+                break;
+            }
+        }
+        for (int ch = 0; ch < 16; ++ch)
+            for (int key = 0; key < 128; ++key)
+                if (const int velocity = held[ch][key] & 127)
+                    active->noteOn(ch, key, velocity);
     }
 
     // Dispatches the events due at sampleClock; handles the end of the

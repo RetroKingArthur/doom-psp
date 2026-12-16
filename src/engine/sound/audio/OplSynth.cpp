@@ -488,6 +488,18 @@ void OplSynth::allNotesOff(int midiChannel)
     }
 }
 
+// As Doom's DMX: the volume, the pan (OPL3) and all notes off; the rest
+// does nothing on the chip.
+void OplSynth::controller(int midiChannel, int number, int value)
+{
+    if (number == 7)
+        channelVolume(midiChannel, value);
+    else if (number == 10)
+        channelPan(midiChannel, value);
+    else if (number == 123)
+        allNotesOff(midiChannel);
+}
+
 void OplSynth::render(std::int16_t* out, std::size_t frames)
 {
     for (std::size_t i = 0; i < frames; ++i, out += 2)

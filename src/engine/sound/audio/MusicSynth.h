@@ -40,13 +40,11 @@ public:
     virtual void noteOn(int channel, int key, int velocity) = 0;
     virtual void noteOff(int channel, int key) = 0;
     virtual void programChange(int channel, int program) = 0;
-    virtual void channelVolume(int channel, int volume) = 0;
-    virtual void channelPan(int channel, int pan) = 0;
     virtual void pitchBend(int channel, int value14) = 0;
-    virtual void allNotesOff(int channel) = 0;
-    // (Doom's DMX knew neither of these: by default they do nothing.)
-    virtual void allSoundOff(int /*channel*/) {}
-    virtual void resetControllers(int /*channel*/) {}
+    // A MIDI controller (7 volume, 10 pan, 64 sustain, 11 expression, 0 and 32
+    // bank, 101/100/6 the pitch bend range, 120 all sounds off, 121 reset,
+    // 123 all notes off...); each takes those it knows (Doom's DMX: 7, 10, 123).
+    virtual void controller(int channel, int number, int value) = 0;
 
     // Notes sounding now (the log, when a block is slow).
     virtual int activeVoices() const = 0;

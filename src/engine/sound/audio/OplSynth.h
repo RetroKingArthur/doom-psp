@@ -49,10 +49,8 @@ public:
     void noteOn(int channel, int key, int velocity) override;
     void noteOff(int channel, int key) override;
     void programChange(int channel, int program) override;
-    void channelVolume(int channel, int volume) override;
-    void channelPan(int channel, int pan) override;
     void pitchBend(int channel, int value14) override;
-    void allNotesOff(int channel) override;
+    void controller(int channel, int number, int value) override;
     int activeVoices() const override { return allocatedCount_; }
     void render(std::int16_t* out, std::size_t frames) override;
 
@@ -124,6 +122,9 @@ private:
     void keyOn(Channel& channel, const Instrument* instrument, int instrumentVoice, int note,
                int key, int volume);
     void setChannelVolume(Channel& channel, int volume, bool clipStart);
+    void channelVolume(int channel, int volume);
+    void channelPan(int channel, int pan);
+    void allNotesOff(int channel);
 
     opl3_chip chip_{};
     Instrument instruments_[kInstruments + kPercussion]{};
