@@ -231,9 +231,9 @@ void SoundFontSynth::releaseAll()
         tsf_channel_note_off_all(font_, c);
 }
 
-void SoundFontSynth::pauseNotes()
+int SoundFontSynth::activeVoices() const
 {
-    releaseAll();
+    return font_ ? tsf_active_voice_count(font_) : 0;
 }
 
 void SoundFontSynth::setMusicVolume(int volume)

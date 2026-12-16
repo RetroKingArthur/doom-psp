@@ -10,6 +10,8 @@
 //
 #pragma once
 
+#include "sound/audio/MusicSynth.h"
+
 #include <cstddef>
 #include <cstdint>
 
@@ -21,13 +23,13 @@ class File;
 
 namespace engine::audio {
 
-class SoundFontSynth
+class SoundFontSynth final : public MusicSynth
 {
 public:
     static constexpr int kVoices = 32;
 
     SoundFontSynth() = default;
-    ~SoundFontSynth();
+    ~SoundFontSynth() override;
     SoundFontSynth(const SoundFontSynth&) = delete;
     SoundFontSynth& operator=(const SoundFontSynth&) = delete;
 
@@ -38,23 +40,22 @@ public:
     // Its memory in bytes (its samples, mostly).
     std::size_t bytes() const { return bytes_; }
 
-    void startSong(); // every channel to its defaults (program 0, drums on 9)
-    void releaseAll();
-    void pauseNotes();
-    void setMusicVolume(int volume); // 0..15
-
-    // MIDI channel numbering: 9 is percussion.
-    void noteOn(int channel, int key, int velocity);
-    void noteOff(int channel, int key);
-    void programChange(int channel, int program);
-    void channelVolume(int channel, int volume);
-    void channelPan(int channel, int pan);
-    void pitchBend(int channel, int value14);
-    void allNotesOff(int channel);
-    void allSoundOff(int channel);
-    void resetControllers(int channel);
-
-    void render(std::int16_t* out, std::size_t frames);
+    // MusicSynth. (A song's start: program 0 everywhere, the drum kit on 9.)
+    const char* name() const override { return "SOUNDFONT"; }
+    void startSong() override;
+    void releaseAll() override;
+    void setMusicVolume(int volume) override;
+    void noteOn(int channel, int key, int velocity) override;
+    void noteOff(int channel, int key) override;
+    void programChange(int channel, int program) override;
+    void channelVolume(int channel, int volume) override;
+    void channelPan(int channel, int pan) override;
+    void pitchBend(int channel, int value14) override;
+    void allNotesOff(int channel) override;
+    void allSoundOff(int channel) override;
+    void resetControllers(int channel) override;
+    int activeVoices() const override;
+    void render(std::int16_t* out, std::size_t frames) override;
 
 private:
     static constexpr int kChunk = 128;

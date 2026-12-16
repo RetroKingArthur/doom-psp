@@ -9,6 +9,6 @@ logic: the music, as DOS played it on a Sound Blaster.
 - Only `opl3.c` and `opl3.h`, as upstream wrote them.
 
 Built by the top-level `CMakeLists.txt` into the engine
-(`src/engine/sound/audio/OplDriver`, Doom's music driver, plays on it).
+(`src/engine/sound/audio/OplSynth`, Doom's music driver, plays on it).
 It renders on the PSP's Media Engine: the code it runs there
 (`OPL3_GenerateResampled`) is plain integer arithmetic.

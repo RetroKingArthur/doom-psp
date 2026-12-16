@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Doom's OPL music driver; see OplDriver.h. Ported from Chocolate Doom's
+// Doom's OPL music driver; see OplSynth.h. Ported from Chocolate Doom's
 // i_oplmusic.c, Copyright(C) 1993-1996 Id Software, Inc. and
 // Copyright(C) 2005-2014 Simon Howard.
-#include "sound/audio/OplDriver.h"
+#include "sound/audio/OplSynth.h"
 
 #include <cstring>
 
@@ -100,7 +100,7 @@ constexpr std::size_t kInstrumentBytes = 36;
 
 } // namespace
 
-void OplDriver::reset(bool opl3, int sampleRate)
+void OplSynth::reset(bool opl3, int sampleRate)
 {
     OPL3_Reset(&chip_, static_cast<std::uint32_t>(sampleRate));
     opl3_ = opl3;
@@ -123,7 +123,7 @@ void OplDriver::reset(bool opl3, int sampleRate)
 
 // As Doom sets the chip up (writing some registers that do not exist,
 // and the <= on purpose: Doom does so).
-void OplDriver::initRegisters()
+void OplSynth::initRegisters()
 {
     for (int bank = 0; bank < (opl3_ ? 2 : 1); ++bank) {
         const int high = bank << 8;
@@ -146,7 +146,7 @@ void OplDriver::initRegisters()
         write(kRegNew, 0x01);
 }
 
-bool OplDriver::setBank(const std::uint8_t* genmidi, std::size_t length)
+bool OplSynth::setBank(const std::uint8_t* genmidi, std::size_t length)
 {
     // (DMX does not check the header; a bank this short is no bank.)
     if (!genmidi || length < kGenmidiHeader + kInstrumentBytes * (kInstruments + kPercussion)) {
@@ -173,7 +173,7 @@ bool OplDriver::setBank(const std::uint8_t* genmidi, std::size_t length)
     return true;
 }
 
-void OplDriver::startSong()
+void OplSynth::startSong()
 {
     startMusicVolume_ = musicVolume_;
     for (Channel& c : channels_) {
@@ -185,14 +185,14 @@ void OplDriver::startSong()
     }
 }
 
-void OplDriver::releaseAll()
+void OplSynth::releaseAll()
 {
     // (Doom: all notes off on every channel; each voice in use is let go.)
     while (allocatedCount_ > 0)
         releaseVoice(0);
 }
 
-void OplDriver::pauseNotes()
+void OplSynth::pauseNotes()
 {
     for (int i = 0; i < voiceCount_; ++i) {
         Voice& v = voices_[i];
@@ -203,13 +203,13 @@ void OplDriver::pauseNotes()
 
 // MIDI numbers percussion 9, DMX (working on MUS) 15: its channels are
 // kept in MUS order, which matters when a voice is taken from the highest.
-OplDriver::Channel& OplDriver::channelFor(int midiChannel)
+OplSynth::Channel& OplSynth::channelFor(int midiChannel)
 {
     const int c = midiChannel == 9 ? 15 : midiChannel == 15 ? 9 : midiChannel;
     return channels_[c & 15];
 }
 
-OplDriver::Voice* OplDriver::freeVoice()
+OplSynth::Voice* OplSynth::freeVoice()
 {
     if (freeCount_ == 0)
         return nullptr;
@@ -221,7 +221,7 @@ OplDriver::Voice* OplDriver::freeVoice()
     return result;
 }
 
-void OplDriver::releaseVoice(int index)
+void OplSynth::releaseVoice(int index)
 {
     if (index >= allocatedCount_)
         return;
@@ -239,7 +239,7 @@ void OplDriver::releaseVoice(int index)
 // All voices busy: one is given up for the new note. A second voice of a
 // double-voice instrument goes first; lower channels are never given up
 // for higher ones.
-void OplDriver::replaceExistingVoice()
+void OplSynth::replaceExistingVoice()
 {
     int result = 0;
     for (int i = 0; i < allocatedCount_; ++i) {
@@ -250,7 +250,7 @@ void OplDriver::replaceExistingVoice()
     releaseVoice(result);
 }
 
-void OplDriver::loadOperator(int op, const Operator& data, bool maxLevel, int& volume)
+void OplSynth::loadOperator(int op, const Operator& data, bool maxLevel, int& volume)
 {
     // Scale and level share the level register; a carrier starts silent.
     const int level = data.scale | (maxLevel ? 0x3f : data.level);
@@ -262,7 +262,7 @@ void OplDriver::loadOperator(int op, const Operator& data, bool maxLevel, int& v
     write(kRegsWaveform + op, data.waveform);
 }
 
-void OplDriver::setInstrument(Voice& v, const Instrument* instrument, int instrumentVoice)
+void OplSynth::setInstrument(Voice& v, const Instrument* instrument, int instrumentVoice)
 {
     if (v.instrument == instrument && v.instrumentVoice == instrumentVoice)
         return;
@@ -278,7 +278,7 @@ void OplDriver::setInstrument(Voice& v, const Instrument* instrument, int instru
     v.priority = 0x0f - (data.carrier.attack >> 4) + 0x0f - (data.carrier.sustain & 0x0f);
 }
 
-void OplDriver::setVolume(Voice& v, int volume)
+void OplSynth::setVolume(Voice& v, int volume)
 {
     v.noteVolume = volume;
     const VoiceData& data = v.instrument->voices[v.instrumentVoice];
@@ -302,19 +302,19 @@ void OplDriver::setVolume(Voice& v, int volume)
     }
 }
 
-void OplDriver::setPan(Voice& v, int pan)
+void OplSynth::setPan(Voice& v, int pan)
 {
     v.regPan = pan;
     const VoiceData& data = v.instrument->voices[v.instrumentVoice];
     write((kRegsFeedback + v.index) | v.array, data.feedback | pan);
 }
 
-void OplDriver::keyOff(Voice& v)
+void OplSynth::keyOff(Voice& v)
 {
     write((kRegsFreq2 + v.index) | v.array, static_cast<int>(v.freq >> 8));
 }
 
-unsigned OplDriver::frequencyFor(const Voice& v) const
+unsigned OplSynth::frequencyFor(const Voice& v) const
 {
     const VoiceData& data = v.instrument->voices[v.instrumentVoice];
     int note = v.note;
@@ -339,7 +339,7 @@ unsigned OplDriver::frequencyFor(const Voice& v) const
     return kFrequencyCurve[sub + 284] | (static_cast<unsigned>(octave) << 10);
 }
 
-void OplDriver::updateFrequency(Voice& v)
+void OplSynth::updateFrequency(Voice& v)
 {
     const unsigned freq = frequencyFor(v);
     if (v.freq == freq)
@@ -349,8 +349,8 @@ void OplDriver::updateFrequency(Voice& v)
     v.freq = freq;
 }
 
-void OplDriver::keyOn(Channel& channel, const Instrument* instrument, int instrumentVoice, int note,
-                      int key, int volume)
+void OplSynth::keyOn(Channel& channel, const Instrument* instrument, int instrumentVoice, int note,
+                     int key, int volume)
 {
     Voice* v = freeVoice();
     if (!v)
@@ -365,7 +365,7 @@ void OplDriver::keyOn(Channel& channel, const Instrument* instrument, int instru
     updateFrequency(*v);
 }
 
-void OplDriver::noteOn(int midiChannel, int key, int velocity)
+void OplSynth::noteOn(int midiChannel, int key, int velocity)
 {
     if (!haveBank_)
         return;
@@ -392,7 +392,7 @@ void OplDriver::noteOn(int midiChannel, int key, int velocity)
         keyOn(channel, instrument, 1, note, key, velocity);
 }
 
-void OplDriver::noteOff(int midiChannel, int key)
+void OplSynth::noteOff(int midiChannel, int key)
 {
     Channel* channel = &channelFor(midiChannel);
     for (int i = 0; i < allocatedCount_; ++i) {
@@ -403,12 +403,12 @@ void OplDriver::noteOff(int midiChannel, int key)
     }
 }
 
-void OplDriver::programChange(int midiChannel, int program)
+void OplSynth::programChange(int midiChannel, int program)
 {
     channelFor(midiChannel).instrument = &instruments_[program & 127];
 }
 
-void OplDriver::setChannelVolume(Channel& channel, int volume, bool clipStart)
+void OplSynth::setChannelVolume(Channel& channel, int volume, bool clipStart)
 {
     channel.volumeBase = volume;
     if (volume > musicVolume_)
@@ -422,13 +422,14 @@ void OplDriver::setChannelVolume(Channel& channel, int volume, bool clipStart)
     }
 }
 
-void OplDriver::channelVolume(int midiChannel, int volume)
+void OplSynth::channelVolume(int midiChannel, int volume)
 {
     setChannelVolume(channelFor(midiChannel), volume & 127, true);
 }
 
-void OplDriver::setMusicVolume(int volume)
+void OplSynth::setMusicVolume(int volume)
 {
+    volume *= 8; // (DMX's 0..127)
     if (volume == musicVolume_)
         return;
     musicVolume_ = volume;
@@ -436,7 +437,7 @@ void OplDriver::setMusicVolume(int volume)
         setChannelVolume(channels_[i], i == 15 ? volume : channels_[i].volumeBase, false);
 }
 
-void OplDriver::channelPan(int midiChannel, int pan)
+void OplSynth::channelPan(int midiChannel, int pan)
 {
     if (!opl3_)
         return;
@@ -452,8 +453,9 @@ void OplDriver::channelPan(int midiChannel, int pan)
     }
 }
 
-void OplDriver::pitchBend(int midiChannel, int msb)
+void OplSynth::pitchBend(int midiChannel, int value14)
 {
+    const int msb = (value14 >> 7) & 127; // (Doom reads only these)
     Channel* channel = &channelFor(midiChannel);
     channel->bend = msb - 64;
     // The bent voices go to the end of the list (they are given up last).
@@ -475,7 +477,7 @@ void OplDriver::pitchBend(int midiChannel, int msb)
         allocatedList_[otherCount + i] = bent[i];
 }
 
-void OplDriver::allNotesOff(int midiChannel)
+void OplSynth::allNotesOff(int midiChannel)
 {
     Channel* channel = &channelFor(midiChannel);
     for (int i = 0; i < allocatedCount_; ++i) {
@@ -486,7 +488,7 @@ void OplDriver::allNotesOff(int midiChannel)
     }
 }
 
-void OplDriver::render(std::int16_t* out, std::size_t frames)
+void OplSynth::render(std::int16_t* out, std::size_t frames)
 {
     for (std::size_t i = 0; i < frames; ++i, out += 2)
         OPL3_GenerateResampled(&chip_, out);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "sound/audio/MusicPlayer.h"
 
-#include "sound/audio/OplDriver.h"
+#include "sound/audio/OplSynth.h"
 #include "sound/audio/SoundFontSynth.h"
 
 #include <algorithm>
@@ -294,10 +294,10 @@ bool convertMidi(const std::uint8_t* data, std::size_t length, float synthRate,
 struct alignas(64) MusicPlayer::Impl
 {
     int outputRate = 44100;
-    Synth synth = Synth::Opl2;
-    OplDriver opl;
+    Synth synth = Synth::Opl2; // chosen
+    OplSynth opl;
     std::unique_ptr<SoundFontSynth> font;
-    bool onFont = false; // the SoundFont plays (chosen, and there is one)
+    MusicSynth* active = &opl; // what plays (the OPL chip when there is no SoundFont)
     bool haveBank = false;
 
     // Score, pre-converted to timestamped events (MUS or MIDI source).
@@ -313,88 +313,43 @@ struct alignas(64) MusicPlayer::Impl
 
     void dispatch(const Event& e)
     {
-        if (onFont) {
-            SoundFontSynth& f = *font;
-            switch (e.kind) {
-            case EventKind::NoteOn:
-                f.noteOn(e.channel, e.a, e.b);
-                break;
-            case EventKind::NoteOff:
-                f.noteOff(e.channel, e.a);
-                break;
-            case EventKind::Program:
-                f.programChange(e.channel, e.a);
-                break;
-            case EventKind::Volume:
-                f.channelVolume(e.channel, e.a);
-                break;
-            case EventKind::Pan:
-                f.channelPan(e.channel, e.a);
-                break;
-            case EventKind::Bend:
-                f.pitchBend(e.channel, e.a | (e.b << 7));
-                break;
-            case EventKind::AllNotesOff:
-                f.allNotesOff(e.channel);
-                break;
-            case EventKind::AllSoundOff:
-                f.allSoundOff(e.channel);
-                break;
-            case EventKind::ResetControllers:
-                f.resetControllers(e.channel);
-                break;
-            case EventKind::End:
-                break;
-            }
-            return;
-        }
+        MusicSynth& m = *active;
         switch (e.kind) {
         case EventKind::NoteOn:
-            opl.noteOn(e.channel, e.a, e.b);
+            m.noteOn(e.channel, e.a, e.b);
             break;
         case EventKind::NoteOff:
-            opl.noteOff(e.channel, e.a);
+            m.noteOff(e.channel, e.a);
             break;
         case EventKind::Program:
-            opl.programChange(e.channel, e.a);
+            m.programChange(e.channel, e.a);
             break;
         case EventKind::Volume:
-            opl.channelVolume(e.channel, e.a);
+            m.channelVolume(e.channel, e.a);
             break;
         case EventKind::Pan:
-            opl.channelPan(e.channel, e.a);
+            m.channelPan(e.channel, e.a);
             break;
         case EventKind::Bend:
-            opl.pitchBend(e.channel, e.b); // the MSB only, as Doom
+            m.pitchBend(e.channel, e.a | (e.b << 7));
             break;
         case EventKind::AllNotesOff:
-            opl.allNotesOff(e.channel);
+            m.allNotesOff(e.channel);
             break;
-        case EventKind::AllSoundOff:      // (DMX knows neither:
-        case EventKind::ResetControllers: //  Doom ignores them)
+        case EventKind::AllSoundOff:
+            m.allSoundOff(e.channel);
+            break;
+        case EventKind::ResetControllers:
+            m.resetControllers(e.channel);
+            break;
         case EventKind::End:
             break;
         }
     }
 
-    // The synthesizer playing now: the OPL chip or the SoundFont.
-    void startSong()
-    {
-        if (onFont)
-            font->startSong();
-        else
-            opl.startSong();
-    }
-    void releaseAll()
-    {
-        if (onFont)
-            font->releaseAll();
-        else
-            opl.releaseAll();
-    }
     void applyVolume()
     {
-        opl.setMusicVolume(volume * 8);
+        opl.setMusicVolume(volume);
         if (font)
             font->setMusicVolume(volume);
     }
@@ -403,12 +358,15 @@ struct alignas(64) MusicPlayer::Impl
     void applySynth()
     {
         const bool wasPlaying = playing;
-        releaseAll();
-        onFont = synth == Synth::SoundFont && font != nullptr;
-        if (!onFont)
+        active->releaseAll();
+        if (synth == Synth::SoundFont && font) {
+            active = font.get();
+        } else {
             opl.reset(synth == Synth::Opl3, outputRate);
+            active = &opl;
+        }
         applyVolume();
-        startSong();
+        active->startSong();
         sounding = wasPlaying;
         playing = wasPlaying;
         // (The song's instruments and volumes are set by its first events;
@@ -429,11 +387,11 @@ struct alignas(64) MusicPlayer::Impl
             if (looping && !events.empty() && events.back().sample > 0) {
                 cursor = 0;
                 sampleClock = 0;
-                startSong(); // as Doom restarts a song: its channels anew
-                continue;    // the events at the start are due now
+                active->startSong(); // as Doom restarts a song: its channels anew
+                continue;            // the events at the start are due now
             }
             playing = false;
-            releaseAll();
+            active->releaseAll();
             return;
         }
     }
@@ -460,7 +418,7 @@ struct alignas(64) MusicPlayer::Impl
             sampleClock += static_cast<std::uint32_t>(n);
             done += n;
         }
-        releaseAll();
+        active->releaseAll();
     }
 
     // Renders `count` frames, in pieces that end at score events so every
@@ -482,11 +440,7 @@ struct alignas(64) MusicPlayer::Impl
                 n = std::max(1, untilNextEvent(n));
             }
             platform::traceAudio(platform::kTraceStep, platform::kStepSynth);
-            const auto at = static_cast<std::size_t>(done) * 2;
-            if (onFont)
-                font->render(out + at, static_cast<std::size_t>(n));
-            else
-                opl.render(out + at, static_cast<std::size_t>(n));
+            active->render(out + static_cast<std::size_t>(done) * 2, static_cast<std::size_t>(n));
             if (!paused)
                 sampleClock += static_cast<std::uint32_t>(n);
             done += n;
@@ -525,8 +479,8 @@ MusicPlayer::Synth MusicPlayer::synth() const
 std::unique_ptr<SoundFontSynth> MusicPlayer::setSoundFont(std::unique_ptr<SoundFontSynth> font)
 {
     // What sounds let go on the one playing, before it may go.
-    impl_->releaseAll();
-    impl_->onFont = false;
+    impl_->active->releaseAll();
+    impl_->active = &impl_->opl;
     std::swap(impl_->font, font);
     impl_->applySynth();
     return font;
@@ -583,8 +537,8 @@ void MusicPlayer::play(bool looping)
 {
     if (impl_->events.empty() || !impl_->haveBank)
         return;
-    impl_->releaseAll();
-    impl_->startSong();
+    impl_->active->releaseAll();
+    impl_->active->startSong();
     impl_->cursor = 0;
     impl_->sampleClock = 0;
     impl_->looping = looping;
@@ -597,17 +551,13 @@ void MusicPlayer::play(bool looping)
 void MusicPlayer::stop()
 {
     impl_->playing = false;
-    impl_->releaseAll();
+    impl_->active->releaseAll();
 }
 
 void MusicPlayer::pause(bool paused)
 {
-    if (paused && !impl_->paused) {
-        if (impl_->onFont)
-            impl_->font->pauseNotes();
-        else
-            impl_->opl.pauseNotes();
-    }
+    if (paused && !impl_->paused)
+        impl_->active->pauseNotes();
     impl_->paused = paused;
 }
 
@@ -620,6 +570,8 @@ void MusicPlayer::setVolume(int volume)
 void MusicPlayer::render(std::int16_t* out, std::size_t frames)
 {
     platform::traceAudio(platform::kTraceStep, platform::kStepMusicStart);
+    platform::traceAudio(platform::kTraceSynth, 0); // (silent, unless played below)
+    platform::traceAudio(platform::kTraceVoices, 0);
     Impl& m = *impl_;
     // Nothing played since the chip was reset: silence, the chip left
     // alone (the Media Engine's time and memory traffic left to the game).
@@ -635,6 +587,12 @@ void MusicPlayer::render(std::int16_t* out, std::size_t frames)
         return;
     }
     m.generate(out, static_cast<int>(frames));
+    // What played it, for the log (a slow block: on what, how many notes).
+    const Synth playing = m.active == &m.opl ? (m.synth == Synth::Opl3 ? Synth::Opl3 : Synth::Opl2)
+                                             : Synth::SoundFont;
+    platform::traceAudio(platform::kTraceSynth, 1 + static_cast<std::uint32_t>(playing));
+    platform::traceAudio(platform::kTraceVoices,
+                         static_cast<std::uint32_t>(m.active->activeVoices()));
     // Two seconds after a song has ended its last notes have died away:
     // the chip is left alone from then on.
     if (!m.playing) {

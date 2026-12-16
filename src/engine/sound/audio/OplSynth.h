@@ -17,6 +17,8 @@
 //
 #pragma once
 
+#include "sound/audio/MusicSynth.h"
+
 #include "opl3.h"
 
 #include <cstddef>
@@ -24,7 +26,7 @@
 
 namespace engine::audio {
 
-class OplDriver
+class OplSynth final : public MusicSynth
 {
 public:
     static constexpr int kChannels = 16;
@@ -36,27 +38,23 @@ public:
     // GENMIDI lump contents (copied). False if it is not one.
     bool setBank(const std::uint8_t* genmidi, std::size_t length);
 
-    // Doom's music volume, 0..127 (the menu's 0..15 times 8).
-    void setMusicVolume(int volume);
-
-    // A song starts (or loops): every channel back to its defaults.
-    void startSong();
-    // Every voice let go (a song stopped).
-    void releaseAll();
-    // Paused: the melodic voices' keys let go, as Doom does.
-    void pauseNotes();
-
-    // MIDI channel numbering: 9 is percussion.
-    void noteOn(int channel, int key, int velocity);
-    void noteOff(int channel, int key);
-    void programChange(int channel, int program);
-    void channelVolume(int channel, int volume);
-    void channelPan(int channel, int pan);
-    void pitchBend(int channel, int msb); // Doom reads only the MSB
-    void allNotesOff(int channel);
-
-    // `frames` stereo frames at the sample rate given to reset().
-    void render(std::int16_t* out, std::size_t frames);
+    // MusicSynth. (The volume: Doom's 0..15, times 8 as its driver took it.
+    // Of the pitch bend Doom reads only the high 7 bits. Paused, only the
+    // melodic voices' keys are let go, as Doom does.)
+    const char* name() const override { return opl3_ ? "OPL3" : "OPL2"; }
+    void startSong() override;
+    void releaseAll() override;
+    void pauseNotes() override;
+    void setMusicVolume(int volume) override;
+    void noteOn(int channel, int key, int velocity) override;
+    void noteOff(int channel, int key) override;
+    void programChange(int channel, int program) override;
+    void channelVolume(int channel, int volume) override;
+    void channelPan(int channel, int pan) override;
+    void pitchBend(int channel, int value14) override;
+    void allNotesOff(int channel) override;
+    int activeVoices() const override { return allocatedCount_; }
+    void render(std::int16_t* out, std::size_t frames) override;
 
 private:
     struct Operator
