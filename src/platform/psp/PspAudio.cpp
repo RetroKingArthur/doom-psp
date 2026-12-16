@@ -264,16 +264,13 @@ void PspAudio::threadLoop()
 {
     // The hardware plays straight from our buffer, and the output call
     // returns once the block before has finished: only then may that
-    // buffer be rewritten. The Media Engine renders the next block into
-    // the other buffer while the current one plays.
-    int current = 0;
-    bool pending = false;
+    // buffer be rewritten. The Media Engine keeps two blocks rendered (or
+    // under way) ahead of the one playing, in buffers of their own
+    // (mediaengine::kBuffers): a block may take two blocks' time.
+    int current = 0;                                 // (the main CPU's own two, -nomediaengine)
+    std::uint32_t played = mediaengine::requested(); // the last block handed to the hardware
     int blocks = 0;
     unsigned resumes = PspSystem::resumeGeneration();
-    if (mediaEngineActive_) {
-        mediaengine::request(0);
-        pending = true;
-    }
     unsigned suspends = PspSystem::suspendGeneration();
     bool parked = false; // (the Media Engine, for a sleep)
     bool parkAnswered = false;
@@ -284,12 +281,10 @@ void PspAudio::threadLoop()
         if (suspends != PspSystem::suspendGeneration()) {
             suspends = PspSystem::suspendGeneration();
             if (mediaEngineActive_ && !parked) {
-                if (pending)
-                    mediaengine::waitDone(kMediaEngineBlockWaitMicros);
+                mediaengine::waitDone(2 * kMediaEngineBlockWaitMicros); // (those asked for)
                 parkAnswered = mediaengine::park(kParkWaitMicros);
                 parked = true;
                 parkedAt = sceKernelGetSystemTimeWide();
-                pending = false;
             }
         }
         // Awake again (or no sleep came after all): it starts afresh.
@@ -310,13 +305,8 @@ void PspAudio::threadLoop()
                     sceKernelDelayThread(kRestartRetryMicros);
                 restarted = restartMediaEngine(attempt);
             }
-            if (restarted) {
-                current = 0;
-                mediaengine::request(0);
-                pending = true;
-            } else {
-                pending = false;
-            }
+            // (Nothing is under way after a restart: it starts afresh.)
+            played = mediaengine::requested();
         }
         if (parked) {
             sceAudioOutputPannedBlocking(channel_, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX,
@@ -330,19 +320,27 @@ void PspAudio::threadLoop()
             current ^= 1;
             continue;
         }
-        const bool delivered =
-            pending && mediaEngineActive_ && mediaengine::waitDone(kMediaEngineBlockWaitMicros);
-        if (pending && mediaEngineActive_ && !delivered) {
+        if (!mediaEngineActive_) { // (taken for dead: no audio)
+            sceAudioOutputPannedBlocking(channel_, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX,
+                                         g_silence);
+            continue;
+        }
+        // Two blocks asked for ahead of the one playing.
+        while (mediaengine::requested() - played <
+               static_cast<std::uint32_t>(mediaengine::kBuffers - 1))
+            mediaengine::request();
+        const std::uint32_t next = played + 1;
+        const bool delivered = mediaengine::waitFor(next, kMediaEngineBlockWaitMicros);
+        if (!delivered) {
             ++lateBlocks_; // silence now; the same block is waited for again
             reportLate();
+            sceAudioOutputPannedBlocking(channel_, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX,
+                                         g_silence);
+            continue;
         }
         sceAudioOutputPannedBlocking(channel_, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX,
-                                     delivered ? mediaengine::buffer(current) : g_silence);
-        if (!delivered)
-            continue;
-        // The other buffer has now finished playing.
-        mediaengine::request(current ^ 1);
-        current ^= 1;
+                                     mediaengine::buffer(next));
+        played = next;
         // Once, ~12 s in: how the Media Engine idles (its timer wakes it
         // about once a millisecond) and how often it was late.
         if (++blocks == 1000) {
@@ -367,6 +365,18 @@ void PspAudio::threadLoop()
                               static_cast<unsigned>(stats.maxMicros), stats.maxSynth,
                               static_cast<unsigned>(stats.maxVoices),
                               static_cast<unsigned>(stats.maxSounds));
+                log(line);
+                std::snprintf(line, sizeof(line),
+                              "audio: by synthesizer: none %u us (%u blocks), OPL2 %u us (%u), "
+                              "OPL3 %u us (%u), SoundFont %u us (%u)\n",
+                              static_cast<unsigned>(stats.synthMicros[0]),
+                              static_cast<unsigned>(stats.synthBlocks[0]),
+                              static_cast<unsigned>(stats.synthMicros[1]),
+                              static_cast<unsigned>(stats.synthBlocks[1]),
+                              static_cast<unsigned>(stats.synthMicros[2]),
+                              static_cast<unsigned>(stats.synthBlocks[2]),
+                              static_cast<unsigned>(stats.synthMicros[3]),
+                              static_cast<unsigned>(stats.synthBlocks[3]));
                 log(line);
             }
         }

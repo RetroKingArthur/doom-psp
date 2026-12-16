@@ -29,10 +29,9 @@ namespace {
 struct alignas(64) Shared
 {
     std::uint32_t requestSeq; // bumped by the main CPU for each block
-    std::uint32_t requestBuffer;
-    std::uint32_t doneSeq; // set by the Media Engine when a block is done
-    std::uint32_t alive;   // set once the Media Engine's loop runs
-    std::uint32_t gp;      // the main CPU's $gp, for the engine code it runs
+    std::uint32_t doneSeq;    // set by the Media Engine when a block is done
+    std::uint32_t alive;      // set once the Media Engine's loop runs
+    std::uint32_t gp;         // the main CPU's $gp, for the engine code it runs
     platform::AudioSource* source;
     // Diagnostics, for the log when the main CPU gives up on it.
     std::uint32_t stage;  // 0 waiting, 2 rendering, 3 copying
@@ -51,6 +50,10 @@ struct alignas(64) Shared
     std::uint32_t renderMaxSynth;
     std::uint32_t renderMaxVoices;
     std::uint32_t renderMaxSounds;
+    // By what played the music (platform::kTraceSynth: none, OPL2, OPL3,
+    // a SoundFont): ticks and blocks.
+    std::uint32_t synthTicks[4];
+    std::uint32_t synthBlocks[4];
 };
 
 static_assert(sizeof(Shared) % 64 == 0, "the control block must fill whole cache lines");
@@ -58,7 +61,7 @@ Shared g_shared;
 // platform::audioTrace's slots (where the render is), read uncached.
 alignas(64) std::uint32_t g_trace[16];
 static_assert(sizeof(g_trace) % 64 == 0, "whole cache lines (see Shared)");
-alignas(64) std::int16_t g_out[2][kBlockFrames * 2];
+alignas(64) std::int16_t g_out[kBuffers][kBlockFrames * 2];
 // The Media Engine's own render buffer (cached; the main CPU never touches it).
 alignas(64) std::int16_t g_scratch[kBlockFrames * 2];
 
@@ -225,6 +228,7 @@ __attribute__((noinline)) void renderLoop()
             s->wakes = s->wakes + 1;
             continue;
         }
+        const std::uint32_t next = done + 1;
         // (No lock, no cache flush: the renderer takes the game's commands
         // from a queue in uncached memory, and drops from its cache, line by
         // line, only what the game hands it: platform::Audio::acquire.)
@@ -234,6 +238,11 @@ __attribute__((noinline)) void renderLoop()
         const std::uint32_t ticks = countRegister() - start;
         s->renderTicks = s->renderTicks + ticks;
         s->renderBlocks = s->renderBlocks + 1;
+        {
+            const std::uint32_t synth = uncached(&g_trace[0])[platform::kTraceSynth] & 3;
+            s->synthTicks[synth] = s->synthTicks[synth] + ticks;
+            s->synthBlocks[synth] = s->synthBlocks[synth] + 1;
+        }
         if (ticks > s->renderMaxTicks) {
             s->renderMaxTicks = ticks;
             const volatile std::uint32_t* t = uncached(&g_trace[0]);
@@ -243,15 +252,16 @@ __attribute__((noinline)) void renderLoop()
         }
         s->stage = 3;
 
-        auto* out = uncached(reinterpret_cast<volatile std::uint32_t*>(g_out[s->requestBuffer]));
+        // (Block `next`: the requests in turn, each into its own buffer.)
+        auto* out = uncached(reinterpret_cast<volatile std::uint32_t*>(g_out[next % kBuffers]));
         const auto* in = reinterpret_cast<const std::uint32_t*>(g_scratch);
         for (int i = 0; i < kBlockFrames; ++i) // one stereo frame per word
             out[i] = in[i];
         meLibSync();
         s->blocks = s->blocks + 1;
         s->stage = 0;
-        s->doneSeq = seq;
-        done = seq;
+        s->doneSeq = next;
+        done = next;
     }
 }
 
@@ -264,7 +274,6 @@ bool start(platform::AudioSource& source, const char*& error)
     sceKernelDcacheWritebackInvalidateAll();
     volatile Shared* s = shared();
     s->requestSeq = 0;
-    s->requestBuffer = 0;
     s->doneSeq = 0;
     s->alive = 0;
     s->source = &source;
@@ -279,6 +288,10 @@ bool start(platform::AudioSource& source, const char*& error)
     s->renderMaxSynth = 0;
     s->renderMaxVoices = 0;
     s->renderMaxSounds = 0;
+    for (int i = 0; i < 4; ++i) {
+        s->synthTicks[i] = 0;
+        s->synthBlocks[i] = 0;
+    }
     for (int i = 0; i < 16; ++i) {
         uncached(&g_meException[0])[i] = 0;
         uncached(&g_trace[0])[i] = 0;
@@ -368,19 +381,28 @@ bool park(std::uint32_t timeoutMicros)
     return true;
 }
 
-void request(int index)
+void request()
 {
     volatile Shared* s = shared();
-    s->requestBuffer = static_cast<std::uint32_t>(index);
     meLibSync();
     s->requestSeq = ++g_requested; // its timer wakes it to see this
 }
 
-bool waitDone(std::uint32_t timeoutMicros)
+std::uint32_t requested()
+{
+    return g_requested;
+}
+
+std::uint32_t rendered()
+{
+    return shared()->doneSeq;
+}
+
+bool waitFor(std::uint32_t block, std::uint32_t timeoutMicros)
 {
     volatile Shared* s = shared();
     const std::uint64_t start = sceKernelGetSystemTimeWide();
-    while (s->doneSeq != g_requested) {
+    while (static_cast<std::int32_t>(s->doneSeq - block) < 0) {
         if (sceKernelGetSystemTimeWide() - start > timeoutMicros)
             return false;
         sceKernelDelayThread(100);
@@ -388,9 +410,14 @@ bool waitDone(std::uint32_t timeoutMicros)
     return true;
 }
 
-std::int16_t* buffer(int index)
+bool waitDone(std::uint32_t timeoutMicros)
 {
-    return uncached(g_out[index]);
+    return waitFor(g_requested, timeoutMicros);
+}
+
+std::int16_t* buffer(std::uint32_t block)
+{
+    return uncached(g_out[block % kBuffers]);
 }
 
 void invalidateRange(std::uintptr_t first, std::uint32_t bytes)
@@ -423,6 +450,13 @@ bool renderStats(RenderStats& stats)
     stats.maxSynth = musicSynthName(s->renderMaxSynth);
     stats.maxVoices = s->renderMaxVoices;
     stats.maxSounds = s->renderMaxSounds;
+    for (int i = 0; i < 4; ++i) {
+        stats.synthBlocks[i] = s->synthBlocks[i];
+        stats.synthMicros[i] =
+            s->synthBlocks[i] ? s->synthTicks[i] / s->synthBlocks[i] / kTicksPerMicro : 0;
+        s->synthTicks[i] = 0;
+        s->synthBlocks[i] = 0;
+    }
     // (Racing the Media Engine: a block counted now may be lost. These
     // are for the log.)
     s->renderTicks = 0;

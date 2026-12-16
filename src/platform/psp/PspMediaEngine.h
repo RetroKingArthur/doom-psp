@@ -20,6 +20,9 @@
 namespace psp::mediaengine {
 
 constexpr int kBlockFrames = 512;
+// Output buffers: one playing, two rendered (or being rendered) ahead of
+// it, so a block may take up to two blocks' time (23 ms) without a gap.
+constexpr int kBuffers = 3;
 
 // Starts the Media Engine rendering `source`. Returns false (with a reason
 // in `error`) if it cannot be started or does not come up.
@@ -36,8 +39,16 @@ bool restart(const char*& error);
 // did not say so within `timeoutMicros`. No request may be pending.
 bool park(std::uint32_t timeoutMicros);
 
-// Asks for the next block, rendered into buffer `index` (0 or 1).
-void request(int index);
+// Asks for one more block: block n (numbered from 1 since start or
+// restart) goes into buffer n % kBuffers. The Media Engine renders the
+// requests in turn, one after another.
+void request();
+// The last block asked for, and the last rendered.
+std::uint32_t requested();
+std::uint32_t rendered();
+// Waits up to `timeoutMicros` until block `block` is rendered; false on
+// time-out (0: only looks).
+bool waitFor(std::uint32_t block, std::uint32_t timeoutMicros);
 
 // How long a block took the Media Engine to render since the last call,
 // on average and at most (microseconds at 333 MHz), and what the longest
@@ -49,14 +60,18 @@ struct RenderStats
     const char* maxSynth = "";   // the music's synthesizer: OPL2, OPL3...
     std::uint32_t maxVoices = 0; // its notes sounding
     std::uint32_t maxSounds = 0; // sound effects playing
+    // By what played the music (none, OPL2, OPL3, a SoundFont): the
+    // average (us) and how many blocks.
+    std::uint32_t synthMicros[4] = {};
+    std::uint32_t synthBlocks[4] = {};
 };
 bool renderStats(RenderStats& stats);
 
 // Waits up to `timeoutMicros` for the last request; false on time-out.
 bool waitDone(std::uint32_t timeoutMicros);
 
-// The shared output buffer `index` (uncached, kBlockFrames stereo frames).
-std::int16_t* buffer(int index);
+// The output buffer of block `block` (uncached, kBlockFrames stereo frames).
+std::int16_t* buffer(std::uint32_t block);
 
 // Cache operations, run ON the Media Engine (the renderer's acquire and
 // give-back, platform::Audio): its lines of a range (from a line's start)
