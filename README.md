@@ -90,6 +90,28 @@ E9M9) is a level pack, one without is a mod. A pack is offered on the games that
 textures its levels use; a mod made for DOOM II on every game but the shareware one. The list
 shows what is chosen after a game's title (`DOOM II: HELL ON EARTH + SCYTHE + MODS`).
 
+**Getting them on the PSP itself:** OPTIONS > GET MODS fetches level packs and mods from the idgames
+archive, Doom's mods since 1994, over Wi-Fi. BEST lists the best rated ones, each checked: every
+level of theirs loads in this game. Square filters and sorts them. SEARCH looks through the whole archive by title and
+author; what is marked NOT TESTED may not work, and mods made for GZDoom are refused. Cross shows all
+there is of a mod: its details, what players said of it and its author's text (L and R). START fetches it, and once you have it, plays it on the game it was made for. You can go on looking
+around meanwhile, and choose more: they are fetched one after another. START on one under way stops
+it. MY MODS lists what you have, to play or delete. Many mods have a picture (their title screen),
+shown beside the list, here and in a game's MAPS and MODS; they, the
+reviews and the authors' texts are kept on the Memory Stick once seen (`PICTURES` and `READMES`,
+beside the settings), for when there is no Wi-Fi. If something of a mod is lost, Square on its page
+fetches it again.
+
+**Adding your own without a cable:** OPTIONS > GET MODS > ADD MODS: START opens a page on the PSP,
+over your Wi-Fi, and shows its address, such as `http://192.168.1.23`. Open it in the browser of a
+phone or computer on the same network: your `WADS` folder, in the look of the game chosen in the
+launcher. Drop level packs and mods there: WADs, ZIP files (unpacked for you) or whole folders. The
+page says at once if one cannot run on the PSP (made for GZDoom). It also makes folders, and
+renames, moves (drag), downloads and deletes what is there. Press Circle on the PSP when you are
+done: the new ones are in MY MODS, and in the games' MAPS and MODS. The page has no password,
+reaches only the `WADS` folder, leaves your games as they are, and is there only while its address
+is on the screen.
+
 A mod's author can say what it is in a `doompsp.txt` in its folder (each line optional):
 
 ```

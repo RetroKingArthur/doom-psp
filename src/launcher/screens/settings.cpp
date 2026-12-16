@@ -51,6 +51,14 @@ auto Launcher::applyFont() -> void
     }
 }
 
+auto Launcher::fontWadShown() -> std::string
+{
+    const std::string chosen = M_Settings().launcher_font_wad;
+    if (chosen == kEachGamesFont)
+        return {};
+    return chosen.empty() || fontMissing() ? autoFont() : fullPath(chosen);
+}
+
 auto Launcher::fontName() -> std::string
 {
     const std::string chosen = M_Settings().launcher_font_wad;
@@ -220,14 +228,22 @@ auto Launcher::drawSettings(const Look& look) -> void
         const std::string heading = "OPTIONS";
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
         static const char* const kOptions[kOptionCount] = {
-            "KEY BINDINGS", "SETTINGS", "MULTIPLAYER", "CUSTOMIZATION", "CACHE", "HELP"};
+            "KEY BINDINGS", "SETTINGS", "MULTIPLAYER", "CUSTOMIZATION",
+            "GET MODS",     "CACHE",    "HELP"};
         for (int i = 0; i < kOptionCount; ++i) {
             const int y = kListTop + i * kRowHeight;
             if (i == option_)
                 drawText(look, 18, y, ">", look.white);
             drawText(look, 28, y, kOptions[i], i == option_ ? look.white : nullptr);
         }
-        drawFooter(look, {"", Tone::Grey, {{V_ConfirmButton(), "OPEN"}, {V_BackButton(), "BACK"}}});
+        // (What it is: not all said by its name.)
+        const std::string note = option_ == 4 ? "FROM THE INTERNET, YOUR COMPUTER OR PHONE" : "";
+        drawFooter(look,
+                   {note, Tone::Grey, {{V_ConfirmButton(), "OPEN"}, {V_BackButton(), "BACK"}}});
+        return;
+    }
+    if (screen_ == Screen::GetMods) {
+        drawGetMods(look);
         return;
     }
     if (screen_ == Screen::Settings) {

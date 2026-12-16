@@ -176,6 +176,8 @@ std::uint32_t D_EntryFingerprint(const CatalogEntry& entry);
 // known already (the launcher's scan.cache: no file read again).
 std::uint32_t D_WadFingerprint(const std::string& path);
 void D_KnowWadFingerprint(const std::string& path, std::uint32_t fingerprint);
+// None remembered: files changed while the launcher ran.
+void D_ForgetFingerprints();
 
 // What one WAD file contains, as far as the catalogue cares (exposed for
 // tests).
@@ -195,8 +197,8 @@ struct WadScan
     // A DECORATE lump: new actors for ZDoom-family ports; with a DEHACKED
     // patch beside it, an extra for them (the patch is the mod).
     bool decorate = false;
-    // An IWAD's, or a WAD with maps': the textures and flats it has, and
-    // (maps) those its maps use that it has not (sorted).
+    // The textures and flats it has, and (maps) those its maps use that it
+    // has not (sorted).
     std::vector<std::string> textures, wanted;
 };
 WadScan D_ScanWad(const std::string& path);

@@ -137,6 +137,21 @@ bool rename(const std::string& from, const std::string& to)
     return sceIoRename(from.c_str(), to.c_str()) >= 0;
 }
 
+std::int64_t freeBytes(const std::string& path)
+{
+    // (The Memory Stick's, and the PSP Go's storage's, sizes.)
+    constexpr unsigned kGetCapacity = 0x02425818;
+    struct
+    {
+        unsigned clusters, freeClusters, sectorsFree, sectorBytes, clusterSectors;
+    } info{};
+    void* where = &info;
+    const std::string device = path.substr(0, path.find(':') + 1);
+    if (sceIoDevctl(device.c_str(), kGetCapacity, &where, sizeof(where), nullptr, 0) < 0)
+        return -1;
+    return static_cast<std::int64_t>(info.freeClusters) * info.clusterSectors * info.sectorBytes;
+}
+
 int devctl(const char* device, unsigned command)
 {
     return sceIoDevctl(device, command, nullptr, 0, nullptr, 0);

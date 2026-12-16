@@ -47,9 +47,12 @@ public:
     [[noreturn]] void exit() override;
     void startBackground(const std::function<void()>& job) override;
     void finishBackground() override;
+    bool startWorker(const std::function<void()>& job) override;
+    void finishWorker() override;
     bool startAnimation(void (*frame)(), int periodMs) override;
     void stopAnimation() override;
     void keepAwake(bool awake) override;
+    void noteActivity() override;
 
     void log(const char* message) override;
     void flushLog() override;
@@ -86,6 +89,9 @@ private:
     SceUID backgroundThread_ = -1;
     std::function<void()> backgroundJob_;
     static int backgroundEntry(SceSize args, void* argp);
+    SceUID workerThread_ = -1;
+    std::function<void()> workerJob_;
+    static int workerEntry(SceSize args, void* argp);
     // startAnimation's: its thread (-1: none), what it draws, how often,
     // and whether to stop.
     SceUID animationThread_ = -1;

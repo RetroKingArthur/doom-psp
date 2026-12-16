@@ -24,6 +24,9 @@ namespace engine {
 // -skill, -warp, -deathmatch...; sys/i_net), else empty.
 CatalogEntry D_RunLauncher(const Catalog& catalog, std::vector<std::string>& netArgs);
 
+// What `now` has that `before` had not, in a line ("" nothing).
+std::string D_CatalogNews(const Catalog& before, const Catalog& now);
+
 // Whether the catalogue has anything playable.
 bool D_CatalogPlayable(const Catalog& catalog);
 

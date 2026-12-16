@@ -3,6 +3,7 @@
 
 #include "GuContext.h"
 #include "PspDialogs.h"
+#include "PspTls.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -15,10 +16,12 @@
 #include <pspnet_inet.h>
 #include <pspnet_resolver.h>
 #include <psputility.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 
 namespace psp {
 
@@ -121,6 +124,106 @@ public:
         std::memcpy(from.bytes, &addr.sin_addr, 4);
         from.port = ntohs(addr.sin_port);
         return got;
+    }
+
+private:
+    int socket_;
+};
+
+// A connection (TCP). The system tells "nothing now" and "gone" apart only
+// by its error number, not the same on every firmware: those known to mean
+// gone say so, the rest "nothing now" (who asks gives up after a while).
+class TcpSocket final : public platform::StreamSocket
+{
+public:
+    // connecting: not up yet (connect() has begun it).
+    explicit TcpSocket(int socket, bool connecting = false)
+        : socket_(socket), connecting_(connecting)
+    {}
+    ~TcpSocket() override
+    {
+        sceNetInetShutdown(socket_, 1); // (what was sent still arrives)
+        sceNetInetClose(socket_);
+    }
+    TcpSocket(const TcpSocket&) = delete;
+    TcpSocket& operator=(const TcpSocket&) = delete;
+
+    int receive(void* data, std::size_t capacity) override
+    {
+        if (const int state = up(); state <= 0)
+            return state;
+        const int got = static_cast<int>(sceNetInetRecv(socket_, data, capacity, MSG_DONTWAIT));
+        if (got > 0)
+            return got;
+        return got == 0 || gone() ? -1 : 0;
+    }
+
+    int send(const void* data, std::size_t size) override
+    {
+        if (const int state = up(); state <= 0)
+            return state;
+        const int sent = static_cast<int>(sceNetInetSend(socket_, data, size, MSG_DONTWAIT));
+        if (sent >= 0)
+            return sent;
+        return gone() ? -1 : 0;
+    }
+
+private:
+    // 1: up; 0: not yet; -1: it cannot be.
+    int up()
+    {
+        if (!connecting_)
+            return 1;
+        // (The system's sets are of 256 sockets, 32 bytes, all of them
+        // written; the C library's fd_set is of 64.)
+        std::uint32_t ready[8] = {};
+        const auto word = static_cast<std::size_t>(socket_) / 32;
+        const std::uint32_t bit = 1u << (static_cast<unsigned>(socket_) % 32);
+        if (word >= std::size(ready))
+            return -1;
+        ready[word] = bit;
+        SceNetInetTimeval none{};
+        if (sceNetInetSelect(socket_ + 1, nullptr, reinterpret_cast<fd_set*>(ready), nullptr,
+                             &none) <= 0 ||
+            !(ready[word] & bit))
+            return 0;
+        int error = 0;
+        socklen_t length = sizeof(error);
+        if (sceNetInetGetsockopt(socket_, SOL_SOCKET, SO_ERROR, &error, &length) < 0 || error)
+            return -1;
+        connecting_ = false;
+        return 1;
+    }
+
+    static bool gone()
+    {
+        constexpr int kBrokenPipe = 32, kReset = 104, kNotConnected = 107;
+        const int error = sceNetInetGetErrno();
+        return error == kBrokenPipe || error == kReset || error == kNotConnected;
+    }
+
+    int socket_;
+    bool connecting_;
+};
+
+class TcpListener final : public platform::StreamListener
+{
+public:
+    explicit TcpListener(int socket) : socket_(socket) {}
+    ~TcpListener() override { sceNetInetClose(socket_); }
+    TcpListener(const TcpListener&) = delete;
+    TcpListener& operator=(const TcpListener&) = delete;
+
+    std::unique_ptr<platform::StreamSocket> accept() override
+    {
+        sockaddr_in from{};
+        socklen_t length = sizeof(from);
+        const int s = sceNetInetAccept(socket_, reinterpret_cast<sockaddr*>(&from), &length);
+        if (s < 0)
+            return nullptr;
+        const int on = 1;
+        sceNetInetSetsockopt(s, SOL_SOCKET, SO_NONBLOCK, &on, sizeof(on));
+        return std::make_unique<TcpSocket>(s);
     }
 
 private:
@@ -241,6 +344,11 @@ bool PspNetwork::startInternet()
         return false;
     inetLoaded_ = true;
 
+    char line[96];
+    std::snprintf(line, sizeof(line), "PspNetwork: %u KB free outside the heap, %u in one piece\n",
+                  static_cast<unsigned>(sceKernelTotalFreeMemSize() / 1024),
+                  static_cast<unsigned>(sceKernelMaxFreeMemSize() / 1024));
+    log(line);
     if (!check("sceNetInit", sceNetInit(128 * 1024, 42, 4 * 1024, 42, 4 * 1024)))
         return false;
     netInit_ = true;
@@ -451,6 +559,57 @@ std::unique_ptr<platform::DatagramSocket> PspNetwork::openUdp(std::uint16_t port
         return nullptr;
     }
     return std::make_unique<UdpSocket>(s);
+}
+
+std::unique_ptr<platform::StreamListener> PspNetwork::listen(std::uint16_t port)
+{
+    if (!inetInit_)
+        return nullptr;
+    const int s = sceNetInetSocket(AF_INET, SOCK_STREAM, 0);
+    if (!check("stream socket", s))
+        return nullptr;
+    const int on = 1;
+    sceNetInetSetsockopt(s, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+    sockaddr_in addr{};
+    addr.sin_len = sizeof(addr);
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (!check("bind (stream)",
+               sceNetInetBind(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr))) ||
+        !check("listen", sceNetInetListen(s, 8))) {
+        sceNetInetClose(s);
+        return nullptr;
+    }
+    sceNetInetSetsockopt(s, SOL_SOCKET, SO_NONBLOCK, &on, sizeof(on));
+    return std::make_unique<TcpListener>(s);
+}
+
+std::unique_ptr<platform::StreamSocket> PspNetwork::connect(const std::string& host,
+                                                            std::uint16_t port, bool secure)
+{
+    platform::NetAddress to;
+    if (!inetInit_ || !resolve(host, to))
+        return nullptr;
+    const int s = sceNetInetSocket(AF_INET, SOCK_STREAM, 0);
+    if (!check("stream socket", s))
+        return nullptr;
+    const int on = 1;
+    sceNetInetSetsockopt(s, SOL_SOCKET, SO_NONBLOCK, &on, sizeof(on));
+    const int room = 64 * 1024; // (what arrives while the screen is drawn)
+    sceNetInetSetsockopt(s, SOL_SOCKET, SO_RCVBUF, &room, sizeof(room));
+    sockaddr_in addr{};
+    addr.sin_len = sizeof(addr);
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    std::memcpy(&addr.sin_addr, to.bytes, 4);
+    // (It does not wait: "in progress" is what it says; what else went wrong
+    // shows as it is used.)
+    sceNetInetConnect(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr));
+    auto socket = std::make_unique<TcpSocket>(s, true);
+    if (!secure)
+        return socket;
+    return makeSecure(std::move(socket), host);
 }
 
 bool PspNetwork::resolve(const std::string& host, platform::NetAddress& address)

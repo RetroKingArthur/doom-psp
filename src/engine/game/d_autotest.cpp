@@ -56,6 +56,7 @@ PadState g_pad;
 std::uint32_t g_tapped = 0;
 // What the scripted on-screen keyboard returns (the "text" command).
 std::string g_typed = "AUTOTEST";
+bool g_keyboard = false; // ("keyboard": the launcher's own is worked)
 // "waitlevel": the frame count stops until a level is being played (a
 // network game's lobby takes as long as it takes).
 bool g_waitLevel = false;
@@ -331,6 +332,8 @@ void runCommand(const Command& c)
         g_lastTic = G_Session().gametic;
     } else if (c.verb == "text" && c.args.size() == 1) {
         g_typed = c.args[0];
+    } else if (c.verb == "keyboard") {
+        g_keyboard = true;
     } else if (c.verb == "warp" && (c.args.size() == 1 || c.args.size() == 2)) {
         // warp <map> | warp <episode> <map>: a new game there (as -warp),
         // on the next tic.
@@ -380,6 +383,11 @@ void runCommand(const Command& c)
 }
 
 } // namespace
+
+bool AT_TypesItself()
+{
+    return g_active && !g_keyboard;
+}
 
 void AT_Init()
 {
@@ -451,7 +459,7 @@ void AT_Frame()
 
 // A game's, gone with it (core/per_game.h).
 PER_GAME(g_round, g_countTics, g_waitLevel, g_waitPlayers, g_captureDisplay, g_pad, g_frame,
-         g_active, g_script, g_tapped, g_lastTic);
+         g_active, g_script, g_tapped, g_lastTic, g_keyboard);
 PER_GAME_REMADE([] { g_typed = "AUTOTEST"; });
 
 } // namespace engine

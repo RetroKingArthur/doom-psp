@@ -353,8 +353,21 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
 
 auto Launcher::drawFilter(const Look& look) -> void
 {
+    drawFilterPanel(look,
+                    {{"PLAYERS", kPlayersNames[foundPlayers()]},
+                     {"GAMES", kGamesNames[foundGames()]},
+                     {"MOST LAG", pingName(foundPing())}},
+                    filterRow_,
+                    std::to_string(found_.size()) + " OF " + std::to_string(allFound_.size()) +
+                        " SHOWN");
+}
+
+auto Launcher::drawFilterPanel(const Look& look, const std::vector<FilterRow>& rows, int at,
+                               const std::string& what) -> void
+{
     const int kLeft = (SCREENWIDTH - 240) / 2, kRight = kLeft + 240;
-    constexpr int kTop = 56, kBottom = 140;
+    constexpr int kTop = 56;
+    const int kBottom = kTop + 54 + static_cast<int>(rows.size()) * kRowHeight;
     const std::uint8_t* dark = &look.colormap[28 * 256];
     for (int y = kTop; y < kBottom; ++y)
         for (int x = kLeft; x < kRight; ++x) {
@@ -364,23 +377,17 @@ auto Launcher::drawFilter(const Look& look) -> void
         }
     const std::string title = "FILTER";
     drawText(look, (SCREENWIDTH - textWidth(look, title)) / 2, kTop + 6, title, look.gold);
-    const std::pair<const char*, std::string> rows[] = {
-        {"PLAYERS", kPlayersNames[foundPlayers()]},
-        {"GAMES", kGamesNames[foundGames()]},
-        {"MOST LAG", pingName(foundPing())},
-    };
     int y = kTop + 22;
-    for (int i = 0; i < 3; ++i, y += kRowHeight) {
-        const bool selected = i == filterRow_;
+    for (int i = 0; i < static_cast<int>(rows.size()); ++i, y += kRowHeight) {
+        const FilterRow& row = rows[static_cast<std::size_t>(i)];
+        const bool selected = i == at;
         if (selected)
             drawText(look, kLeft + 6, y, ">", look.white);
-        drawText(look, kLeft + 16, y, rows[i].first, selected ? look.white : nullptr);
-        const std::string value = "< " + rows[i].second + " >";
+        drawText(look, kLeft + 16, y, row.first, selected ? look.white : nullptr);
+        const std::string value = "< " + row.second + " >";
         drawText(look, kRight - 10 - textWidth(look, value), y, value,
                  selected ? look.white : look.grey);
     }
-    const std::string what =
-        std::to_string(found_.size()) + " OF " + std::to_string(allFound_.size()) + " SHOWN";
     drawText(look, (SCREENWIDTH - textWidth(look, what)) / 2, kBottom - 14, what, look.grey);
     drawFooter(look, {"",
                       Tone::Grey,

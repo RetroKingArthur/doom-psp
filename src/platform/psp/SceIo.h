@@ -76,6 +76,9 @@ bool removeFile(const std::string& path);
 bool removeDirectory(const std::string& path);
 bool rename(const std::string& from, const std::string& to);
 
+// The bytes free on the device `path` is on; negative: unknown.
+std::int64_t freeBytes(const std::string& path);
+
 // A device's control call without data (sceIoDevctl); its result.
 int devctl(const char* device, unsigned command);
 

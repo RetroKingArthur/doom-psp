@@ -181,7 +181,7 @@ auto Launcher::handleBotEdit(const Input& in) -> const CatalogEntry*
                                                           : 0;
     if (editRow_ == kEditName && in.down(in.confirm)) {
         std::string name = editing_.name;
-        if (platform::input().editText("BOT'S NAME", name, kMaxPlayerName)) {
+        if (typeText("BOT'S NAME", name, kMaxPlayerName)) {
             name = D_CleanName(name);
             if (!name.empty())
                 editing_.name = name;

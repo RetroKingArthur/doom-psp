@@ -68,6 +68,10 @@ public:
     virtual bool makeDirectory(const std::string& path) = 0;
     // A file, or an empty folder.
     virtual bool remove(const std::string& path) = 0;
+    // A file's new name, on the same device; nothing may have it yet.
+    virtual bool rename(const std::string& /*from*/, const std::string& /*to*/) { return false; }
+    // The bytes free where `path` is (-1: unknown).
+    virtual std::int64_t freeBytes(const std::string& /*path*/) { return -1; }
     // When a file was last changed, as a number that grows with the time (0:
     // unknown, or no such file). Caches tell an updated file by it.
     virtual std::int64_t modifiedTime(const std::string& /*path*/) { return 0; }
@@ -570,6 +574,26 @@ public:
     virtual int receive(void* data, std::size_t capacity, NetAddress& from) = 0;
 };
 
+// A connection (TCP): bytes in order, or none.
+class StreamSocket
+{
+public:
+    virtual ~StreamSocket() = default;
+    // Neither waits. The bytes received or taken; 0: none now (ask again);
+    // -1: the other side is gone.
+    virtual int receive(void* data, std::size_t capacity) = 0;
+    virtual int send(const void* data, std::size_t size) = 0;
+};
+
+// Where others connect to.
+class StreamListener
+{
+public:
+    virtual ~StreamListener() = default;
+    // Who asks next; null: nobody now.
+    virtual std::unique_ptr<StreamSocket> accept() = 0;
+};
+
 class Network
 {
 public:
@@ -590,6 +614,18 @@ public:
     virtual bool connectInternet(const Progress& progress, int connection) = 0;
     // A socket on `port` (0: any). Null on failure.
     virtual std::unique_ptr<DatagramSocket> openUdp(std::uint16_t port) = 0;
+    // Connections taken on `port` (the internet connection up). Null: the
+    // port is taken, or no such thing here.
+    virtual std::unique_ptr<StreamListener> listen(std::uint16_t /*port*/) { return nullptr; }
+    // A connection to `host` (a name), brought up as it is used: receive and
+    // send say 0 until it is, -1 if it cannot be. secure: encrypted (TLS),
+    // and only with who is proved to be `host`. Null: no such host, or no
+    // such thing here.
+    virtual std::unique_ptr<StreamSocket> connect(const std::string& /*host*/,
+                                                  std::uint16_t /*port*/, bool /*secure*/)
+    {
+        return nullptr;
+    }
     // A host name or a dotted IPv4 address; the port is left as it is.
     virtual bool resolve(const std::string& host, NetAddress& address) = 0;
     // This device's own address on the network (for the host to tell the
@@ -694,6 +730,18 @@ public:
     // for it too.
     virtual void finishBackground() {}
 
+    // Runs `job` on a thread of its own below the program's: it gets the time
+    // the program sleeps (a download, while the player looks around). One at
+    // a time, apart from startBackground's. false: no such thread (the
+    // caller does the work itself, bit by bit).
+    virtual bool startWorker(const std::function<void()>& job)
+    {
+        (void)job;
+        return false;
+    }
+    // Waits for it to end: the job must have been told to.
+    virtual void finishWorker() {}
+
     // Calls `frame` every `periodMs` on a thread of its own, above the
     // game's priority (a loading screen moving whatever the game is busy
     // with), until stopAnimation, which waits for a frame being drawn to
@@ -713,6 +761,9 @@ public:
     // false again when the player can act. Set as it changes, any number
     // of times (not counted).
     virtual void keepAwake(bool /*awake*/) {}
+    // As if a button were pressed: the console does not put itself to sleep
+    // for want of one (it is at work for somebody else). Again and again.
+    virtual void noteActivity() {}
 
     // Debug log sink. A backend may hold messages in memory (a log file on
     // flash memory is not written line by line during play)...

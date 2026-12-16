@@ -17,6 +17,7 @@
 //     210  specials             # sets off every special line but exits
 //     220  census               # prints monsters alive, dead and friendly
 //     230  text  192.168.1.20   # what the on-screen keyboard "types" next
+//     240  keyboard             # from here the launcher's own, by its keys
 //     1    waitlevel            # frames stop counting until a level runs
 //     1    waitplayers 3        # ...until the network game's waiting room
 //                                 # has that many players
@@ -37,6 +38,10 @@
 
 namespace engine {
 
+
+// Whether a script runs that says what is typed ("text"): no keyboard is
+// shown then (but after its "keyboard").
+bool AT_TypesItself();
 
 void AT_Init();  // after the platform is installed, before input is used
 void AT_Frame(); // once per main-loop iteration, after drawing

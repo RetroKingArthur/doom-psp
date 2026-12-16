@@ -47,6 +47,7 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <strings.h>
 
@@ -66,6 +67,21 @@ namespace launcher {
 
 Launcher::Launcher(const Catalog& catalog) : catalog_(catalog)
 {
+    takeCatalog();
+}
+
+// The list, from catalog_: as the launcher starts, and again when mods came
+// or went while it runs.
+auto Launcher::takeCatalog() -> void
+{
+    tabs_.clear();
+    allRows_.clear();
+    plain_.clear();
+    playingRow_ = -1;
+    fingerprints_.clear();
+    variants_.clear();
+    variantsKnown_ = false;
+    joinable_.clear();
     Tab all{"ALL", {}};
     for (const CatalogGroup& g : catalog_.groups) {
         if (g.entries.empty())
@@ -143,6 +159,38 @@ Launcher::Launcher(const Catalog& catalog) : catalog_(catalog)
     tab_ = 0;
 }
 
+// Files came or went in WADS/ (GET MODS, ADD MODS): looked at again, what was
+// learnt kept for the next start (catalog.cache, scan.cache), and said on the
+// list.
+auto Launcher::refreshCatalog() -> void
+{
+    if (!filesChanged_)
+        return;
+    filesChanged_ = false;
+    status_ = "LOOKING AT YOUR MODS...";
+    showFrame();
+    const std::string chosen = entry().key;
+    const Catalog before = std::move(catalog_);
+    catalog_ = D_BuildCatalog([](int /*done*/, int /*total*/) {});
+    const CatalogCacheUse use = D_CatalogCacheUse();
+    I_Printf("launcher: files changed: %d WADs, %d read\n", use.wads, use.read);
+    D_ForgetFingerprints(); // (a file replaced: another one)
+    takeCatalog();
+    wads_ = WadScan();
+    scanWads();
+    // (The game that was chosen stays so.)
+    for (Tab& t : tabs_)
+        for (int i = 0; i < static_cast<int>(t.rows.size()); ++i)
+            for (const CatalogEntry* e : t.rows[static_cast<std::size_t>(i)].versions)
+                if (e->key == chosen)
+                    t.selected = i;
+    if (const std::string news = D_CatalogNews(before, catalog_); !news.empty()) {
+        news_ = news;
+        I_Printf("launcher: new: %s\n", news.c_str());
+    }
+    status_.clear();
+}
+
 auto Launcher::run() -> const CatalogEntry&
 {
     I_InitGraphics();
@@ -188,16 +236,7 @@ auto Launcher::run() -> const CatalogEntry&
         if (platform::system().quitRequested())
             platform::system().exit();
         const Screen before = screen_;
-        const platform::PadState pad = platform::input().poll();
-        std::uint32_t buttons = pad.buttons;
-        if (pad.stickY < -0.5f)
-            buttons |= static_cast<std::uint32_t>(platform::PadButton::Up);
-        if (pad.stickY > 0.5f)
-            buttons |= static_cast<std::uint32_t>(platform::PadButton::Down);
-        if (pad.stickX < -0.5f)
-            buttons |= static_cast<std::uint32_t>(platform::PadButton::Left);
-        if (pad.stickX > 0.5f)
-            buttons |= static_cast<std::uint32_t>(platform::PadButton::Right);
+        const std::uint32_t buttons = padButtons();
         const std::uint32_t pressed = buttons & ~previous;
         previous = buttons;
         auto down = [&](platform::PadButton b) {
@@ -236,6 +275,9 @@ auto Launcher::run() -> const CatalogEntry&
         case Screen::Cache:
             chosen = handleCache(in);
             break;
+        case Screen::GetMods:
+            chosen = handleGetMods(in);
+            break;
         case Screen::Settings:
             chosen = handleSettings(in);
             break;
@@ -271,6 +313,8 @@ auto Launcher::run() -> const CatalogEntry&
             platform::system().keepAwake(true); // (the game loads next)
             return *chosen;
         }
+        if (before == Screen::List && screen_ != Screen::List)
+            news_.clear(); // (seen)
 
         // Doom's menu sounds: a screen opening or closing, a move.
         const bool sideways =
@@ -291,6 +335,22 @@ auto Launcher::run() -> const CatalogEntry&
     }
 }
 
+auto Launcher::padButtons() -> std::uint32_t
+{
+    using platform::PadButton;
+    const platform::PadState pad = platform::input().poll();
+    std::uint32_t buttons = pad.buttons;
+    if (pad.stickY < -0.5f)
+        buttons |= static_cast<std::uint32_t>(PadButton::Up);
+    if (pad.stickY > 0.5f)
+        buttons |= static_cast<std::uint32_t>(PadButton::Down);
+    if (pad.stickX < -0.5f)
+        buttons |= static_cast<std::uint32_t>(PadButton::Left);
+    if (pad.stickX > 0.5f)
+        buttons |= static_cast<std::uint32_t>(PadButton::Right);
+    return buttons;
+}
+
 auto Launcher::nowMs() -> std::uint64_t
 {
     return platform::system().microseconds() / 1000;
@@ -306,6 +366,19 @@ auto Launcher::showFrame() -> void
 auto Launcher::setText(const char*& setting, const std::string& value) -> void
 {
     setting = strdup(value.c_str()); // (kept, as the config's strings are)
+}
+
+auto Launcher::loadSounds(std::initializer_list<const char*> names) -> void
+{
+    if (!M_Settings().launcher_sounds || fallback_.empty())
+        return;
+    std::unique_ptr<WadReader> wad; // (opened once, if any is missing)
+    for (const char* name : names)
+        if (sounds_.count(name) == 0) {
+            if (!wad)
+                wad = std::make_unique<WadReader>(fallback_);
+            sounds_.emplace(name, wad->read(name));
+        }
 }
 
 auto Launcher::sound(const char* name) -> void
@@ -513,8 +586,8 @@ auto Launcher::draw() -> void
     // the right, Select: the marked game played. (What a game holds,
     // its release: INFO's ABOUT, not here.)
     const bool plays = !current.needs;
-    drawFooter(*look, {"",
-                       Tone::Grey,
+    drawFooter(*look, {news_,
+                       Tone::Gold,
                        {{PadGlyph::Triangle, "OPTIONS"},
                         {PadGlyph::Square,
                          !plays                    ? ""
@@ -550,6 +623,46 @@ CatalogEntry D_RunLauncher(const Catalog& catalog, std::vector<std::string>& net
     launcher.reset();
     closeLooks();
     return chosen;
+}
+
+std::string D_CatalogNews(const Catalog& before, const Catalog& now)
+{
+    std::set<std::string> known;
+    for (const CatalogGroup& g : before.groups)
+        for (const CatalogEntry& e : g.entries)
+            known.insert(e.key);
+    for (const CatalogMaps& m : before.maps)
+        known.insert(m.key);
+    for (const CatalogMod& m : before.mods)
+        known.insert(m.key);
+    int games = 0, packs = 0, mods = 0;
+    std::string title;
+    const auto count = [&](const std::string& key, const std::string& name, int& kind) {
+        if (known.count(key))
+            return;
+        ++kind;
+        title = name;
+    };
+    for (const CatalogGroup& g : now.groups)
+        for (const CatalogEntry& e : g.entries)
+            count(e.key, e.title, games);
+    for (const CatalogMaps& m : now.maps)
+        count(m.key, m.title, packs);
+    for (const CatalogMod& m : now.mods)
+        count(m.key, m.title, mods);
+    if (games + packs + mods == 0)
+        return {};
+    if (games + packs + mods == 1)
+        return "NEW: " + title + (packs ? " (INFO: MAPS)" : mods ? " (INFO: MODS)" : "");
+    std::string text;
+    const auto say = [&text](int n, const char* one, const char* more) {
+        if (n)
+            text += (text.empty() ? "NEW: " : ", ") + std::to_string(n) + (n == 1 ? one : more);
+    };
+    say(games, " GAME", " GAMES");
+    say(packs, " LEVEL PACK", " LEVEL PACKS");
+    say(mods, " MOD", " MODS");
+    return text + (packs + mods ? " (A GAME'S INFO)" : "");
 }
 
 } // namespace engine

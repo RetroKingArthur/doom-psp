@@ -800,7 +800,10 @@ private:
     // those of its kind (DOOM's, DOOM II's or Final DOOM's, with episode 4
     // if it has one) missing the fewest of the textures and flats its maps
     // use (none, mostly: a DOOM II pack on DOOM II, not on Plutonia if it
-    // uses a texture Plutonia lacks).
+    // uses a texture Plutonia lacks). A game's versions go together; and
+    // id's games and Freedoom's are judged apart: Freedoom's Phase 1 has
+    // DOOM II's textures too, and a single name DOOM lacks (nothing is drawn
+    // there) took a DOOM pack from DOOM.
     std::vector<std::string> packGames(const std::vector<const Found*>& files, Family family,
                                        bool episode4, const ModInfo& info) const
     {
@@ -811,14 +814,19 @@ private:
         }
         for (const std::string& t : own)
             wanted.erase(t);
-        std::vector<std::pair<std::size_t, std::string>> candidates; // (missing, key)
+        struct Candidate
+        {
+            std::size_t missing;
+            const CatalogEntry* game;
+        };
+        std::vector<Candidate> candidates;
         for (const Game& g : games_) {
             const CatalogEntry& game = g.entry;
             if (!info.games.empty()) {
                 if (std::find(info.games.begin(), info.games.end(), game.gameId) !=
                         info.games.end() &&
                     game.mode != shareware)
-                    candidates.emplace_back(0, game.key);
+                    candidates.push_back({0, &game});
                 continue;
             }
             if (!game.takesMaps || (family == Family::Doom2) != (game.mode == commercial) ||
@@ -828,15 +836,21 @@ private:
             std::size_t missing = 0;
             for (const std::string& t : wanted)
                 missing += found == gameTextures_.end() || !found->second.count(t) ? 1 : 0;
-            candidates.emplace_back(missing, game.key);
+            candidates.push_back({missing, &game});
+        }
+        std::map<std::string, std::size_t> fewestOf;  // a game's best version's, by gameId
+        std::size_t fewest[2] = {SIZE_MAX, SIZE_MAX}; // id's games', Freedoom's
+        for (const Candidate& c : candidates) {
+            const auto known = fewestOf.emplace(c.game->gameId, c.missing).first;
+            known->second = std::min(known->second, c.missing);
+            std::size_t& best = fewest[c.game->freedoom ? 1 : 0];
+            best = std::min(best, c.missing);
         }
         std::vector<std::string> games;
-        if (candidates.empty())
-            return games;
-        const std::size_t fewest = std::min_element(candidates.begin(), candidates.end())->first;
-        for (const auto& [missing, key] : candidates)
-            if (missing == fewest)
-                games.push_back(key);
+        for (const Candidate& c : candidates)
+            // (A slip of the author's, one name in many, decides nothing.)
+            if ((fewestOf[c.game->gameId] - fewest[c.game->freedoom ? 1 : 0]) * 20 <= wanted.size())
+                games.push_back(c.game->key);
         return games;
     }
 
@@ -876,7 +890,7 @@ private:
     // first line naming the format (kKeptFormat): a file of another format
     // (what a scan records changed) is read again whole, once.
 
-    static constexpr const char* kKeptFormat = "# catalog.cache 3";
+    static constexpr const char* kKeptFormat = "# catalog.cache 4";
 
     static std::string keptPath()
     {
@@ -1140,8 +1154,7 @@ WadScan D_ScanWad(const std::string& path)
             w.decorate = true;
     }
     w.doomData = stbar && playpal;
-    if (w.iwad || !w.maps.empty())
-        scanTextures(*file, directory, w);
+    scanTextures(*file, directory, w); // (without maps: a pack's textures, in a WAD of their own)
     return w;
 }
 
@@ -1316,6 +1329,11 @@ std::uint32_t D_WadFingerprint(const std::string& path)
 void D_KnowWadFingerprint(const std::string& path, std::uint32_t fingerprint)
 {
     rememberedFingerprints()["w:" + path] = fingerprint;
+}
+
+void D_ForgetFingerprints()
+{
+    rememberedFingerprints().clear();
 }
 
 std::uint32_t D_EntryFingerprint(const CatalogEntry& entry)

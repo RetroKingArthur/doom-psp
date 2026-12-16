@@ -21,9 +21,9 @@
 PSP_MODULE_INFO("DOOM", PSP_MODULE_USER, 1, 0);
 PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER | PSP_THREAD_ATTR_VFPU);
 PSP_MAIN_THREAD_STACK_SIZE_KB(512);
-// Give the C heap all user memory except 1 MiB for kernel-side allocations
-// (threads, utility dialogs). The zone allocator carves its block out of it.
-PSP_HEAP_SIZE_KB(-1024);
+// Give the C heap all user memory except 1152 KB for kernel-side allocations
+// (threads, utility dialogs, the Wi-Fi's modules and buffers). The zone allocator carves its block out of it.
+PSP_HEAP_SIZE_KB(-1152);
 
 int main(int argc, char** argv)
 {

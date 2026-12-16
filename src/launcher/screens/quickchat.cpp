@@ -9,7 +9,7 @@ namespace engine::launcher {
 auto Launcher::editMessage(std::string& message) -> bool
 {
     std::string typed = message;
-    if (!platform::input().editText("QUICK CHAT MESSAGE", typed, kQuickChatLength))
+    if (!typeText("QUICK CHAT MESSAGE", typed, kQuickChatLength))
         return false;
     typed = D_CleanName(typed, kQuickChatLength);
     if (typed.empty())

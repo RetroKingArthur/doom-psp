@@ -16,6 +16,9 @@
 #include "launcher/choice.h"
 #include "launcher/look.h"
 #include "launcher/rows.h"
+#include "launcher/getmods/archive.h"
+#include "launcher/getmods/tasks.h"
+#include "launcher/upload/server.h"
 #include "launcher/wad_reader.h"
 #include "core/doomdef.h"
 #include "core/m_argv.h"
@@ -44,11 +47,13 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <deque>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <strings.h>
 
@@ -73,6 +78,7 @@ class Launcher
         Customize,   // OPTIONS: CUSTOMIZATION (the bots made)
         BotEdit,     // OPTIONS: CUSTOMIZATION: a bot made or changed
         Help,        // OPTIONS: HELP (its topics, or one of them)
+        GetMods,     // OPTIONS: GET MODS (from the idgames archive)
         Cache,       // OPTIONS: CACHE (its size, its limit, every game's)
     };
     // GAME DETAILS' rows choosing how PLAY starts the game.
@@ -253,6 +259,8 @@ private:
     std::string autoFont() const;
 
     void applyFont();
+    // The WAD whose font is shown ("": each game's own).
+    std::string fontWadShown();
 
     std::string fontName();
 
@@ -313,6 +321,8 @@ private:
     // One of Doom's menu sounds (DSPSTOP...), from the game whose look the
     // launcher falls back on; none if SOUNDS is off or it has none.
     void sound(const char* name);
+    // Read ahead, so that the first time is not late.
+    void loadSounds(std::initializer_list<const char*> names);
 
     // How deep a screen is: going deeper sounds as a menu opening, back up
     // as one closing.
@@ -348,7 +358,7 @@ private:
     void putFirst(Server server); // (a copy: it may be one of servers_)
 
     // A server's name and address, on the keyboard; false if left.
-    static bool editServer(Server& server);
+    bool editServer(Server& server);
 
     // The maps a game can start on: MAP01 to MAP32, or E1M1 to the last
     // episode's ninth (the first with the shareware; the fourth with
@@ -496,7 +506,7 @@ private:
 
     // A quick chat message on the keyboard (at most kQuickChatLength, as
     // the game's font has it); false if left, or empty.
-    static bool editMessage(std::string& message);
+    bool editMessage(std::string& message);
 
     // The pad button that sends `key` in play (its glyph), "" if none.
     static std::string padButtonFor(int key);
@@ -594,6 +604,219 @@ private:
     // OPTIONS: CACHE.
     void drawCache(const Look& look);
 
+    // A line typed on the launcher's own keyboard (type_text.cpp), over the
+    // screen's lower half; `changed`: told as it is typed. False if left.
+    bool typeText(const std::string& title, std::string& text, std::size_t most,
+                  platform::Input::TextKind kind = platform::Input::TextKind::Any,
+                  const std::function<void(const std::string&)>& changed = {});
+    void drawKeyboard(const Look& look, const class Keyboard& keys, const std::string& title,
+                      bool blink);
+    FontHue keyboardHue_; // (its colours)
+    // The pad's buttons down, the stick as the d-pad.
+    static std::uint32_t padButtons();
+
+    // The list made from catalog_; files changed in WADS/: looked at again.
+    void takeCatalog();
+    void refreshCatalog();
+
+    // Wi-Fi up, its progress in status_; false: none, or `cancel` pressed.
+    bool bringUpWifi(platform::PadButton cancel);
+
+    // --- OPTIONS: GET MODS (screens/getmods, getmods/) -----------------------
+    enum GetTab
+    {
+        kGetBest,
+        kGetSearch,
+        kGetMine,
+        kGetAdd,
+        kGetTabs
+    };
+    // A level pack or mod in WADS/.
+    struct MyMod
+    {
+        std::string title, kind; // "SCYTHE", "32 MAPS"
+        std::string path;        // its folder ("mods/scythe/"), or file
+        std::string on;          // the games it is chosen for
+        std::int64_t size = 0;
+    };
+    enum PageTab
+    {
+        kPageInfo,
+        kPageReviews, // (not MY MODS')
+        kPageReadme,
+        kPageTabs
+    };
+    struct PageLine
+    {
+        std::string text;
+        int stars = 0; // before it
+        bool heading = false;
+    };
+    struct GetMods
+    {
+        std::vector<ArchiveMod> checked, found; // BEST's and SEARCH's
+        std::vector<ArchiveMod> best;           // those of BEST the filter shows
+        bool filtering = false;                 // FILTER open
+        int filterRow = 0;
+        std::vector<MyMod> mine; // MY MODS'
+        int tab = kGetBest;
+        int row[kGetTabs] = {};
+        int armed = -1;             // MY MODS: the row Square was pressed on once
+        bool page = false;          // the chosen one's page
+        std::string words;          // last searched for
+        bool typing = false;        // (the keyboard up)
+        std::set<std::string> here; // the folders in WADS/, upper case
+        bool online = false;
+        int taken = 0;
+        std::string note; // what came of the last thing done
+        bool good = false;
+        // What goes on while the player looks around (getmods/worker).
+        Worker worker;
+        const ModTask* fetching = nullptr; // the worker's (only its atomics)
+        std::deque<ArchiveMod> queue;      // the next ones
+        std::string wantSearch;            // asked for once the worker is free
+        bool searching = false;
+        // The page's tab, and the archive's details for it: whose are here
+        // (0: none), and whose are asked for.
+        int pageTab = kPageInfo;
+        int detailsOf = 0, detailsAsked = 0;
+        std::string detailsError;   // ("": answered)
+        int detailsLooked = 0;      // the one looked for among the kept ones
+        std::set<int> detailsFresh; // asked for since GET MODS was opened
+        ModDetails details;
+        // What REVIEWS or README scrolls over, made once (linesOf tells what
+        // it was made from).
+        std::vector<PageLine> lines;
+        std::string linesOf;
+        int linesTop = 0;        // the first one shown
+        bool stopArmed = false;  // pressed once on what stops a download
+        bool leaveArmed = false; // (and it was BACK)
+        std::uint64_t moved = 0; // when another row was last chosen
+        std::string wantedKey;   // the picture looked at (since `moved`)
+        // Pictures, by pictureKey: the last few.
+        struct Picture
+        {
+            ModPicture picture;     // (empty: it has none)
+            bool unreached = false; // (empty: could not be asked for)
+        };
+        std::map<std::string, Picture> pictures;
+        std::deque<std::string> pictureOrder; // the oldest first
+        std::string pictureComing;            // the key of the worker's
+        // The one drawn last, in its look's colours.
+        std::vector<std::uint8_t> drawn;
+        std::string drawnKey;
+        const Look* drawnFor = nullptr;
+        int drawnWidth = 0;
+    };
+    GetMods getMods_;
+    void openGetMods();
+    // The tab's list (MY MODS: none), and how long any tab's is.
+    const std::vector<ArchiveMod>& getModsList() const;
+    int getModsCount() const;
+    void listMyMods();
+    void listModsHere(); // (getMods_.here)
+    // A pack or mod of WADS/ (its folder's name, or its path), turned on for
+    // a game it goes on (the one chosen in the list, if it does), and that
+    // game about to start; null: it goes on none here.
+    const CatalogEntry* playMod(const std::string& where);
+    void deleteMyMod(const MyMod& mod);
+    void drawMyMods(const Look& look);
+    bool isHere(const ArchiveMod& m) const;
+    bool getModsOnline(platform::PadButton cancel);
+    void nowOnline();
+    void searchMods(platform::PadButton cancel);
+    // START on a mod: played, fetched (after those before it), or stopped.
+    const CatalogEntry* startMod(const ArchiveMod& mod, platform::PadButton cancel);
+    bool isQueued(const ArchiveMod& m) const;
+    bool getModsBusy() const { return getMods_.fetching || !getMods_.queue.empty(); }
+    // What the worker has done, and what it does next.
+    void pollGetMods();
+    void modDone(const ModTask& task, bool stopped);
+    void searchDone(const AskTask& task);
+    void detailsDone(const AskTask& task);
+    void askDetails();
+    // Whether its details are here (the kept ones read, if there are).
+    bool hasDetails(const ArchiveMod& m);
+    void getMod(const ArchiveMod& mod, platform::PadButton cancel);
+    // BEST's FILTER, kept with the settings; its list made anew (the one
+    // chosen stays so, if it is shown).
+    static ModFilter modFilter();
+    void filterMods();
+    // REVIEWS or README of the chosen one: its lines made, drawn, scrolled.
+    void makeLines(const Look& look);
+    std::vector<std::string> readmeHere(const std::string& where) const;
+    void drawLines(const Look& look);
+    // Five stars, as many of them lit as the rating says; their width.
+    static int drawStars(const Look& look, int x, int y, double rating);
+    void closeGetMods();
+    void sayGetMods(const std::string& note, bool good);
+    // The files of a pack or mod of WADS/ (as playMod's `where`).
+    std::vector<std::string> filesOfMod(const std::string& where) const;
+    std::string whatModNeeds(const std::string& where) const;
+    static std::string pictureKey(const ArchiveMod& m) { return "a" + std::to_string(m.id); }
+    static std::string pictureKey(const MyMod& m) { return "w" + m.path; }
+    // The next picture worth having, asked for.
+    void wantPicture();
+    bool askPicture(const ArchiveMod& m);
+    const std::vector<std::uint8_t>& gamePalette();
+    void keepInMind(const std::string& key, ModPicture picture, bool unreached);
+    // A picture of files here, asked for once its row is stayed on.
+    void wantLocalPicture(const std::string& key, const std::vector<std::string>& files);
+    // Whether `key` is looked at for long enough to be worth asking for.
+    bool staysOn(const std::string& key);
+    // At x, y, `width` wide, framed: the picture; without it, what is said
+    // in its place (`possible`: it may have one).
+    void drawPicture(const Look& look, const std::string& key, bool possible, int x, int y,
+                     int width);
+    // The lists with pictures (GET MODS, a game's MAPS and MODS): at the
+    // left the chosen one's picture, its details under it; at the right the
+    // names.
+    struct NameRow
+    {
+        std::string title;
+        std::string value;                         // at the right ("ON", "45%")
+        const std::uint8_t* colour = nullptr;      // (chosen: white)
+        const std::uint8_t* valueColour = nullptr; //
+        bool greyed = false;                       // (chosen too)
+    };
+    struct Detail
+    {
+        std::string text;
+        const std::uint8_t* colour = nullptr;
+        double stars = -1;      // (before the text; < 0: none)
+        const char* label = ""; // (before it, in grey: "YEAR: ")
+    };
+    static void drawNames(const Look& look, int count, int at,
+                          const std::function<NameRow(int)>& row);
+    // (title "": not said again under the picture.)
+    void drawChosen(const Look& look, const std::string& key, bool possible,
+                    const std::string& title, const std::vector<Detail>& details);
+    static int pictureWidth() { return SCREENWIDTH >= 400 ? ModPicture::kWidth : 104; }
+    // Text over lines no wider than `width` (the first `firstLines`:
+    // `firstWidth`).
+    static std::vector<std::string> wrapped(const Look& look, const std::string& text, int width,
+                                            int firstLines = 0, int firstWidth = 0);
+    void drawPageTabs(const Look& look, const std::string& title);
+    void drawGetPage(const Look& look, const ArchiveMod& m);
+    void drawMyPage(const Look& look, const MyMod& m);
+    void getModsNote(const Look& look, Footer& footer);
+    void drawGetMods(const Look& look);
+
+    // --- GET MODS: ADD MODS, its last tab (screens/addmods, upload/server) --
+    std::vector<UploadServer::Known> knownFiles() const;
+    // Wi-Fi up, the page opened (or why not: uploadNote_).
+    void openUpload(platform::PadButton cancel);
+    // The page closed (the Wi-Fi stays: GET MODS' other tabs use it); what
+    // came is looked at.
+    void closeUpload();
+    void drawAddMods(const Look& look);
+    std::unique_ptr<UploadServer> upload_; // the page's, while it is open
+    std::string uploadHost_;               // its address
+    std::string uploadNote_;               // why it is not open
+    bool stopArmed_ = false;               // back pressed once as a file arrives
+    bool filesChanged_ = false;            // files came or went
+    std::string news_;                     // what is new (the list's bottom line)
+
     static std::string foundMap(const NetGameInfo& info);
 
     // DETAILS: one found game, all there is to know; Start joins it.
@@ -603,6 +826,10 @@ private:
 
     // FILTER: a panel over the internet's list.
     void drawFilter(const Look& look);
+    // The panel: each thing's name and its choice; `what`: how many it shows.
+    using FilterRow = std::pair<const char*, std::string>;
+    static void drawFilterPanel(const Look& look, const std::vector<FilterRow>& rows, int at,
+                                const std::string& what);
 
     // found_: those of allFound_ the filter shows. (The row chosen stays on
     // its game as others come and go, or the filter changes.)
@@ -674,8 +901,9 @@ private:
     std::string joinNote_;      // why the last SEARCH could not start
     std::string status_;        // what SEARCH is doing (drawn while it waits)
     std::map<std::string, std::uint32_t> fingerprints_; // the entries', by key
-    // KEY BINDINGS, SETTINGS, MULTIPLAYER, CUSTOMIZATION, CACHE, HELP
-    static constexpr int kOptionCount = 6;
+    // KEY BINDINGS, SETTINGS, MULTIPLAYER, CUSTOMIZATION, GET MODS, CACHE,
+    // HELP
+    static constexpr int kOptionCount = 7;
     // HELP's topics: QUICK CHAT, CONTROLS; helpOpen_: one shown; fromHelp_:
     // its Cross went to where it is set up (back comes to HELP again).
     static constexpr int kHelpQuickChat = 0, kHelpControls = 1, kHelpTopics = 2;
@@ -779,6 +1007,13 @@ private:
     const CatalogEntry* handleOptions(const Input& in);
     const CatalogEntry* handleHelp(const Input& in);
     const CatalogEntry* handleCache(const Input& in);
+    const CatalogEntry* handleGetMods(const Input& in);
+    void handleLines(const Input& in);
+    void handleModFilter(const Input& in);
+    const CatalogEntry* handleMyMods(const Input& in);
+    // ADD MODS' buttons, and the server's turn; false: not its own (another
+    // tab, BACK).
+    bool handleAddMods(const Input& in);
     const CatalogEntry* handleSettings(const Input& in);
     const CatalogEntry* handlePlayer(const Input& in);
     const CatalogEntry* handleCustomize(const Input& in);

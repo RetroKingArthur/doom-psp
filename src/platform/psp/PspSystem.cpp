@@ -220,6 +220,51 @@ void PspSystem::finishBackground()
     backgroundJob_ = nullptr;
 }
 
+// Below the program's thread (0x20): it runs while that one sleeps. Its
+// stack is of the memory outside the heap (main.cpp: PSP_HEAP_SIZE_KB), as
+// the network's own memory is: what it took more, the Wi-Fi lacked.
+constexpr int kWorkerPriority = 0x28;
+constexpr int kWorkerStack = 32 * 1024; // (a secure connection: 9 KB used)
+
+int PspSystem::workerEntry(SceSize /*args*/, void* argp)
+{
+    PspSystem& self = **static_cast<PspSystem**>(argp);
+    self.workerJob_();
+    char line[80];
+    std::snprintf(line, sizeof(line), "PspSystem: the worker left %d of its stack's %d bytes\n",
+                  sceKernelGetThreadStackFreeSize(0), kWorkerStack);
+    self.log(line);
+    sceKernelExitThread(0);
+    return 0;
+}
+
+bool PspSystem::startWorker(const std::function<void()>& job)
+{
+    if (workerThread_ >= 0)
+        return false;
+    workerJob_ = job;
+    workerThread_ = sceKernelCreateThread("doom_worker", &PspSystem::workerEntry, kWorkerPriority,
+                                          kWorkerStack, PSP_THREAD_ATTR_USER, nullptr);
+    if (workerThread_ < 0) {
+        workerThread_ = -1;
+        workerJob_ = nullptr;
+        return false;
+    }
+    PspSystem* self = this;
+    sceKernelStartThread(workerThread_, sizeof(self), &self);
+    return true;
+}
+
+void PspSystem::finishWorker()
+{
+    if (workerThread_ < 0)
+        return;
+    sceKernelWaitThreadEnd(workerThread_, nullptr);
+    sceKernelDeleteThread(workerThread_);
+    workerThread_ = -1;
+    workerJob_ = nullptr;
+}
+
 // Above the game's thread and the background writer's (a frame on time
 // whatever they do), below the audio's and the system callbacks'.
 constexpr int kAnimationPriority = 0x16;
@@ -279,6 +324,11 @@ void PspSystem::keepAwake(bool awake)
         scePowerLock(0);
     else
         scePowerUnlock(0);
+}
+
+void PspSystem::noteActivity()
+{
+    scePowerTick(PSP_POWER_TICK_SUSPEND); // (the display may still dim)
 }
 
 void PspSystem::exit()

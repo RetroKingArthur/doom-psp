@@ -190,3 +190,20 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.4.2
 
 - Release 1.4.2: VERSION, the site's changelog
+
+## Mod support: get mods on the PSP over Wi-Fi, or add your own
+
+- OPTIONS: GET MODS: level packs and mods from the idgames archive, fetched by the PSP over Wi-Fi: the best rated (195, every level of each loaded by this game first), or the whole archive searched by title and author; one press fetches, unpacks and adds a mod, the next plays it. MY MODS: those you have, to play or delete
+- Mods are fetched while you look around, one after another: how far each is stands in the list; START on it stops it
+- The lists show the chosen mod's picture (its title screen), with its details under it: GET MODS, and a game's MAPS and MODS. One not here yet has it where it is near its ZIP's beginning (84 of the best rated: only that part is fetched); those seen are kept on the Memory Stick
+- Cross on a mod shows all there is of it: INFO, the archive's REVIEWS (stars, who, what they said), its author's README
+- BEST has a FILTER (Square): the game, how many maps, the years, those not here yet; and the order: best rated, newest, most voted, smallest. It is remembered
+- What was seen is kept and shown without Wi-Fi: pictures, reviews, readmes (these looked at again, quietly, once there is Wi-Fi). Square on the page of a mod you have: GET AGAIN; one whose WADs are gone can be fetched again
+- GET MODS connects to Wi-Fi while you look around
+- The launcher's own keyboard, over the screen's lower half, in place of the system's, in the colour of the launcher's font; GET MODS shows what matches as you type
+- Level packs on the games they are for: Freedoom, with DOOM II's textures in both its phases, no longer takes a pack from DOOM or DOOM II; textures in a WAD of their own are seen (Back to Saturn X is on DOOM II)
+- Mods that come or go while the launcher runs are in the games' MAPS and MODS at once
+- Secure connections (TLS 1.2, mbedTLS): the server must prove who it is, also to a PSP that has forgotten the date
+- ADD MODS, GET MODS' last tab: START opens a page on the PSP, and a browser on the same Wi-Fi sends it level packs and mods, no cable: WADs, ZIPs (unpacked by the browser) or folders, each checked first (made for GZDoom: said at once). Only the WADS folder, never the games themselves, and only while the screen is open
+- Its page is a file manager for the WADS folder (folders, rename, move, download, delete): a dark background, folders and files with icons of their own, the face shows how much room the Memory Stick has; its letters and colours are the launcher's font's (SETTINGS: FONT)
+- The launcher looks at its files again after it, without a restart, and says what is new

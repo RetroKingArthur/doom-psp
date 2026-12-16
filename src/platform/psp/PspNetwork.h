@@ -28,6 +28,9 @@ public:
 
     bool connectInternet(const Progress& progress, int connection) override;
     std::unique_ptr<platform::DatagramSocket> openUdp(std::uint16_t port) override;
+    std::unique_ptr<platform::StreamListener> listen(std::uint16_t port) override;
+    std::unique_ptr<platform::StreamSocket> connect(const std::string& host, std::uint16_t port,
+                                                    bool secure) override;
     bool resolve(const std::string& host, platform::NetAddress& address) override;
     bool localAddress(platform::NetAddress& address) override;
 
