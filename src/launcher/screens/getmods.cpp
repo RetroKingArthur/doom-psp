@@ -926,8 +926,10 @@ auto Launcher::drawGetPage(const Look& look, const ArchiveMod& m) -> void
         return;
     }
     int y = kListTop;
-    // Its picture at the left, the rows and the words beside it.
-    const int picture = pictureWidth();
+    // Its picture at the left and its details beside it; a line under both,
+    // then what it is, across the page. (The picture a little smaller than
+    // in the list: room for the words.)
+    const int picture = std::min(pictureWidth(), 128);
     const int pictureTop = y + 1;
     const std::string key = pictureKey(m);
     const bool possible = m.picture.bytes > 0 || isHere(m);
@@ -961,14 +963,22 @@ auto Launcher::drawGetPage(const Look& look, const ArchiveMod& m) -> void
     } else {
         row("PSP", "NOT TESTED", nullptr);
     }
-    y += 4;
-    const int pictureEnd = pictureTop + picture * ModPicture::kHeight / ModPicture::kWidth + 2;
-    const int lines = std::max(0, (pictureEnd - y + kRowHeight - 1) / kRowHeight);
-    for (const std::string& line :
-         wrapped(look, upperCase(m.about), SCREENWIDTH - 2 * kLeft, lines, room)) {
-        if (y + kRowHeight > kFooterTop - 3) // (a download's bar)
-            break;
-        drawText(look, y < pictureEnd ? beside : kLeft, y, line, look.grey);
+    const int pictureEnd = pictureTop + picture * ModPicture::kHeight / ModPicture::kWidth + 1;
+    y = std::max(y, pictureEnd) + 4;
+    const auto rule = static_cast<std::uint8_t>(nearest(look.playpal, 90, 75, 65));
+    for (int x = kLeft; x < SCREENWIDTH - kLeft; ++x)
+        screens[0][y * SCREENWIDTH + x] = rule;
+    y += 5;
+    // (What does not fit is on README: the author's whole text.)
+    const int bottom = kFooterTop - 3; // (a download's bar)
+    std::vector<std::string> lines = wrapped(look, upperCase(m.about), SCREENWIDTH - 2 * kLeft);
+    const auto fits = static_cast<std::size_t>(std::max(0, (bottom - y) / kRowHeight));
+    if (lines.size() > fits && fits > 0) {
+        lines.resize(fits);
+        lines.back() = fit(look, lines.back() + " ...", SCREENWIDTH - 2 * kLeft);
+    }
+    for (const std::string& line : lines) {
+        drawText(look, kLeft, y, line, look.grey);
         y += kRowHeight;
     }
 }
