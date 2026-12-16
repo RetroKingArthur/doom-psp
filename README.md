@@ -20,8 +20,13 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
 - **Smooth 3D:** the world is drawn at the PSP's full resolution, with lighting that fades
   smoothly with distance. Choose 4:3, WIDE or FULL, and 35 or 60 frames a second. The original
   1993 renderer is one switch away.
-- **Music and sound:** every soundtrack plays through an FM synthesizer with the game's own
-  instruments, and sound effects are in stereo.
+- **Music and sound:** SETTINGS > SOUND. OPL, as on DOS: an exact emulation of the Sound
+  Blaster's FM chip played the way DOOM played it, OPL2 or OPL3, with the game's own instruments
+  or DMXOPL3's (built in). Or a SoundFont: General MIDI on recorded instruments, any `.sf2` you put
+  in `WADS/SOUNDFONTS/`, for example [NitroShoe's Roland SC-55](https://github.com/nitro-shoe/sc-55-soundfont/releases/latest)
+  (14 MB, CC BY 4.0); keep them small, the PSP holds the whole file in memory. A reverb you can set
+  (amount, room size, brightness). Sound effects are in stereo, loud fights turned down smoothly
+  rather than crackling.
 - **Online, 2 to 4 players:** co-op, deathmatch or altdeath, over ad-hoc, Wi-Fi or the
   internet. Chocolate Doom and Crispy Doom players can join your games, and you can join
   theirs. The INTERNET tab lists public servers. Press Circle on a game in the launcher to
@@ -192,6 +197,14 @@ DOOM for PSP is free software under the GNU General Public License, version 2 or
 - Bot skills follow ZDoom's "Cajun" bots.
 - Sound uses [psp-media-engine-custom-core](https://github.com/mcidclan/psp-media-engine-custom-core)
   by mcidclan, under the MIT license (`third_party/psp-me-core/LICENSE.md`).
+- The music's OPL chip is [Nuked OPL3](https://github.com/nukeykt/Nuked-OPL3) by Nuke.YKT
+  (LGPL 2.1 or later, `third_party/nuked-opl3`), or DOSBox's DBOPL (GPL 2 or later, from
+  Chocolate Doom 2.2.1, `third_party/dbopl`); Doom's music driver on it is ported from Chocolate
+  Doom's `i_oplmusic.c` by Simon Howard.
+- DMXOPL3's instruments are [DMXOPL](https://github.com/sneakernets/DMXOPL) by sneakernets, under
+  the MIT license (`third_party/dmxopl`).
+- SoundFont music is [TinySoundFont](https://github.com/schellingb/TinySoundFont) by Bernhard
+  Schelling, under the MIT license (`third_party/tinysoundfont`).
 - The screenshots and the website's artwork are from Freedoom 0.13.0 and FreeDM, © 2001–2024
   Contributors to the Freedoom project, under the BSD license (`docs/FREEDOOM-LICENSE.txt`).
 
