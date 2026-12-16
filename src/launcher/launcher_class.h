@@ -416,9 +416,12 @@ private:
     // buttons that switch them.
     void drawTabs(const Look& look);
     // SETTINGS: each tab's rows; its sound rows' changes.
-    static const std::vector<int>& settingsRows(int tab);
+    // (SOUND's rows depend on what is chosen: the OPL's or the SoundFont's,
+    // the reverb's while it is on.)
+    static std::vector<int> settingsRows(int tab);
+    static bool subRow(int row);
     static std::string soundFontName(const std::string& file);
-    void changeSynth(int turn);
+    void changeOplBank(int turn);
     void changeSoundFont(int turn);
 
     // `titles`' tab bar, `current` underlined (ONLINE's too).
@@ -952,9 +955,15 @@ private:
         kSettingSmooth,
         kSettingCrosshair,
         kSettingFrameRate,
-        kSettingSynth,
-        kSettingSoundFont,
+        kSettingMusicKind, // SOUND: OPL or a SoundFont, then each one's rows
+        kSettingOplChip,
+        kSettingOplBank,
         kSettingOplFast,
+        kSettingSoundFont,
+        kSettingReverb, // then its rows, while on
+        kSettingReverbAmount,
+        kSettingReverbRoom,
+        kSettingReverbBright,
         kSettingMusicVolume,
         kSettingEffectsVolume,
         kSettingMusicOn,

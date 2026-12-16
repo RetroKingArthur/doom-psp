@@ -17,14 +17,17 @@ namespace {
 // ---------------------------------------------------------------------------
 constexpr std::size_t kLine = 64;
 std::size_t g_allocated = 0; // (load(): what the font took)
+bool g_allocFailed = false;  // (load(): memory was asked for and not given)
 
 void* sfAlloc(std::size_t n)
 {
     const std::size_t body = (n + kLine - 1) & ~(kLine - 1);
     auto* p = static_cast<unsigned char*>(
         ::operator new(body + kLine, std::align_val_t(kLine), std::nothrow));
-    if (!p)
+    if (!p) {
+        g_allocFailed = true;
         return nullptr;
+    }
     *reinterpret_cast<std::size_t*>(p) = n;
     g_allocated += body + kLine;
     return p + kLine;
@@ -199,16 +202,21 @@ bool SoundFontSynth::load(platform::File& file, int sampleRate)
         bytes_ = 0;
     }
     g_allocated = 0;
+    g_allocFailed = false;
+    outOfMemory_ = false;
     tsf_stream stream{&file, &readStream, &skipStream};
     tsf* font = tsf_load(&stream);
-    if (!font)
+    if (!font) {
+        outOfMemory_ = g_allocFailed;
         return false;
+    }
     tsf_set_output(font, TSF_STEREO_INTERLEAVED, sampleRate, 0.0f);
     // Everything it will need, now: voices and channels (from here on it
     // allocates nothing, as the Media Engine must not).
     if (!tsf_set_max_voices(font, kVoices) ||
         !tsf_channel_set_presetnumber(font, kChannels - 1, 0, 0)) {
         tsf_close(font);
+        outOfMemory_ = g_allocFailed;
         return false;
     }
     font_ = font;

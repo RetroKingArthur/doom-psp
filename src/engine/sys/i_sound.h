@@ -80,12 +80,17 @@ void I_UnloadSounds();
 
 // Volume.
 void I_SetMusicVolume(int volume);
-// What plays the music, from the settings (snd_synth, snd_soundfont), at
+// What plays the music, from the settings (snd_music, snd_opl3, snd_oplbank,
+// snd_oplfast, snd_soundfont) and the reverb (snd_reverb...), at
 // once: a SoundFont is read now (a second or so), the one before freed.
 void I_ApplyMusicSynth();
-// Where SoundFonts are (WADS/SOUNDFONTS/), and the .sf2 files there.
+// Where SoundFonts are (WADS/SOUNDFONTS/), and the .sf2 files there; the
+// OPL instrument banks there (.op2, GENMIDI files).
 std::string I_SoundFontDirectory();
 std::vector<std::string> I_SoundFonts();
+std::vector<std::string> I_OplBanks();
+// Why the SoundFont chosen does not play ("" when it does): for SETTINGS.
+const std::string& I_SoundFontProblem();
 // PAUSE game handling.
 void I_PauseSong(int handle);
 void I_ResumeSong(int handle);

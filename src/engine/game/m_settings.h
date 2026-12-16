@@ -23,16 +23,23 @@ struct Settings
     int snd_SfxVolume = 15;   // 0-15
     int snd_MusicVolume = 15; // 0-15
     int numChannels = 0;      // sound effects playing at once
-    // What plays the music: 0 the OPL chip as OPL2 (Doom on a Sound Blaster:
-    // 9 voices, mono), 1 as OPL3 (DMX's own: 18 voices, left and right),
-    // 2 a SoundFont (recorded instruments): snd_soundfont, a file in
-    // WADS/SOUNDFONTS/ (without it, OPL2), 3 the OPL3 with DMXOPL3's
-    // instruments in place of the game's (a mod's own are kept).
-    int snd_synth = 0;
-    // The OPL chip's emulator: 0 Nuked OPL3 (exact), 1 DOSBox's (several
-    // times quicker).
+    // The music (SETTINGS: SOUND): 0 the OPL chip, 1 a SoundFont
+    // (snd_soundfont, a .sf2 in WADS/SOUNDFONTS/; without it, the OPL).
+    int snd_music = 0;
+    // The OPL: 1 OPL3 (DMX's own: 18 voices, stereo), else OPL2 (as on a
+    // Sound Blaster: 9, mono); its instruments (snd_oplbank: "" the game's,
+    // "DMXOPL3" built in and OPL3 only, else a .op2 in WADS/SOUNDFONTS/; a
+    // mod's own are kept); 1 DOSBox's emulator (fast), else Nuked OPL3.
+    int snd_opl3 = 0;
+    const char* snd_oplbank = "";
     int snd_oplfast = 0;
     const char* snd_soundfont = "";
+    // The reverb: 0 off, 1 on the music, 2 on all sound; how loud, how big
+    // a room, how bright (1..10).
+    int snd_reverb = 0;
+    int snd_reverb_amount = 4;
+    int snd_reverb_room = 5;
+    int snd_reverb_bright = 6;
 
     // Display
     int screenblocks = 0; // view size, 3-11

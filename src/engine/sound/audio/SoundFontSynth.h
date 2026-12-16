@@ -37,6 +37,8 @@ public:
     // it takes a while). False if it is none, or there is no memory for it.
     bool load(platform::File& file, int sampleRate);
     bool loaded() const { return font_ != nullptr; }
+    // load() failed for want of memory (else: no SoundFont it can read).
+    bool outOfMemory() const { return outOfMemory_; }
     // Its memory in bytes (its samples, mostly).
     std::size_t bytes() const { return bytes_; }
 
@@ -57,6 +59,7 @@ private:
     static constexpr int kChunk = 128;
     tsf* font_ = nullptr;
     std::size_t bytes_ = 0;
+    bool outOfMemory_ = false;
     float gain_ = 0.0f;
     alignas(64) float mix_[kChunk * 2] = {};
 };
