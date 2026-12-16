@@ -6,6 +6,9 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <type_traits>
+
+static_assert(std::is_trivially_copyable_v<Chip>, "a reset copies the chip at power-on");
 
 namespace engine::audio {
 
@@ -18,8 +21,19 @@ public:
     const char* name() const override { return "DOSBox DBOPL"; }
     void reset(std::uint32_t rate) override
     {
-        Chip__Chip(&chip_);
-        Chip__Setup(&chip_, rate);
+        // Setting the chip up at a rate is costly: its tables, in double
+        // precision, which the PSP's CPUs have no hardware for (on the Media
+        // Engine, 1.8 s: a block of silence and stutter at every switch of
+        // synth). So it is done once a rate, at the first reset (the main
+        // CPU's, MusicPlayer::setOutputRate), and kept: a reset after is a
+        // copy of that chip at power-on. (Its only pointers are to DBOPL's
+        // own tables and functions: copied, they hold.)
+        if (rate != poweredOnRate_) {
+            Chip__Chip(&poweredOn_);
+            Chip__Setup(&poweredOn_, rate);
+            poweredOnRate_ = rate;
+        }
+        chip_ = poweredOn_;
         opl3_ = false;
     }
     void write(std::uint16_t reg, std::uint8_t value) override
@@ -60,6 +74,8 @@ private:
         return static_cast<std::int16_t>(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
     }
     Chip chip_{};
+    Chip poweredOn_{}; // (set up at poweredOnRate_; 0: not yet)
+    std::uint32_t poweredOnRate_ = 0;
     bool opl3_ = false;
     Bit32s mix_[kChunk * 2] = {};
 };
