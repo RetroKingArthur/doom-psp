@@ -21,22 +21,47 @@ void* g_largest = nullptr;   // (load(): its largest block, the samples)
 std::size_t g_largestBytes = 0;
 bool g_allocFailed = false; // (load(): memory was asked for and not given)
 
-// Large blocks (the samples: nearly all of a SoundFont) through the
-// platform, which places them so they do not split the free memory
-// (System::allocateLarge); the rest from the heap.
+// The samples' block (one, nearly all of a SoundFont: allocated first, the
+// only one this large) is not given back to the heap with its font: it is
+// kept for the next font's samples, which fit in it or take a bigger one
+// (this one given back first, for that one to take its place). (Freed, the
+// place of a large block among the launcher's small ones takes them in, and
+// a large font after no longer fits there: the next game's zone is cut by it
+// again. Kept, the memory of the largest font read stays the fonts' until
+// the program starts again, and never costs the zone more.)
 constexpr std::size_t kLarge = 256 * 1024;
-platform::System* largeBlocks()
+unsigned char* g_kept = nullptr; // (the block, its line before included)
+std::size_t g_keptBytes = 0;
+bool g_keptInUse = false;
+
+unsigned char* allocate(std::size_t bytes)
 {
-    return platform::services().system;
+    return static_cast<unsigned char*>(
+        ::operator new(bytes, std::align_val_t(kLine), std::nothrow));
+}
+
+void release(unsigned char* p)
+{
+    ::operator delete(p, std::align_val_t(kLine));
 }
 
 void* sfAlloc(std::size_t n)
 {
     const std::size_t body = (n + kLine - 1) & ~(kLine - 1);
-    platform::System* large = body >= kLarge ? largeBlocks() : nullptr;
-    auto* p = static_cast<unsigned char*>(
-        large ? large->allocateLarge(body + kLine, kLine)
-              : ::operator new(body + kLine, std::align_val_t(kLine), std::nothrow));
+    unsigned char* p = nullptr;
+    if (body >= kLarge && !g_keptInUse) {
+        if (g_kept && g_keptBytes < body + kLine) {
+            release(g_kept);
+            g_kept = nullptr;
+        }
+        if (!g_kept) {
+            g_kept = allocate(body + kLine);
+            g_keptBytes = g_kept ? body + kLine : 0;
+        }
+        p = g_kept;
+        g_keptInUse = p != nullptr;
+    } else
+        p = allocate(body + kLine);
     if (!p) {
         g_allocFailed = true;
         return nullptr;
@@ -62,13 +87,11 @@ void sfFree(void* q)
     const auto* c = static_cast<const unsigned char*>(q);
     if (c >= g_inPlaceBegin && c < g_inPlaceEnd)
         return;
-    auto* p = static_cast<unsigned char*>(q) - kLine;
-    const std::size_t body = (*reinterpret_cast<std::size_t*>(p) + kLine - 1) & ~(kLine - 1);
-    platform::System* large = body >= kLarge ? largeBlocks() : nullptr;
-    if (large)
-        large->freeLarge(p, kLine);
+    unsigned char* p = static_cast<unsigned char*>(q) - kLine;
+    if (p == g_kept)
+        g_keptInUse = false; // (kept: see g_kept)
     else
-        ::operator delete(p, std::align_val_t(kLine));
+        release(p);
 }
 
 void* sfRealloc(void* q, std::size_t n)
@@ -271,6 +294,11 @@ int skipStream(void* data, unsigned int count)
 }
 
 } // namespace
+
+std::size_t SoundFontSynth::keptBytes()
+{
+    return g_kept ? g_keptBytes : 0;
+}
 
 SoundFontSynth::~SoundFontSynth()
 {

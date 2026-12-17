@@ -93,21 +93,6 @@ void PspAudio::publish(const void* data, std::size_t bytes)
 {
     if (data && bytes && !mainCpuMixing_)
         sceKernelDcacheWritebackRange(data, bytes);
-    // The Media Engine's memory map, as documented, ends at 0x0A000000 (the
-    // PSP-1000's 32 MB); the later models' other 32 MB is above it. What it
-    // is given there is said in the log (once), in case it cannot reach it.
-    const auto end = (reinterpret_cast<std::uintptr_t>(data) & 0x1fffffff) + bytes;
-    if (data && end > kMediaEngineReach && !warnedHigh_) {
-        warnedHigh_ = true;
-        char line[160];
-        std::snprintf(line, sizeof(line),
-                      "audio: the Media Engine is given %u bytes at %08x, past %08x (its "
-                      "documented reach)\n",
-                      static_cast<unsigned>(bytes),
-                      static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(data)),
-                      static_cast<unsigned>(kMediaEngineReach));
-        log(line);
-    }
 }
 
 void PspAudio::publishAll()

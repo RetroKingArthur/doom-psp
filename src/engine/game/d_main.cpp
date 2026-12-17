@@ -997,6 +997,11 @@ void D_DoomMain(const Launch& launch)
         I_Printf("Z_Init: %zu KiB held, as a real PSP-1000\n", held.size() / 1024);
     }
 
+    // The SoundFont chosen in the launcher: the one before freed and this
+    // one read now, before the zone is taken (nothing of the launcher's
+    // allocated after it, in the middle of the free memory).
+    I_ApplySoundFont();
+
     I_Printf("Z_Init: Init zone memory allocation daemon. \n");
     Z_Init();
 

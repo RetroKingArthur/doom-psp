@@ -323,9 +323,11 @@ auto Launcher::drawSettings(const Look& look) -> void
         };
         const int chosen = tabRows[static_cast<std::size_t>(
             std::clamp(setting_, 0, static_cast<int>(tabRows.size()) - 1))];
-        // (The SoundFont: why it does not play, if it does not.)
+        // (The SoundFont: when it plays, or why it does not.)
         std::string note = kNotes[chosen];
-        if (chosen == kSettingSoundFont && !I_SoundFontProblem().empty())
+        if (chosen == kSettingSoundFont && I_SoundFontWaiting())
+            note = "IT PLAYS FROM THE NEXT GAME ON";
+        else if (chosen == kSettingSoundFont && !I_SoundFontProblem().empty())
             note = I_SoundFontProblem();
         else if (chosen == kSettingOpl && opl == "DMXOPL3")
             note = "THE OPL3 WITH DMXOPL3'S INSTRUMENTS";

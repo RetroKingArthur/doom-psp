@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "PspSystem.h"
-#include "PspAudio.h"
 
 #include "PspShots.h"
 
 #include "PspDialogs.h"
 #include "SceIo.h"
 
-#include <malloc.h>
 #include <pspkernel.h>
 #include <psploadexec.h>
 #include <psppower.h>
@@ -152,42 +150,6 @@ void PspSystem::freeZone(void* zone)
 std::size_t PspSystem::largestHeapBlock()
 {
     return largestAllocatable(64u * 1024 * 1024);
-}
-
-void* PspSystem::allocateLarge(std::size_t bytes, std::size_t alignment)
-{
-    // At the top of the largest free run: the run below it taken for a
-    // moment (the probe's steps are 64 KiB: so much spare, and the
-    // alignment's), the block from what is left above, then the run below
-    // given back.
-    // But not above where the Media Engine's documented memory map ends
-    // (PspAudio::kMediaEngineReach: 0x0A000000, the PSP-1000's 32 MB),
-    // which reads it: a SoundFont placed at the very top of a PSP-2000's
-    // memory, above it, crashed the console back to the XMB.
-    const std::size_t largest = largestAllocatable(64u * 1024 * 1024);
-    const std::size_t spare = 64 * 1024 + alignment + 1024;
-    if (largest < bytes + spare)
-        return memalign(alignment, bytes); // (wherever it fits, if it does)
-    void* run = std::malloc(largest);      // (where the run starts)
-    const auto start = reinterpret_cast<std::uintptr_t>(run);
-    std::free(run);
-    const std::uintptr_t reach = PspAudio::kMediaEngineReach;
-    const std::uintptr_t top =
-        std::min<std::uintptr_t>((start & 0x1fffffff) + largest, reach) | (start & ~0x1fffffffu);
-    if (!run || top < start + bytes + spare)
-        return memalign(alignment, bytes); // (no room under it: the lowest place)
-    void* below =
-        top - start - bytes - spare > 0 ? std::malloc(top - start - bytes - spare) : nullptr;
-    void* block = memalign(alignment, bytes);
-    std::free(below);
-    if (!block && below) // (the run was not where the probe thought)
-        block = memalign(alignment, bytes);
-    return block;
-}
-
-void PspSystem::freeLarge(void* block, std::size_t)
-{
-    std::free(block);
 }
 
 void PspSystem::fatalError(const char* message)

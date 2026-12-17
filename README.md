@@ -23,7 +23,8 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
 - **Music and sound:** SETTINGS > SOUND. A SoundFont, General MIDI on recorded instruments:
   NitroShoe's SoniFont is built in, or any `.sf2` you put in `WADS/SOUNDFONTS/`, for example
   [NitroShoe's Roland SC-55](https://github.com/nitro-shoe/sc-55-soundfont/releases/latest);
-  keep them small, the PSP holds the whole file in memory. Or OPL, as on DOS: the Sound
+  keep them small, the PSP holds the whole file in memory. Another SoundFont chosen plays from
+  the next game you start (it is read then, before the game takes its memory). Or OPL, as on DOS: the Sound
   Blaster's FM chip played the way DOOM played it, as OPL2, OPL3, or DMXOPL3 (the OPL3 with
   DMXOPL3's instruments, built in). A reverb you can set (amount, room size, brightness). Sound effects are in stereo, loud fights turned down smoothly
   rather than crackling.

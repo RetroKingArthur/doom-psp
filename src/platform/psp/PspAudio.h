@@ -47,9 +47,6 @@ public:
     void* sharedMemory(std::size_t bytes) override;
     void fence() override;
     void publish(const void* data, std::size_t bytes) override;
-    // (Where the Media Engine's documented memory map ends: PspSystem
-    // places SoundFonts below it.)
-    static constexpr std::uintptr_t kMediaEngineReach = 0x0a000000;
     void publishAll() override;
     void acquire(const void* data, std::size_t bytes) override;
     void acquireAll() override;
@@ -78,7 +75,6 @@ private:
 
     bool useMediaEngine_ = false;
     bool mainCpuMixing_ = false; // -nomediaengine (emulators) only
-    bool warnedHigh_ = false;    // (publish: memory past kMediaEngineReach, logged once)
     std::atomic<bool> mediaEngineActive_{false};
     bool mediaEngineStarted_ = false; // came up at start (restarted after sleep)
     std::uint64_t startedAt_ = 0;

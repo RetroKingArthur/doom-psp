@@ -88,15 +88,21 @@ bool I_MusicPlaying();
 void I_SetAudioIdle(bool idle);
 
 // What plays the music, from the settings (snd_music, snd_opl, snd_soundfont)
-// and the reverb (snd_reverb...), at
-// once: a SoundFont is read now (a second or so), the one before freed.
+// and the reverb (snd_reverb...), at once; a SoundFont read now (a second or
+// so) only when none is loaded: another chosen plays from the next game on.
 void I_ApplyMusicSynth();
+// As a game starts, before its zone: the SoundFont chosen, if not the one
+// loaded (that one freed, then this one read; none for the OPL).
+void I_ApplySoundFont();
+// The SoundFont chosen plays from the next game on (another is loaded).
+bool I_SoundFontWaiting();
 // Where SoundFonts are (WADS/SOUNDFONTS/), and the .sf2 files there; the
 // OPL instrument banks there (.op2, GENMIDI files).
 std::string I_SoundFontDirectory();
 std::vector<std::string> I_SoundFonts();
 std::vector<std::string> I_OplBanks();
-// Why the SoundFont chosen does not play ("" when it does): for SETTINGS.
+// Why the SoundFont chosen does not play ("" when it does, or is not read
+// yet): for SETTINGS.
 const std::string& I_SoundFontProblem();
 // PAUSE game handling.
 void I_PauseSong(int handle);

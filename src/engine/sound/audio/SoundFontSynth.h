@@ -49,6 +49,10 @@ public:
     // allocated), for the platform to check its coprocessor reaches them.
     const void* samples() const { return samples_; }
     std::size_t samplesBytes() const { return samplesBytes_; }
+    // The memory the samples of the fonts read are kept in: one block, as
+    // large as the largest's, not given back to the heap with its font (so
+    // nothing small takes its place) but the next font's.
+    static std::size_t keptBytes();
 
     // MusicSynth. (A song's start: program 0 everywhere, the drum kit on 9.)
     const char* name() const override { return "SOUNDFONT"; }

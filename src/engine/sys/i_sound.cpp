@@ -335,71 +335,127 @@ std::vector<std::string> I_OplBanks()
 }
 
 namespace {
-// Why the SoundFont chosen does not play ("" it does, or none is chosen).
+// Why the SoundFont last read does not play ("" it does, or none was read),
+// and its name (not read again for nothing: a second or so each time).
 std::string g_soundFontProblem;
+std::string g_soundFontTried;
+
+// The SoundFont the settings choose: a file's name, "*" the one built in,
+// "" none (the OPL plays).
+std::string chosenSoundFont()
+{
+    const Settings& set = M_Settings();
+    if (set.snd_music != 1)
+        return "";
+    const std::string chosen = set.snd_soundfont;
+    if (!chosen.empty())
+        return chosen;
+    return platform::audio().builtinSoundFont().data ? "*" : "";
+}
+
+// Reads `name` (none loaded: g_soundFontName empty), the renderer's.
+void loadSoundFont(const std::string& name)
+{
+    const std::uint64_t start = platform::system().microseconds();
+    std::unique_ptr<audio::SoundFontSynth> font = std::make_unique<audio::SoundFontSynth>();
+    g_soundFontTried = name;
+    g_soundFontProblem.clear();
+    if (name == "*") {
+        const platform::Audio::Data builtIn = platform::audio().builtinSoundFont();
+        if (!font->loadInPlace(builtIn.data, builtIn.bytes, g_outputRate)) {
+            g_soundFontProblem = "THE ONE BUILT IN DID NOT LOAD";
+            font.reset();
+        }
+    } else {
+        auto file =
+            platform::fileSystem().open(I_SoundFontDirectory() + name, platform::File::Mode::Read);
+        if (!file || !font->load(*file, g_outputRate)) {
+            g_soundFontProblem = !file                 ? "IT IS NOT THERE"
+                                 : font->outOfMemory() ? "TOO BIG FOR THIS PSP'S MEMORY"
+                                                       : "NOT A SOUNDFONT THE GAME READS";
+            font.reset();
+        }
+    }
+    const unsigned ms = static_cast<unsigned>((platform::system().microseconds() - start) / 1000);
+    if (font)
+        I_Printf("SoundFont: %s read, %u KB, in %u ms\n",
+                 name == "*" ? "the one built in (SoniFont)" : name.c_str(),
+                 static_cast<unsigned>(font->bytes() / 1024), ms);
+    else
+        I_Printf("SoundFont: %s not read: %s\n", name.c_str(), g_soundFontProblem.c_str());
+    g_soundFontName = font ? name : "";
+    g_control->musicFont(std::move(font));
+}
+
+// The music's synthesizer and the reverb, from the settings: at once.
+void applySynth()
+{
+    using Synth = audio::MusicPlayer::Synth;
+    const Settings& set = M_Settings();
+    // (DMXOPL3's and a .op2 bank's instruments: on the OPL3. No SoundFont
+    // loaded: the OPL plays, never silence.)
+    const bool opl3 = std::string(set.snd_opl) != kOpl2;
+    const bool onFont = set.snd_music == 1 && !g_soundFontName.empty();
+    g_control->musicSynth(onFont ? Synth::SoundFont : opl3 ? Synth::Opl3 : Synth::Opl2);
+    g_control->reverb(set.snd_reverb, set.snd_reverb_amount, set.snd_reverb_room,
+                      set.snd_reverb_bright);
+}
 } // namespace
 
 const std::string& I_SoundFontProblem()
 {
-    return g_soundFontProblem;
+    static const std::string none;
+    return g_soundFontTried == chosenSoundFont() ? g_soundFontProblem : none;
+}
+
+bool I_SoundFontWaiting()
+{
+    const std::string chosen = chosenSoundFont();
+    return g_audioRunning && !chosen.empty() && chosen != g_soundFontName &&
+           chosen != g_soundFontTried;
 }
 
 void I_ApplyMusicSynth()
 {
-    using Synth = audio::MusicPlayer::Synth;
-    const Settings& set = M_Settings();
-    const bool soundFont = set.snd_music == 1;
-    // (The SoundFont chosen: a file's name, or "" the one built in, if any.)
-    const platform::Audio::Data builtIn = platform::audio().builtinSoundFont();
-    const std::string chosen = set.snd_soundfont;
-    const std::string name = !soundFont ? "" : !chosen.empty() ? chosen : builtIn.data ? "*" : "";
     if (!g_audioRunning)
         return;
+    // A SoundFont read only into memory with none: never one freed here (a
+    // freed one's place, with what was allocated after it, splits the
+    // memory the game's zone is taken from). I_ApplySoundFont changes it.
+    const std::string name = chosenSoundFont();
+    if (g_soundFontName.empty() && !name.empty() && name != g_soundFontTried)
+        loadSoundFont(name);
+    applySynth();
+}
+
+void I_ApplySoundFont()
+{
+    if (!g_audioRunning)
+        return;
+    const std::string name = chosenSoundFont();
     if (name != g_soundFontName) {
-        // The one before let go first (a big one and the next together may
-        // not fit), then the next read (from the Memory Stick: a second or
-        // so for a large one), the renderer's.
+        // (In the log before it, in case it never comes back.)
+        I_Printf("SoundFont: %s let go, %s read (as the game starts)\n",
+                 g_soundFontName.empty() ? "none" : g_soundFontName.c_str(),
+                 name.empty() ? "none" : name.c_str());
+        platform::system().flushLog();
+        // The one before freed first (the renderer let go of it: sync), its
+        // samples' memory kept for the next one's (SoundFontSynth::keptBytes),
+        // then the next read.
         if (!g_soundFontName.empty()) {
             g_control->musicFont(nullptr);
             g_control->sync();
             g_soundFontName.clear();
         }
-        std::unique_ptr<audio::SoundFontSynth> font;
-        g_soundFontProblem.clear();
-        if (name == "*") {
-            font = std::make_unique<audio::SoundFontSynth>();
-            if (!font->loadInPlace(builtIn.data, builtIn.bytes, g_outputRate)) {
-                g_soundFontProblem = "THE ONE BUILT IN DID NOT LOAD";
-                font.reset();
-            }
-        } else if (!name.empty()) {
-            font = std::make_unique<audio::SoundFontSynth>();
-            auto file = platform::fileSystem().open(I_SoundFontDirectory() + name,
-                                                    platform::File::Mode::Read);
-            if (!file || !font->load(*file, g_outputRate)) {
-                g_soundFontProblem = !file                 ? "IT IS NOT THERE"
-                                     : font->outOfMemory() ? "TOO BIG FOR THIS PSP'S MEMORY"
-                                                           : "NOT A SOUNDFONT THE GAME READS";
-                font.reset();
-            }
-        }
-        if (font)
-            I_Printf("I_ApplyMusicSynth: SoundFont %s, %u KB\n",
-                     name == "*" ? "built in (SoniFont)" : name.c_str(),
-                     static_cast<unsigned>(font->bytes() / 1024));
-        else if (!g_soundFontProblem.empty())
-            I_Printf("I_ApplyMusicSynth: SoundFont %s not loaded: %s\n", name.c_str(),
-                     g_soundFontProblem.c_str());
-        g_soundFontName = font ? name : "";
-        g_control->musicFont(std::move(font));
+        g_soundFontTried.clear();
+        if (!name.empty())
+            loadSoundFont(name);
+        I_Printf("SoundFont: %u KiB kept for the samples, the largest free block %u KiB\n",
+                 static_cast<unsigned>(audio::SoundFontSynth::keptBytes() / 1024),
+                 static_cast<unsigned>(platform::system().largestHeapBlock() / 1024));
+        platform::system().flushLog();
     }
-    // (DMXOPL3's and a .op2 bank's instruments: on the OPL3. No SoundFont
-    // loaded: the OPL plays, never silence.)
-    const bool opl3 = std::string(set.snd_opl) != kOpl2;
-    const bool onFont = soundFont && !g_soundFontName.empty();
-    g_control->musicSynth(onFont ? Synth::SoundFont : opl3 ? Synth::Opl3 : Synth::Opl2);
-    g_control->reverb(set.snd_reverb, set.snd_reverb_amount, set.snd_reverb_room,
-                      set.snd_reverb_bright);
+    applySynth();
 }
 
 bool I_MusicPlaying()
