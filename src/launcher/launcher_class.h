@@ -31,6 +31,7 @@
 #include "game/g_game.h"
 #include "game/m_quickchat.h"
 #include "game/m_misc.h"
+#include "game/m_graphics_rows.h"
 #include "game/m_settings.h"
 #include "game/m_sound_rows.h"
 #include "launcher/install/installation.h"
@@ -420,10 +421,9 @@ private:
     // The tabs: as many as fit around the current one, between the L and R
     // buttons that switch them.
     void drawTabs(const Look& look);
-    // SETTINGS: each tab's rows; its sound rows' changes.
-    // (SOUND's rows: the reverb's only while it is on.)
-    static std::vector<int> settingsRows(int tab);
-    static SoundRow soundRow(int row); // (SOUND's: game/m_sound_rows)
+    // SETTINGS: the tab shown's rows, and one changed.
+    std::vector<SettingRow> settingsRows();
+    void changeSetting(int index, int turn);
 
     // How the parts every screen shares (render/v_tabs, v_footer) are
     // written: the launcher's font, on this look.
@@ -934,27 +934,10 @@ private:
     int chatList_ = 0; // QUICK CHAT: 0 CO-OP, 1 DEATHMATCH
     int chatRow_ = 0;
     Screen screen_ = Screen::List;
-    int option_ = 0; // the OPTIONS row chosen
-    // SETTINGS' rows.
-    enum
-    {
-        kSettingScreen,
-        kSettingSmooth,
-        kSettingCrosshair,
-        kSettingFrameRate,
-        kSettingMusicOn,
-        kSettingMusic,
-        kSettingSong,
-        kSettingSounds,
-        kSettingFont,
-        kSettingDebug,
-        kSettingLogging,
-        kSettingRows,
-        kSettingSound = kSettingRows // SOUND's: SoundRow's, from here
-    };
+    int option_ = 0;      // the OPTIONS row chosen
     int setting_ = 0;     // the row chosen, of its tab's
     int settingsTab_ = 0; // GRAPHICS, SOUND, LAUNCHER, DEBUG
-    static constexpr int kSoundTab = 1;
+    static constexpr int kGraphicsTab = 0, kSoundTab = 1, kLauncherTab = 2, kSettingsTabs = 4;
     // KEY BINDINGS' rows: PRESET, STICK, then the buttons.
     static constexpr int kBindingStick = 1;
     static constexpr int kBindingFirstButton = 2;

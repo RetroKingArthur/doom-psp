@@ -256,28 +256,11 @@ auto Launcher::drawSettings(const Look& look) -> void
         const std::string heading = "SETTINGS";
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
         drawTabBar(look, {"GRAPHICS", "SOUND", "LAUNCHER", "DEBUG"}, settingsTab_);
-        static const char* const kScreens[] = {"FULL", "4:3", "WIDE"};
-        const std::string rows[kSettingRows][2] = {
-            {"SCREEN", kScreens[std::clamp(M_Settings().video_keep_aspect, 0, 2)]},
-            {"SMOOTHING", M_Settings().video_smooth ? "ON" : "OFF"},
-            {"CROSSHAIR", M_CrosshairName(M_Settings().video_crosshair)},
-            {"FRAME RATE", M_Settings().video_interpolate ? "60 FPS" : "35 FPS"},
-            {"MUSIC", M_Settings().launcher_music ? "ON" : "OFF"},
-            {"MUSIC FROM", musicName()},
-            {"SONG", songName()},
-            {"SOUNDS", M_Settings().launcher_sounds ? "ON" : "OFF"},
-            {"FONT", fontName()},
-            {"DEBUG OPTIONS", M_Settings().debug_options ? "ON" : "OFF"},
-            {"LOGGING", M_Settings().debug_logging ? "ON" : "OFF"},
-        };
-        const std::vector<int> tabRows = settingsRows(settingsTab_);
-        for (int r = 0; r < static_cast<int>(tabRows.size()); ++r) {
-            const int i = tabRows[static_cast<std::size_t>(r)];
-            const int y = kListTop + r * kRowHeight;
-            const bool selected = r == setting_;
-            const SettingRow row = settingsTab_ == kSoundTab
-                                       ? M_DescribeSoundRow(soundRow(i))
-                                       : SettingRow{rows[i][0], rows[i][1], "", false};
+        const std::vector<SettingRow> rows = settingsRows();
+        for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
+            const SettingRow& row = rows[static_cast<std::size_t>(i)];
+            const int y = kListTop + i * kRowHeight;
+            const bool selected = i == setting_;
             // (A row of the one above: set in, under it.)
             const int x = row.sub ? 38 : 28;
             if (selected)
@@ -289,23 +272,9 @@ auto Launcher::drawSettings(const Look& look) -> void
             drawText(look, right - textWidth(look, value), y, value,
                      selected ? look.white : look.grey);
         }
-        static const char* const kNotes[kSettingRows] = {
-            "WIDE FILLS THE SCREEN, 4:3 AS MADE, FULL STRETCHED",
-            "SOFTER PIXELS AS THE PICTURE IS SCALED UP",
-            "A MARK WHERE YOU AIM: OFF, OR ITS COLOUR",
-            "60 DRAWS WHAT MOVES BETWEEN DOOM'S 35 TICS",
-            "MUSIC IN THE LAUNCHER: ON OR OFF",
-            "A WAD YOU HAVE WITH SONGS (EACH SET ONCE)",
-            "THAT WAD'S SONGS: CHANGING ONE PLAYS IT",
-            "DOOM'S MENU SOUNDS AS YOU MOVE AND CHOOSE",
-            "THE LAUNCHER'S LETTERS (EACH FONT ONCE)",
-            "FPS COUNTER AND HW TEST IN GAME MENUS",
-            "WRITES DOOM.LOG, TO FIND PROBLEMS",
-        };
-        const int chosen = tabRows[static_cast<std::size_t>(
-            std::clamp(setting_, 0, static_cast<int>(tabRows.size()) - 1))];
-        const std::string note =
-            settingsTab_ == kSoundTab ? M_DescribeSoundRow(soundRow(chosen)).note : kNotes[chosen];
+        const std::string note = rows[static_cast<std::size_t>(std::clamp(
+                                          setting_, 0, static_cast<int>(rows.size()) - 1))]
+                                     .note;
         drawFooter(look,
                    {note, Tone::Grey, {{PadGlyph::LeftRight, "CHANGE"}, {V_BackButton(), "BACK"}}});
         return;
@@ -398,28 +367,70 @@ auto Launcher::drawSettings(const Look& look) -> void
                       {{PadGlyph::LeftRight, fixedRow ? "" : "CHANGE"}, {V_BackButton(), "BACK"}}});
 }
 
-// SETTINGS' tabs: the rows of each.
-auto Launcher::settingsRows(int tab) -> std::vector<int>
+// SETTINGS' tab shown: its rows. (GRAPHICS and SOUND: the game's settings page
+// has them too.)
+auto Launcher::settingsRows() -> std::vector<SettingRow>
 {
-    switch (std::clamp(tab, 0, 3)) {
-    case 0:
-        return {kSettingScreen, kSettingSmooth, kSettingCrosshair, kSettingFrameRate};
+    const auto onOff = [](int value) { return value ? "ON" : "OFF"; };
+    switch (settingsTab_) {
+    case kGraphicsTab:
+        return M_DescribeGraphicsRows();
     case kSoundTab: {
-        std::vector<int> rows;
+        std::vector<SettingRow> rows;
         for (const SoundRow row : M_SoundRows())
-            rows.push_back(kSettingSound + static_cast<int>(row));
+            rows.push_back(M_DescribeSoundRow(row));
         return rows;
     }
-    case 2:
-        return {kSettingMusicOn, kSettingMusic, kSettingSong, kSettingSounds, kSettingFont};
+    case kLauncherTab:
+        return {{"MUSIC", onOff(M_Settings().launcher_music), "MUSIC IN THE LAUNCHER: ON OR OFF"},
+                {"MUSIC FROM", musicName(), "A WAD YOU HAVE WITH SONGS (EACH SET ONCE)"},
+                {"SONG", songName(), "THAT WAD'S SONGS: CHANGING ONE PLAYS IT"},
+                {"SOUNDS", onOff(M_Settings().launcher_sounds),
+                 "DOOM'S MENU SOUNDS, HERE IN THE LAUNCHER"},
+                {"FONT", fontName(), "THE LAUNCHER'S LETTERS (EACH FONT ONCE)"}};
     default:
-        return {kSettingDebug, kSettingLogging};
+        return {
+            {"DEBUG OPTIONS", onOff(M_Settings().debug_options),
+             "FPS COUNTER AND HW TEST IN GAME MENUS"},
+            {"LOGGING", onOff(M_Settings().debug_logging), "WRITES DOOM.LOG, TO FIND PROBLEMS"}};
     }
 }
 
-auto Launcher::soundRow(int row) -> SoundRow
+auto Launcher::changeSetting(int index, int turn) -> void
 {
-    return static_cast<SoundRow>(row - kSettingSound);
+    Settings& set = M_EditSettings();
+    switch (settingsTab_) {
+    case kGraphicsTab:
+        M_ChangeGraphicsRow(static_cast<GraphicsRow>(index), turn);
+        return;
+    case kSoundTab: {
+        const SoundRow row = M_SoundRows()[static_cast<std::size_t>(index)];
+        M_ChangeSoundRow(row, turn, I_SoundFonts());
+        if (row == SoundRow::Music)
+            playMusic(); // (its instruments may be others)
+        return;
+    }
+    case kLauncherTab: // (settingsRows' order)
+        if (index == 0) {
+            set.launcher_music = !set.launcher_music;
+            playMusic();
+        } else if (index == 1)
+            changeMusic(turn);
+        else if (index == 2)
+            changeSong(turn);
+        else if (index == 3)
+            set.launcher_sounds = !set.launcher_sounds;
+        else
+            changeFont(turn);
+        return;
+    default:
+        if (index == 0) {
+            set.debug_options = !set.debug_options;
+        } else {
+            set.debug_logging = !set.debug_logging;
+            platform::system().setLogging(set.debug_logging != 0);
+        }
+    }
 }
 
 // Screen::Settings's buttons.
@@ -428,56 +439,20 @@ auto Launcher::handleSettings(const Input& in) -> const CatalogEntry*
     // L and R: the tabs. In a tab: up and down choose, left and right
     // (and Cross) change.
     const int tabTurn = in.down(platform::PadButton::RShoulder)   ? 1
-                        : in.down(platform::PadButton::LShoulder) ? 3
+                        : in.down(platform::PadButton::LShoulder) ? -1
                                                                   : 0;
     if (tabTurn) {
-        settingsTab_ = (settingsTab_ + tabTurn) % 4;
+        settingsTab_ = V_TurnTab(settingsTab_, tabTurn, kSettingsTabs);
         setting_ = 0;
         sound("DSPSTOP");
     }
-    const std::vector<int> tabRows = settingsRows(settingsTab_);
-    setting_ = std::clamp(setting_ + in.upDown, 0, static_cast<int>(tabRows.size()) - 1);
-    const int row = tabRows[static_cast<std::size_t>(setting_)];
+    setting_ = std::clamp(setting_ + in.upDown, 0, static_cast<int>(settingsRows().size()) - 1);
     const int turn = in.down(platform::PadButton::Right)  ? 1
                      : in.down(platform::PadButton::Left) ? -1
                      : in.down(in.confirm)                ? 1
                                                           : 0;
     if (turn) {
-        if (row == kSettingScreen) {
-            // 4:3, WIDE, FULL in turn (the setting's 1, 2, 0).
-            static const int kOrder[] = {1, 2, 0};
-            int at = 0;
-            while (at < 2 && kOrder[at] != M_Settings().video_keep_aspect)
-                ++at;
-            M_EditSettings().video_keep_aspect = kOrder[(at + (turn > 0 ? 1 : 2)) % 3];
-        } else if (row == kSettingSmooth)
-            M_EditSettings().video_smooth = !M_Settings().video_smooth;
-        else if (row == kSettingCrosshair)
-            M_EditSettings().video_crosshair =
-                (M_Settings().video_crosshair + (turn > 0 ? 1 : kCrosshairChoices - 1)) %
-                kCrosshairChoices;
-        else if (row == kSettingFrameRate)
-            M_EditSettings().video_interpolate = !M_Settings().video_interpolate;
-        else if (settingsTab_ == kSoundTab) {
-            M_ChangeSoundRow(soundRow(row), turn, I_SoundFonts());
-            if (soundRow(row) == SoundRow::Music)
-                playMusic(); // (its instruments may be others)
-        } else if (row == kSettingMusicOn) {
-            M_EditSettings().launcher_music = !M_Settings().launcher_music;
-            playMusic();
-        } else if (row == kSettingMusic)
-            changeMusic(turn);
-        else if (row == kSettingSong)
-            changeSong(turn);
-        else if (row == kSettingSounds)
-            M_EditSettings().launcher_sounds = !M_Settings().launcher_sounds;
-        else if (row == kSettingFont)
-            changeFont(turn);
-        else if (row == kSettingLogging) {
-            M_EditSettings().debug_logging = !M_Settings().debug_logging;
-            platform::system().setLogging(M_Settings().debug_logging != 0);
-        } else
-            M_EditSettings().debug_options = !M_Settings().debug_options;
+        changeSetting(setting_, turn);
         sound("DSSTNMOV");
     }
     if (in.back) {

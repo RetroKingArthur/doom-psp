@@ -6,6 +6,7 @@
 #include "core/per_game.h"
 #include "core/sounds.h"
 #include "core/z_zone.h"
+#include "game/m_graphics_rows.h"
 #include "game/m_settings.h"
 #include "game/m_sound_rows.h"
 #include "render/r_renderer.h"
@@ -16,6 +17,7 @@
 #include "render/v_video.h"
 #include "sound/s_sound.h"
 #include "sys/i_sound.h"
+#include "sys/i_video.h"
 #include "ui/hu_stuff.h"
 #include "wad/w_wad.h"
 
@@ -38,6 +40,13 @@ struct SettingsTab
     std::vector<SettingRow> (*rows)() = nullptr; // (null: nothing yet)
     void (*change)(int row, int turn) = nullptr;
 };
+
+// GRAPHICS: the launcher's (game/m_graphics_rows), seen at once.
+void changeGraphics(int index, int turn)
+{
+    M_ChangeGraphicsRow(static_cast<GraphicsRow>(index), turn);
+    I_ApplyVideoOptions();
+}
 
 // SOUND: the launcher's (game/m_sound_rows). A .sf2 file is read into memory
 // the game has taken: only the one it began with is offered here (its room
@@ -70,8 +79,8 @@ void changeSound(int index, int turn)
 
 // (The others placeholders, until their settings move here.)
 constexpr SettingsTab kTabs[] = {
+    {"GRAPHICS", M_DescribeGraphicsRows, changeGraphics},
     {"SOUND", soundRows, changeSound},
-    {"TAB 2"},
     {"TAB 3"},
     {"TAB 4"},
 };

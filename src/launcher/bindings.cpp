@@ -47,7 +47,7 @@ const std::vector<Preset>& presets()
         // The stick walks and strafes; Square and Circle turn (the d-pad's
         // left and right strafe, as the stick).
         const Preset stickMoves{"STICK MOVES",
-                                "STICK WALKS AND STRAFES, SQUARE AND CIRCLE TURN, R FIRES",
+                                "STICK WALKS, SQUARE + CIRCLE TURN, R FIRES",
                                 {KEY_UPARROW, KEY_DOWNARROW, ',', '.', KEY_WEAPPREV, KEY_RIGHTARROW,
                                  KEY_LEFTARROW, KEY_WEAPNEXT, ' ', KEY_RCTRL, KEY_ESCAPE, KEY_TAB},
                                 kStickMoveStrafe};

@@ -351,7 +351,7 @@ auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
     const bool risky = mine && !playsOriginalRules(*g);
     const std::string note = !savedNote_.empty() ? savedNote_
                              : g->chocolate && !g->protocolKnown
-                                 ? "TOO OLD TO JOIN (BEFORE CHOCOLATE DOOM 3.0)"
+                                 ? "TOO OLD: NEEDS CHOCOLATE DOOM 3.0"
                              : risky ? "MAY GO OUT OF SYNC: " + portOf(*g) + " PLAYS ITS OWN RULES"
                              : mine  ? "YOU HAVE THIS GAME"
                                      : "NOT INSTALLED HERE: CANNOT BE JOINED";

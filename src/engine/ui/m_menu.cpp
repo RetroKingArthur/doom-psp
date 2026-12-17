@@ -72,6 +72,7 @@
 #include "sys/i_net.h"
 
 #include "platform/Platform.h"
+#include "game/m_graphics_rows.h"
 #include "game/m_settings.h"
 #include "game/d_options.h"
 #include "game/g_session.h"
@@ -408,41 +409,36 @@ static void M_ChangeMoveSpeed(int choice)
     M_StepPercent(M_EditSettings().joy_move_sensitivity, choice);
 }
 
+// (As on the settings page: game/m_graphics_rows.)
+static void M_ChangeGraphics(GraphicsRow row, int choice)
+{
+    M_ChangeGraphicsRow(row, choice ? 1 : -1);
+    I_ApplyVideoOptions();
+}
+
 static void M_ToggleAspect(int choice)
 {
-    // 4:3, WIDE (a wider frame), FULL (the classic frame stretched); the
-    // setting's values are 1, 2 and 0.
-    static const int order[] = {1, 2, 0};
-    int at = 0;
-    while (at < 2 && order[at] != M_Settings().video_keep_aspect)
-        ++at;
-    at = (at + (choice == 0 ? 2 : 1)) % 3;
-    M_EditSettings().video_keep_aspect = order[at];
-    I_ApplyVideoOptions();
+    M_ChangeGraphics(GraphicsRow::Screen, choice);
 }
 
 static void M_ToggleSmooth(int choice)
 {
-    M_EditSettings().video_smooth = !M_EditSettings().video_smooth;
-    I_ApplyVideoOptions();
+    M_ChangeGraphics(GraphicsRow::Smoothing, choice);
 }
 
 static void M_ChangeCrosshair(int choice)
 {
-    // OFF, then its colours, round.
-    M_EditSettings().video_crosshair =
-        (M_Settings().video_crosshair + (choice ? 1 : kCrosshairChoices - 1)) % kCrosshairChoices;
+    M_ChangeGraphics(GraphicsRow::Crosshair, choice);
 }
 
 static void M_ToggleFrameRate(int choice)
 {
-    M_EditSettings().video_interpolate = !M_Settings().video_interpolate;
-    I_ApplyVideoOptions(); // (paced by the display at 60)
+    M_ChangeGraphics(GraphicsRow::FrameRate, choice);
 }
 
 static void M_ToggleRenderer(int choice)
 {
-    M_EditSettings().video_hardware = !M_EditSettings().video_hardware;
+    M_ChangeGraphics(GraphicsRow::Renderer, choice);
 }
 
 static void M_ChangeHwTest(int choice)
@@ -485,15 +481,14 @@ static void M_DrawPspSettings()
     M_WriteValue(row(psp_turnspeed), value);
     snprintf(value, sizeof(value), "%d%%", M_Settings().joy_move_sensitivity);
     M_WriteValue(row(psp_movespeed), value);
-    static const char* const screenModes[] = {"FULL", "4:3", "WIDE"};
-    M_WriteValue(row(psp_aspect), screenModes[std::clamp(M_Settings().video_keep_aspect, 0, 2)]);
-    M_WriteValue(row(psp_smooth), M_Settings().video_smooth ? "ON" : "OFF");
-    // (Without the graphics hardware's renderer, as in the host build, it
-    // stays at SOFTWARE.)
-    M_WriteValue(row(psp_renderer),
-                 platform::renderer3d() && M_Settings().video_hardware ? "HARDWARE" : "SOFTWARE");
-    M_WriteValue(row(psp_crosshair), M_CrosshairName(M_Settings().video_crosshair));
-    M_WriteValue(row(psp_framerate), M_Settings().video_interpolate ? "60 FPS" : "35 FPS");
+    const auto graphics = [&row](int item, GraphicsRow which) {
+        M_WriteValue(row(item), M_DescribeGraphicsRow(which).value.c_str());
+    };
+    graphics(psp_aspect, GraphicsRow::Screen);
+    graphics(psp_smooth, GraphicsRow::Smoothing);
+    graphics(psp_renderer, GraphicsRow::Renderer);
+    graphics(psp_crosshair, GraphicsRow::Crosshair);
+    graphics(psp_framerate, GraphicsRow::FrameRate);
     if (!M_Settings().debug_options)
         return;
     M_WriteValue(row(psp_fps), M_Settings().video_show_fps ? "ON" : "OFF");

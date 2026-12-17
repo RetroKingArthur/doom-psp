@@ -2,8 +2,8 @@
 //
 // The settings page in the game's menu (m_menu): over the dimmed game, laid
 // out as the launcher's screens are, a row of tabs (L and R) at the top, the
-// tab's settings under it and the buttons at the bottom. SOUND is the
-// launcher's; the other tabs are placeholders so far.
+// tab's settings under it and the buttons at the bottom. GRAPHICS and
+// SOUND are the launcher's; the other tabs are placeholders so far.
 //
 #pragma once
 

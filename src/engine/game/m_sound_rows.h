@@ -6,6 +6,8 @@
 //
 #pragma once
 
+#include "game/m_setting_row.h"
+
 #include <string>
 #include <vector>
 
@@ -25,12 +27,6 @@ enum class SoundRow
 // The rows there are now, from the top.
 std::vector<SoundRow> M_SoundRows();
 
-struct SettingRow
-{
-    std::string name, value;
-    std::string note; // what it is, for the bottom line
-    bool sub;         // (one of the row above's: set in)
-};
 SettingRow M_DescribeSoundRow(SoundRow row);
 
 // The value after (turn 1) or before (-1). `soundFonts`: the .sf2 files
