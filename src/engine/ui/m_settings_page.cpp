@@ -6,6 +6,7 @@
 #include "core/per_game.h"
 #include "core/sounds.h"
 #include "core/z_zone.h"
+#include "game/m_control_rows.h"
 #include "game/m_graphics_rows.h"
 #include "game/m_settings.h"
 #include "game/m_sound_rows.h"
@@ -41,9 +42,29 @@ struct SettingsTab
     void (*change)(int row, int turn) = nullptr;
 };
 
-// GRAPHICS: the launcher's (game/m_graphics_rows), seen at once.
+// GRAPHICS: the launcher's (game/m_graphics_rows), seen at once; then, with
+// the launcher's DEBUG OPTIONS, the hardware renderer's test mode.
+constexpr const char* kHwTests[] = {"OFF",     "FINE FLOORS", "PLAIN FLOORS", "NO OCCLUSION",
+                                    "NO DRAW", "NO SKY MASK", "GE AFTER",     "PROFILE"};
+constexpr int kHwTestCount = static_cast<int>(std::size(kHwTests));
+
+std::vector<SettingRow> graphicsRows()
+{
+    std::vector<SettingRow> rows = M_DescribeGraphicsRows();
+    if (M_Settings().debug_options)
+        rows.push_back({"HW TEST",
+                        kHwTests[std::clamp(M_Settings().video_hw_test, 0, kHwTestCount - 1)],
+                        "TO FIND THE HARDWARE RENDERER'S PROBLEMS"});
+    return rows;
+}
+
 void changeGraphics(int index, int turn)
 {
+    if (index == kGraphicsRows) {
+        int& test = M_EditSettings().video_hw_test;
+        test = (test + turn + kHwTestCount) % kHwTestCount;
+        return;
+    }
     M_ChangeGraphicsRow(static_cast<GraphicsRow>(index), turn);
     I_ApplyVideoOptions();
 }
@@ -77,11 +98,16 @@ void changeSound(int index, int turn)
         I_ApplyMusicBank();
 }
 
-// (The others placeholders, until their settings move here.)
+void changeControl(int index, int turn)
+{
+    M_ChangeControlRow(static_cast<ControlRow>(index), turn);
+}
+
+// (The last a placeholder so far.)
 constexpr SettingsTab kTabs[] = {
-    {"GRAPHICS", M_DescribeGraphicsRows, changeGraphics},
+    {"GRAPHICS", graphicsRows, changeGraphics},
     {"SOUND", soundRows, changeSound},
-    {"TAB 3"},
+    {"CONTROLS", M_DescribeControlRows, changeControl},
     {"TAB 4"},
 };
 int g_tab = 0;

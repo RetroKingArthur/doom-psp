@@ -125,11 +125,9 @@ static boolean menuactive;
 
 constexpr auto SKULLXOFF = -32;
 constexpr auto LINEHEIGHT = 16;
-// The scale of the text of the menu items this port added (and their
-// values): the small font as tall as the pictures of id's (15 pixels).
+// The scale of the text of the menu items without a picture: the small font
+// as tall as the pictures of id's (15 pixels).
 constexpr int kBigText = 2;
-// Where the values of a settings menu end (right-aligned).
-constexpr int kValueRight = 312;
 
 static char savegamestrings[10][SAVESTRINGSIZE];
 
@@ -156,7 +154,7 @@ struct menuitem_t
     char alphaKey;
 
     // Text label drawn with the HUD font, for items that have no graphic
-    // in the IWAD (the PSP settings).
+    // in the IWAD.
     const char* label = nullptr;
 };
 
@@ -198,13 +196,9 @@ static void M_SettingsPage(int choice);
 static void M_QuitDOOM(int choice);
 
 static void M_ChangeMessages(int choice);
-static void M_PspSettings(int choice);
-static void M_SfxVol(int choice);
-static void M_MusicVol(int choice);
 static void M_ChangeDetail(int choice);
 static void M_SizeDisplay(int choice);
 void M_StartGame(int choice);
-static void M_Sound(int choice);
 
 static void M_LoadSelect(int choice);
 static void M_SaveSelect(int choice);
@@ -216,7 +210,6 @@ static void M_DrawMainMenu();
 static void M_DrawNewGame();
 static void M_DrawEpisode();
 static void M_DrawOptions();
-static void M_DrawSound();
 static void M_DrawLoad();
 static void M_DrawSave();
 
@@ -226,20 +219,6 @@ static void M_DrawThermo(int x, int y, int thermWidth, int thermDot);
 static int M_StringHeight(const char* string);
 static void M_StartMessage(const char* string, MessageRoutine routine, boolean input);
 static void M_ClearMenus();
-
-// A settings menu's title, centred near the top (big text: the menus this
-// port added have no title picture).
-static void M_WriteHeading(const char* text)
-{
-    M_WriteText((ORIGWIDTH - M_StringWidth(text, kBigText)) / 2, 18, text, kBigText);
-}
-
-// An item's value, right-aligned on its row (y: the row's text top).
-static void M_WriteValue(int y, const char* text)
-{
-    M_WriteText(kValueRight - M_StringWidth(text, kBigText), y, text, kBigText);
-}
-
 
 //
 // DOOM MENU
@@ -338,138 +317,20 @@ enum
     messages,
     detail,
     scrnsize,
-    option_empty1,
-    pspsettings,
-    option_empty2,
-    soundvol,
     opt_end
 };
 
 static menuitem_t OptionsMenu[] = {{1, "M_ENDGAM", M_EndGame, 'e'},
                                    {1, "M_MESSG", M_ChangeMessages, 'm'},
                                    {1, "M_DETAIL", M_ChangeDetail, 'g'},
-                                   {2, "M_SCRNSZ", M_SizeDisplay, 's'},
-                                   {-1, "", nullptr},
-                                   {1, "", M_PspSettings, 'c', "CONTROLS"},
-                                   {-1, "", nullptr},
-                                   {1, "M_SVOL", M_Sound, 's'}};
+                                   {2, "M_SCRNSZ", M_SizeDisplay, 's'}};
 
 static menu_t OptionsDef = {opt_end, &MainDef, OptionsMenu, M_DrawOptions, 60, 37, 0};
-
-//
-// CONTROLS (PSP settings)
-//
-// Settings that only exist on this port. Left/right (or confirm) changes
-// the value. (The graphics' are on the settings page.)
-//
-enum
-{
-    psp_alwaysrun,
-    psp_stick,
-    psp_turnspeed,
-    psp_movespeed,
-    psp_hw_test, // a debug option, last: hidden unless the launcher's SETTINGS allow it
-    psp_end
-};
-
-static void M_ToggleAlwaysRun(int choice)
-{
-    M_EditSettings().always_run = !M_EditSettings().always_run;
-}
-
-static void M_ChangeStick(int choice)
-{
-    // MOVE + TURN, MOVE + STRAFE, OFF, round.
-    M_EditSettings().joy_stick_mode =
-        (M_Settings().joy_stick_mode + (choice ? 1 : kStickChoices - 1)) % kStickChoices;
-}
-
-static void M_StepPercent(int& value, int choice)
-{
-    value += choice ? 10 : -10;
-    if (value < 50)
-        value = 50;
-    if (value > 200)
-        value = 200;
-}
-
-static void M_ChangeTurnSpeed(int choice)
-{
-    M_StepPercent(M_EditSettings().joy_turn_sensitivity, choice);
-}
-static void M_ChangeMoveSpeed(int choice)
-{
-    M_StepPercent(M_EditSettings().joy_move_sensitivity, choice);
-}
-
-static void M_ChangeHwTest(int choice)
-{
-    // Off, fine floors, plain floors, no occlusion, no draw, no sky mask,
-    // GE after, profile.
-    M_EditSettings().video_hw_test = (M_EditSettings().video_hw_test + (choice ? 1 : 7)) % 8;
-}
-
-static void M_DrawPspSettings();
-
-static menuitem_t PspMenu[] = {
-    {2, "", M_ToggleAlwaysRun, 'r', "ALWAYS RUN"}, {2, "", M_ChangeStick, 'k', "STICK"},
-    {2, "", M_ChangeTurnSpeed, 't', "TURN SPEED"}, {2, "", M_ChangeMoveSpeed, 'm', "MOVE SPEED"},
-    {2, "", M_ChangeHwTest, 'x', "HW TEST"},
-};
-
-static menu_t PspDef = {psp_end, &OptionsDef, PspMenu, M_DrawPspSettings, 36, 36, 0};
-
-static void M_DrawPspSettings()
-{
-    M_WriteHeading("CONTROLS");
-
-    char value[16];
-    auto row = [](int item) { return PspDef.y + PspDef.lineHeight * item + 1; };
-
-    M_WriteValue(row(psp_alwaysrun), M_Settings().always_run ? "ON" : "OFF");
-    M_WriteValue(row(psp_stick), M_StickShortName(M_Settings().joy_stick_mode));
-    snprintf(value, sizeof(value), "%d%%", M_Settings().joy_turn_sensitivity);
-    M_WriteValue(row(psp_turnspeed), value);
-    snprintf(value, sizeof(value), "%d%%", M_Settings().joy_move_sensitivity);
-    M_WriteValue(row(psp_movespeed), value);
-    if (!M_Settings().debug_options)
-        return;
-    static const char* const kHwTests[] = {"OFF",     "FINE FLOORS", "PLAIN FLOORS", "NO OCCLUSION",
-                                           "NO DRAW", "NO SKY MASK", "GE AFTER",     "PROFILE"};
-    M_WriteValue(row(psp_hw_test), kHwTests[std::clamp(M_Settings().video_hw_test, 0, 7)]);
-}
-
-static void M_PspSettings(int choice)
-{
-    // The debug option is the last item: without it, the menu ends before.
-    PspDef.numitems = static_cast<short>(M_Settings().debug_options ? psp_end : psp_hw_test);
-    PspDef.lastOn = std::min<short>(PspDef.lastOn, static_cast<short>(PspDef.numitems - 1));
-    M_SetupNextMenu(&PspDef);
-}
 
 //
 // THE SETTINGS PAGE (m_settings_page): drawn whole by itself, no items here
 //
 static menu_t SettingsPageDef = {0, &MainDef, nullptr, nullptr, 0, 0, 0};
-
-//
-// SOUND VOLUME MENU
-//
-enum
-{
-    sfx_vol,
-    sfx_empty1,
-    music_vol,
-    sfx_empty2,
-    sound_end
-};
-
-static menuitem_t SoundMenu[] = {{2, "M_SFXVOL", M_SfxVol, 's'},
-                                 {-1, "", nullptr},
-                                 {2, "M_MUSVOL", M_MusicVol, 'm'},
-                                 {-1, "", nullptr}};
-
-static menu_t SoundDef = {sound_end, &OptionsDef, SoundMenu, M_DrawSound, 80, 64, 0};
 
 //
 // LOAD GAME MENU
@@ -723,58 +584,6 @@ static void M_QuickLoad()
     }
     snprintf(tempstring, sizeof(tempstring), QLPROMPT, savegamestrings[quickSaveSlot]);
     M_StartMessage(tempstring, M_QuickLoadResponse, true);
-}
-
-
-//
-// Change Sfx & Music volumes
-//
-static void M_DrawSound()
-{
-    V_DrawPatchDirect(60, 38, 0, W_CacheLumpNameAs<patch_t>("M_SVOL", PU_CACHE));
-
-    M_DrawThermo(SoundDef.x, SoundDef.y + LINEHEIGHT * (sfx_vol + 1), 16,
-                 M_Settings().snd_SfxVolume);
-
-    M_DrawThermo(SoundDef.x, SoundDef.y + LINEHEIGHT * (music_vol + 1), 16,
-                 M_Settings().snd_MusicVolume);
-}
-
-static void M_Sound(int choice)
-{
-    M_SetupNextMenu(&SoundDef);
-}
-
-static void M_SfxVol(int choice)
-{
-    switch (choice) {
-    case 0:
-        if (M_Settings().snd_SfxVolume)
-            M_EditSettings().snd_SfxVolume--;
-        break;
-    case 1:
-        if (M_Settings().snd_SfxVolume < 15)
-            M_EditSettings().snd_SfxVolume++;
-        break;
-    }
-
-    S_SetSfxVolume(M_Settings().snd_SfxVolume /* *8 */);
-}
-
-static void M_MusicVol(int choice)
-{
-    switch (choice) {
-    case 0:
-        if (M_Settings().snd_MusicVolume)
-            M_EditSettings().snd_MusicVolume--;
-        break;
-    case 1:
-        if (M_Settings().snd_MusicVolume < 15)
-            M_EditSettings().snd_MusicVolume++;
-        break;
-    }
-
-    S_SetMusicVolume(M_Settings().snd_MusicVolume /* *8 */);
 }
 
 
@@ -1384,13 +1193,6 @@ boolean M_Responder(event_t* ev)
             M_LoadGame(0);
             return true;
 
-        case KEY_F4: // Sound Volume
-            M_StartControlPanel();
-            currentMenu = &SoundDef;
-            itemOn = sfx_vol;
-            S_StartSound(nullptr, sfx_swtchn);
-            return true;
-
         case KEY_F5: // Detail toggle
             M_ChangeDetail(0);
             S_StartSound(nullptr, sfx_swtchn);
@@ -1755,8 +1557,8 @@ PER_GAME(messageRoutine, menuactive, OptionsDef, screenSize, tempstring, whichSk
          detailNames, EpisodeMenu, messageText, NewGameMenu, OptionsMenu, episodeStart,
          messageString, quickSaveSlot, saveCharIndex, saveOldString, messageToPrint,
          savegamestrings, saveStringEnter, skullAnimCounter, messageNeedsInput,
-         messageLastMenuActive, epi, EpiDef, itemOn, NewDef, PspDef, LoadDef, MainDef, PspMenu,
-         SaveDef, SettingsPageDef, gammamsg, LoadMenu, MainMenu, msgNames, SaveMenu, saveSlot,
-         SoundDef, endstring, skullName, SoundMenu);
+         messageLastMenuActive, epi, EpiDef, itemOn, NewDef, LoadDef, MainDef, SaveDef,
+         SettingsPageDef, gammamsg, LoadMenu, MainMenu, msgNames, SaveMenu, saveSlot, endstring,
+         skullName);
 
 } // namespace engine

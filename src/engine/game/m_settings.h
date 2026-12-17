@@ -186,13 +186,6 @@ inline const char* M_StickName(int mode)
     static const char* const kNames[kStickChoices] = {"MOVE + TURN", "MOVE + STRAFE", "OFF"};
     return kNames[mode >= 0 && mode < kStickChoices ? mode : 0];
 }
-// The same, short (the game's menu, in its big letters: the stick always
-// walks).
-inline const char* M_StickShortName(int mode)
-{
-    static const char* const kNames[kStickChoices] = {"TURN", "STRAFE", "OFF"};
-    return kNames[mode >= 0 && mode < kStickChoices ? mode : 0];
-}
 
 // CROSSHAIR's choices (video_crosshair): OFF, then its colours.
 constexpr int kCrosshairChoices = 6;
