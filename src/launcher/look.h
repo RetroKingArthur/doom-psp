@@ -15,15 +15,14 @@
 
 namespace engine::launcher {
 
-struct Look
+// (Its letters in other colours, made from its palette: V_Tints.)
+struct Look : V_Tints
 {
     std::vector<std::uint8_t> playpal;  // 768 bytes (the first palette)
     std::vector<std::uint8_t> colormap; // 34 x 256
     std::vector<std::uint8_t> picture;  // TITLEPIC (or INTERPIC): a patch, or raw 320x200
     std::vector<std::uint8_t> font[64]; // STCFN033..STCFN096 ('!'..'`')
-    // Font colour translations, made from this palette.
-    std::uint8_t white[256], gold[256], grey[256];
-    std::uint8_t whiteIndex = 0; // the palette's whitest colour (the current tab's underline)
+    std::uint8_t whiteIndex = 0;        // the palette's whitest colour (frames, underlines)
     bool ok = false;
 };
 

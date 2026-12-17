@@ -115,44 +115,12 @@ auto Launcher::drawTabs(const Look& look) -> void
 auto Launcher::drawTabBar(const Look& look, const std::vector<std::string>& titles, int current)
     -> void
 {
-    constexpr int gap = kTabGap;
-    const int count = static_cast<int>(titles.size());
-    auto width = [&](int g) { return textWidth(look, titles[static_cast<std::size_t>(g)]); };
-    const int shoulder = V_ButtonAdvance(V_ButtonChar(PadGlyph::L), true) - 1;
-    const int buttonRoom = 4 + shoulder + 6; // a button and a gap, each side
-    const int kSpace = SCREENWIDTH - 2 * buttonRoom;
-    int first = current;
-    int last = current;
-    int used = width(current);
-    for (bool grew = true; grew;) {
-        grew = false;
-        if (last + 1 < count && used + gap + width(last + 1) <= kSpace) {
-            used += gap + width(++last);
-            grew = true;
-        }
-        if (first > 0 && used + gap + width(first - 1) <= kSpace) {
-            used += gap + width(--first);
-            grew = true;
-        }
-    }
-    int x = (SCREENWIDTH - used) / 2;
-    for (int g = first; g <= last; ++g) {
-        const bool shown = g == current;
-        drawText(look, x, kTabsTop, titles[static_cast<std::size_t>(g)],
-                 shown ? look.white : look.grey);
-        if (shown) {
-            // Underlined.
-            const std::uint8_t underline = look.whiteIndex;
-            for (int ux = x; ux < x + width(g); ++ux)
-                screens[0][(kTabsTop + 9) * SCREENWIDTH + ux] = underline;
-        }
-        x += width(g) + gap;
-    }
-    if (count > 1) {
-        const byte* pal = look.playpal.data();
-        V_DrawButton(4, kTabsTop, V_ButtonChar(PadGlyph::L), pal, true);
-        V_DrawButton(SCREENWIDTH - 4 - shoulder, kTabsTop, V_ButtonChar(PadGlyph::R), pal, true);
-    }
+    V_DrawTabBar(
+        titles, current, look.playpal.data(),
+        [&look](const std::string& text) { return textWidth(look, text); },
+        [&look](int x, const std::string& text, bool shown) {
+            drawText(look, x, kTabRowY, text, shown ? look.white : look.grey);
+        });
 }
 
 auto Launcher::findEntry(const std::string& key) const -> const CatalogEntry*

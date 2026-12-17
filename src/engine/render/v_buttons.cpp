@@ -422,4 +422,62 @@ std::vector<V_PlacedHint> V_PlaceHints(const std::vector<V_Hint>& hints, const s
     return placed;
 }
 
+void V_DrawTabBar(const std::vector<std::string>& titles, int current, const byte* playpal,
+                  const std::function<int(const std::string&)>& measure,
+                  const std::function<void(int x, const std::string&, bool shown)>& draw)
+{
+    constexpr int kGap = 12, kEdge = 4;
+    const int count = static_cast<int>(titles.size());
+    if (current < 0 || current >= count)
+        return;
+    auto width = [&](int i) { return measure(titles[static_cast<std::size_t>(i)]); };
+    const int shoulder = V_ButtonAdvance(V_ButtonChar(PadGlyph::L), true) - 1;
+    const int buttonRoom = kEdge + shoulder + 6; // a button and a gap, each side
+    const int space = SCREENWIDTH - 2 * buttonRoom;
+    int first = current;
+    int last = current;
+    int used = width(current);
+    for (bool grew = true; grew;) {
+        grew = false;
+        if (last + 1 < count && used + kGap + width(last + 1) <= space) {
+            used += kGap + width(++last);
+            grew = true;
+        }
+        if (first > 0 && used + kGap + width(first - 1) <= space) {
+            used += kGap + width(--first);
+            grew = true;
+        }
+    }
+    int x = (SCREENWIDTH - used) / 2;
+    for (int i = first; i <= last; ++i) {
+        const int titleWidth = width(i);
+        draw(x, titles[static_cast<std::size_t>(i)], i == current);
+        if (i == current)
+            for (int ux = x; ux < x + titleWidth; ++ux)
+                plot(ux, kTabRowY + 9, coloursFor(playpal).white);
+        x += titleWidth + kGap;
+    }
+    if (count > 1) {
+        V_DrawButton(kEdge, kTabRowY, V_ButtonChar(PadGlyph::L), playpal, true);
+        V_DrawButton(SCREENWIDTH - kEdge - shoulder, kTabRowY, V_ButtonChar(PadGlyph::R), playpal,
+                     true);
+    }
+}
+
+void V_TintTable(const byte* playpal, byte* table, int r, int g, int b)
+{
+    for (int i = 0; i < 256; ++i) {
+        const int light = std::max({playpal[i * 3], playpal[i * 3 + 1], playpal[i * 3 + 2]});
+        table[i] =
+            static_cast<byte>(nearest(playpal, r * light / 255, g * light / 255, b * light / 255));
+    }
+}
+
+void V_MakeTints(const byte* playpal, V_Tints& tints)
+{
+    V_TintTable(playpal, tints.white, 255, 255, 255);
+    V_TintTable(playpal, tints.gold, 255, 200, 60);
+    V_TintTable(playpal, tints.grey, 150, 150, 150);
+}
+
 } // namespace engine

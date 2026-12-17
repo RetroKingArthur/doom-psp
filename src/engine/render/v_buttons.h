@@ -98,6 +98,28 @@ std::vector<V_PlacedHint> V_PlaceHints(const std::vector<V_Hint>& hints, const s
                                        int width,
                                        const std::function<int(const std::string&)>& measure);
 
+// A screen's row of tabs, the same on every screen: the titles in the middle
+// (as many as fit round the current one, which is underlined), L and R at
+// the edges when there are several. Below the heading (at kHeadingY), above
+// what the tab shows (from kTabBodyY). measure, draw: the screen's font
+// (shown: the current tab's title); playpal as V_DrawButton's.
+constexpr int kHeadingY = 6;
+constexpr int kTabRowY = 21;
+constexpr int kTabBodyY = 36;
+void V_DrawTabBar(const std::vector<std::string>& titles, int current, const byte* playpal,
+                  const std::function<int(const std::string&)>& measure,
+                  const std::function<void(int x, const std::string&, bool shown)>& draw);
+
+// The screens' letters in a colour of their own: each of the palette's
+// colours (768 bytes) to its brightness in r, g, b. table: 256 entries.
+void V_TintTable(const byte* playpal, byte* table, int r, int g, int b);
+// The tints every screen uses: what is chosen, headings, and the rest.
+struct V_Tints
+{
+    byte white[256], gold[256], grey[256];
+};
+void V_MakeTints(const byte* playpal, V_Tints& tints);
+
 // The text height buttons are made for (the HUD font's capitals).
 constexpr int kButtonHeight = 7;
 

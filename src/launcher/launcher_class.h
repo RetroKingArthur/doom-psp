@@ -101,9 +101,8 @@ public:
     const CatalogEntry& run();
 
 private:
-    static constexpr int kTabsTop = 21;
-    static constexpr int kTabGap = 12;
-    static constexpr int kListTop = 36;
+    static constexpr int kTabsTop = kTabRowY;
+    static constexpr int kListTop = kTabBodyY;
     static constexpr int kVisibleRows = (kFooterTop - kListTop) / kRowHeight;
 
     Tab& tab();
