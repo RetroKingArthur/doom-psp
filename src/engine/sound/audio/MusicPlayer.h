@@ -71,7 +71,7 @@ public:
     using ScorePtr = std::unique_ptr<Score, ScoreDeleter>;
     ScorePtr convert(const std::uint8_t* data, std::size_t length) const;
     static std::size_t events(const Score& score); // (for the log)
-    bool install(ScorePtr score); // false (and nothing loaded) if null
+    bool install(ScorePtr score);                  // false (and nothing loaded) if null
     void unload();
     // As install(), but the score taken out is given back rather than freed
     // (the renderer frees nothing, nor allocates: the game does). Null:
