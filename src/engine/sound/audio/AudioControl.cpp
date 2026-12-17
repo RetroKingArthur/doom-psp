@@ -131,8 +131,6 @@ void AudioControl::musicBank(const std::uint8_t* genmidi, std::size_t length)
 
 void AudioControl::musicScore(MusicPlayer::ScorePtr score)
 {
-    if (score) // (its events: where the renderer reads them)
-        audio_.publish(MusicPlayer::eventData(*score), MusicPlayer::eventBytes(*score));
     audio_.publishAll(); // (its events: the renderer reads them)
     // The renderer's from now on (given back when replaced; null: none).
     MusicPlayer::Score* raw = score.release();
@@ -182,8 +180,6 @@ void AudioControl::idle(bool idle)
 
 void AudioControl::musicFont(std::unique_ptr<SoundFontSynth> font)
 {
-    if (font && font->samplesBytes()) // (its samples: where the renderer reads them)
-        audio_.publish(font->samples(), font->samplesBytes());
     audio_.publishAll(); // (the font: many blocks of memory)
     // The renderer's from now on (given back when replaced).
     SoundFontSynth* raw = font.release();

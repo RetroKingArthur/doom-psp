@@ -46,7 +46,7 @@ public:
     // Its memory in bytes (its samples, mostly).
     std::size_t bytes() const { return bytes_; }
     // Where its samples are (its largest block; 0 bytes: in place, not
-    // allocated), for the platform to check its coprocessor reaches them.
+    // allocated).
     const void* samples() const { return samples_; }
     std::size_t samplesBytes() const { return samplesBytes_; }
     // The memory the samples of the fonts read are kept in: one block, as
