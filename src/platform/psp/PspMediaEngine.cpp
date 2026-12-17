@@ -41,10 +41,10 @@ struct alignas(64) Shared
     // Engine once it has stopped between blocks, touching no memory.
     std::uint32_t park;
     std::uint32_t parked;
-    // How long render() takes, in the Media Engine's CP0 Count ticks (half
-    // its clock: 166.5 per microsecond at 333 MHz), since renderStats().
-    std::uint32_t renderTicks;
-    std::uint32_t renderMaxTicks;
+    // How long render() takes, in microseconds (the sum of its ticks would
+    // wrap after 25 s of rendering), since renderStats().
+    std::uint32_t renderMicros;
+    std::uint32_t renderMaxMicros;
     std::uint32_t renderBlocks;
     // What the longest of them played (platform::kTraceSynth, Voices, Sounds).
     std::uint32_t renderMaxSynth;
@@ -52,8 +52,8 @@ struct alignas(64) Shared
     std::uint32_t renderMaxSounds;
     std::uint32_t renderMaxOps;
     // By what played the music (platform::kTraceSynth: none, OPL2, OPL3,
-    // a SoundFont): ticks and blocks.
-    std::uint32_t synthTicks[4];
+    // a SoundFont): microseconds and blocks.
+    std::uint32_t synthMicros[4];
     std::uint32_t synthBlocks[4];
 };
 
@@ -67,6 +67,9 @@ alignas(64) std::int16_t g_out[kBuffers][kBlockFrames * 2];
 alignas(64) std::int16_t g_scratch[kBlockFrames * 2];
 
 std::uint32_t g_requested = 0;
+
+// The Media Engine's CP0 Count register: half its clock (166.5 at 333 MHz).
+constexpr std::uint32_t kTicksPerMicro = 166;
 
 template <typename T>
 T* uncached(T* p)
@@ -236,16 +239,16 @@ __attribute__((noinline)) void renderLoop()
         s->stage = 2;
         const std::uint32_t start = countRegister();
         s->source->render(g_scratch, kBlockFrames);
-        const std::uint32_t ticks = countRegister() - start;
-        s->renderTicks = s->renderTicks + ticks;
+        const std::uint32_t micros = (countRegister() - start) / kTicksPerMicro;
+        s->renderMicros = s->renderMicros + micros;
         s->renderBlocks = s->renderBlocks + 1;
         {
             const std::uint32_t synth = uncached(&g_trace[0])[platform::kTraceSynth] & 3;
-            s->synthTicks[synth] = s->synthTicks[synth] + ticks;
+            s->synthMicros[synth] = s->synthMicros[synth] + micros;
             s->synthBlocks[synth] = s->synthBlocks[synth] + 1;
         }
-        if (ticks > s->renderMaxTicks) {
-            s->renderMaxTicks = ticks;
+        if (micros > s->renderMaxMicros) {
+            s->renderMaxMicros = micros;
             const volatile std::uint32_t* t = uncached(&g_trace[0]);
             s->renderMaxSynth = t[platform::kTraceSynth];
             s->renderMaxVoices = t[platform::kTraceVoices];
@@ -284,15 +287,15 @@ bool start(platform::AudioSource& source, const char*& error)
     s->wakes = 0;
     s->park = 0;
     s->parked = 0;
-    s->renderTicks = 0;
-    s->renderMaxTicks = 0;
+    s->renderMicros = 0;
+    s->renderMaxMicros = 0;
     s->renderBlocks = 0;
     s->renderMaxSynth = 0;
     s->renderMaxVoices = 0;
     s->renderMaxSounds = 0;
     s->renderMaxOps = 0;
     for (int i = 0; i < 4; ++i) {
-        s->synthTicks[i] = 0;
+        s->synthMicros[i] = 0;
         s->synthBlocks[i] = 0;
     }
     for (int i = 0; i < 16; ++i) {
@@ -443,28 +446,26 @@ const char* musicSynthName(std::uint32_t traced)
 
 bool renderStats(RenderStats& stats)
 {
-    constexpr std::uint32_t kTicksPerMicro = 166; // 166.5 at 333 MHz
     volatile Shared* s = shared();
     const std::uint32_t blocks = s->renderBlocks;
     if (blocks == 0)
         return false;
-    stats.averageMicros = s->renderTicks / blocks / kTicksPerMicro;
-    stats.maxMicros = s->renderMaxTicks / kTicksPerMicro;
+    stats.averageMicros = s->renderMicros / blocks;
+    stats.maxMicros = s->renderMaxMicros;
     stats.maxSynth = musicSynthName(s->renderMaxSynth);
     stats.maxVoices = s->renderMaxVoices;
     stats.maxSounds = s->renderMaxSounds;
     stats.maxOps = s->renderMaxOps;
     for (int i = 0; i < 4; ++i) {
         stats.synthBlocks[i] = s->synthBlocks[i];
-        stats.synthMicros[i] =
-            s->synthBlocks[i] ? s->synthTicks[i] / s->synthBlocks[i] / kTicksPerMicro : 0;
-        s->synthTicks[i] = 0;
+        stats.synthMicros[i] = s->synthBlocks[i] ? s->synthMicros[i] / s->synthBlocks[i] : 0;
+        s->synthMicros[i] = 0;
         s->synthBlocks[i] = 0;
     }
     // (Racing the Media Engine: a block counted now may be lost. These
     // are for the log.)
-    s->renderTicks = 0;
-    s->renderMaxTicks = 0;
+    s->renderMicros = 0;
+    s->renderMaxMicros = 0;
     s->renderBlocks = 0;
     s->renderMaxSynth = 0;
     s->renderMaxVoices = 0;
