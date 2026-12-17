@@ -1293,6 +1293,33 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 		if (updateVibLFO) tsf_voice_lfo_process(&v->viblfo, blockSamples);
 
 		gainLeft = gainMono * v->panFactorLeft, gainRight = gainMono * v->panFactorRight;
+		/* As far as no loop point or end can be reached, whatever the rounding
+		   (two samples to spare): the same sums, without looking for one. */
+		if (!tmpLowpass.active && pitchRatio < 64.0f)
+		{
+			unsigned int edge = (isLooping && tmpLoopEnd < sampleEnd ? tmpLoopEnd : sampleEnd);
+			while (blockSamples > 0 && pos + 3 < edge)
+			{
+				int run = (int)((float)(edge - pos - 3) / (pitchRatio + 0.001f));
+				const short* in = input + pos;
+				if (run > blockSamples) run = blockSamples;
+				if (run <= 0) break;
+				blockSamples -= run;
+				do
+				{
+					float a = (float)in[0], val = a + ((float)in[1] - a) * frac;
+					int step;
+					outL[0] += val * gainLeft;
+					outL[1] += val * gainRight;
+					outL += 2;
+					frac += pitchRatio;
+					step = (int)frac;
+					in += step;
+					frac -= (float)step;
+				} while (--run);
+				pos = (unsigned int)(in - input);
+			}
+		}
 		while (blockSamples-- && pos < sampleEnd)
 		{
 			unsigned int nextPos = (pos >= tmpLoopEnd && isLooping ? tmpLoopStart : pos + 1), step;

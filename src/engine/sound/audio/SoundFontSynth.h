@@ -53,6 +53,8 @@ public:
     // large as the largest's, not given back to the heap with its font (so
     // nothing small takes its place) but the next font's.
     static std::size_t keptBytes();
+    // That memory given back, if no font is in it.
+    static void releaseKept();
 
     // MusicSynth. (A song's start: program 0 everywhere, the drum kit on 9.)
     const char* name() const override { return "SOUNDFONT"; }

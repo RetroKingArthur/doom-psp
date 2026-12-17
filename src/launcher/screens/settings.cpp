@@ -316,13 +316,11 @@ auto Launcher::drawSettings(const Look& look) -> void
         };
         const int chosen = tabRows[static_cast<std::size_t>(
             std::clamp(setting_, 0, static_cast<int>(tabRows.size()) - 1))];
-        // (The music: what is chosen, when it plays, or why it does not.)
+        // (The music: what is chosen, or why it does not play.)
         std::string note = kNotes[chosen];
         if (chosen == kSettingMusicKind) {
             const MusicChoice choice = musicChosen();
-            if (choice.music && I_SoundFontWaiting())
-                note = "IT PLAYS FROM THE NEXT GAME ON";
-            else if (choice.music && !I_SoundFontProblem().empty())
+            if (choice.music && !I_SoundFontProblem().empty())
                 note = I_SoundFontProblem();
             else if (choice.what == "OPL2")
                 note = "THE SOUND BLASTER'S CHIP, AS ON DOS";

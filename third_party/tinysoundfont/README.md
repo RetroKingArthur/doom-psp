@@ -20,7 +20,9 @@ repository, from upstream's file):
 - A voice's play position is a whole sample and a fraction (upstream: a
   double counted from the start of all the samples; single precision would
   lose the fraction).
-- `tsf_voice_render` rewritten for these, interleaved stereo only.
+- `tsf_voice_render` rewritten for these, interleaved stereo only; where no
+  loop point or end is near, samples go through a shorter loop (the same sums:
+  its output is the same, bit for bit).
 - A hook (`TSF_SAMPLES_IN_PLACE`) to use the samples where they already are,
   for a SoundFont built into the program, rather than copy them.
 - Single precision throughout: `double` is `float`, and so are its constants

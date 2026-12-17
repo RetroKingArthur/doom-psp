@@ -27,8 +27,7 @@ bool g_allocFailed = false; // (load(): memory was asked for and not given)
 // (this one given back first, for that one to take its place). (Freed, the
 // place of a large block among the launcher's small ones takes them in, and
 // a large font after no longer fits there: the next game's zone is cut by it
-// again. Kept, the memory of the largest font read stays the fonts' until
-// the program starts again, and never costs the zone more.)
+// again. It goes back when no font from a file is chosen: releaseKept.)
 constexpr std::size_t kLarge = 256 * 1024;
 unsigned char* g_kept = nullptr; // (the block, its line before included)
 std::size_t g_keptBytes = 0;
@@ -298,6 +297,15 @@ int skipStream(void* data, unsigned int count)
 std::size_t SoundFontSynth::keptBytes()
 {
     return g_kept ? g_keptBytes : 0;
+}
+
+void SoundFontSynth::releaseKept()
+{
+    if (!g_kept || g_keptInUse)
+        return;
+    release(g_kept);
+    g_kept = nullptr;
+    g_keptBytes = 0;
 }
 
 SoundFontSynth::~SoundFontSynth()

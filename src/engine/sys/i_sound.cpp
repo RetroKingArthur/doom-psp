@@ -424,51 +424,27 @@ const std::string& I_SoundFontProblem()
     return g_soundFontTried == chosenSoundFont() ? g_soundFontProblem : none;
 }
 
-bool I_SoundFontWaiting()
-{
-    const std::string chosen = chosenSoundFont();
-    return g_audioRunning && !chosen.empty() && chosen != g_soundFontName &&
-           chosen != g_soundFontTried;
-}
-
 void I_ApplyMusicSynth()
 {
     if (!g_audioRunning)
         return;
-    // A SoundFont read only into memory with none: never one freed here (a
-    // freed one's place, with what was allocated after it, splits the
-    // memory the game's zone is taken from). I_ApplySoundFont changes it.
     const std::string name = chosenSoundFont();
-    if (g_soundFontName.empty() && !name.empty() && name != g_soundFontTried)
-        loadSoundFont(name);
-    applySynth();
-}
-
-void I_ApplySoundFont()
-{
-    if (!g_audioRunning)
-        return;
-    const std::string name = chosenSoundFont();
-    // (The OPL chosen: the one loaded stays, for when it is chosen again.)
-    if (!name.empty() && name != g_soundFontName) {
-        // (In the log before it, in case it never comes back.)
-        I_Printf("SoundFont: %s let go, %s read (as the game starts)\n",
-                 g_soundFontName.empty() ? "none" : g_soundFontName.c_str(), name.c_str());
-        platform::system().flushLog();
-        // The one before freed first (the renderer let go of it: sync), its
-        // samples' memory kept for the next one's (SoundFontSynth::keptBytes),
-        // then the next read.
+    if (name != g_soundFontName && (name.empty() || name != g_soundFontTried)) {
+        // The one before freed first, all of it (the renderer lets go of it:
+        // sync), then the next read. Its samples' memory goes to the next
+        // one's if that is read from a file too; else back to the heap.
         if (!g_soundFontName.empty()) {
+            I_Printf("SoundFont: %s let go\n", g_soundFontName.c_str());
             g_control->musicFont(nullptr);
-            g_control->sync();
+            if (!g_control->sync())
+                I_Printf("SoundFont: not let go of yet: freed later\n");
             g_soundFontName.clear();
         }
         g_soundFontTried.clear();
-        loadSoundFont(name);
-        I_Printf("SoundFont: %u KiB kept for the samples, the largest free block %u KiB\n",
-                 static_cast<unsigned>(audio::SoundFontSynth::keptBytes() / 1024),
-                 static_cast<unsigned>(platform::system().largestHeapBlock() / 1024));
-        platform::system().flushLog();
+        if (name.empty() || name == "*")
+            audio::SoundFontSynth::releaseKept();
+        if (!name.empty())
+            loadSoundFont(name);
     }
     applySynth();
 }

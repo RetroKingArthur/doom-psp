@@ -25,8 +25,7 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
   played it; or DMXOPL3, the OPL3 with DMXOPL3's instruments. Any `.sf2` SoundFont or `.op2` OPL
   bank you put in `WADS/SOUNDFONTS/` joins them, for example
   [NitroShoe's Roland SC-55](https://github.com/nitro-shoe/sc-55-soundfont/releases/latest);
-  keep them small, the PSP holds the whole file in memory. A SoundFont from a file can wait for
-  the next game you start. A reverb you can set (amount, room size, brightness). Sound effects
+  keep them small, the PSP holds the whole file in memory. A reverb you can set (amount, room size, brightness). Sound effects
   are in stereo, loud fights turned down smoothly rather than crackling.
 - **Online, 2 to 4 players:** co-op, deathmatch or altdeath, over ad-hoc, Wi-Fi or the
   internet. Chocolate Doom and Crispy Doom players can join your games, and you can join
