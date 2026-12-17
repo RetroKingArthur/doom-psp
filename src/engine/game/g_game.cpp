@@ -595,6 +595,86 @@ bool G_LevelsCount()
            !G_Session().deathmatch && !(player.cheats & (CF_GODMODE | CF_NOCLIP | CF_INFINITEAMMO));
 }
 
+std::vector<GameLevel> G_Levels()
+{
+    std::vector<GameLevel> levels;
+    char lump[9];
+    if (D_Game().gamemode == commercial) {
+        for (int map = 1; map <= 99; ++map) {
+            std::snprintf(lump, sizeof lump, "MAP%02d", map);
+            if (W_CheckNumForName(lump) >= 0)
+                levels.push_back({1, map});
+        }
+        return levels;
+    }
+    for (int episode = 1; episode <= 9; ++episode)
+        for (int map = 1; map <= 9; ++map) {
+            std::snprintf(lump, sizeof lump, "E%dM%d", episode, map);
+            if (W_CheckNumForName(lump) >= 0)
+                levels.push_back({episode, map});
+        }
+    return levels;
+}
+
+bool G_CanChooseLevel()
+{
+    return !G_Session().netgame && !G_DemoPlayback() && !G_DemoRecording();
+}
+
+void G_StartAtLevel(skill_t skill, const GameLevel& level)
+{
+    if (!G_CanChooseLevel())
+        return;
+    G_NextGameNotCounted();
+    G_DeferedInitNew(skill, level.episode, level.map);
+}
+
+bool G_CheatsAllowed()
+{
+    return G_CanChooseLevel() && G_Session().gamestate == GS_LEVEL &&
+           players[G_Session().consoleplayer].mo != nullptr;
+}
+
+int G_CheatsOn()
+{
+    const int cheats = players[G_Session().consoleplayer].cheats;
+    return (cheats & CF_GODMODE ? kStartGod : 0) | (cheats & CF_NOCLIP ? kStartNoclip : 0) |
+           (cheats & CF_INFINITEAMMO ? kStartAmmo : 0);
+}
+
+// (As the typed ones and the start's.)
+static void G_GiveCheat(player_t& player, int cheat, bool on)
+{
+    const auto flag = [&player, on](int bit) {
+        player.cheats = on ? player.cheats | bit : player.cheats & ~bit;
+    };
+    if (cheat & kStartGod) {
+        flag(CF_GODMODE);
+        if (on)
+            player.health = player.mo->health = DEH_Misc().godModeHealth;
+    }
+    if (cheat & kStartNoclip)
+        flag(CF_NOCLIP);
+    if (cheat & kStartAmmo)
+        flag(CF_INFINITEAMMO);
+    if ((cheat & kStartArsenal) && on) {
+        // As IDKFA.
+        player.armorpoints = DEH_Misc().idkfaArmor;
+        player.armortype = DEH_Misc().idkfaArmorClass;
+        std::fill(std::begin(player.weaponowned), std::end(player.weaponowned), true);
+        std::copy(std::begin(player.maxammo), std::end(player.maxammo), std::begin(player.ammo));
+        std::fill(std::begin(player.cards), std::end(player.cards), true);
+    }
+}
+
+void G_SetCheat(int cheat, bool on)
+{
+    if (!G_CheatsAllowed())
+        return;
+    G_MarkCheated();
+    G_GiveCheat(players[G_Session().consoleplayer], cheat, on);
+}
+
 // The cheats the game was started with (D_Options().startcheats), due as a
 // level or a saved game begins: given on the next tic, when a demo started
 // is known to be one (its level loads before it says so).
@@ -606,24 +686,8 @@ static void G_GiveStartCheats()
     if (!cheats || G_Session().netgame || G_DemoPlayback() || G_DemoRecording())
         return;
     player_t& player = players[G_Session().consoleplayer];
-    if (!player.mo)
-        return;
-    if (cheats & kStartGod) {
-        player.cheats |= CF_GODMODE;
-        player.health = player.mo->health = DEH_Misc().godModeHealth;
-    }
-    if (cheats & kStartNoclip)
-        player.cheats |= CF_NOCLIP;
-    if (cheats & kStartAmmo)
-        player.cheats |= CF_INFINITEAMMO;
-    if (cheats & kStartArsenal) {
-        // As IDKFA.
-        player.armorpoints = DEH_Misc().idkfaArmor;
-        player.armortype = DEH_Misc().idkfaArmorClass;
-        std::fill(std::begin(player.weaponowned), std::end(player.weaponowned), true);
-        std::copy(std::begin(player.maxammo), std::end(player.maxammo), std::begin(player.ammo));
-        std::fill(std::begin(player.cards), std::end(player.cards), true);
-    }
+    if (player.mo)
+        G_GiveCheat(player, cheats, true);
 }
 
 static void G_DoLoadLevel()

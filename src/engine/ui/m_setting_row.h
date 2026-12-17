@@ -15,7 +15,7 @@ struct SettingRow
     std::string name, value;
     std::string note; // what it is, for the bottom line
     bool sub = false; // (one of the row above's: set in)
-    // Something to do, not a value: the confirm button's hint (no value then).
+    // Something to do: the confirm button's hint (with a value, or none).
     std::string action;
     bool fixed = false; // (its value cannot be changed)
 };

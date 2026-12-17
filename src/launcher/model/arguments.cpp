@@ -27,29 +27,6 @@ std::vector<std::string> makeBotArguments(const BotList& bots, int skill, int sl
     return args;
 }
 
-std::vector<std::string> makeStartArguments(const StartSetup& start, const CatalogEntry& e)
-{
-    std::vector<std::string> args;
-    if (start.level > 0) {
-        args.insert(args.end(), {"-skill", std::to_string(start.skill + 1), "-warp"});
-        if (e.mode == commercial) {
-            args.push_back(std::to_string(start.level));
-        } else {
-            args.push_back(std::to_string((start.level - 1) / 9 + 1));
-            args.push_back(std::to_string((start.level - 1) % 9 + 1));
-        }
-    }
-    if (start.god)
-        args.emplace_back("-iddqd");
-    if (start.arsenal)
-        args.emplace_back("-idkfa");
-    if (start.ammo)
-        args.emplace_back("-infiniteammo");
-    if (start.noclip)
-        args.emplace_back("-idclip");
-    return args;
-}
-
 std::vector<std::string> makeNetArguments(const NetSetup& net, const CatalogEntry& e,
                                           const std::string& setUpServer, const Server* chosen,
                                           const BotList& bots)

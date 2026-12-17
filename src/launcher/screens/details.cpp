@@ -10,9 +10,8 @@ namespace engine::launcher {
 auto Launcher::openDetails() -> void
 {
     screen_ = Screen::GameDetails;
-    if (start_.key != entry().key) {
-        start_ = StartSetup{entry().key};
-        startRow_ = 0;
+    if (detailsOf_ != entry().key) {
+        detailsOf_ = entry().key;
         detailsPage_ = 0;
     }
     finished_ = DR_Read(cacheName(entry()));
@@ -131,33 +130,8 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
         drawText(look, x, y, fit(look, value, SCREENWIDTH - 12 - x), warn ? look.gold : look.white);
         y += kRowHeight;
     }
-    // How PLAY starts it: chosen here, played from here only.
-    std::string startNote;
-    if (!e.needs) {
-        y += kRowHeight / 2;
-        const std::vector<StartRow> starts = startRows();
-        // (The values past the longest label: ALL WEAPONS is wider
-        // than the column above.)
-        int x = 28 + 80;
-        for (const char* label : kStartLabels)
-            x = std::max(x, 28 + textWidth(look, label) + 8);
-        for (int i = 0; i < static_cast<int>(starts.size()); ++i) {
-            const StartRow row = starts[static_cast<std::size_t>(i)];
-            const bool selected = i == startRow_;
-            if (selected)
-                drawText(look, 18, y, ">", look.white);
-            drawText(look, 28, y, kStartLabels[row], selected ? look.white : nullptr);
-            drawText(look, x, y, fit(look, "< " + startValue(e, row) + " >", SCREENWIDTH - 12 - x),
-                     selected ? look.white : look.grey);
-            y += kRowHeight;
-        }
-        const StartRow row = starts[static_cast<std::size_t>(startRow_)];
-        startNote =
-            row == kStartLevel && start_.level == 0    ? std::string("NEW GAME STARTS ON ") + map
-            : row == kStartLevel || row == kStartSkill ? "STARTS THERE AT ONCE (PLAYED FROM HERE)"
-                                                       : "CHEATS: PLAYED FROM HERE, ALONE";
-    }
-    const std::string note = preparing_ ? "STARTING TO MAKE THE CACHE..." : startNote;
+    // (The level, the skill and the cheats: in the game, OPTIONS: GAME.)
+    const std::string note = preparing_ ? "STARTING TO MAKE THE CACHE..." : "";
     drawFooter(look, {note,
                       preparing_ ? Tone::Gold : Tone::Grey,
                       // (No CHANGE: the footer has no room, and the
@@ -231,81 +205,6 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
                       {{V_ConfirmButton(), e.needs ? "" : "PLAY"}, {V_BackButton(), "BACK"}}});
 }
 
-auto Launcher::startRows() const -> std::vector<StartRow>
-{
-    if (start_.level == 0)
-        return {kStartLevel, kStartGod, kStartArsenal, kStartAmmo, kStartNoclip};
-    return {kStartLevel, kStartSkill, kStartGod, kStartArsenal, kStartAmmo, kStartNoclip};
-}
-
-auto Launcher::startLevels(const CatalogEntry& e) const -> int
-{
-    return e.mode == commercial ? 32 : lastEpisode(e) * 9;
-}
-
-auto Launcher::changeStart(StartRow row, int turn) -> void
-{
-    const CatalogEntry& e = entry();
-    switch (row) {
-    case kStartLevel: {
-        // From TITLE SCREEN, the level NEW GAME starts on first.
-        const int count = startLevels(e) + 1;
-        const int first = e.mode == commercial ? e.firstMap : (e.firstEpisode - 1) * 9 + e.firstMap;
-        start_.level = start_.level == 0 && turn > 0
-                           ? std::clamp(first, 1, count - 1)
-                           : ((start_.level + turn) % count + count) % count;
-        break;
-    }
-    case kStartSkill:
-        start_.skill = ((start_.skill + turn) % 5 + 5) % 5;
-        break;
-    case kStartGod:
-        start_.god = !start_.god;
-        break;
-    case kStartArsenal:
-        start_.arsenal = !start_.arsenal;
-        break;
-    case kStartAmmo:
-        start_.ammo = !start_.ammo;
-        break;
-    case kStartNoclip:
-        start_.noclip = !start_.noclip;
-        break;
-    }
-}
-
-auto Launcher::startValue(const CatalogEntry& e, StartRow row) const -> std::string
-{
-    char name[16];
-    switch (row) {
-    case kStartLevel:
-        if (start_.level == 0)
-            return "TITLE SCREEN";
-        if (e.mode == commercial)
-            std::snprintf(name, sizeof(name), "MAP%02d", start_.level);
-        else
-            std::snprintf(name, sizeof(name), "E%dM%d", (start_.level - 1) / 9 + 1,
-                          (start_.level - 1) % 9 + 1);
-        return name;
-    case kStartSkill:
-        return kSkillNames[start_.skill];
-    case kStartGod:
-        return start_.god ? "ON" : "OFF";
-    case kStartArsenal:
-        return start_.arsenal ? "ON" : "OFF";
-    case kStartAmmo:
-        return start_.ammo ? "ON" : "OFF";
-    case kStartNoclip:
-        return start_.noclip ? "ON" : "OFF";
-    }
-    return "";
-}
-
-auto Launcher::startArguments(const CatalogEntry& e) const -> std::vector<std::string>
-{
-    return makeStartArguments(start_, e);
-}
-
 auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
 {
     const std::string heading = "GAME DETAILS";
@@ -374,8 +273,6 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
     // cleared: the LIMIT lets the oldest go). (Cross prepared
     // the cache once: pressed twice from the list to play, it
     // prepared instead. Triangle is not BACK here.)
-    // Up/down: LEVEL, SKILL and the cheats, left/right
-    // changing them (for this game, played from here only).
     const int page = in.down(platform::PadButton::RShoulder)   ? 1
                      : in.down(platform::PadButton::LShoulder) ? -1
                                                                : 0;
@@ -392,22 +289,11 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
     } else if (detailsPage_ == kDetailsMods) {
         if (!page)
             handleMods(in);
-    } else if (!entry().needs) {
-        const std::vector<StartRow> rows = startRows();
-        startRow_ = std::clamp(startRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
-        const int turn = in.down(platform::PadButton::Right)  ? 1
-                         : in.down(platform::PadButton::Left) ? -1
-                                                              : 0;
-        if (turn) {
-            changeStart(rows[static_cast<std::size_t>(startRow_)], turn);
-            startRow_ = std::min(startRow_, static_cast<int>(startRows().size()) - 1);
-            sound("DSSTNMOV");
-        }
     }
     if (in.down(in.cancel)) {
         screen_ = Screen::List;
     } else if (in.down(platform::PadButton::Start) && !entry().needs) {
-        netArgs_ = startArguments(entry());
+        netArgs_.clear();
         showStarting(entry());
         return &entry();
     } else if (in.down(platform::PadButton::North) && !entry().needs &&

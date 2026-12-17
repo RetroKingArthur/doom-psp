@@ -53,7 +53,7 @@ void V_DrawSettingRows(const std::vector<SettingRow>& rows, int chosen, int top,
                   i == chosen ? V_Tone::White
                   : row.fixed ? V_Tone::Grey
                               : V_Tone::Warn);
-        if (!row.action.empty())
+        if (!row.action.empty() && row.value.empty())
             continue;
         const int right = SCREENWIDTH - kHintEdge;
         const std::string value = V_FitText(font, row.fixed ? row.value : "< " + row.value + " >",

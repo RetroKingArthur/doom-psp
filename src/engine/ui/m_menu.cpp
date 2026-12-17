@@ -676,6 +676,11 @@ static void M_EndGameResponse(int ch)
     D_StartTitle();
 }
 
+void M_LeaveMenus()
+{
+    M_ClearMenus();
+}
+
 void M_EndGame()
 {
     if (!G_Session().usergame) {

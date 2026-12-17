@@ -251,7 +251,7 @@ auto Launcher::drawSettings(const Look& look) -> void
     if (screen_ == Screen::Settings) {
         const std::string heading = "SETTINGS";
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
-        drawTabBar(look, {"GRAPHICS", "SOUND", "CONTROLS", "LAYOUT", "GAME", "LAUNCHER", "DEBUG"},
+        drawTabBar(look, {"GAME", "GRAPHICS", "SOUND", "CONTROLS", "LAYOUT", "LAUNCHER", "DEBUG"},
                    settingsTab_);
         const std::vector<SettingRow> rows = settingsRows();
         V_DrawSettingRows(rows, setting_, kListTop, fontOn(look));

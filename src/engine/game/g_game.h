@@ -54,6 +54,24 @@ void G_NextGameNotCounted();
 void G_MarkCheated();
 bool G_LevelsCount();
 
+// The settings page's GAME: the game's levels (episode, map: for DOOM II and
+// its kind the episode is 1), each one there is; a new game at one, as
+// IDCLEV (not counted) — not in a network game nor a demo.
+struct GameLevel
+{
+    int episode;
+    int map;
+};
+std::vector<GameLevel> G_Levels();
+bool G_CanChooseLevel();
+void G_StartAtLevel(skill_t skill, const GameLevel& level);
+// The cheats there (StartCheat's bits): whether they can be used now (a
+// level played alone: no network game, no demo), those on, one switched
+// on or off (kStartArsenal: given, as IDKFA). Any marks the game cheated.
+bool G_CheatsAllowed();
+int G_CheatsOn();
+void G_SetCheat(int cheat, bool on);
+
 
 // Can be called by the startup code or M_Responder,
 // calls P_SetupLevel or W_EnterWorld.

@@ -91,17 +91,6 @@ class Launcher
         Gallery,     // OPTIONS: GALLERY (the screenshots)
     };
     // GAME DETAILS' rows choosing how PLAY starts the game.
-    enum StartRow
-    {
-        kStartLevel,
-        kStartSkill,
-        kStartGod,
-        kStartArsenal,
-        kStartAmmo,
-        kStartNoclip,
-    };
-    static constexpr const char* kStartLabels[] = {"LEVEL",       "SKILL",         "GOD MODE",
-                                                   "ALL WEAPONS", "INFINITE AMMO", "NO CLIPPING"};
 
 public:
     explicit Launcher(const Catalog& catalog);
@@ -566,18 +555,7 @@ private:
 
     // GAME DETAILS' rows choosing how PLAY starts the game (SKILL only
     // with a level chosen: from the title screen, NEW GAME asks).
-    std::vector<StartRow> startRows() const;
 
-    // The levels LEVEL goes through after TITLE SCREEN (0): as HOST A GAME's.
-    int startLevels(const CatalogEntry& e) const;
-
-    void changeStart(StartRow row, int turn);
-
-    std::string startValue(const CatalogEntry& e, StartRow row) const;
-
-    // The game's arguments for GAME DETAILS' PLAY (d_main): the level, at
-    // once, and the cheats.
-    std::vector<std::string> startArguments(const CatalogEntry& e) const;
 
     // Its folder in the cache (as d_iwad.cpp names it when it starts).
     static std::string cacheName(const CatalogEntry& e);
@@ -861,9 +839,7 @@ private:
     std::int64_t cacheBytes_ = 0; // GAME DETAILS: what its cache holds
     int cacheLevels_ = 0;         // and how many levels' geometry
     bool preparing_ = false;      // CACHE chosen (the game starting)
-    // GAME DETAILS: how PLAY starts the game (StartSetup, model/arguments).
-    StartSetup start_;
-    int startRow_ = 0;
+    std::string detailsOf_;       // the game GAME DETAILS was last opened for (key)
     // GAME DETAILS' pages (L/R): GAME, PROGRESS (d_records: the game's
     // levels finished at each skill, read as it opens), MAPS, MODS.
     static constexpr int kDetailsGame = 0, kDetailsProgress = 1, kDetailsMaps = 2, kDetailsMods = 3;
@@ -943,11 +919,11 @@ private:
     // SETTINGS' tabs: the game's settings page's, then the launcher's own.
     enum
     {
+        kGameTab,
         kGraphicsTab,
         kSoundTab,
         kControlsTab,
         kLayoutTab,
-        kGameTab,
         kLauncherTab,
         kDebugTab,
         kSettingsTabs

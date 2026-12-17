@@ -95,8 +95,6 @@ auto Launcher::refreshDetails() -> void
     finished_ = DR_Read(cacheName(now));
     cacheBytes_ = DC_GameBytes(cacheName(now));
     cacheLevels_ = R_KeptLevels(cacheName(now));
-    start_ = StartSetup{now.key}; // (its levels: another set)
-    startRow_ = 0;
 }
 
 auto Launcher::drawMaps(const Look& look, const CatalogEntry& e) -> void

@@ -7,6 +7,9 @@
 #include "core/sounds.h"
 #include "core/z_zone.h"
 #include "game/g_session.h"
+#include "game/d_options.h"
+#include "game/g_mapinfo.h"
+#include "game/g_game.h"
 #include "ui/m_bindings.h"
 #include "ui/m_control_rows.h"
 #include "ui/m_game_rows.h"
@@ -127,33 +130,138 @@ void changeControls(int index, int turn)
         M_ChangeControlRow(index, turn);
 }
 
-// GAME: the launcher's (ui/m_game_rows), and ending it.
-std::vector<SettingRow> gameRows()
+// GAME: a level to start a new game at, and its skill (not in a network game
+// nor a demo); the cheats (in a level played alone); the launcher's
+// (ui/m_game_rows); ending it. What changes them is the game's (g_game).
+enum class GameRow
 {
-    std::vector<SettingRow> rows = M_DescribeGameRows();
-    SettingRow end{"END GAME", "",
-                   G_Session().usergame ? "BACK TO THE TITLE SCREEN" : "NO GAME IS BEING PLAYED"};
-    end.action = "END";
-    rows.push_back(end);
+    Level,
+    Skill,
+    God,
+    Arsenal,
+    Ammo,
+    Noclip,
+    Shared, // the first of ui/m_game_rows'
+    End = Shared + 100,
+};
+std::size_t g_level = 0; // the LEVEL chosen, of G_Levels()
+int g_skill = sk_medium;
+
+std::vector<GameRow> gameRowsNow()
+{
+    std::vector<GameRow> rows;
+    if (G_CanChooseLevel() && !G_Levels().empty())
+        rows.insert(rows.end(), {GameRow::Level, GameRow::Skill});
+    if (G_CheatsAllowed())
+        rows.insert(rows.end(), {GameRow::God, GameRow::Arsenal, GameRow::Ammo, GameRow::Noclip});
+    for (std::size_t i = 0; i < M_DescribeGameRows().size(); ++i)
+        rows.push_back(
+            static_cast<GameRow>(static_cast<int>(GameRow::Shared) + static_cast<int>(i)));
+    rows.push_back(GameRow::End);
     return rows;
 }
 
+std::vector<SettingRow> gameRows()
+{
+    static const char* const kSkills[] = {"I'M TOO YOUNG TO DIE", "HEY, NOT TOO ROUGH",
+                                          "HURT ME PLENTY", "ULTRA-VIOLENCE", "NIGHTMARE!"};
+    constexpr const char* kCheat = "A CHEAT: THIS GAME'S LEVELS NO LONGER COUNT";
+    const int cheats = G_CheatsOn();
+    const auto onOff = [cheats](int cheat) { return cheats & cheat ? "ON" : "OFF"; };
+    const std::vector<SettingRow> shared = M_DescribeGameRows();
+    std::vector<SettingRow> rows;
+    for (const GameRow row : gameRowsNow()) {
+        switch (row) {
+        case GameRow::Level: {
+            const std::vector<GameLevel> levels = G_Levels();
+            const GameLevel& level = levels[std::min(g_level, levels.size() - 1)];
+            SettingRow r{"LEVEL", G_MapName(level.episode, level.map),
+                         "A NEW GAME THERE, AT THE SKILL UNDER IT"};
+            r.action = "PLAY";
+            rows.push_back(r);
+            break;
+        }
+        case GameRow::Skill:
+            rows.push_back({"SKILL", kSkills[std::clamp(g_skill, 0, 4)], "THE NEW GAME'S", true});
+            break;
+        case GameRow::God:
+            rows.push_back({"GOD MODE", onOff(kStartGod), kCheat});
+            break;
+        case GameRow::Arsenal: {
+            SettingRow r{"ALL WEAPONS", "", "AND FULL AMMO, ARMOR AND KEYS (A CHEAT)"};
+            r.action = "GIVE";
+            rows.push_back(r);
+            break;
+        }
+        case GameRow::Ammo:
+            rows.push_back({"INFINITE AMMO", onOff(kStartAmmo), kCheat});
+            break;
+        case GameRow::Noclip:
+            rows.push_back({"NO CLIPPING", onOff(kStartNoclip), kCheat});
+            break;
+        case GameRow::End: {
+            SettingRow end{"END GAME", "",
+                           G_Session().usergame ? "BACK TO THE TITLE SCREEN"
+                                                : "NO GAME IS BEING PLAYED"};
+            end.action = "END";
+            rows.push_back(end);
+            break;
+        }
+        default:
+            rows.push_back(shared[static_cast<std::size_t>(static_cast<int>(row) -
+                                                           static_cast<int>(GameRow::Shared))]);
+        }
+    }
+    return rows;
+}
+
+// (turn 0: its action, the confirm button.)
 void changeGame(int index, int turn)
 {
-    if (index == kMessagesRow)
-        M_ToggleMessages();
-    else if (index < static_cast<int>(M_DescribeGameRows().size()))
-        M_ChangeGameRow(index, turn);
-    else
+    const GameRow row = gameRowsNow()[static_cast<std::size_t>(index)];
+    const int count = static_cast<int>(G_Levels().size());
+    switch (row) {
+    case GameRow::Level:
+        if (turn == 0) {
+            G_StartAtLevel(static_cast<skill_t>(g_skill), G_Levels()[g_level]);
+            M_LeaveMenus();
+        } else
+            g_level = static_cast<std::size_t>((static_cast<int>(g_level) + turn + count) % count);
+        return;
+    case GameRow::Skill:
+        g_skill = std::clamp(g_skill + turn, 0, 4);
+        return;
+    case GameRow::God:
+        G_SetCheat(kStartGod, !(G_CheatsOn() & kStartGod));
+        return;
+    case GameRow::Arsenal:
+        G_SetCheat(kStartArsenal, true);
+        return;
+    case GameRow::Ammo:
+        G_SetCheat(kStartAmmo, !(G_CheatsOn() & kStartAmmo));
+        return;
+    case GameRow::Noclip:
+        G_SetCheat(kStartNoclip, !(G_CheatsOn() & kStartNoclip));
+        return;
+    case GameRow::End:
         M_EndGame();
+        return;
+    default: {
+        const int shared = static_cast<int>(row) - static_cast<int>(GameRow::Shared);
+        if (shared == kMessagesRow)
+            M_ToggleMessages();
+        else
+            M_ChangeGameRow(shared, turn);
+    }
+    }
 }
 
 constexpr SettingsTab kTabs[] = {
+    {"GAME", gameRows, changeGame},
     {"GRAPHICS", graphicsRows, changeGraphics},
     {"SOUND", soundRows, changeSound},
     {"CONTROLS", M_DescribeControlRows, changeControls},
     {"LAYOUT", M_DescribeLayoutRows, changeLayout},
-    {"GAME", gameRows, changeGame},
 };
 constexpr SettingsTab kBindingsPage = {"KEY BINDINGS", M_DescribeBindingRows, M_ChangeBindingRow};
 int g_tab = 0;
@@ -178,7 +286,8 @@ void openBindings(bool open)
 V_Tints g_tints;
 bool g_tintsMade = false;
 
-PER_GAME(g_bindings, g_tab, g_row, g_hidden, g_gamesFont, g_otherFonts, g_tints, g_tintsMade);
+PER_GAME(g_level, g_skill, g_bindings, g_tab, g_row, g_hidden, g_gamesFont, g_otherFonts, g_tints,
+         g_tintsMade);
 
 const byte* playpal()
 {
@@ -248,6 +357,13 @@ void M_OpenSettingsPage()
     g_row = 0;
     g_bindings = false;
     g_hidden = false;
+    // LEVEL: the one played (the first: none), at its skill.
+    const std::vector<GameLevel> levels = G_Levels();
+    g_level = 0;
+    for (std::size_t i = 0; i < levels.size(); ++i)
+        if (levels[i].episode == G_Session().gameepisode && levels[i].map == G_Session().gamemap)
+            g_level = i;
+    g_skill = G_Session().usergame ? G_Session().gameskill : sk_medium;
     if (g_gamesFont.empty())
         g_gamesFont = M_SoundFontFile();
     const std::vector<std::string> fonts = I_SoundFonts();
@@ -291,11 +407,15 @@ bool M_SettingsPageKey(int key)
     case KEY_LEFTARROW:
     case KEY_RIGHTARROW:
     case KEY_ENTER:
-        // (Something to do: by the confirm button alone.)
+        // (Something to do: by the confirm button alone, turn 0; a value it
+        // has, left and right change.)
         if (!rows[static_cast<std::size_t>(g_row)].action.empty()) {
             if (key == KEY_ENTER) {
                 S_StartSound(nullptr, sfx_pistol);
-                shown().change(g_row, 1);
+                shown().change(g_row, 0);
+            } else if (!rows[static_cast<std::size_t>(g_row)].value.empty()) {
+                shown().change(g_row, key == KEY_LEFTARROW ? -1 : 1);
+                S_StartSound(nullptr, sfx_stnmov);
             }
             break;
         }

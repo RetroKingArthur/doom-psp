@@ -76,5 +76,7 @@ const char* M_SelectedItem();
 // once confirmed.
 void M_ToggleMessages();
 void M_EndGame();
+// The menus closed (a new game started from the page).
+void M_LeaveMenus();
 
 } // namespace engine
