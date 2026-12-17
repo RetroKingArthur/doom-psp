@@ -458,21 +458,45 @@ static void D_DrawCrosshair()
     const auto& view = R_View();
     const int cx = view.scaledviewwidth / 2;
     const int cy = view.viewheight / 2;
-    constexpr int kArm = 3; // pixels each way from the middle
+    // SHAPE: its pixels, the middle at the grid's (M_CrosshairShapeName's
+    // order).
+    static const char* const kShapes[kCrosshairShapes][9] = {
+        {"         ", "    #    ", "    #    ", "    #    ", " ####### ", "    #    ", "    #    ",
+         "    #    ", "         "},
+        {"         ", "         ", "         ", "    #    ", "   ###   ", "    #    ", "         ",
+         "         ", "         "},
+        {"         ", "         ", "         ", "         ", "    #    ", "         ", "         ",
+         "         ", "         "},
+        {"         ", " #     # ", "  #   #  ", "   # #   ", "    #    ", "   # #   ", "  #   #  ",
+         " #     # ", "         "},
+        {"         ", "   ###   ", "  #   #  ", " #     # ", " #     # ", " #     # ", "  #   #  ",
+         "   ###   ", "         "},
+        {"    #    ", "    #    ", "    #    ", "         ", "###   ###", "         ", "    #    ",
+         "    #    ", "    #    "},
+        {"         ", "         ", "         ", "         ", "    #    ", "   # #   ", "  #   #  ",
+         " #     # ", "         "}};
+    const auto& grid =
+        kShapes[std::clamp(M_Settings().video_crosshair_shape, 0, kCrosshairShapes - 1)];
     auto plot = [](int x, int y, int colour) {
         if (x >= 0 && x < SCREENWIDTH && y >= 0 && y < SCREENHEIGHT)
             screens[0][y * SCREENWIDTH + x] = static_cast<byte>(colour);
     };
-    // The outline: the cross one pixel wider all round, in black.
-    for (int d = -kArm - 1; d <= kArm + 1; ++d)
-        for (int side = -1; side <= 1; ++side) {
-            plot(cx + d, cy + side, black);
-            plot(cx + side, cy + d, black);
-        }
-    for (int d = -kArm; d <= kArm; ++d) {
-        plot(cx + d, cy, nearest[choice]);
-        plot(cx, cy + d, nearest[choice]);
-    }
+    // The outline: each pixel's neighbours in black, so that it shows on any
+    // wall; then the mark.
+    for (int pass = 0; pass < 2; ++pass)
+        for (int row = 0; row < 9; ++row)
+            for (int col = 0; col < 9; ++col) {
+                if (grid[row][col] != '#')
+                    continue;
+                const int x = cx + col - 4, y = cy + row - 4;
+                if (pass == 1) {
+                    plot(x, y, nearest[choice]);
+                    continue;
+                }
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx)
+                        plot(x + dx, y + dy, black);
+            }
 }
 
 //

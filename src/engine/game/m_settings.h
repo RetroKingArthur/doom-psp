@@ -51,7 +51,8 @@ struct Settings
     int showMessages = 0;
     int video_keep_aspect = 0; // SCREEN: 0 FULL (4:3 stretched to the screen), 1 4:3, 2 WIDE
     int video_smooth = 1;
-    int video_crosshair = 0; // CROSSHAIR: 0 off; 1-5 its colour (M_CrosshairNames)
+    int video_crosshair = 0;       // CROSSHAIR: 0 off; 1-5 its colour (M_CrosshairNames)
+    int video_crosshair_shape = 0; // its SHAPE (M_CrosshairShapeName)
     // FRAME RATE: 0 35 (a frame a tic, as Doom draws), 1 60 (frames between
     // the tics too, what moves drawn part way: render/r_interp).
     int video_interpolate = 0;
@@ -210,6 +211,15 @@ constexpr int kMinimapSquare = 0, kMinimapCircle = 1;
 
 // SCREEN (video_keep_aspect): 0 FULL, 1 4:3, and the wider frame, WIDE.
 constexpr int kScreenWide = 2;
+
+// CROSSHAIR's SHAPE (video_crosshair_shape).
+constexpr int kCrosshairShapes = 7;
+inline const char* M_CrosshairShapeName(int shape)
+{
+    static const char* const kNames[kCrosshairShapes] = {"CROSS",  "SMALL CROSS", "DOT",  "X",
+                                                         "CIRCLE", "OPEN CROSS",  "ARROW"};
+    return kNames[shape >= 0 && shape < kCrosshairShapes ? shape : 0];
+}
 
 // CROSSHAIR's choices (video_crosshair): OFF, then its colours.
 constexpr int kCrosshairChoices = 6;

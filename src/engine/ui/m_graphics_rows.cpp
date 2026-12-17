@@ -13,13 +13,14 @@ namespace {
 
 enum class GraphicsRow
 {
-    Screen,    // 4:3, WIDE, FULL
-    Smoothing, // the picture's pixels, as it is scaled up
-    Renderer,  // the 3D view: the graphics hardware's, or Doom's own
-    Detail,    // HIGH or LOW: Doom's own renderer's, there while it draws
-    FrameRate, // 35 or 60
-    Crosshair, // OFF, or its colour
-    ShowFps,   // the frame rate, on the screen
+    Screen,         // 4:3, WIDE, FULL
+    Smoothing,      // the picture's pixels, as it is scaled up
+    Renderer,       // the 3D view: the graphics hardware's, or Doom's own
+    Detail,         // HIGH or LOW: Doom's own renderer's, there while it draws
+    FrameRate,      // 35 or 60
+    Crosshair,      // OFF, or its colour
+    CrosshairShape, // its shape, while there is one
+    ShowFps,        // the frame rate, on the screen
 };
 
 // (Without the graphics hardware's, as in the host build, it stays at
@@ -35,7 +36,10 @@ std::vector<GraphicsRow> rowsNow()
                                   GraphicsRow::Renderer};
     if (!hardwareDraws())
         rows.push_back(GraphicsRow::Detail);
-    rows.insert(rows.end(), {GraphicsRow::FrameRate, GraphicsRow::Crosshair, GraphicsRow::ShowFps});
+    rows.insert(rows.end(), {GraphicsRow::FrameRate, GraphicsRow::Crosshair});
+    if (M_Settings().video_crosshair > 0)
+        rows.push_back(GraphicsRow::CrosshairShape);
+    rows.push_back(GraphicsRow::ShowFps);
     return rows;
 }
 
@@ -64,6 +68,8 @@ SettingRow describe(GraphicsRow row)
     case GraphicsRow::Crosshair:
         return {"CROSSHAIR", M_CrosshairName(set.video_crosshair),
                 "A MARK WHERE YOU AIM: OFF, OR ITS COLOUR"};
+    case GraphicsRow::CrosshairShape:
+        return {"SHAPE", M_CrosshairShapeName(set.video_crosshair_shape), "THE MARK'S", true};
     case GraphicsRow::ShowFps:
         return {"SHOW FPS", set.video_show_fps ? "ON" : "OFF", "THE FRAME RATE, AT THE TOP RIGHT"};
     }
@@ -106,6 +112,10 @@ void M_ChangeGraphicsRow(int row, int turn)
     case GraphicsRow::Crosshair:
         set.video_crosshair =
             (set.video_crosshair + (turn > 0 ? 1 : kCrosshairChoices - 1)) % kCrosshairChoices;
+        break;
+    case GraphicsRow::CrosshairShape:
+        set.video_crosshair_shape =
+            (set.video_crosshair_shape + (turn > 0 ? 1 : kCrosshairShapes - 1)) % kCrosshairShapes;
         break;
     case GraphicsRow::ShowFps:
         set.video_show_fps = !set.video_show_fps;
