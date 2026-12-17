@@ -132,7 +132,7 @@ target_compile_options(doom PRIVATE -Wall -Wextra)
 target_link_options(doom PRIVATE -Wl,-Map=${CMAKE_BINARY_DIR}/doom.map)
 # The built-in SoundFont, its bytes taken in by .incbin; SETTINGS calls it by
 # its file's name. Another .sf2: -DBUILTIN_SOUNDFONT=/path/to/it.sf2.
-set(BUILTIN_SOUNDFONT ${CMAKE_SOURCE_DIR}/third_party/sonifont/SoniFont.sf2
+set(BUILTIN_SOUNDFONT ${CMAKE_SOURCE_DIR}/third_party/hl1mgm/HL1MGM.sf2
     CACHE FILEPATH "The SoundFont built into the EBOOT")
 get_filename_component(BUILTIN_SOUNDFONT_NAME ${BUILTIN_SOUNDFONT} NAME_WLE)
 string(TOUPPER ${BUILTIN_SOUNDFONT_NAME} BUILTIN_SOUNDFONT_NAME)

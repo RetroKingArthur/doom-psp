@@ -222,7 +222,7 @@ Each section is a pull request; its lines are its commits.
 ## Sound: music on a SoundFont, OPL as on DOS, reverb; big maps in hardware
 
 - SETTINGS in tabs (L and R): GRAPHICS, SOUND, LAUNCHER, DEBUG
-- SOUND: MUSIC plays on a SoundFont (NitroShoe's SoniFont, built in: General MIDI on recorded instruments), on OPL2 (the Sound Blaster's chip, driven as DOOM drove it) or on DMXOPL3 (the OPL3 with DMXOPL3's instruments). It changes as you choose
+- SOUND: MUSIC plays on a SoundFont (HL1MGM by strixSF2 and Yingchunsoul, built in: General MIDI on recorded instruments), on OPL2 (the Sound Blaster's chip, driven as DOOM drove it) or on DMXOPL3 (the OPL3 with DMXOPL3's instruments). It changes as you choose
 - Your own SoundFonts (.sf2) and OPL banks (.op2) in WADS/SOUNDFONTS, by cable or over Wi-Fi with ADD MODS, join them there
 - SOUND: REVERB, on the music or on all sound: how much, how big a room, how bright
 - Sound effects: no more clipping in loud fights (a limiter), less hiss (a low-pass by each sound's own rate), each at its own pitch

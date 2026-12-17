@@ -20,13 +20,14 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
 - **Smooth 3D:** the world is drawn at the PSP's full resolution, with lighting that fades
   smoothly with distance. Choose 4:3, WIDE or FULL, and 35 or 60 frames a second. The original
   1993 renderer is one switch away.
-- **Music and sound:** SETTINGS > SOUND > MUSIC. The built-in SoundFont (NitroShoe's SoniFont),
-  General MIDI on recorded instruments; OPL2, the Sound Blaster's FM chip played the way DOOM
-  played it; or DMXOPL3, the OPL3 with DMXOPL3's instruments. Any `.sf2` SoundFont or `.op2` OPL
-  bank you put in `WADS/SOUNDFONTS/` joins them, for example
+- **Music and sound:** SETTINGS > SOUND > MUSIC. The built-in SoundFont (HL1MGM), General MIDI on
+  recorded instruments; OPL2, the Sound Blaster's FM chip played the way DOOM played it; or
+  DMXOPL3, the OPL3 with DMXOPL3's instruments. Any `.sf2` SoundFont or `.op2` OPL bank you put
+  in `WADS/SOUNDFONTS/` joins them, for example
   [NitroShoe's Roland SC-55](https://github.com/nitro-shoe/sc-55-soundfont/releases/latest);
-  keep them small, the PSP holds the whole file in memory. A reverb you can set (amount, room size, brightness). Sound effects
-  are in stereo, loud fights turned down smoothly rather than crackling.
+  keep them small, the PSP holds the whole file in memory. A reverb you can set (amount, room
+  size, brightness). Sound effects are in stereo, loud fights turned down smoothly rather than
+  crackling.
 - **Online, 2 to 4 players:** co-op, deathmatch or altdeath, over ad-hoc, Wi-Fi or the
   internet. Chocolate Doom and Crispy Doom players can join your games, and you can join
   theirs. The INTERNET tab lists public servers. Press Circle on a game in the launcher to
@@ -207,8 +208,9 @@ DOOM for PSP is free software under the GNU General Public License, version 2 or
   the MIT license (`third_party/dmxopl`).
 - SoundFont music is [TinySoundFont](https://github.com/schellingb/TinySoundFont) by Bernhard
   Schelling, under the MIT license (`third_party/tinysoundfont`).
-- The built-in SoundFont is [SoniFont](https://github.com/nitro-shoe/sonifont) by NitroShoe, under
-  the Creative Commons Attribution 4.0 license (`third_party/sonifont`).
+- The built-in SoundFont is HL1MGM by strixSF2 and Yingchunsoul (Stardream Studios), public
+  domain, with samples from VCSL, FreePats, the University of Iowa and OSDK
+  (`third_party/hl1mgm`).
 - The screenshots and the website's artwork are from Freedoom 0.13.0 and FreeDM, © 2001–2024
   Contributors to the Freedoom project, under the BSD license (`docs/FREEDOOM-LICENSE.txt`).
 
