@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "render/v_rows.h"
+#include "ui/v_rows.h"
 
 #include "core/doomdef.h"
 #include "render/v_buttons.h"

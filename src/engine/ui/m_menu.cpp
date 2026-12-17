@@ -72,7 +72,7 @@
 #include "sys/i_net.h"
 
 #include "platform/Platform.h"
-#include "game/m_game_rows.h"
+#include "ui/m_game_rows.h"
 #include "game/m_settings.h"
 #include "game/d_options.h"
 #include "game/g_session.h"

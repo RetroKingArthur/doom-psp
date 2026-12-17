@@ -39,7 +39,7 @@
 #include "game/g_game.h"
 #include "game/g_mapinfo.h"
 
-#include "game/m_layout_rows.h"
+#include "ui/m_layout_rows.h"
 #include "ui/st_stuff.h"
 #include "ui/st_sbardef.h"
 #include "ui/st_lib.h"

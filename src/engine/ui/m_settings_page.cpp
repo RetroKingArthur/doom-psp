@@ -7,19 +7,19 @@
 #include "core/sounds.h"
 #include "core/z_zone.h"
 #include "game/g_session.h"
-#include "game/m_bindings.h"
-#include "game/m_control_rows.h"
-#include "game/m_game_rows.h"
-#include "game/m_graphics_rows.h"
-#include "game/m_layout_rows.h"
+#include "ui/m_bindings.h"
+#include "ui/m_control_rows.h"
+#include "ui/m_game_rows.h"
+#include "ui/m_graphics_rows.h"
+#include "ui/m_layout_rows.h"
 #include "game/m_settings.h"
-#include "game/m_sound_rows.h"
+#include "ui/m_sound_rows.h"
 #include "render/r_main.h"
 #include "render/r_renderer.h"
 #include "render/v_buttons.h"
 #include "render/v_footer.h"
 #include "render/v_font.h"
-#include "render/v_rows.h"
+#include "ui/v_rows.h"
 #include "render/v_tabs.h"
 #include "render/v_video.h"
 #include "sound/s_sound.h"
@@ -56,7 +56,7 @@ void applyViewSize()
     R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
 }
 
-// GRAPHICS: the launcher's (game/m_graphics_rows), seen at once; then, with
+// GRAPHICS: the launcher's (ui/m_graphics_rows), seen at once; then, with
 // the launcher's DEBUG OPTIONS, the hardware renderer's test mode.
 constexpr const char* kHwTests[] = {"OFF",     "FINE FLOORS", "PLAIN FLOORS", "NO OCCLUSION",
                                     "NO DRAW", "NO SKY MASK", "GE AFTER",     "PROFILE"};
@@ -84,7 +84,7 @@ void changeGraphics(int index, int turn)
     applyViewSize(); // (DETAIL)
 }
 
-// SOUND: the launcher's (game/m_sound_rows). A .sf2 file is read into memory
+// SOUND: the launcher's (ui/m_sound_rows). A .sf2 file is read into memory
 // the game has taken: only the one it began with is offered here (its room
 // is free again when another plays), the others in the launcher.
 std::string g_gamesFont;
@@ -115,8 +115,8 @@ void changeLayout(int index, int turn)
     applyViewSize();
 }
 
-// CONTROLS: the launcher's (game/m_control_rows); KEY BINDINGS opens its list
-// (game/m_bindings) in place of the tabs, until the back button.
+// CONTROLS: the launcher's (ui/m_control_rows); KEY BINDINGS opens its list
+// (ui/m_bindings) in place of the tabs, until the back button.
 bool g_bindings = false;
 
 void changeControls(int index, int turn)
@@ -127,7 +127,7 @@ void changeControls(int index, int turn)
         M_ChangeControlRow(index, turn);
 }
 
-// GAME: the launcher's (game/m_game_rows), and ending it.
+// GAME: the launcher's (ui/m_game_rows), and ending it.
 std::vector<SettingRow> gameRows()
 {
     std::vector<SettingRow> rows = M_DescribeGameRows();

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "game/m_graphics_rows.h"
+#include "ui/m_graphics_rows.h"
 
 #include "game/m_settings.h"
 #include "platform/Platform.h"

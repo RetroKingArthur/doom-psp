@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "game/m_sound_rows.h"
+#include "ui/m_sound_rows.h"
 
 #include "game/m_settings.h"
 #include "sys/i_sound.h"

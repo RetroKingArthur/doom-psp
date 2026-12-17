@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "game/m_bindings.h"
+#include "ui/m_bindings.h"
 
 #include "core/doomdef.h"
 #include "game/m_settings.h"

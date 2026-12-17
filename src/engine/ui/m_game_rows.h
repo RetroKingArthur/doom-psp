@@ -5,7 +5,7 @@
 //
 #pragma once
 
-#include "game/m_setting_row.h"
+#include "ui/m_setting_row.h"
 
 #include <vector>
 
