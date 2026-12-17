@@ -2,6 +2,7 @@
 #include "game/d_mods.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace engine {
 
@@ -50,8 +51,19 @@ CatalogEntry D_GameWith(const CatalogEntry& game, const CatalogMaps* maps,
             all.insert(all.end(), maps->maps.begin(), maps->maps.end());
             e.maps = D_LevelsInOrder(std::move(all));
         }
+        // A new game: at its first level (a Master Level's on MAP25: there,
+        // not at the game's MAP01).
         e.firstEpisode = 1;
         e.firstMap = 1;
+        if (!maps->maps.empty()) {
+            const std::string& first = maps->maps.front(); // MAPnn, or ExMy
+            if (first.size() >= 5 && first.compare(0, 3, "MAP") == 0) {
+                e.firstMap = static_cast<int>(std::strtol(first.c_str() + 3, nullptr, 10));
+            } else if (first.size() == 4 && first[0] == 'E' && first[2] == 'M') {
+                e.firstEpisode = first[1] - '0';
+                e.firstMap = first[3] - '0';
+            }
+        }
     }
     if (!maps && e.mods.empty())
         return e;
