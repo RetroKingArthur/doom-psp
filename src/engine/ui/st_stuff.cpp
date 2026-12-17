@@ -1182,25 +1182,25 @@ void drawHudCorners()
     drawHudKeys(left - 4, bottom);
 }
 
-// HUD: ONE LINE. The status bar's face, health and armor up to the weapon;
-// after it the keys, the weapons and the ammo.
+// HUD: ONE LINE. Health and armor, the status bar's face in the middle, the
+// keys, the weapons and the ammo.
 void drawHudLine()
 {
     const int bottom = hudHeight() - kHudMargin;
     const int number = 3 * SHORT(tallnum[0]->width);
-    // (Where it is on the status bar, its offsets with it: it looks round.)
+    // (Its offsets as on the status bar: it looks round.)
     constexpr int kFaceWidth = 24, kFaceHeight = 31, kFaceInset = 5;
     patch_t* const face = ST_FacePatch();
-    drawPatchAt(kHudMargin - kFaceInset - SHORT(face->leftoffset),
-                bottom - kFaceHeight - SHORT(face->topoffset), face);
-    int x = kHudMargin + kFaceWidth + 2 + number;
+    drawPatchAt((hudWidth() - kFaceWidth) / 2 - kFaceInset - SHORT(face->leftoffset),
+                hudHeight() - kFaceHeight - 1 - SHORT(face->topoffset), face);
+    constexpr int kHealthLeft = 29;
+    int x = kHealthLeft + number;
     drawHudNumber(x, bottom, plyr->health, false);
     if (plyr->armorpoints > 0) {
-        // (Its icon at half its size: the line ends before the weapon.)
+        // (Its icon at half its size: the line has to end before the face.)
         x += 5;
         if (patch_t* p = hudIcon(armorIcon())) {
-            const int size = M_HudSize();
-            V_DrawPatchPercent(x * 2, bottom * 2 - SHORT(p->height) - 7, p, size / 2);
+            V_DrawPatchPercent(x * 2, bottom * 2 - SHORT(p->height) - 7, p, M_HudSize() / 2);
             x += SHORT(p->width) / 2 + 2;
         }
         drawHudNumber(x + number, bottom, plyr->armorpoints, false);

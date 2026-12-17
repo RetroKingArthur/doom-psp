@@ -17,10 +17,10 @@ int hudChosen()
     return set.screenblocks != kHudFullScreen ? 0 : set.hud_style == kHudLine ? 2 : 1;
 }
 
-// (The line's two halves would meet on the classic width.)
+// (On the classic width a larger line would run into its face.)
 int hudSizeMost()
 {
-    return M_Settings().hud_style == kHudLine && SCREENWIDTH <= ORIGWIDTH ? 125 : kHudSizeMost;
+    return M_Settings().hud_style == kHudLine && SCREENWIDTH <= ORIGWIDTH ? 100 : kHudSizeMost;
 }
 
 } // namespace
