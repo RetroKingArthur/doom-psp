@@ -232,3 +232,7 @@ Each section is a pull request; its lines are its commits.
 - What is prepared for a level is kept with many mods loaded too (small files no longer hold one of the PSP's few file handles)
 - Running out of memory is said on the screen and in DOOM.LOG, with where, rather than ending at the XMB; a PSP-2000 or later keeps more memory for what is outside the zone
 - The release is a ZIP to extract on the Memory Stick
+
+## Release 1.6.0
+
+- Release 1.6.0: VERSION, the site's changelog; the release workflow makes the ZIP
