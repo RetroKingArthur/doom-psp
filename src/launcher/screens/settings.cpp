@@ -231,19 +231,15 @@ auto Launcher::drawSettings(const Look& look) -> void
     if (screen_ == Screen::Options) {
         const std::string heading = "OPTIONS";
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
-        static const char* const kOptions[kOptionCount] = {
-            "KEY BINDINGS", "SETTINGS", "MULTIPLAYER", "CUSTOMIZATION",
-            "GET MODS",     "CACHE",    "GALLERY",     "HELP"};
-        for (int i = 0; i < kOptionCount; ++i) {
+        const std::vector<OptionRow>& rows = optionRows();
+        for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
             const int y = kListTop + i * kRowHeight;
             if (i == option_)
                 drawText(look, 18, y, ">", look.white);
-            drawText(look, 28, y, kOptions[i], i == option_ ? look.white : nullptr);
+            drawText(look, 28, y, rows[static_cast<std::size_t>(i)].name,
+                     i == option_ ? look.white : nullptr);
         }
-        // (What it is: not all said by its name.)
-        const std::string note = option_ == 4   ? "FROM THE INTERNET, YOUR COMPUTER OR PHONE"
-                                 : option_ == 6 ? "YOUR SCREENSHOTS (THE SOUND BUTTON)"
-                                                : "";
+        const std::string note = rows[static_cast<std::size_t>(option_)].note;
         drawFooter(look,
                    {note, Tone::Grey, {{V_ConfirmButton(), "OPEN"}, {V_BackButton(), "BACK"}}});
         return;

@@ -841,7 +841,7 @@ private:
     // its game as others come and go, or the filter changes.)
     void refilter();
 
-    // OPTIONS, or its KEY BINDINGS or SETTINGS.
+    // OPTIONS, or its SETTINGS or their KEY BINDINGS.
     void drawSettings(const Look& look);
 
     // The list.
@@ -907,9 +907,15 @@ private:
     std::string joinNote_;      // why the last SEARCH could not start
     std::string status_;        // what SEARCH is doing (drawn while it waits)
     std::map<std::string, std::uint32_t> fingerprints_; // the entries', by key
-    // KEY BINDINGS, SETTINGS, MULTIPLAYER, CUSTOMIZATION, GET MODS, CACHE,
-    // GALLERY, HELP
-    static constexpr int kOptionCount = 8;
+    // OPTIONS' rows, from the top: each one's name, the screen it opens, and
+    // what it is when its name does not say it all.
+    struct OptionRow
+    {
+        const char* name;
+        Screen screen;
+        const char* note;
+    };
+    static const std::vector<OptionRow>& optionRows();
     // HELP's topics: QUICK CHAT, CONTROLS; helpOpen_: one shown; fromHelp_:
     // its Cross went to where it is set up (back comes to HELP again).
     static constexpr int kHelpQuickChat = 0, kHelpControls = 1, kHelpShots = 2, kHelpTopics = 3;

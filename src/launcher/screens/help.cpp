@@ -99,7 +99,7 @@ auto Launcher::drawHelp(const Look& look) -> void
         y += kRowHeight;
     }
     drawFooter(look, {help_ == kHelpQuickChat  ? "SET IN OPTIONS: MULTIPLAYER: QUICK CHAT"
-                      : help_ == kHelpControls ? "SET IN OPTIONS: KEY BINDINGS"
+                      : help_ == kHelpControls ? "SET IN OPTIONS: SETTINGS: CONTROLS"
                                                : "",
                       Tone::Grey,
                       {{V_ConfirmButton(), help_ == kHelpQuickChat  ? "EDIT MESSAGES"

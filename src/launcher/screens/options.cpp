@@ -6,23 +6,29 @@
 
 namespace engine::launcher {
 
+auto Launcher::optionRows() -> const std::vector<OptionRow>&
+{
+    // (KEY BINDINGS: in SETTINGS' CONTROLS, as in the game.)
+    static const std::vector<OptionRow> kRows{
+        {"SETTINGS", Screen::Settings, ""},
+        {"MULTIPLAYER", Screen::Player, ""},
+        {"CUSTOMIZATION", Screen::Customize, ""},
+        {"GET MODS", Screen::GetMods, "FROM THE INTERNET, YOUR COMPUTER OR PHONE"},
+        {"CACHE", Screen::Cache, ""},
+        {"GALLERY", Screen::Gallery, "YOUR SCREENSHOTS (THE SOUND BUTTON)"},
+        {"HELP", Screen::Help, ""}};
+    return kRows;
+}
+
 // Screen::Options's buttons.
 auto Launcher::handleOptions(const Input& in) -> const CatalogEntry*
 {
-    // The options menu (kOptions, screens/settings).
-    option_ = std::clamp(option_ + in.upDown, 0, kOptionCount - 1);
+    // The options menu (optionRows, drawn in screens/settings).
+    option_ = std::clamp(option_ + in.upDown, 0, static_cast<int>(optionRows().size()) - 1);
     if (in.down(in.confirm) || in.down(platform::PadButton::Start)) {
         fromHelp_ = false;
         helpOpen_ = false;
-        bindingsBack_ = Screen::Options;
-        screen_ = option_ == 0   ? Screen::Bindings
-                  : option_ == 1 ? Screen::Settings
-                  : option_ == 2 ? Screen::Player
-                  : option_ == 3 ? Screen::Customize
-                  : option_ == 4 ? Screen::GetMods
-                  : option_ == 5 ? Screen::Cache
-                  : option_ == 6 ? Screen::Gallery
-                                 : Screen::Help;
+        screen_ = optionRows()[static_cast<std::size_t>(option_)].screen;
         if (screen_ == Screen::GetMods)
             openGetMods();
         if (screen_ == Screen::Customize) {
