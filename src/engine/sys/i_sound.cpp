@@ -329,6 +329,22 @@ std::vector<std::string> I_SoundFonts()
     return soundFiles(".sf2");
 }
 
+std::string I_BuiltinSoundFont()
+{
+    const platform::Audio::Data builtIn = platform::audio().builtinSoundFont();
+    return builtIn.data ? builtIn.name : "";
+}
+
+bool I_IsBuiltinSoundFont(const std::string& file)
+{
+    const std::string name = I_BuiltinSoundFont();
+    return !name.empty() && file.size() == name.size() + 4 && // (".sf2")
+           std::equal(name.begin(), name.end(), file.begin(), [](char a, char b) {
+               return std::toupper(static_cast<unsigned char>(a)) ==
+                      std::toupper(static_cast<unsigned char>(b));
+           });
+}
+
 std::vector<std::string> I_OplBanks()
 {
     return soundFiles(".op2");
@@ -348,9 +364,9 @@ std::string chosenSoundFont()
     if (set.snd_music != 1)
         return "";
     const std::string chosen = set.snd_soundfont;
-    if (!chosen.empty())
+    if (!chosen.empty() && !I_IsBuiltinSoundFont(chosen))
         return chosen;
-    return platform::audio().builtinSoundFont().data ? "*" : "";
+    return I_BuiltinSoundFont().empty() ? "" : "*";
 }
 
 // Reads `name` (none loaded: g_soundFontName empty), the renderer's.
@@ -379,7 +395,7 @@ void loadSoundFont(const std::string& name)
     const unsigned ms = static_cast<unsigned>((platform::system().microseconds() - start) / 1000);
     if (font)
         I_Printf("SoundFont: %s read, %u KB, in %u ms\n",
-                 name == "*" ? "the one built in (SoniFont)" : name.c_str(),
+                 name == "*" ? ("the one built in, " + I_BuiltinSoundFont()).c_str() : name.c_str(),
                  static_cast<unsigned>(font->bytes() / 1024), ms);
     else
         I_Printf("SoundFont: %s not read: %s\n", name.c_str(), g_soundFontProblem.c_str());
@@ -433,11 +449,11 @@ void I_ApplySoundFont()
     if (!g_audioRunning)
         return;
     const std::string name = chosenSoundFont();
-    if (name != g_soundFontName) {
+    // (The OPL chosen: the one loaded stays, for when it is chosen again.)
+    if (!name.empty() && name != g_soundFontName) {
         // (In the log before it, in case it never comes back.)
         I_Printf("SoundFont: %s let go, %s read (as the game starts)\n",
-                 g_soundFontName.empty() ? "none" : g_soundFontName.c_str(),
-                 name.empty() ? "none" : name.c_str());
+                 g_soundFontName.empty() ? "none" : g_soundFontName.c_str(), name.c_str());
         platform::system().flushLog();
         // The one before freed first (the renderer let go of it: sync), its
         // samples' memory kept for the next one's (SoundFontSynth::keptBytes),
@@ -448,8 +464,7 @@ void I_ApplySoundFont()
             g_soundFontName.clear();
         }
         g_soundFontTried.clear();
-        if (!name.empty())
-            loadSoundFont(name);
+        loadSoundFont(name);
         I_Printf("SoundFont: %u KiB kept for the samples, the largest free block %u KiB\n",
                  static_cast<unsigned>(audio::SoundFontSynth::keptBytes() / 1024),
                  static_cast<unsigned>(platform::system().largestHeapBlock() / 1024));

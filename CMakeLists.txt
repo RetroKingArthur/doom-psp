@@ -128,10 +128,17 @@ target_compile_options(doom PRIVATE -Wall -Wextra)
 # A link map, to turn an address from the log (a Media Engine fault, say)
 # into a function: the EBOOT's ELF is stripped.
 target_link_options(doom PRIVATE -Wl,-Map=${CMAKE_BINARY_DIR}/doom.map)
-# The built-in SoundFont (third_party/sonifont), its bytes taken in by .incbin.
+# The built-in SoundFont, its bytes taken in by .incbin; SETTINGS calls it by
+# its file's name. Another .sf2: -DBUILTIN_SOUNDFONT=/path/to/it.sf2.
+set(BUILTIN_SOUNDFONT ${CMAKE_SOURCE_DIR}/third_party/sonifont/SoniFont.sf2
+    CACHE FILEPATH "The SoundFont built into the EBOOT")
+get_filename_component(BUILTIN_SOUNDFONT_NAME ${BUILTIN_SOUNDFONT} NAME_WLE)
+string(TOUPPER ${BUILTIN_SOUNDFONT_NAME} BUILTIN_SOUNDFONT_NAME)
 set_source_files_properties(src/platform/psp/BuiltinSoundFont.S PROPERTIES
-    COMPILE_OPTIONS "-Wa,-I${CMAKE_SOURCE_DIR}/third_party/sonifont"
-    OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/third_party/sonifont/SoniFont.sf2)
+    COMPILE_DEFINITIONS "BUILTIN_SOUNDFONT=\"${BUILTIN_SOUNDFONT}\""
+    OBJECT_DEPENDS ${BUILTIN_SOUNDFONT})
+set_source_files_properties(src/platform/psp/PspAudio.cpp PROPERTIES
+    COMPILE_DEFINITIONS "BUILTIN_SOUNDFONT_NAME=\"${BUILTIN_SOUNDFONT_NAME}\"")
 target_link_libraries(doom PRIVATE
     doom_engine
     psp_me_core

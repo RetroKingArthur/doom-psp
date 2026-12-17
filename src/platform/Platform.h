@@ -444,12 +444,13 @@ public:
     // it): the PSP's hardware is 44.1 kHz; another may want 48.
     virtual int preferredSampleRate() const { return 44100; }
 
-    // A SoundFont built into the program (the PSP: SoniFont, in the EBOOT),
-    // kept in memory for its life; none: {nullptr, 0}.
+    // A SoundFont built into the program (the PSP: in the EBOOT), kept in
+    // memory for its life, and its name in capitals; none: {nullptr, 0, ""}.
     struct Data
     {
         const void* data = nullptr;
         std::size_t bytes = 0;
+        const char* name = "";
     };
     virtual Data builtinSoundFont() const { return {}; }
 

@@ -92,7 +92,7 @@ void I_SetAudioIdle(bool idle);
 // so) only when none is loaded: another chosen plays from the next game on.
 void I_ApplyMusicSynth();
 // As a game starts, before its zone: the SoundFont chosen, if not the one
-// loaded (that one freed, then this one read; none for the OPL).
+// loaded (that one freed, then this one read; for the OPL it stays loaded).
 void I_ApplySoundFont();
 // The SoundFont chosen plays from the next game on (another is loaded).
 bool I_SoundFontWaiting();
@@ -100,6 +100,10 @@ bool I_SoundFontWaiting();
 // OPL instrument banks there (.op2, GENMIDI files).
 std::string I_SoundFontDirectory();
 std::vector<std::string> I_SoundFonts();
+// The SoundFont built in: its name in capitals ("" none); and whether
+// `file` is that one (by name: it is not read, the built-in one plays).
+std::string I_BuiltinSoundFont();
+bool I_IsBuiltinSoundFont(const std::string& file);
 std::vector<std::string> I_OplBanks();
 // Why the SoundFont chosen does not play ("" when it does, or is not read
 // yet): for SETTINGS.

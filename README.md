@@ -20,14 +20,14 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
 - **Smooth 3D:** the world is drawn at the PSP's full resolution, with lighting that fades
   smoothly with distance. Choose 4:3, WIDE or FULL, and 35 or 60 frames a second. The original
   1993 renderer is one switch away.
-- **Music and sound:** SETTINGS > SOUND. A SoundFont, General MIDI on recorded instruments:
-  NitroShoe's SoniFont is built in, or any `.sf2` you put in `WADS/SOUNDFONTS/`, for example
+- **Music and sound:** SETTINGS > SOUND > MUSIC. The built-in SoundFont (NitroShoe's SoniFont),
+  General MIDI on recorded instruments; OPL2, the Sound Blaster's FM chip played the way DOOM
+  played it; or DMXOPL3, the OPL3 with DMXOPL3's instruments. Any `.sf2` SoundFont or `.op2` OPL
+  bank you put in `WADS/SOUNDFONTS/` joins them, for example
   [NitroShoe's Roland SC-55](https://github.com/nitro-shoe/sc-55-soundfont/releases/latest);
-  keep them small, the PSP holds the whole file in memory. Another SoundFont chosen plays from
-  the next game you start (it is read then, before the game takes its memory). Or OPL, as on DOS: the Sound
-  Blaster's FM chip played the way DOOM played it, as OPL2, OPL3, or DMXOPL3 (the OPL3 with
-  DMXOPL3's instruments, built in). A reverb you can set (amount, room size, brightness). Sound effects are in stereo, loud fights turned down smoothly
-  rather than crackling.
+  keep them small, the PSP holds the whole file in memory. A SoundFont from a file can wait for
+  the next game you start. A reverb you can set (amount, room size, brightness). Sound effects
+  are in stereo, loud fights turned down smoothly rather than crackling.
 - **Online, 2 to 4 players:** co-op, deathmatch or altdeath, over ad-hoc, Wi-Fi or the
   internet. Chocolate Doom and Crispy Doom players can join your games, and you can join
   theirs. The INTERNET tab lists public servers. Press Circle on a game in the launcher to
