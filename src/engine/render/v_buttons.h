@@ -100,24 +100,8 @@ std::vector<V_PlacedHint> V_PlaceHints(const std::vector<V_Hint>& hints, const s
                                        int width,
                                        const std::function<int(const std::string&)>& measure);
 
-// A screen's row of tabs, the same on every screen: the titles in the middle
-// (as many as fit round the current one, which is underlined), L and R at
-// the edges when there are several; y: the titles' top (kTabRowY: below a
-// heading, above what the tab shows, from kTabBodyY). measure, draw: the
-// screen's font (shown: the current tab's title); playpal as V_DrawButton's.
-constexpr int kTabRowY = 21;
-// On a screen without a heading: the titles, a line across under them
-// (V_DrawSeparator), what the tab shows.
-constexpr int kTopTabRowY = 9;
-constexpr int kTopTabLineY = kTopTabRowY + 15;
-constexpr int kTopTabBodyY = kTopTabLineY + 7;
-constexpr int kTabBodyY = 36;
-void V_DrawTabBar(int y, const std::vector<std::string>& titles, int current, const byte* playpal,
-                  const std::function<int(const std::string&)>& measure,
-                  const std::function<void(int x, const std::string&, bool shown)>& draw);
-
-// A line across the whole frame, in the shoulder buttons' grey.
-void V_DrawSeparator(int y, const byte* playpal);
+// The index of the palette's (768 bytes) colour nearest r, g, b.
+int V_NearestColour(const byte* pal, int r, int g, int b);
 
 // The screens' letters in a colour of their own: each of the palette's
 // colours (768 bytes) to its brightness in r, g, b. table: 256 entries.

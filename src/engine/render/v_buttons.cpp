@@ -14,19 +14,7 @@
 
 namespace engine {
 
-namespace {
-
-// The colours, as palette indices (before V_PatchRemap).
-struct Colours
-{
-    byte blue, red, pink, green; // Cross, Circle, Square, Triangle
-    byte shadow;                 // under the symbols, as the font's
-    byte white;
-    byte plastic, plasticLight, plasticDark; // the shoulder, Start and Select buttons
-    byte pad;                                // the d-pad's arms not meant
-};
-
-int nearest(const byte* pal, int r, int g, int b)
+int V_NearestColour(const byte* pal, int r, int g, int b)
 {
     int best = 0;
     int bestDistance = 1 << 30;
@@ -43,6 +31,18 @@ int nearest(const byte* pal, int r, int g, int b)
     return best;
 }
 
+namespace {
+
+// The colours, as palette indices (before V_PatchRemap).
+struct Colours
+{
+    byte blue, red, pink, green; // Cross, Circle, Square, Triangle
+    byte shadow;                 // under the symbols, as the font's
+    byte white;
+    byte plastic, plasticLight, plasticDark; // the shoulder, Start and Select buttons
+    byte pad;                                // the d-pad's arms not meant
+};
+
 // For the palette last asked about (the launcher changes it with the game
 // chosen; a game keeps one).
 const Colours& coloursFor(const byte* pal)
@@ -55,7 +55,9 @@ const Colours& coloursFor(const byte* pal)
         return colours;
     std::memcpy(palette, pal, sizeof(palette));
     known = true;
-    auto index = [&](int r, int g, int b) { return static_cast<byte>(nearest(pal, r, g, b)); };
+    auto index = [&](int r, int g, int b) {
+        return static_cast<byte>(V_NearestColour(pal, r, g, b));
+    };
     // The PlayStation's own: a blue cross, a red circle, a pink square, a
     // green triangle.
     colours.blue = index(100, 150, 255);
@@ -422,61 +424,12 @@ std::vector<V_PlacedHint> V_PlaceHints(const std::vector<V_Hint>& hints, const s
     return placed;
 }
 
-void V_DrawTabBar(int y, const std::vector<std::string>& titles, int current, const byte* playpal,
-                  const std::function<int(const std::string&)>& measure,
-                  const std::function<void(int x, const std::string&, bool shown)>& draw)
-{
-    constexpr int kGap = 12;
-    const int count = static_cast<int>(titles.size());
-    if (current < 0 || current >= count)
-        return;
-    auto width = [&](int i) { return measure(titles[static_cast<std::size_t>(i)]); };
-    const int shoulder = V_ButtonAdvance(V_ButtonChar(PadGlyph::L), true) - 1;
-    const int buttonRoom = kHintEdge + shoulder + 6; // a button and a gap, each side
-    const int space = SCREENWIDTH - 2 * buttonRoom;
-    int first = current;
-    int last = current;
-    int used = width(current);
-    for (bool grew = true; grew;) {
-        grew = false;
-        if (last + 1 < count && used + kGap + width(last + 1) <= space) {
-            used += kGap + width(++last);
-            grew = true;
-        }
-        if (first > 0 && used + kGap + width(first - 1) <= space) {
-            used += kGap + width(--first);
-            grew = true;
-        }
-    }
-    int x = (SCREENWIDTH - used) / 2;
-    for (int i = first; i <= last; ++i) {
-        const int titleWidth = width(i);
-        draw(x, titles[static_cast<std::size_t>(i)], i == current);
-        if (i == current)
-            for (int ux = x; ux < x + titleWidth; ++ux)
-                plot(ux, y + 9, coloursFor(playpal).white);
-        x += titleWidth + kGap;
-    }
-    if (count > 1) {
-        V_DrawButton(kHintEdge, y, V_ButtonChar(PadGlyph::L), playpal, true);
-        V_DrawButton(SCREENWIDTH - kHintEdge - shoulder, y, V_ButtonChar(PadGlyph::R), playpal,
-                     true);
-    }
-}
-
-void V_DrawSeparator(int y, const byte* playpal)
-{
-    const byte colour = coloursFor(playpal).plastic;
-    for (int x = 0; x < SCREENWIDTH; ++x)
-        plot(x, y, colour);
-}
-
 void V_TintTable(const byte* playpal, byte* table, int r, int g, int b)
 {
     for (int i = 0; i < 256; ++i) {
         const int light = std::max({playpal[i * 3], playpal[i * 3 + 1], playpal[i * 3 + 2]});
-        table[i] =
-            static_cast<byte>(nearest(playpal, r * light / 255, g * light / 255, b * light / 255));
+        table[i] = static_cast<byte>(
+            V_NearestColour(playpal, r * light / 255, g * light / 255, b * light / 255));
     }
 }
 

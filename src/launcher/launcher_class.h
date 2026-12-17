@@ -36,6 +36,7 @@
 #include "platform/Platform.h"
 #include "render/r_renderer.h"
 #include "render/v_buttons.h"
+#include "render/v_tabs.h"
 #include "render/v_video.h"
 #include "sys/i_net.h"
 #include "sys/i_sound.h"
@@ -434,6 +435,8 @@ private:
     static std::string musicChoiceName(const MusicChoice& choice);
     void changeMusicChoice(int turn);
 
+    // How tabs (render/v_tabs) are written in the launcher's font.
+    static V_TabFont tabFont(const Look& look);
     // `titles`' tab bar, `current` underlined (ONLINE's too).
     static void drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,
                            int y = kTabRowY);

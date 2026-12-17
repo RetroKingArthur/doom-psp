@@ -99,8 +99,7 @@ auto Launcher::togglePlaying() -> void
 
 auto Launcher::switchTab(int direction) -> void
 {
-    const int count = static_cast<int>(tabs_.size());
-    tab_ = (tab_ + direction + count) % count;
+    tab_ = V_TurnTab(tab_, direction, static_cast<int>(tabs_.size()));
 }
 
 auto Launcher::drawTabs(const Look& look) -> void
@@ -109,19 +108,21 @@ auto Launcher::drawTabs(const Look& look) -> void
     titles.reserve(tabs_.size());
     for (const Tab& t : tabs_)
         titles.push_back(t.title);
-    drawTabBar(look, titles, tab_, kTopTabRowY);
-    V_DrawSeparator(kTopTabLineY, look.playpal.data());
+    V_DrawTopTabs(titles, tab_, tabFont(look));
+}
+
+auto Launcher::tabFont(const Look& look) -> V_TabFont
+{
+    return {look.playpal.data(), [&look](const std::string& text) { return textWidth(look, text); },
+            [&look](int x, int y, const std::string& text, bool current) {
+                drawText(look, x, y, text, current ? look.white : look.grey);
+            }};
 }
 
 auto Launcher::drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,
                           int y) -> void
 {
-    V_DrawTabBar(
-        y, titles, current, look.playpal.data(),
-        [&look](const std::string& text) { return textWidth(look, text); },
-        [&look, y](int x, const std::string& text, bool shown) {
-            drawText(look, x, y, text, shown ? look.white : look.grey);
-        });
+    V_DrawTabs(titles, current, tabFont(look), y);
 }
 
 auto Launcher::findEntry(const std::string& key) const -> const CatalogEntry*

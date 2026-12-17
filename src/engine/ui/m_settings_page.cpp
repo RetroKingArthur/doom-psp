@@ -7,11 +7,13 @@
 #include "core/z_zone.h"
 #include "render/r_renderer.h"
 #include "render/v_buttons.h"
+#include "render/v_tabs.h"
 #include "render/v_video.h"
 #include "ui/hu_stuff.h"
 #include "wad/w_wad.h"
 
 #include <cctype>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -19,8 +21,20 @@ namespace engine {
 
 namespace {
 
-// (Placeholders, until the settings move here.)
-const std::vector<std::string> kTabs = {"TAB 1", "TAB 2", "TAB 3", "TAB 4"};
+// The page's tabs: a title, and what draws the tab from `top` down (null:
+// nothing yet). To add one is to add its line. (Placeholders, until the
+// settings move here.)
+struct SettingsTab
+{
+    const char* title;
+    void (*draw)(int top);
+};
+constexpr SettingsTab kTabs[] = {
+    {"TAB 1", nullptr},
+    {"TAB 2", nullptr},
+    {"TAB 3", nullptr},
+    {"TAB 4", nullptr},
+};
 int g_tab = 0;
 
 // The letters' colours, made from the game's palette when first drawn.
@@ -94,13 +108,12 @@ void M_OpenSettingsPage()
 
 void M_SwitchSettingsTab(int direction)
 {
-    const int count = static_cast<int>(kTabs.size());
-    g_tab = (g_tab + direction + count) % count;
+    g_tab = V_TurnTab(g_tab, direction, static_cast<int>(std::size(kTabs)));
 }
 
 const char* M_SettingsTabTitle()
 {
-    return kTabs[static_cast<std::size_t>(g_tab)].c_str();
+    return kTabs[g_tab].title;
 }
 
 void M_DrawSettingsPage(bool melting)
@@ -111,11 +124,18 @@ void M_DrawSettingsPage(bool melting)
     }
     R_DimFrame(melting);
 
-    V_DrawTabBar(kTopTabRowY, kTabs, g_tab, playpal(), textWidth,
-                 [](int x, const std::string& title, bool shown) {
-                     drawText(x, kTopTabRowY, title, shown ? g_tints.white : g_tints.grey);
-                 });
-    V_DrawSeparator(kTopTabLineY, playpal());
+    std::vector<std::string> titles;
+    titles.reserve(std::size(kTabs));
+    for (const SettingsTab& tab : kTabs)
+        titles.emplace_back(tab.title);
+    const int top = V_DrawTopTabs(
+        titles, g_tab,
+        {playpal(), textWidth, [](int x, int y, const std::string& title, bool current) {
+             drawText(x, y, title, current ? g_tints.white : g_tints.grey);
+         }});
+    if (const auto draw = kTabs[g_tab].draw)
+        draw(top);
+
     for (const V_PlacedHint& hint : V_PlaceHints(
              {{V_BackButton(), "BACK"}, {PadGlyph::Start, "CLOSE"}}, "", SCREENWIDTH, textWidth))
         drawText(hint.x, kHintLineY, hint.text, g_tints.grey);

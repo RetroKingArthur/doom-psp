@@ -50,25 +50,8 @@ auto Launcher::savedGameName(const CatalogEntry& e, int slot) const -> std::stri
 auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> void
 {
     const CatalogEntry& e = entry();
-    // Its pages, L/R: the one shown gold and underlined.
-    constexpr int kPageGap = 20;
-    int x = SCREENWIDTH + kPageGap;
-    for (const char* page : kDetailsPages)
-        x -= textWidth(look, page) + kPageGap;
-    x /= 2;
-    for (int page = 0; page < kDetailsPageCount; ++page) {
-        const bool shown = page == detailsPage_;
-        const int width = textWidth(look, kDetailsPages[page]);
-        drawText(look, x, 6, kDetailsPages[page], shown ? look.gold : look.grey);
-        if (shown)
-            for (int ux = x; ux < x + width; ++ux)
-                screens[0][(6 + 9) * SCREENWIDTH + ux] = look.whiteIndex;
-        x += width + kPageGap;
-    }
-    const byte* pal = look.playpal.data();
-    const int shoulder = V_ButtonAdvance(V_ButtonChar(PadGlyph::L), true) - 1;
-    V_DrawButton(kHintEdge, 6, V_ButtonChar(PadGlyph::L), pal, true);
-    V_DrawButton(SCREENWIDTH - kHintEdge - shoulder, 6, V_ButtonChar(PadGlyph::R), pal, true);
+    // Its pages, L/R.
+    drawTabBar(look, {std::begin(kDetailsPages), std::end(kDetailsPages)}, detailsPage_, 6);
     const std::string title = fit(look, e.title, SCREENWIDTH - 24);
     drawText(look, (SCREENWIDTH - textWidth(look, title)) / 2, kTabsTop, title, look.white);
     if (detailsPage_ == kDetailsProgress) {
