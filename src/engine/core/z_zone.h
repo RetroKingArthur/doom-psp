@@ -53,6 +53,11 @@ int Z_ZoneSize();  // bytes, for deciding how much to keep cached
 // the zone (not one piece).
 int Z_FreeMemory();
 void* Z_Malloc(int size, int tag, void* ptr);
+// A PU_STATIC block, or null: only if the zone has it in one piece and
+// `reserve` bytes are left to the game after it. (Walks the zone's blocks:
+// for large ones.) And whether a pointer is into the zone.
+void* Z_TryMalloc(int size, int reserve);
+bool Z_Contains(const void* ptr);
 void Z_Free(void* ptr);
 void Z_FreeTags(int lowtag, int hightag);
 

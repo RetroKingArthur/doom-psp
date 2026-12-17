@@ -29,6 +29,8 @@ public:
     virtual void init() {}
     // A level is loaded (P_SetupLevel).
     virtual void levelLoaded() {}
+    // The level is about to be freed: what was made from it, too.
+    virtual void levelFreed() {}
     // A wall texture's pixels changed (a fire sky).
     virtual void textureChanged(int /*texture*/) {}
 
@@ -60,6 +62,7 @@ ViewRenderer& R_BeginFrame(bool viewShown);
 // Told to both renderers (see ViewRenderer).
 void R_PrepareWipe(player_t* player);
 void R_LevelLoaded();
+void R_LevelFreed();
 void R_TextureChanged(int texture);
 
 // The palette index that is see-through in the frame while the view is

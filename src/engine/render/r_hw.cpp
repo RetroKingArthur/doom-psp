@@ -60,6 +60,7 @@ public:
     void init() override;
     // Builds the level's geometry and its first images.
     void levelLoaded() override;
+    void levelFreed() override { releaseGeometry(); }
     // The texture's image is converted again when next drawn.
     void textureChanged(int texture) override;
 

@@ -7,6 +7,7 @@
 //
 #pragma once
 
+#include "core/z_alloc.h"
 #include "render/hw/hw_common.h"
 
 #include <array>
@@ -41,11 +42,11 @@ struct SubsectorGeometry
     float minX = 0, minY = 0, maxX = 0, maxY = 0;
 };
 
-extern std::vector<Point> g_points;
-extern std::vector<Piece> g_pieces;
-extern std::vector<SubsectorGeometry> g_subsectorGeometry;
-extern std::vector<Point> g_segPoints;   // corners along each seg, in order from v1
-extern std::vector<int> g_segPointFirst; // [seg] .. [seg + 1] in g_segPoints
+extern ZoneVector<Point> g_points;
+extern ZoneVector<Piece> g_pieces;
+extern ZoneVector<SubsectorGeometry> g_subsectorGeometry;
+extern ZoneVector<Point> g_segPoints;   // corners along each seg, in order from v1
+extern ZoneVector<int> g_segPointFirst; // [seg] .. [seg + 1] in g_segPoints
 
 // The bounding boxes of the two sides of each node, as R_CheckBBox uses
 // them, grown to hold the floor polygons below. The map's own boxes
@@ -54,7 +55,7 @@ extern std::vector<int> g_segPointFirst; // [seg] .. [seg + 1] in g_segPoints
 // culling with the map's boxes dropped floors that were in view: the sky
 // showed through the floor near the player at some angles.
 using NodeBox = std::array<fixed_t, 4>;
-extern std::vector<NodeBox> g_nodeBoxes; // [node * 2 + side]
+extern ZoneVector<NodeBox> g_nodeBoxes; // [node * 2 + side]
 
 extern bool g_geometryValid;
 // The level's geometry did not fit in memory (a big map on a 24 MB PSP):
@@ -73,5 +74,7 @@ extern PrepareTimes g_prepareTimes;
 // Builds the level's geometry, or reads it from the cache; gives up on it,
 // freeing what it took, when it does not fit in memory.
 void buildGeometry();
+// Frees it (before the next level is loaded: it may be in the zone).
+void releaseGeometry();
 
 } // namespace engine::hw

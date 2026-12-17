@@ -44,6 +44,11 @@ void R_PrepareWipe(player_t* player)
     forBoth([player](ViewRenderer& r) { r.prepareWipe(player); });
 }
 
+void R_LevelFreed()
+{
+    forBoth([](ViewRenderer& r) { r.levelFreed(); });
+}
+
 void R_LevelLoaded()
 {
     forBoth([](ViewRenderer& r) { r.levelLoaded(); });

@@ -330,6 +330,37 @@ void* Z_Malloc(int size, int tag, void* user)
 }
 
 
+bool Z_Contains(const void* ptr)
+{
+    const auto at = reinterpret_cast<std::uintptr_t>(ptr);
+    const auto zone = reinterpret_cast<std::uintptr_t>(mainzone);
+    return mainzone && at >= zone && at - zone < static_cast<std::uintptr_t>(mainzone->size);
+}
+
+void* Z_TryMalloc(int size, int reserve)
+{
+    constexpr int kHeader = static_cast<int>(sizeof(memblock_t)) + 16; // (and the rounding)
+    if (!mainzone || size < 0 || g_takeable - kHeader - reserve < size)
+        return nullptr;
+    int run = 0;
+    memblock_t* first = nullptr; // (the run's)
+    for (memblock_t* b = mainzone->blocklist.next; b != &mainzone->blocklist; b = b->next) {
+        if (!takeable(b)) {
+            run = 0;
+            continue;
+        }
+        if (run == 0)
+            first = b;
+        run += b->size;
+        if (run >= size + kHeader) {
+            mainzone->rover = first; // (Z_Malloc looks from there: it finds it)
+            return Z_Malloc(size, PU_STATIC, nullptr);
+        }
+    }
+    return nullptr;
+}
+
+
 //
 // Z_FreeTags
 //
