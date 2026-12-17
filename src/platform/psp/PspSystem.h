@@ -39,10 +39,11 @@ public:
     void* allocateZone(std::size_t& size) override;
     void freeZone(void* zone) override;
     std::size_t largestHeapBlock() override;
+    std::size_t heapInUse() override;
     bool quitRequested() const override { return quitRequested_.load(); }
     bool hardwareAddress(std::uint8_t (&address)[6]) override;
     std::string ownerName() override;
-    void setLogging(bool on) override { logging_ = on; }
+    void setLogging(bool on) override;
     [[noreturn]] void fatalError(const char* message) override;
     [[noreturn]] void exit() override;
     void startBackground(const std::function<void()>& job) override;

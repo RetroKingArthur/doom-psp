@@ -151,7 +151,8 @@ bool UploadPathOk(const std::string& path)
 
 bool UploadFileOk(const std::string& path)
 {
-    for (const char* kind : {".wad", ".deh", ".bex", ".txt"})
+    // (SoundFonts and OPL instrument banks too: the music's, in SOUNDFONTS/.)
+    for (const char* kind : {".wad", ".deh", ".bex", ".txt", ".sf2", ".op2"})
         if (endsWith(path, kind))
             return true;
     return false;

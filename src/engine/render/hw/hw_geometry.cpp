@@ -20,12 +20,12 @@
 namespace engine::hw {
 
 float g_grid = kLightGrid;
-std::vector<Point> g_points;
-std::vector<Piece> g_pieces;
-std::vector<SubsectorGeometry> g_subsectorGeometry;
-std::vector<Point> g_segPoints;
-std::vector<int> g_segPointFirst;
-std::vector<NodeBox> g_nodeBoxes;
+ZoneVector<Point> g_points;
+ZoneVector<Piece> g_pieces;
+ZoneVector<SubsectorGeometry> g_subsectorGeometry;
+ZoneVector<Point> g_segPoints;
+ZoneVector<int> g_segPointFirst;
+ZoneVector<NodeBox> g_nodeBoxes;
 bool g_geometryValid = false;
 bool g_geometryTooBig = false;
 PrepareTimes g_prepareTimes;
@@ -318,7 +318,7 @@ constexpr float kWeld = 0.02f; // map units
 class PointGrid
 {
 public:
-    PointGrid(const std::vector<Point>& points, float cell) : points_(points), cell_(cell) {}
+    PointGrid(const ZoneVector<Point>& points, float cell) : points_(points), cell_(cell) {}
 
     void add(int index)
     {
@@ -404,7 +404,7 @@ private:
     }
     void grow()
     {
-        std::vector<Cell> old;
+        ZoneVector<Cell> old;
         old.swap(cells_);
         cells_.assign(old.empty() ? 1024 : old.size() * 2, Cell{});
         for (const Cell& c : old)
@@ -416,15 +416,15 @@ private:
             }
     }
 
-    const std::vector<Point>& points_;
+    const ZoneVector<Point>& points_;
     float cell_;
-    std::vector<Cell> cells_;
+    ZoneVector<Cell> cells_;
     std::size_t used_ = 0;
-    std::vector<int> next_; // [point]: the next in its cell, or -1
+    ZoneVector<int> next_; // [point]: the next in its cell, or -1
 };
 
 // The points strictly inside segment a..b, in order from a.
-void pointsAlong(const std::vector<Point>& points, const PointGrid& grid, Point a, Point b,
+void pointsAlong(const ZoneVector<Point>& points, const PointGrid& grid, Point a, Point b,
                  std::vector<std::pair<float, Point>>& found)
 {
     found.clear();
@@ -456,7 +456,7 @@ void shareEdges()
     // (Each step's grid is freed before the next: the weld grid has a cell
     // a point, megabytes for a big map, and building Legacy of Rust's MAP13
     // ran out of memory after other levels with it kept to the end.)
-    std::vector<Point> points;
+    ZoneVector<Point> points;
     {
         PointGrid weldGrid(points, 1.0f);
         auto weld = [&](Point p) {
@@ -488,8 +488,8 @@ void shareEdges()
         // polygons are spread out in place, from the end. (A second copy of
         // all the corners was 3 MB on Legacy of Rust's MAP13, more than a
         // real PSP had left.)
-        std::vector<Point> added;
-        std::vector<unsigned char> addedOnEdge(g_points.size()); // [corner]: on the edge from it
+        ZoneVector<Point> added;
+        ZoneVector<unsigned char> addedOnEdge(g_points.size()); // [corner]: on the edge from it
         std::vector<std::pair<float, Point>> found;
         for (const Piece& piece : g_pieces) {
             const std::size_t mark = added.size();
@@ -530,8 +530,8 @@ void shareEdges()
             piece.first = static_cast<int>(write);
             piece.count = static_cast<int>(end - write);
         }
-        std::vector<Point>().swap(added);
-        std::vector<unsigned char>().swap(addedOnEdge);
+        ZoneVector<Point>().swap(added);
+        ZoneVector<unsigned char>().swap(addedOnEdge);
 
         // The corners along each seg: its walls are split there to match.
         const int segCount = P_Level().segs.size();
@@ -547,7 +547,7 @@ void shareEdges()
         }
         g_segPointFirst[segCount] = static_cast<int>(g_segPoints.size());
     }
-    std::vector<Point>().swap(points);
+    ZoneVector<Point>().swap(points);
     // (The corners are not shrunk to fit: the room spare at their end is a
     // few hundred KiB, and a shrunk copy, made beside them, split up the
     // free memory left for the game.)
@@ -629,18 +629,6 @@ void subsectorBounds()
         geometry.maxX = x1 + 1;
         geometry.maxY = y1 + 1;
     }
-}
-
-// Frees the level geometry's memory (not only empties it).
-void releaseGeometry()
-{
-    DC_FinishWrites(); // (the last level's still being written from them)
-    std::vector<Point>().swap(g_points);
-    std::vector<Piece>().swap(g_pieces);
-    std::vector<SubsectorGeometry>().swap(g_subsectorGeometry);
-    std::vector<Point>().swap(g_segPoints);
-    std::vector<int>().swap(g_segPointFirst);
-    std::vector<NodeBox>().swap(g_nodeBoxes);
 }
 
 // Builds the level geometry from the map (see buildNode, shareEdges).
@@ -728,13 +716,25 @@ void buildGeometryUnchecked()
 
 } // namespace
 
+// Frees the level geometry's memory (not only empties it).
+void releaseGeometry()
+{
+    g_geometryValid = false;
+    DC_FinishWrites(); // (the last level's still being written from them)
+    ZoneVector<Point>().swap(g_points);
+    ZoneVector<Piece>().swap(g_pieces);
+    ZoneVector<SubsectorGeometry>().swap(g_subsectorGeometry);
+    ZoneVector<Point>().swap(g_segPoints);
+    ZoneVector<int>().swap(g_segPointFirst);
+    ZoneVector<NodeBox>().swap(g_nodeBoxes);
+}
+
 // Builds the level geometry, or gives up on it, freeing what it took, when
 // it does not fit in memory. The last level's is freed first: its arrays,
 // kept and grown level after level, left a big map's no room in one piece
 // (PREPARE CACHE: Legacy of Rust's MAP13 after twelve others).
 void buildGeometry()
 {
-    g_geometryValid = false;
     releaseGeometry();
     const std::size_t largest = platform::system().largestHeapBlock();
     try {
@@ -743,7 +743,6 @@ void buildGeometry()
             I_Printf("hw: the largest free block %zu KiB before the geometry, %zu KiB after\n",
                      largest / 1024, after / 1024);
     } catch (const std::bad_alloc&) {
-        g_geometryValid = false;
         g_geometryTooBig = true;
         releaseGeometry();
         I_Printf("hw: not enough memory for this level's geometry (the largest free block %zu "

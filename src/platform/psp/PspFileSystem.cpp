@@ -39,6 +39,11 @@ SceUID g_readWaitThread = -1;
 // (texture patches, in texture order) blocks stay small, as a large one
 // would mostly be read for nothing (128 KB blocks throughout made start-up
 // take 8 s instead of 3.4).
+//
+// A small one is read whole and let go of at once: the system has few
+// handles to give (with nine WADs open and the log, no cache file could be
+// opened: Legacy of Rust with Crispy n Brutal, whose weapons are five small
+// WADs, kept nothing and made it all again at each level).
 class PspFile final : public platform::File
 {
 public:
@@ -48,9 +53,15 @@ public:
         if (mode_ == Mode::Read) {
             size_ = sceio::seek(fd_, 0, sceio::From::End);
             sceio::seek(fd_, 0);
+            if (size_ > 0 && size_ <= static_cast<std::int64_t>(kWholeFile))
+                readWhole();
         }
     }
-    ~PspFile() override { sceio::close(fd_); }
+    ~PspFile() override
+    {
+        if (!whole_)
+            sceio::close(fd_);
+    }
 
     PspFile(const PspFile&) = delete;
     PspFile& operator=(const PspFile&) = delete;
@@ -149,6 +160,24 @@ private:
     // measured costs (~0.6 ms an access, ~10 MB/s).
     static constexpr std::size_t kMinBlock = 2 * 1024;
     static constexpr std::size_t kMaxBlock = 64 * 1024;
+    // (No more than a larger file's read-ahead block takes.)
+    static constexpr std::size_t kWholeFile = 64 * 1024;
+
+    // The file in the read-ahead block, all of it, and its handle closed.
+    // (Not read: left open, as a large one.)
+    void readWhole()
+    {
+        const auto bytes = static_cast<std::size_t>(size_);
+        buffer_.resize(bytes);
+        if (readAt(0, buffer_.data(), bytes) != static_cast<int>(bytes)) {
+            std::vector<std::uint8_t>().swap(buffer_);
+            osPos_ = -1;
+            return;
+        }
+        bufferLength_ = bytes;
+        sceio::close(fd_);
+        whole_ = true;
+    }
 
     // Reads at `at` (the handle's own position is only tracked here).
     // `waiting`: a long read, on setReadWait's thread, done in the background
@@ -195,6 +224,8 @@ private:
 
     void revive()
     {
+        if (whole_)
+            return;
         const unsigned now = PspSystem::resumeGeneration();
         if (now == generation_)
             return;
@@ -220,6 +251,7 @@ private:
     std::int64_t bufferStart_ = 0;
     std::size_t bufferLength_ = 0;
     std::size_t block_ = kMinBlock; // next block size
+    bool whole_ = false;            // all of it in the block, the handle closed
 };
 
 } // namespace

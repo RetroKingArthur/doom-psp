@@ -40,9 +40,10 @@ void D_UnloadGame()
     PerGame::resetAll();
     Z_Shutdown();
     I_Printf("game left: %d variables as at the start, in %d ms (after %d ms of melting); the "
-             "largest free block %zu KiB\n",
+             "largest free block %zu KiB, %zu KiB of the heap in use\n",
              PerGame::count(), static_cast<int>((system.microseconds() - stopped) / 1000),
-             static_cast<int>((stopped - start) / 1000), system.largestHeapBlock() / 1024);
+             static_cast<int>((stopped - start) / 1000), system.largestHeapBlock() / 1024,
+             system.heapInUse() / 1024);
     system.flushLog();
 }
 

@@ -172,6 +172,11 @@ const IntSetting intSettings[] = {
     {"screenblocks", &M_EditSettings().screenblocks, 10},
     {"detaillevel", &M_EditSettings().detailLevel, 0},
     {"snd_channels", &M_EditSettings().numChannels, 8},
+    {"snd_music", &M_EditSettings().snd_music, 1},
+    {"snd_reverb", &M_EditSettings().snd_reverb, 0},
+    {"snd_reverb_amount", &M_EditSettings().snd_reverb_amount, 4},
+    {"snd_reverb_room", &M_EditSettings().snd_reverb_room, 5},
+    {"snd_reverb_bright", &M_EditSettings().snd_reverb_bright, 6},
     {"usegamma", &M_EditSettings().usegamma, 0},
 
     // PSP display
@@ -230,6 +235,8 @@ const StringSetting stringSettings[] = {
     {"chatmacro7", &M_EditSettings().chat_macros[7], HUSTR_CHATMACRO7},
     {"chatmacro8", &M_EditSettings().chat_macros[8], HUSTR_CHATMACRO8},
     {"chatmacro9", &M_EditSettings().chat_macros[9], HUSTR_CHATMACRO9},
+    {"snd_soundfont", &M_EditSettings().snd_soundfont, ""},
+    {"snd_opl", &M_EditSettings().snd_opl, "OPL2"},
     {"launcher_music_wad", &M_EditSettings().launcher_music_wad, ""},
     {"launcher_music_song", &M_EditSettings().launcher_music_song, ""},
     {"launcher_font_wad", &M_EditSettings().launcher_font_wad, ""},

@@ -26,6 +26,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace engine {
 
@@ -78,6 +80,29 @@ void I_UnloadSounds();
 
 // Volume.
 void I_SetMusicVolume(int volume);
+// Whether a song plays (the renderer's, as of its last block): for the log.
+bool I_MusicPlaying();
+
+// A measurement (-audioab): the audio renders silence (true), only taking
+// the game's commands, or plays again (false).
+void I_SetAudioIdle(bool idle);
+
+// What plays the music, from the settings (snd_music, snd_opl, snd_soundfont)
+// and the reverb (snd_reverb...), at once: a SoundFont no longer chosen is
+// freed now, the one chosen read (a second or so for a large one).
+void I_ApplyMusicSynth();
+// Where SoundFonts are (WADS/SOUNDFONTS/), and the .sf2 files there; the
+// OPL instrument banks there (.op2, GENMIDI files).
+std::string I_SoundFontDirectory();
+std::vector<std::string> I_SoundFonts();
+// The SoundFont built in: its name in capitals ("" none); and whether
+// `file` is that one (by name: it is not read, the built-in one plays).
+std::string I_BuiltinSoundFont();
+bool I_IsBuiltinSoundFont(const std::string& file);
+std::vector<std::string> I_OplBanks();
+// Why the SoundFont chosen does not play ("" when it does, or is not read
+// yet): for SETTINGS.
+const std::string& I_SoundFontProblem();
 // PAUSE game handling.
 void I_PauseSong(int handle);
 void I_ResumeSong(int handle);

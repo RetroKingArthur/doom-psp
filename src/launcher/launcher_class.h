@@ -415,6 +415,22 @@ private:
     // The tabs: as many as fit around the current one, between the L and R
     // buttons that switch them.
     void drawTabs(const Look& look);
+    // SETTINGS: each tab's rows; its sound rows' changes.
+    // (SOUND's rows: the reverb's only while it is on.)
+    static std::vector<int> settingsRows(int tab);
+    static bool subRow(int row);
+    static std::string soundFontName(const std::string& file);
+    // What can play the music (SOUND's MUSIC): a SoundFont, "" the one
+    // built in (snd_music 1, snd_soundfont), or the OPL (0, snd_opl).
+    struct MusicChoice
+    {
+        int music;
+        std::string what;
+        bool operator==(const MusicChoice& o) const { return music == o.music && what == o.what; }
+    };
+    static MusicChoice musicChosen();
+    static std::string musicChoiceName(const MusicChoice& choice);
+    void changeMusicChoice(int turn);
 
     // `titles`' tab bar, `current` underlined (ONLINE's too).
     static void drawTabBar(const Look& look, const std::vector<std::string>& titles, int current);
@@ -947,6 +963,13 @@ private:
         kSettingSmooth,
         kSettingCrosshair,
         kSettingFrameRate,
+        kSettingMusicKind, // SOUND: what plays it (MusicChoice)
+        kSettingReverb,    // then its rows, while on
+        kSettingReverbAmount,
+        kSettingReverbRoom,
+        kSettingReverbBright,
+        kSettingMusicVolume,
+        kSettingEffectsVolume,
         kSettingMusicOn,
         kSettingMusic,
         kSettingSong,
@@ -956,7 +979,8 @@ private:
         kSettingLogging,
         kSettingRows
     };
-    int setting_ = 0;
+    int setting_ = 0;     // the row chosen, of its tab's
+    int settingsTab_ = 0; // GRAPHICS, SOUND, LAUNCHER, DEBUG
     // KEY BINDINGS' rows: PRESET, STICK, then the buttons.
     static constexpr int kBindingStick = 1;
     static constexpr int kBindingFirstButton = 2;

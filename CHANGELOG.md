@@ -218,3 +218,17 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.5.0
 
 - Release 1.5.0: VERSION, the site's changelog and mods, README
+
+## Sound: music on a SoundFont, OPL as on DOS, reverb; big maps in hardware
+
+- SETTINGS in tabs (L and R): GRAPHICS, SOUND, LAUNCHER, DEBUG
+- SOUND: MUSIC plays on a SoundFont (HL1MGM by strixSF2 and Yingchunsoul, built in: General MIDI on recorded instruments), on OPL2 (the Sound Blaster's chip, driven as DOOM drove it) or on DMXOPL3 (the OPL3 with DMXOPL3's instruments). It changes as you choose
+- Your own SoundFonts (.sf2) and OPL banks (.op2) in WADS/SOUNDFONTS, by cable or over Wi-Fi with ADD MODS, join them there
+- SOUND: REVERB, on the music or on all sound: how much, how big a room, how bright
+- Sound effects: no more clipping in loud fights (a limiter), less hiss (a low-pass by each sound's own rate), each at its own pitch
+- Music goes on through controllers, songs switched mid-way and level changes; the OPL is as loud as a SoundFont
+- Audio without a lock between the game and the Media Engine, two blocks rendered ahead
+- Big maps stay in the hardware renderer: a level's geometry may be in the zone's spare room (Legacy of Rust's MAP13 with Crispy n Brutal was drawn in software, for want of memory)
+- What is prepared for a level is kept with many mods loaded too (small files no longer hold one of the PSP's few file handles)
+- Running out of memory is said on the screen and in DOOM.LOG, with where, rather than ending at the XMB; a PSP-2000 or later keeps more memory for what is outside the zone
+- The release is a ZIP to extract on the Memory Stick

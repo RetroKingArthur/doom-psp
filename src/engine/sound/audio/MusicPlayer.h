@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// MUS music: sequencer + 2-operator FM synthesizer, rendered as an AudioSource.
+// MUS and MIDI music, played as Doom played it on DOS: through its OPL music
+// driver on an emulated OPL chip (OplSynth), or on a SoundFont
+// (SoundFontSynth): each a MusicSynth; rendered as an AudioSource.
 //
-// Doom's music is stored as MUS scores and was originally played on an OPL2
-// (AdLib/Sound Blaster) FM chip using the instrument patches in the IWAD's
-// GENMIDI lump. This player interprets MUS directly and voices it with a
-// compact FM synthesizer driven by those same GENMIDI patches (envelopes,
-// waveforms, feedback, connection mode, double voices, percussion map), so
-// the soundtrack keeps its characteristic sound without a MIDI synth.
+// Doom's music is stored as MUS scores and was played on an OPL2 (AdLib,
+// Sound Blaster) FM chip with the instrument patches of the IWAD's GENMIDI
+// lump. Scores (MUS, or MIDI from mods) are converted to timestamped events
+// first; the driver turns each into the chip's register writes, as Doom's
+// DMX library did, and the chip is emulated sample by sample.
 //
 // Thread model: same as SoundMixer -- render() on the audio thread, the rest
-// on the game thread under platform::AudioLock.
+// on the game thread before audio starts; once it runs, the AudioRenderer
+// alone (the game: AudioControl).
 //
 #pragma once
 
@@ -22,6 +24,8 @@
 
 namespace engine::audio {
 
+class SoundFontSynth;
+
 // 64-byte aligned like SoundMixer (it may be rendered on the Media Engine).
 class alignas(64) MusicPlayer final : public platform::AudioSource
 {
@@ -31,7 +35,24 @@ public:
 
     void setOutputRate(int rate);
 
-    // GENMIDI lump contents. Must stay alive for the player's lifetime.
+    // What plays the music: the OPL chip as OPL2 (9 voices, as Doom on a
+    // Sound Blaster) or OPL3 (18, stereo; DMX's -opl3), or a SoundFont's
+    // recorded instruments (General MIDI). Changing it cuts what sounds; the
+    // song goes on. Under the audio lock, as everything but render().
+    enum class Synth
+    {
+        Opl2,
+        Opl3,
+        SoundFont
+    };
+    void setSynth(Synth synth);
+    Synth synth() const;
+    // The SoundFont (loaded beforehand, without the lock: SoundFontSynth::
+    // load). The player keeps it; the old one is given back to be freed
+    // outside the lock. Without one, Synth::SoundFont plays on OPL2.
+    std::unique_ptr<SoundFontSynth> setSoundFont(std::unique_ptr<SoundFontSynth> font);
+
+    // GENMIDI lump contents (copied).
     // Without a bank, music is silent.
     void setInstrumentBank(const std::uint8_t* genmidi, std::size_t length);
 
@@ -49,8 +70,16 @@ public:
     };
     using ScorePtr = std::unique_ptr<Score, ScoreDeleter>;
     ScorePtr convert(const std::uint8_t* data, std::size_t length) const;
-    bool install(ScorePtr score); // false (and nothing loaded) if null
+    static std::size_t events(const Score& score); // (for the log)
+    bool install(ScorePtr score);                  // false (and nothing loaded) if null
     void unload();
+    // As install(), but the score taken out is given back rather than freed
+    // (the renderer frees nothing, nor allocates: the game does). Null:
+    // none (unloading). The player holds the score object itself and never
+    // writes it.
+    ScorePtr swapScore(ScorePtr score);
+    // A song plays (looping or not, paused or not).
+    bool playing() const;
 
     void play(bool looping);
     void stop();

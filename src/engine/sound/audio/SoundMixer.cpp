@@ -4,28 +4,10 @@
 #include "core/sounds.h"
 
 #include <algorithm>
-#include <cmath>
 
 namespace engine::audio {
 
 namespace {
-
-// 2^(i/64) in 16.16 for i in [-128, 127]: pitch 128 is unity.
-struct PitchTable
-{
-    std::array<std::uint32_t, 256> step{};
-    PitchTable()
-    {
-        for (int i = 0; i < 256; ++i)
-            step[i] = static_cast<std::uint32_t>(std::pow(2.0, (i - 128) / 64.0) * 65536.0);
-    }
-};
-
-const PitchTable& pitchTable()
-{
-    static const PitchTable table;
-    return table;
-}
 
 // Sounds that cut themselves off instead of stacking (vanilla behaviour).
 bool isSingleInstance(int id)
@@ -43,14 +25,15 @@ inline std::int16_t clamp16(int v)
 
 SoundMixer::SoundMixer()
 {
-    // The pitch table now, not at the first sound: start() runs under the
-    // audio lock, and 256 double-precision pow() calls (software on the PSP)
-    // held it for 20 ms, long enough for the Media Engine, waiting for the
-    // lock, to miss its block.
-    pitchTable();
+    bands_[0].maxRate = 12000;
+    bands_[0].chain.add(lowpass11k_);
+    bands_[1].maxRate = 24000;
+    bands_[1].chain.add(lowpass22k_);
+    bands_[2].maxRate = 0xffffffffu; // (no stage: 44 kHz sounds have their highs)
+    masterChain_.add(limiter_);
 }
 
-void SoundMixer::setParams(Voice& v, int volume, int separation, int pitch) const
+void SoundMixer::setParams(Voice& v, int volume, int separation) const
 {
     volume = std::clamp(volume, 0, 127);
     // Vanilla's quadratic panning law; separation 0 = left, 255 = right.
@@ -61,15 +44,17 @@ void SoundMixer::setParams(Voice& v, int volume, int separation, int pitch) cons
     v.leftVolume = std::clamp(left, 0, 127);
     v.rightVolume = std::clamp(right, 0, 127);
 
-    const std::uint64_t pitchStep = pitchTable().step[std::clamp(pitch, 0, 255)];
-    v.step =
-        static_cast<std::uint32_t>((pitchStep * v.rate) / static_cast<std::uint32_t>(outputRate_));
+    // Each sound at its own rate (Doom's are 11025 Hz), stepped through in
+    // 16.16 at the output's.
+    v.step = static_cast<std::uint32_t>((static_cast<std::uint64_t>(v.rate) << 16) /
+                                        static_cast<std::uint32_t>(outputRate_));
 }
 
-int SoundMixer::start(int soundId, const SoundSample& sample, int volume, int separation, int pitch)
+bool SoundMixer::start(int handle, int soundId, const SoundSample& sample, int volume,
+                       int separation)
 {
-    if (!sample.data || sample.length == 0)
-        return 0;
+    if (!sample.data || sample.length == 0 || handle == 0)
+        return false;
 
     Voice* slot = nullptr;
     if (isSingleInstance(soundId)) {
@@ -102,11 +87,9 @@ int SoundMixer::start(int soundId, const SoundSample& sample, int volume, int se
     v.fraction = 0;
     v.soundId = soundId;
     v.age = ++clock_;
-    v.handle = nextHandle_++;
-    if (nextHandle_ <= 0)
-        nextHandle_ = 1;
-    setParams(v, volume, separation, pitch);
-    return v.handle;
+    v.handle = handle;
+    setParams(v, volume, separation);
+    return true;
 }
 
 SoundMixer::Voice* SoundMixer::find(int handle)
@@ -140,10 +123,71 @@ bool SoundMixer::isPlaying(int handle) const
     return find(handle) != nullptr;
 }
 
-void SoundMixer::update(int handle, int volume, int separation, int pitch)
+void SoundMixer::handles(std::int32_t* out) const
+{
+    for (std::size_t i = 0; i < voices_.size(); ++i)
+        out[i] = voices_[i].data ? voices_[i].handle : 0;
+}
+
+void SoundMixer::update(int handle, int volume, int separation)
 {
     if (Voice* v = find(handle))
-        setParams(*v, volume, separation, pitch);
+        setParams(*v, volume, separation);
+}
+
+void SoundMixer::setOutputRate(int rate)
+{
+    outputRate_ = rate;
+    for (Band& band : bands_)
+        band.chain.setRate(rate);
+    masterChain_.setRate(rate);
+    reverb_.setRate(rate);
+}
+
+void SoundMixer::setReverb(int mode, int amount, int room, int brightness)
+{
+    reverbMode_ = mode;
+    reverb_.set(mode ? amount : 0, room, brightness);
+}
+
+void SoundMixer::mixVoices(int frames)
+{
+    for (Band& band : bands_) {
+        std::fill(band.bus.begin(), band.bus.end(), 0);
+        band.input = false;
+    }
+    for (auto& v : voices_) {
+        if (!v.data)
+            continue;
+        Band* band = &bands_[0];
+        while (v.rate > band->maxRate)
+            ++band;
+        band->input = true;
+        std::int32_t* o = band->bus.data();
+        // A full-volume sound peaks at half the 16-bit range (128 * 127):
+        // the room left is for the others and the music; the limiter takes
+        // care of the rest.
+        const int lv = v.leftVolume;
+        const int rv = v.rightVolume;
+        for (int i = 0; i < frames; ++i) {
+            // Linear interpolation between the 11 kHz samples: repeating
+            // each one (as before) adds harsh images above the sound.
+            const int a = v.data[v.position];
+            const int b = v.position + 1 < v.length ? v.data[v.position + 1] : a;
+            const int s = a + (((b - a) * static_cast<int>(v.fraction)) >> 16) - 128;
+            o[0] += s * lv;
+            o[1] += s * rv;
+            o += 2;
+
+            v.fraction += v.step;
+            v.position += v.fraction >> 16;
+            v.fraction &= 0xffff;
+            if (v.position >= v.length) {
+                v.data = nullptr;
+                break;
+            }
+        }
+    }
 }
 
 void SoundMixer::render(std::int16_t* out, std::size_t frames)
@@ -155,31 +199,35 @@ void SoundMixer::render(std::int16_t* out, std::size_t frames)
         std::fill(out, out + frames * 2, std::int16_t{0});
 
     platform::traceAudio(platform::kTraceStep, platform::kStepVoices);
-    for (auto& v : voices_) {
-        if (!v.data)
-            continue;
-        // Same scale as the original vol_lookup table: (s-128)*256*vol/127.
-        const int lv = (v.leftVolume * 256) / 127;
-        const int rv = (v.rightVolume * 256) / 127;
-        std::int16_t* o = out;
-        for (std::size_t i = 0; i < frames; ++i) {
-            // Linear interpolation between the 11 kHz samples: repeating
-            // each one (as before) adds harsh images above the sound.
-            const int a = v.data[v.position];
-            const int b = v.position + 1 < v.length ? v.data[v.position + 1] : a;
-            const int s = a + (((b - a) * static_cast<int>(v.fraction)) >> 16) - 128;
-            o[0] = clamp16(o[0] + s * lv);
-            o[1] = clamp16(o[1] + s * rv);
-            o += 2;
-
-            v.fraction += v.step;
-            v.position += v.fraction >> 16;
-            v.fraction &= 0xffff;
-            if (v.position >= v.length) {
-                v.data = nullptr;
-                break;
-            }
+    playing_ = 0;
+    for (const Voice& v : voices_)
+        playing_ += v.data ? 1 : 0;
+    platform::traceAudio(platform::kTraceSounds, static_cast<std::uint32_t>(playing_));
+    for (std::size_t done = 0; done < frames; done += kChunkFrames) {
+        const int n = static_cast<int>(std::min<std::size_t>(kChunkFrames, frames - done));
+        mixVoices(n);
+        for (Band& band : bands_)
+            band.chain.process(band.bus.data(), n, band.input);
+        // Everything together (the music in out), through the master chain;
+        // the reverb on the music alone first, or on all of it.
+        std::int16_t* o = out + done * 2;
+        std::int32_t* bus = bands_[kBands - 1].bus.data();
+        const bool musicReverb = reverbMode_ == 1 && reverb_.on();
+        if (musicReverb) {
+            for (int i = 0; i < n * 2; ++i)
+                music32_[static_cast<std::size_t>(i)] = o[i];
+            reverb_.process(music32_.data(), n, true);
         }
+        for (int i = 0; i < n * 2; ++i) {
+            for (int b = 0; b + 1 < kBands; ++b)
+                bus[i] += bands_[static_cast<std::size_t>(b)].bus[static_cast<std::size_t>(i)];
+            bus[i] += musicReverb ? music32_[static_cast<std::size_t>(i)] : o[i];
+        }
+        if (reverbMode_ == 2)
+            reverb_.process(bus, n, true);
+        masterChain_.process(bus, n, true);
+        for (int i = 0; i < n * 2; ++i)
+            o[i] = clamp16(static_cast<int>(bus[i]));
     }
     platform::traceAudio(platform::kTraceStep, platform::kStepMixDone);
 }

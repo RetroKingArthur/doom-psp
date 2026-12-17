@@ -118,7 +118,7 @@ input[type=text]{width:100%;padding:10px;font:inherit;font-size:16px;color:var(-
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const mb=n=>n<1e6?Math.max(1,Math.round(n/1e3))+" KB":n<1e9?(n/1e6).toFixed(1)+" MB":(n/1e9).toFixed(1)+" GB";
-const READS=/\.(wad|deh|bex|txt)$/i, ZDOOM=/\.(pk3|ipk3|pk7|pkz)$/i, PLAYS=/\.(wad|deh|bex)$/i;
+const READS=/\.(wad|deh|bex|txt)$/i, ZDOOM=/\.(pk3|ipk3|pk7|pkz)$/i, PLAYS=/\.(wad|deh|bex)$/i, SOUNDS=/\.(sf2|op2)$/i;
 const base=p=>p.slice(p.lastIndexOf("/")+1), stem=n=>n.replace(/\.[^.]*$/,""), up=p=>p.includes("/")?p.slice(0,p.lastIndexOf("/")):"";
 const same=(a,b)=>a.toLowerCase()===b.toLowerCase(), join=(a,b)=>a?a+"/"+b:b;
 // A name the Memory Stick takes.
@@ -261,7 +261,7 @@ function draw(){
     if(!i.x){li.draggable=true;li.ondragstart=e=>{if(!sel.has(i.p)){sel=new Set([i.p]);cur=i.p}e.dataTransfer.setData("text/x-doom","1");e.dataTransfer.effectAllowed="move"}}
     if(i.s===undefined)target(li,i.p);
     rows.append(li)});
-  const hint=el("li","drop",touch?"Press Upload to add WADs or ZIPs":"Drop WADs, ZIPs or folders here, or press Upload");hint.setAttribute("role","presentation");rows.append(hint);
+  const hint=el("li","drop",touch?"Press Upload to add WADs, ZIPs or SoundFonts":"Drop WADs, ZIPs, folders or SoundFonts here, or press Upload");hint.setAttribute("role","presentation");rows.append(hint);
   const on=all.findIndex(i=>same(i.p,cur));if(on>=0)rows.setAttribute("aria-activedescendant","r"+on);else rows.removeAttribute("aria-activedescendant");
   // The status bar.
   const folders=[...items.values()],kinds=k=>new Set(folders.filter(i=>i.k===k).map(i=>i.t)).size+(k==="maps"?folders.filter(i=>i.n&&i.s===undefined).length:0);
@@ -375,6 +375,8 @@ async function group(files){
       try{m.files=await unzip(f.file)}catch(e){m.error=e.message}
       continue}
     const one={path:f.path,size:f.file.size,open:async()=>f.file};
+    // (A SoundFont or an OPL bank: the music's, on its own.)
+    if(SOUNDS.test(name)){mods.push({name:clean(stem(name),40),files:[one],alone:true});continue}
     const slash=f.path.indexOf("/");
     if(slash<0){loose.push(one);continue}
     const top=f.path.slice(0,slash);
@@ -392,6 +394,22 @@ async function group(files){
 // What of a mod is sent, and where to; or why none of it is.
 async function plan(m){
   if(m.error)return;
+  // Music: a SoundFont (.sf2) or OPL instruments (.op2, a GENMIDI), checked,
+  // for SOUNDFONTS/ (SETTINGS, SOUND chooses them on the PSP).
+  const sounds=m.files.filter(f=>SOUNDS.test(f.path));
+  if(sounds.length&&!m.files.some(f=>/\.wad$/i.test(f.path))){
+    m.send=[];
+    for(const f of sounds){
+      let blob;try{blob=await f.open()}catch(e){m.error=e.message;return}
+      const head=String.fromCharCode(...new Uint8Array(await blob.slice(0,12).arrayBuffer()));
+      const sf2=/\.sf2$/i.test(f.path);
+      if(sf2?!(head.startsWith("RIFF")&&head.slice(8)==="sfbk"):!head.startsWith("#OPL_II#")){
+        m.error=sf2?"it isn't a SoundFont the game can read":"it isn't an OPL instrument bank (GENMIDI)";return}
+      m.send.push({name:clean(base(f.path),60),blob})}
+    m.sound=true;m.inFolder=false;
+    m.what=sounds.some(f=>/\.sf2$/i.test(f.path))?"a SoundFont: choose it in SETTINGS, SOUND":"OPL instruments: choose them in SETTINGS, SOUND";
+    m.size=m.send.reduce((a,f)=>a+f.blob.size,0);
+    return}
   const reads=m.files.filter(f=>READS.test(f.path));
   const wads=reads.filter(f=>/\.wad$/i.test(f.path)),patches=reads.filter(f=>/\.(deh|bex)$/i.test(f.path));
   if(!wads.length&&!patches.length){
@@ -499,8 +517,8 @@ async function add(files,dir=cwd){
     if(m.error){fail(m.error);continue}
     if(free>=0&&m.size+4194304>free){fail("it needs "+mb(m.size)+", with "+mb(free)+" free");continue}
     // (There already, perhaps in a folder of mods: its files go there.)
-    let into=!m.inFolder||(within&&m.alone)?dir:join(dir,m.name);
-    const there=m.inFolder&&!(within&&m.alone)?[...items.values()].find(i=>i.s===undefined&&same(base(i.p),m.name)):item(join(dir,m.send[0].name));
+    let into=m.sound?"SOUNDFONTS":!m.inFolder||(within&&m.alone)?dir:join(dir,m.name);
+    const there=m.sound?item(join("SOUNDFONTS",m.send[0].name)):m.inFolder&&!(within&&m.alone)?[...items.values()].find(i=>i.s===undefined&&same(base(i.p),m.name)):item(join(dir,m.send[0].name));
     if(there){
       if(there.x&&there.s!==undefined){fail("that is one of your games");continue}
       if(!await ask([[m.name+" is already on your PSP.","gold"],["Replace its files?","white"]],"Yes","No")){end("Left as it was.","grey",6000);continue}

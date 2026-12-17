@@ -37,14 +37,14 @@ struct CacheHeader
 };
 
 template <typename T>
-bool readArray(CacheReader& in, std::vector<T>& out, std::uint32_t count)
+bool readArray(CacheReader& in, ZoneVector<T>& out, std::uint32_t count)
 {
     out.resize(count);
     return in.read(out.data(), out.size() * sizeof(T));
 }
 
 template <typename T>
-void writeArray(CacheWriter& out, const std::vector<T>& v)
+void writeArray(CacheWriter& out, const ZoneVector<T>& v)
 {
     out.write(v.data(), v.size() * sizeof(T));
 }

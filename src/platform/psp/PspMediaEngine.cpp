@@ -29,23 +29,32 @@ namespace {
 struct alignas(64) Shared
 {
     std::uint32_t requestSeq; // bumped by the main CPU for each block
-    std::uint32_t requestBuffer;
-    std::uint32_t doneSeq; // set by the Media Engine when a block is done
-    std::uint32_t alive;   // set once the Media Engine's loop runs
-    std::uint32_t gp;      // the main CPU's $gp, for the engine code it runs
+    std::uint32_t doneSeq;    // set by the Media Engine when a block is done
+    std::uint32_t alive;      // set once the Media Engine's loop runs
+    std::uint32_t gp;         // the main CPU's $gp, for the engine code it runs
     platform::AudioSource* source;
     // Diagnostics, for the log when the main CPU gives up on it.
-    std::uint32_t stage;  // 0 waiting, 1 locking, 2 rendering, 3 copying, 4 syncing
+    std::uint32_t stage;  // 0 waiting, 2 rendering, 3 copying
     std::uint32_t blocks; // blocks delivered
     std::uint32_t wakes;  // times the Media Engine woke from a halt
-    // The lock on the source's state (Peterson's, see enter()): each CPU's
-    // wish to hold it, and whose turn it is to wait.
-    std::uint32_t want[2]; // [kMainCpu], [kMediaEngine]
-    std::uint32_t turn;
     // Before a sleep (park): asked by the main CPU; set by the Media
     // Engine once it has stopped between blocks, touching no memory.
     std::uint32_t park;
     std::uint32_t parked;
+    // How long render() takes, in the Media Engine's CP0 Count ticks (half
+    // its clock: 166.5 per microsecond at 333 MHz), since renderStats().
+    std::uint32_t renderTicks;
+    std::uint32_t renderMaxTicks;
+    std::uint32_t renderBlocks;
+    // What the longest of them played (platform::kTraceSynth, Voices, Sounds).
+    std::uint32_t renderMaxSynth;
+    std::uint32_t renderMaxVoices;
+    std::uint32_t renderMaxSounds;
+    std::uint32_t renderMaxOps;
+    // By what played the music (platform::kTraceSynth: none, OPL2, OPL3,
+    // a SoundFont): ticks and blocks.
+    std::uint32_t synthTicks[4];
+    std::uint32_t synthBlocks[4];
 };
 
 static_assert(sizeof(Shared) % 64 == 0, "the control block must fill whole cache lines");
@@ -53,7 +62,7 @@ Shared g_shared;
 // platform::audioTrace's slots (where the render is), read uncached.
 alignas(64) std::uint32_t g_trace[16];
 static_assert(sizeof(g_trace) % 64 == 0, "whole cache lines (see Shared)");
-alignas(64) std::int16_t g_out[2][kBlockFrames * 2];
+alignas(64) std::int16_t g_out[kBuffers][kBlockFrames * 2];
 // The Media Engine's own render buffer (cached; the main CPU never touches it).
 alignas(64) std::int16_t g_scratch[kBlockFrames * 2];
 
@@ -73,44 +82,6 @@ volatile Shared* shared()
 } // namespace
 } // namespace psp::mediaengine
 
-namespace psp::mediaengine {
-namespace {
-
-// The lock on the source's state, between the two CPUs: Peterson's
-// algorithm on the uncached control block, so plain code on either CPU.
-// (The hardware mutex at 0xbc100048 needs kernel mode on the main CPU: a
-// call through the custom firmware's kernel bridge each time, ~125 us, for
-// every sound started or changed.) Each step is a sync apart, so each CPU
-// sees the other's writes in order.
-constexpr int kMainCpu = 0;
-constexpr int kMediaEngine = 1;
-
-// One attempt: true if `self` now holds the lock; false (its wish withdrawn)
-// while the other holds it, or wants it and it is ours to wait.
-bool tryEnter(volatile Shared* s, int self)
-{
-    const int other = self ^ 1;
-    s->want[self] = 1;
-    meLibSync();
-    s->turn = static_cast<std::uint32_t>(other);
-    meLibSync();
-    if (s->want[other] != 0 && s->turn == static_cast<std::uint32_t>(other)) {
-        s->want[self] = 0;
-        meLibSync();
-        return false;
-    }
-    return true;
-}
-
-void leave(volatile Shared* s, int self)
-{
-    meLibSync(); // everything written while holding it, first
-    s->want[self] = 0;
-    meLibSync();
-}
-
-} // namespace
-} // namespace psp::mediaengine
 
 // The Media Engine's exceptions (faults, not interrupts), for the log:
 // cause, address of the faulting instruction, count, bad address. Written
@@ -185,6 +156,15 @@ __attribute__((noinline)) void interruptsOff()
 // Interrupts on (a pending one is taken at once), halt unless a request has
 // arrived meanwhile, interrupts off again. Every instruction an interrupt
 // can land on here is safe to run twice.
+// The CP0 Count register: it runs at half the CPU's clock and wraps (so
+// only differences mean anything).
+inline std::uint32_t countRegister()
+{
+    std::uint32_t count;
+    asm volatile("mfc0 %0, $9" : "=r"(count));
+    return count;
+}
+
 __attribute__((noinline)) void haltUntilRequest(volatile std::uint32_t* requestSeq,
                                                 std::uint32_t done)
 {
@@ -224,7 +204,6 @@ __attribute__((noinline)) void renderLoop()
     std::uint32_t done = s->doneSeq;
     meLibExceptionHandlerInit(1); // its timer, every millisecond
     interruptsOff();
-    s->want[kMediaEngine] = 0; // (a start after a reset: not holding it)
     s->alive = 1;
     meLibSync();
     for (;;) {
@@ -235,6 +214,9 @@ __attribute__((noinline)) void renderLoop()
             // could not wake again. Here, between blocks, it waits for the
             // reset doing nothing (no timer, no memory: the loop is in its
             // instruction cache).
+            // Its cache written back first: the renderer's state is in it
+            // (the main CPU never needs it), and the reset would lose it.
+            meLibDcacheWritebackInvalidateAll();
             s->parked = 1;
             meLibSync();
             interruptsOff();
@@ -247,29 +229,41 @@ __attribute__((noinline)) void renderLoop()
             s->wakes = s->wakes + 1;
             continue;
         }
-        s->stage = 1;
-        while (!tryEnter(s, kMediaEngine)) {
-            // Back off longer than one attempt so the main CPU can get in.
-            for (int i = 0; i < 64; ++i)
-                meLibDelayPipeline();
-        }
-        s->stage = 4;
-        meLibDcacheWritebackInvalidateAll(); // see the main CPU's latest state
+        const std::uint32_t next = done + 1;
+        // (No lock, no cache flush: the renderer takes the game's commands
+        // from a queue in uncached memory, and drops from its cache, line by
+        // line, only what the game hands it: platform::Audio::acquire.)
         s->stage = 2;
+        const std::uint32_t start = countRegister();
         s->source->render(g_scratch, kBlockFrames);
-        meLibDcacheWritebackInvalidateAll(); // publish ours
-        leave(s, kMediaEngine);
+        const std::uint32_t ticks = countRegister() - start;
+        s->renderTicks = s->renderTicks + ticks;
+        s->renderBlocks = s->renderBlocks + 1;
+        {
+            const std::uint32_t synth = uncached(&g_trace[0])[platform::kTraceSynth] & 3;
+            s->synthTicks[synth] = s->synthTicks[synth] + ticks;
+            s->synthBlocks[synth] = s->synthBlocks[synth] + 1;
+        }
+        if (ticks > s->renderMaxTicks) {
+            s->renderMaxTicks = ticks;
+            const volatile std::uint32_t* t = uncached(&g_trace[0]);
+            s->renderMaxSynth = t[platform::kTraceSynth];
+            s->renderMaxVoices = t[platform::kTraceVoices];
+            s->renderMaxSounds = t[platform::kTraceSounds];
+            s->renderMaxOps = t[platform::kTraceOps];
+        }
         s->stage = 3;
 
-        auto* out = uncached(reinterpret_cast<volatile std::uint32_t*>(g_out[s->requestBuffer]));
+        // (Block `next`: the requests in turn, each into its own buffer.)
+        auto* out = uncached(reinterpret_cast<volatile std::uint32_t*>(g_out[next % kBuffers]));
         const auto* in = reinterpret_cast<const std::uint32_t*>(g_scratch);
         for (int i = 0; i < kBlockFrames; ++i) // one stereo frame per word
             out[i] = in[i];
         meLibSync();
         s->blocks = s->blocks + 1;
         s->stage = 0;
-        s->doneSeq = seq;
-        done = seq;
+        s->doneSeq = next;
+        done = next;
     }
 }
 
@@ -282,7 +276,6 @@ bool start(platform::AudioSource& source, const char*& error)
     sceKernelDcacheWritebackInvalidateAll();
     volatile Shared* s = shared();
     s->requestSeq = 0;
-    s->requestBuffer = 0;
     s->doneSeq = 0;
     s->alive = 0;
     s->source = &source;
@@ -291,6 +284,17 @@ bool start(platform::AudioSource& source, const char*& error)
     s->wakes = 0;
     s->park = 0;
     s->parked = 0;
+    s->renderTicks = 0;
+    s->renderMaxTicks = 0;
+    s->renderBlocks = 0;
+    s->renderMaxSynth = 0;
+    s->renderMaxVoices = 0;
+    s->renderMaxSounds = 0;
+    s->renderMaxOps = 0;
+    for (int i = 0; i < 4; ++i) {
+        s->synthTicks[i] = 0;
+        s->synthBlocks[i] = 0;
+    }
     for (int i = 0; i < 16; ++i) {
         uncached(&g_meException[0])[i] = 0;
         uncached(&g_trace[0])[i] = 0;
@@ -344,12 +348,10 @@ int resetInKernel()
 bool restart(const char*& error)
 {
     volatile Shared* s = shared();
-    // Held in reset since the console slept: whatever it was doing is gone,
-    // the lock included (it may have held it when it stopped).
+    // Held in reset since the console slept: whatever it was doing is gone.
     s->alive = 0;
     s->park = 0;
     s->parked = 0;
-    s->want[kMediaEngine] = 0;
     s->requestSeq = g_requested;
     s->doneSeq = g_requested;
     s->stage = 0;
@@ -382,19 +384,28 @@ bool park(std::uint32_t timeoutMicros)
     return true;
 }
 
-void request(int index)
+void request()
 {
     volatile Shared* s = shared();
-    s->requestBuffer = static_cast<std::uint32_t>(index);
     meLibSync();
     s->requestSeq = ++g_requested; // its timer wakes it to see this
 }
 
-bool waitDone(std::uint32_t timeoutMicros)
+std::uint32_t requested()
+{
+    return g_requested;
+}
+
+std::uint32_t rendered()
+{
+    return shared()->doneSeq;
+}
+
+bool waitFor(std::uint32_t block, std::uint32_t timeoutMicros)
 {
     volatile Shared* s = shared();
     const std::uint64_t start = sceKernelGetSystemTimeWide();
-    while (s->doneSeq != g_requested) {
+    while (static_cast<std::int32_t>(s->doneSeq - block) < 0) {
         if (sceKernelGetSystemTimeWide() - start > timeoutMicros)
             return false;
         sceKernelDelayThread(100);
@@ -402,24 +413,69 @@ bool waitDone(std::uint32_t timeoutMicros)
     return true;
 }
 
-std::int16_t* buffer(int index)
+bool waitDone(std::uint32_t timeoutMicros)
 {
-    return uncached(g_out[index]);
+    return waitFor(g_requested, timeoutMicros);
 }
 
-bool tryLock()
+std::int16_t* buffer(std::uint32_t block)
 {
-    return tryEnter(shared(), kMainCpu);
+    return uncached(g_out[block % kBuffers]);
 }
 
-void unlock()
+void invalidateRange(std::uintptr_t first, std::uint32_t bytes)
 {
-    leave(shared(), kMainCpu);
+    meLibDcacheInvalidateRange(static_cast<u32>(first), bytes);
+}
+
+void writebackInvalidateAll()
+{
+    meLibDcacheWritebackInvalidateAll();
+}
+
+namespace {
+const char* musicSynthName(std::uint32_t traced)
+{
+    static const char* const kNames[] = {"nothing", "OPL2", "OPL3", "a SoundFont"};
+    return traced < 4 ? kNames[traced] : "?";
+}
+} // namespace
+
+bool renderStats(RenderStats& stats)
+{
+    constexpr std::uint32_t kTicksPerMicro = 166; // 166.5 at 333 MHz
+    volatile Shared* s = shared();
+    const std::uint32_t blocks = s->renderBlocks;
+    if (blocks == 0)
+        return false;
+    stats.averageMicros = s->renderTicks / blocks / kTicksPerMicro;
+    stats.maxMicros = s->renderMaxTicks / kTicksPerMicro;
+    stats.maxSynth = musicSynthName(s->renderMaxSynth);
+    stats.maxVoices = s->renderMaxVoices;
+    stats.maxSounds = s->renderMaxSounds;
+    stats.maxOps = s->renderMaxOps;
+    for (int i = 0; i < 4; ++i) {
+        stats.synthBlocks[i] = s->synthBlocks[i];
+        stats.synthMicros[i] =
+            s->synthBlocks[i] ? s->synthTicks[i] / s->synthBlocks[i] / kTicksPerMicro : 0;
+        s->synthTicks[i] = 0;
+        s->synthBlocks[i] = 0;
+    }
+    // (Racing the Media Engine: a block counted now may be lost. These
+    // are for the log.)
+    s->renderTicks = 0;
+    s->renderMaxTicks = 0;
+    s->renderBlocks = 0;
+    s->renderMaxSynth = 0;
+    s->renderMaxVoices = 0;
+    s->renderMaxSounds = 0;
+    s->renderMaxOps = 0;
+    return true;
 }
 
 void describe(char* text, std::size_t size)
 {
-    static const char* const kStages[] = {"waiting", "locking", "rendering", "copying", "syncing"};
+    static const char* const kStages[] = {"waiting", "?", "rendering", "copying", "?"};
     volatile Shared* s = shared();
     const std::uint32_t stage = s->stage;
     const int n = std::snprintf(text, size, "%s, %u blocks delivered, request %u done %u, %u wakes",
@@ -431,12 +487,16 @@ void describe(char* text, std::size_t size)
     if (used < size)
         used += static_cast<std::size_t>(
             std::max(0, std::snprintf(text + used, size - used,
-                                      "; render step %u (cursor %u of %u, clock %u, %u loops)",
+                                      "; render step %u (cursor %u of %u, clock %u, %u loops); "
+                                      "music on %s, %u notes; %u sounds",
                                       static_cast<unsigned>(t[platform::kTraceStep]),
                                       static_cast<unsigned>(t[platform::kTraceCursor]),
                                       static_cast<unsigned>(t[platform::kTraceEvents]),
                                       static_cast<unsigned>(t[platform::kTraceClock]),
-                                      static_cast<unsigned>(t[platform::kTraceLoops]))));
+                                      static_cast<unsigned>(t[platform::kTraceLoops]),
+                                      musicSynthName(t[platform::kTraceSynth]),
+                                      static_cast<unsigned>(t[platform::kTraceVoices]),
+                                      static_cast<unsigned>(t[platform::kTraceSounds]))));
     const volatile std::uint32_t* e = uncached(&g_meException[0]);
     if (e[2] != 0 && used < size)
         std::snprintf(text + used, size - used,

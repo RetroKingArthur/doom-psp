@@ -23,6 +23,20 @@ struct Settings
     int snd_SfxVolume = 15;   // 0-15
     int snd_MusicVolume = 15; // 0-15
     int numChannels = 0;      // sound effects playing at once
+    // The music (SETTINGS: SOUND): 1 a SoundFont (snd_soundfont: a .sf2 in
+    // WADS/SOUNDFONTS/, "" the one built in), 0 the OPL chip: snd_opl, "OPL2"
+    // (as on a Sound Blaster: 9 voices, mono), "OPL3" (DMX's own: 18, stereo),
+    // "DMXOPL3" (the OPL3 with DMXOPL3's instruments, built in), or a .op2
+    // bank in WADS/SOUNDFONTS/ (on the OPL3). A mod's own instruments are kept.
+    int snd_music = 1;
+    const char* snd_opl = "OPL2";
+    const char* snd_soundfont = "";
+    // The reverb: 0 off, 1 on the music, 2 on all sound; how loud, how big
+    // a room, how bright (1..10).
+    int snd_reverb = 0;
+    int snd_reverb_amount = 4;
+    int snd_reverb_room = 5;
+    int snd_reverb_bright = 6;
 
     // Display
     int screenblocks = 0; // view size, 3-11

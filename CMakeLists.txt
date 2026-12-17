@@ -55,6 +55,16 @@ target_compile_options(doom_engine PUBLIC -fno-math-errno)
 # strict ISO C++ mode.
 target_compile_definitions(doom_engine PUBLIC _DEFAULT_SOURCE)
 target_compile_definitions(doom_engine PRIVATE DOOM_PSP_VERSION="${PROJECT_VERSION}")
+# The music's FM chip (third_party/dbopl, GPL-2.0+: DOSBox's emulator of the
+# OPL2 and OPL3). Third-party code: built as upstream does, warnings off.
+add_library(dbopl STATIC ${CMAKE_SOURCE_DIR}/third_party/dbopl/dbopl.c)
+target_compile_options(dbopl PRIVATE -w)
+target_include_directories(dbopl SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party/dbopl)
+target_link_libraries(doom_engine PUBLIC dbopl)
+# TinySoundFont (third_party/tinysoundfont, MIT, header only): the SoundFont music.
+target_include_directories(doom_engine SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/tinysoundfont)
+# DMXOPL3 (third_party/dmxopl, MIT): an OPL instrument bank, built in (a header).
+target_include_directories(doom_engine SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/dmxopl)
 # zlib: PNG pictures (core/m_png: players' icons). The PSP toolchain's
 # libz, else the system's.
 if(PLATFORM_PSP)
@@ -96,11 +106,14 @@ add_executable(doom
     src/platform/psp/main.cpp
     src/platform/psp/GuContext.cpp
     src/platform/psp/PspAudio.cpp
+    src/platform/psp/PspCrash.cpp
+    src/platform/psp/CrashHandler.S
     src/platform/psp/PspDialogs.cpp
     src/platform/psp/PspFileSystem.cpp
     src/platform/psp/PspInput.cpp
     src/platform/psp/KernelCall.c
     src/platform/psp/KUBridge.S
+    src/platform/psp/BuiltinSoundFont.S
     src/platform/psp/PspMediaEngine.cpp
     src/platform/psp/PspNetwork.cpp
     src/platform/psp/PspPng.cpp
@@ -117,6 +130,17 @@ target_compile_options(doom PRIVATE -Wall -Wextra)
 # A link map, to turn an address from the log (a Media Engine fault, say)
 # into a function: the EBOOT's ELF is stripped.
 target_link_options(doom PRIVATE -Wl,-Map=${CMAKE_BINARY_DIR}/doom.map)
+# The built-in SoundFont, its bytes taken in by .incbin; SETTINGS calls it by
+# its file's name. Another .sf2: -DBUILTIN_SOUNDFONT=/path/to/it.sf2.
+set(BUILTIN_SOUNDFONT ${CMAKE_SOURCE_DIR}/third_party/hl1mgm/HL1MGM.sf2
+    CACHE FILEPATH "The SoundFont built into the EBOOT")
+get_filename_component(BUILTIN_SOUNDFONT_NAME ${BUILTIN_SOUNDFONT} NAME_WLE)
+string(TOUPPER ${BUILTIN_SOUNDFONT_NAME} BUILTIN_SOUNDFONT_NAME)
+set_source_files_properties(src/platform/psp/BuiltinSoundFont.S PROPERTIES
+    COMPILE_DEFINITIONS "BUILTIN_SOUNDFONT=\"${BUILTIN_SOUNDFONT}\""
+    OBJECT_DEPENDS ${BUILTIN_SOUNDFONT})
+set_source_files_properties(src/platform/psp/PspAudio.cpp PROPERTIES
+    COMPILE_DEFINITIONS "BUILTIN_SOUNDFONT_NAME=\"${BUILTIN_SOUNDFONT_NAME}\"")
 target_link_libraries(doom PRIVATE
     doom_engine
     psp_me_core

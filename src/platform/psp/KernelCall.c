@@ -144,3 +144,19 @@ int knotewatch(volatile unsigned* counts, int on)
     args.arg4 = on ? (((u32)counts & 0x1FFFFFFF) | 0xA0000000) : 0;
     return run((void*)setNoteCallback, &args) < 0 ? -1 : 0;
 }
+
+// The exception manager's ExceptionManagerForKernel library:
+// sceKernelRegisterDefaultExceptionHandler, by the SDK's NID.
+#define NID_REGISTER_DEFAULT_EXCEPTION_HANDLER 0x565C0B0E
+
+// Faults of the CPU's that nothing else takes go to handler (CrashHandler.S).
+int kexceptionwatch(void (*handler)(void))
+{
+    const u32 set = sctrlHENFindFunction("sceExceptionManager", "ExceptionManagerForKernel",
+                                         NID_REGISTER_DEFAULT_EXCEPTION_HANDLER);
+    if (set == 0)
+        return -1;
+    sceKernelDcacheWritebackAll();
+    // (The handler at the kernel's view of our code.)
+    return kcall_3((FPCall)set, 0, (void*)((u32)handler | 0x80000000)) < 0 ? -1 : 0;
+}

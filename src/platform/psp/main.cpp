@@ -4,6 +4,7 @@
 // hands control to the engine.
 //
 #include "PspAudio.h"
+#include "PspCrash.h"
 #include "PspFileSystem.h"
 #include "PspInput.h"
 #include "PspNetwork.h"
@@ -56,6 +57,7 @@ int main(int argc, char** argv)
     // The sound button: a screenshot when tapped (after the services: its
     // log line).
     psp::shots::watch();
+    psp::crash::watch();
 
     program::run(argc, argv);
 }

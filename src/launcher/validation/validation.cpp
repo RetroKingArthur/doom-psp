@@ -76,6 +76,11 @@ const std::vector<SettingRule>& settingRules()
         {"screenblocks", 3, 11},
         {"detaillevel", 0, 1},
         {"snd_channels", 1, 16},
+        {"snd_music", 0, 1},
+        {"snd_reverb", 0, 2},
+        {"snd_reverb_amount", 1, 10},
+        {"snd_reverb_room", 1, 10},
+        {"snd_reverb_bright", 1, 10},
         {"usegamma", 0, 4},
         {"video_keep_aspect", 0, 2},
         {"video_smooth", 0, 1},
@@ -159,6 +164,7 @@ const std::vector<Validation::Option>& Validation::options()
             {"-nosound", Value::None, 0, 0, kSound, "-nosound", "no sound or music"},
 
             // The others: not in doomargs.txt (the launcher passes most).
+            {"-audioab", Value::None}, // (a measurement: d_perf.cpp)
             {"-episode", Value::Number, 1, 9},
             {"-altdeath", Value::None},
             {"-avg", Value::None},

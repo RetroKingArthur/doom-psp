@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <new>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -396,7 +397,11 @@ enum AudioTrace : int
     kTraceClock,  // music: synth sample clock
     kTraceEvents, // music: events in the score
     kTraceLoops,  // music: generate() iterations this block
-    kTraceSlots = 8,
+    kTraceSynth,  // music: what plays it, 1 + MusicPlayer::Synth (0: nothing)
+    kTraceVoices, // music: notes sounding
+    kTraceSounds, // sound effects playing
+    kTraceOps,    // the commands this block took: bit n, engine::audio::AudioOp n
+    kTraceSlots = 9,
 };
 enum AudioTraceStep : std::uint32_t
 {
@@ -435,33 +440,58 @@ public:
     // Whether audio is being produced on the coprocessor right now.
     virtual bool usesCoprocessor() const { return false; }
 
+    // The rate the device plays best (the engine mixes and synthesizes at
+    // it): the PSP's hardware is 44.1 kHz; another may want 48.
+    virtual int preferredSampleRate() const { return 44100; }
+
+    // A SoundFont built into the program (the PSP: in the EBOOT), kept in
+    // memory for its life, and its name in capitals; none: {nullptr, 0, ""}.
+    struct Data
+    {
+        const void* data = nullptr;
+        std::size_t bytes = 0;
+        const char* name = "";
+    };
+    virtual Data builtinSoundFont() const { return {}; }
+
     // Starts streaming from `source` on a backend-owned real-time thread.
     virtual bool start(AudioSource& source, int sampleRate) = 0;
     virtual void stop() = 0;
     virtual int sampleRate() const = 0;
 
-    // Mutual exclusion with the audio thread, used by the engine when it
-    // mutates state that render() reads. Keep critical sections tiny.
-    virtual void lock() = 0;
-    virtual void unlock() = 0;
+    // Sharing with the renderer (the AudioSource, maybe on a CPU of its own
+    // whose cache the game's writes do not reach, as the PSP's Media
+    // Engine). The engine shares no state with it under a lock: it sends
+    // commands (sound/audio/AudioQueue.h). Defaults: one CPU, nothing to do.
+    //
+    // Memory both sides read and write as it is, the queue's (the PSP: an
+    // uncached view). Whole cache lines; kept for the program's life.
+    virtual void* sharedMemory(std::size_t bytes)
+    {
+        return ::operator new((bytes + 63) & ~std::size_t{63}, std::align_val_t(64));
+    }
+    // The order of writes to that memory, as written (between a command's
+    // contents and the index that hands it over).
+    virtual void fence() {}
+    // The game: data it wrote, for the renderer to read (to memory, past
+    // its own cache). All: everything (rare, big things).
+    virtual void publish(const void* /*data*/, std::size_t /*bytes*/) {}
+    virtual void publishAll() {}
+    // The renderer: before it reads data the game wrote (its own copy of
+    // that memory, from before, dropped). All: everything.
+    virtual void acquire(const void* /*data*/, std::size_t /*bytes*/) {}
+    virtual void acquireAll() {}
+    // The renderer: what it wrote, back to memory and dropped from its
+    // cache, before it gives the memory back to the game to free.
+    virtual void giveBackAll() {}
+    // The game: before it reads and frees what was given back, its own
+    // older copies of it dropped (rare: a song or SoundFont replaced).
+    virtual void receiveAll() {}
 
     // Total time the audio thread has spent producing audio (rendering the
     // source), for performance readouts; wraps around, so use differences.
     // 0 if not measured.
     virtual std::uint32_t busyMicros() const { return 0; }
-};
-
-// RAII helper for Audio::lock()/unlock().
-class AudioLock
-{
-public:
-    explicit AudioLock(Audio& a) : audio_(a) { audio_.lock(); }
-    ~AudioLock() { audio_.unlock(); }
-    AudioLock(const AudioLock&) = delete;
-    AudioLock& operator=(const AudioLock&) = delete;
-
-private:
-    Audio& audio_;
 };
 
 // ---------------------------------------------------------------------------
@@ -723,6 +753,8 @@ public:
     // The largest block the heap could give now (0: not known). For the
     // log, where something big does not fit.
     virtual std::size_t largestHeapBlock() { return 0; }
+    // What the C heap has in use, in bytes (0: not known).
+    virtual std::size_t heapInUse() { return 0; }
 
     // Set when the OS asks the application to close (e.g. PSP HOME -> Exit).
     virtual bool quitRequested() const = 0;
