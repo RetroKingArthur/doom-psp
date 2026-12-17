@@ -209,7 +209,7 @@ static const char* pagename; // the demo loop's current page
 static bool displayUnchanged()
 {
     constexpr int kMaxSkipped = 7;
-    using Key = std::array<std::intptr_t, 15>;
+    using Key = std::array<std::intptr_t, 13>;
     static Key last{};
     static bool valid = false;
     static int skipped = 0;
@@ -225,7 +225,6 @@ static bool displayUnchanged()
         M_MenuActive(),
         AM_Active(),
         R_View().setsizeneeded,
-        M_InHelpScreens(),
         M_DisplayKey(),
         static_cast<std::intptr_t>(HU_DisplayKey()),
         ST_DisplayKey(),
@@ -257,12 +256,10 @@ static void D_Display()
         HU_DropMessage();
     static boolean viewactivestate = false;
     static boolean menuactivestate = false;
-    static boolean inhelpscreensstate = false;
     static boolean fullscreen = false;
     static int oldgamestate = -1; // gamestate_t or -1
     static int borderdrawcount;
-    PER_GAME(viewactivestate, menuactivestate, inhelpscreensstate, fullscreen, oldgamestate,
-             borderdrawcount);
+    PER_GAME(viewactivestate, menuactivestate, fullscreen, oldgamestate, borderdrawcount);
     int nowtime;
     int tics;
     int wipestart;
@@ -315,8 +312,6 @@ static void D_Display()
             AM_Drawer();
         if (wipe || (R_View().viewheight != 200 && fullscreen))
             redrawsbar = true;
-        if (inhelpscreensstate && !M_InHelpScreens())
-            redrawsbar = true; // just put away the help screen
         // Menus can reach over the status bar, which otherwise only redraws
         // what changed: redraw it all while a menu is up and as it closes.
         if (M_MenuActive() || menuactivestate)
@@ -387,7 +382,6 @@ static void D_Display()
 
     menuactivestate = M_MenuActive();
     viewactivestate = G_Session().viewactive;
-    inhelpscreensstate = M_InHelpScreens();
     oldgamestate = G_EditSession().wipegamestate = G_EditSession().gamestate;
 
     // draw pause pic
@@ -439,7 +433,7 @@ static void D_Display()
         done = wipe_ScreenWipe(wipe_Melt, 0, 0, SCREENWIDTH, SCREENHEIGHT, tics);
         I_UpdateNoBlit();
         renderer.redrawUnderWipe(viewer); // the new view, under the melt
-        M_Drawer();                       // menu is drawn even on top of wipes
+        M_Drawer(true);                   // menu is drawn even on top of wipes
         I_FinishUpdate();                 // page flip or blit buffer
     } while (!done);
 }

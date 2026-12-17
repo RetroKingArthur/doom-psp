@@ -66,6 +66,7 @@
 #include "core/sounds.h"
 
 #include "ui/m_menu.h"
+#include "ui/m_settings_page.h"
 #include "game/m_misc.h"
 #include "sys/i_input.h"
 #include "sys/i_net.h"
@@ -120,7 +121,6 @@ static int saveCharIndex; // which char we're editing
 // old save description before edit
 static char saveOldString[SAVESTRINGSIZE];
 
-static boolean inhelpscreens;
 static boolean menuactive;
 
 constexpr auto SKULLXOFF = -32;
@@ -194,8 +194,7 @@ static void M_LoadGame(int choice);
 static void M_SaveGame(int choice);
 static void M_Options(int choice);
 static void M_EndGame(int choice);
-static void M_ReadThis(int choice);
-static void M_ReadThis2(int choice);
+static void M_SettingsPage(int choice);
 static void M_QuitDOOM(int choice);
 
 static void M_ChangeMessages(int choice);
@@ -207,7 +206,6 @@ static void M_SizeDisplay(int choice);
 void M_StartGame(int choice);
 static void M_Sound(int choice);
 
-static void M_FinishReadThis(int choice);
 static void M_LoadSelect(int choice);
 static void M_SaveSelect(int choice);
 static void M_ReadSaveStrings();
@@ -215,8 +213,6 @@ static void M_QuickSave();
 static void M_QuickLoad();
 
 static void M_DrawMainMenu();
-static void M_DrawReadThis1();
-static void M_DrawReadThis2();
 static void M_DrawNewGame();
 static void M_DrawEpisode();
 static void M_DrawOptions();
@@ -254,7 +250,7 @@ enum
     options,
     loadgame,
     savegame,
-    readthis,
+    settingspage,
     quitdoom,
     main_end
 };
@@ -263,8 +259,9 @@ static menuitem_t MainMenu[] = {{1, "M_NGAME", M_NewGame, 'n'},
                                 {1, "M_OPTION", M_Options, 'o'},
                                 {1, "M_LOADG", M_LoadGame, 'l'},
                                 {1, "M_SAVEG", M_SaveGame, 's'},
-                                // Another hickup with Special edition.
-                                {1, "M_RDTHIS", M_ReadThis, 'r'},
+                                // (Still named READ THIS! on screen: the
+                                // picture stays until it has its own.)
+                                {1, "M_RDTHIS", M_SettingsPage, 'r'},
                                 {1, "M_QUITG", M_QuitDOOM, 'q'}};
 
 static menu_t MainDef = {main_end, nullptr, MainMenu, M_DrawMainMenu, 97, 64, 0};
@@ -519,27 +516,9 @@ static void M_PspSettings(int choice)
 }
 
 //
-// Read This! MENU 1 & 2
+// THE SETTINGS PAGE (m_settings_page): drawn whole by itself, no items here
 //
-enum
-{
-    rdthsempty1,
-    read1_end
-};
-
-static menuitem_t ReadMenu1[] = {{1, "", M_ReadThis2, 0}};
-
-static menu_t ReadDef1 = {read1_end, &MainDef, ReadMenu1, M_DrawReadThis1, 280, 185, 0};
-
-enum
-{
-    rdthsempty2,
-    read2_end
-};
-
-static menuitem_t ReadMenu2[] = {{1, "", M_FinishReadThis, 0}};
-
-static menu_t ReadDef2 = {read2_end, &ReadDef1, ReadMenu2, M_DrawReadThis2, 330, 175, 0};
+static menu_t SettingsPageDef = {0, &MainDef, nullptr, nullptr, 0, 0, 0};
 
 //
 // SOUND VOLUME MENU
@@ -816,50 +795,6 @@ static void M_QuickLoad()
 
 
 //
-// Read This Menus
-// Had a "quick hack to fix romero bug"
-//
-static void M_DrawReadThis1()
-{
-    inhelpscreens = true;
-    switch (D_Game().gamemode) {
-    case commercial:
-        V_DrawPatchDirect(0, 0, 0, W_CacheLumpNameAs<patch_t>("HELP", PU_CACHE));
-        break;
-    case shareware:
-    case registered:
-    case retail:
-        V_DrawPatchDirect(0, 0, 0, W_CacheLumpNameAs<patch_t>("HELP1", PU_CACHE));
-        break;
-    default:
-        break;
-    }
-}
-
-
-//
-// Read This Menus - optional second page.
-//
-static void M_DrawReadThis2()
-{
-    inhelpscreens = true;
-    switch (D_Game().gamemode) {
-    case retail:
-    case commercial:
-        // This hack keeps us from having to change menus.
-        V_DrawPatchDirect(0, 0, 0, W_CacheLumpNameAs<patch_t>("CREDIT", PU_CACHE));
-        break;
-    case shareware:
-    case registered:
-        V_DrawPatchDirect(0, 0, 0, W_CacheLumpNameAs<patch_t>("HELP2", PU_CACHE));
-        break;
-    default:
-        break;
-    }
-}
-
-
-//
 // Change Sfx & Music volumes
 //
 static void M_DrawSound()
@@ -989,7 +924,6 @@ static void M_Episode(int choice)
 {
     if ((D_Game().gamemode == shareware) && choice && !G_HaveUmapinfo()) {
         M_StartMessage(SWSTRING, nullptr, false);
-        M_SetupNextMenu(&ReadDef1);
         return;
     }
 
@@ -1075,21 +1009,12 @@ static void M_EndGame(int choice)
 
 
 //
-// M_ReadThis
+// M_SettingsPage
 //
-static void M_ReadThis(int choice)
+static void M_SettingsPage(int choice)
 {
-    M_SetupNextMenu(&ReadDef1);
-}
-
-static void M_ReadThis2(int choice)
-{
-    M_SetupNextMenu(&ReadDef2);
-}
-
-static void M_FinishReadThis(int choice)
-{
-    M_SetupNextMenu(&MainDef);
+    M_OpenSettingsPage();
+    M_SetupNextMenu(&SettingsPageDef);
 }
 
 
@@ -1512,18 +1437,6 @@ boolean M_Responder(event_t* ev)
             S_StartSound(nullptr, sfx_stnmov);
             return true;
 
-        case KEY_F1: // Help key
-            M_StartControlPanel();
-
-            if (D_Game().gamemode == retail)
-                currentMenu = &ReadDef2;
-            else
-                currentMenu = &ReadDef1;
-
-            itemOn = 0;
-            S_StartSound(nullptr, sfx_swtchn);
-            return true;
-
         case KEY_F2: // Save
             M_StartControlPanel();
             S_StartSound(nullptr, sfx_swtchn);
@@ -1593,6 +1506,16 @@ boolean M_Responder(event_t* ev)
         return false;
     }
 
+
+    // The settings page has no items: L and R, and (as any menu) back and
+    // close.
+    if (currentMenu == &SettingsPageDef && ch != KEY_ESCAPE && ch != KEY_BACKSPACE) {
+        if (ch == KEY_TABPREV || ch == KEY_TABNEXT) {
+            M_SwitchSettingsTab(ch == KEY_TABNEXT ? 1 : -1);
+            S_StartSound(nullptr, sfx_pstop);
+        }
+        return true;
+    }
 
     // Keys usable within menu
     switch (ch) {
@@ -1698,10 +1621,8 @@ void M_StartControlPanel()
 // Called after the view has been rendered,
 // but before it has been blitted.
 //
-void M_Drawer()
+void M_Drawer(bool melting)
 {
-    inhelpscreens = false;
-
     // A network game in trouble: what, at the bottom right (above the
     // status bar), whatever else is on screen.
     if (const std::string trouble = I_NetTrouble(); !trouble.empty())
@@ -1730,6 +1651,11 @@ void M_Drawer()
 
     if (!menuactive)
         return;
+
+    if (currentMenu == &SettingsPageDef) {
+        M_DrawSettingsPage(melting);
+        return;
+    }
 
     if (currentMenu->routine)
         currentMenu->routine(); // call Draw routine
@@ -1812,27 +1738,19 @@ void M_Init()
     messageLastMenuActive = menuactive;
     quickSaveSlot = -1;
 
+    // (An IWAD without the picture: as text.)
+    if (W_CheckNumForName(MainMenu[settingspage].name) < 0)
+        MainMenu[settingspage].label = "READ THIS!";
+
     // Here we could catch other version dependencies,
-    //  like HELP1/2, and four episodes.
-
-
+    //  like four episodes.
     switch (D_Game().gamemode) {
     case commercial:
-        // This is used because DOOM 2 had only one HELP
-        //  page. I use CREDIT as second page now, but
-        //  kept this hack for educational purposes.
-        MainMenu[readthis] = MainMenu[quitdoom];
-        MainDef.numitems--;
-        MainDef.y += 8;
         NewDef.prevMenu = &MainDef;
-        ReadDef1.routine = M_DrawReadThis1;
-        ReadDef1.x = 330;
-        ReadDef1.y = 165;
-        ReadMenu1[0].routine = M_FinishReadThis;
         break;
     case shareware:
         // Episode 2 and 3 are handled,
-        //  branching to an ad screen.
+        //  with a message.
     case registered:
         // We need to remove the fourth episode.
         EpiDef.numitems--;
@@ -1886,13 +1804,10 @@ bool M_MenuActive()
     return menuactive;
 }
 
-bool M_InHelpScreens()
-{
-    return inhelpscreens;
-}
-
 const char* M_SelectedItem()
 {
+    if (menuactive && currentMenu == &SettingsPageDef)
+        return M_SettingsTabTitle();
     if (!menuactive || !currentMenu || itemOn < 0 || itemOn >= currentMenu->numitems)
         return "";
     const menuitem_t& item = currentMenu->menuitems[itemOn];
@@ -1902,10 +1817,10 @@ const char* M_SelectedItem()
 // A game's, gone with it (core/per_game.h).
 PER_GAME(messageRoutine, menuactive, OptionsDef, screenSize, tempstring, whichSkull, currentMenu,
          detailNames, EpisodeMenu, messageText, NewGameMenu, OptionsMenu, episodeStart,
-         inhelpscreens, messageString, quickSaveSlot, saveCharIndex, saveOldString, messageToPrint,
+         messageString, quickSaveSlot, saveCharIndex, saveOldString, messageToPrint,
          savegamestrings, saveStringEnter, skullAnimCounter, messageNeedsInput,
          messageLastMenuActive, epi, EpiDef, itemOn, NewDef, PspDef, LoadDef, MainDef, PspMenu,
-         SaveDef, gammamsg, LoadMenu, MainMenu, msgNames, ReadDef1, ReadDef2, SaveMenu, saveSlot,
-         SoundDef, endstring, ReadMenu1, ReadMenu2, skullName, SoundMenu);
+         SaveDef, SettingsPageDef, gammamsg, LoadMenu, MainMenu, msgNames, SaveMenu, saveSlot,
+         SoundDef, endstring, skullName, SoundMenu);
 
 } // namespace engine

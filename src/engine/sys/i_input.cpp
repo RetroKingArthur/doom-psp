@@ -95,6 +95,10 @@ int menuKey(int index)
         return KEY_BACKSPACE;
     case bitIndex(PadButton::Start):
         return KEY_ESCAPE;
+    case bitIndex(PadButton::LShoulder):
+        return KEY_TABPREV;
+    case bitIndex(PadButton::RShoulder):
+        return KEY_TABNEXT;
     default:
         return 0;
     }

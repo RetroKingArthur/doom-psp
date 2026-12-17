@@ -43,6 +43,10 @@ namespace {
 // locks.
 constexpr int kPrepareRoom = 4 * 1024 * 1024;
 
+// How dark the weapon's shade is (partial invisibility), of 255: as the
+// spectres' in the scene.
+constexpr int kSpectreOpacity = 0x60;
+
 // The weapon was drawn with the shade this frame.
 bool g_shadeDrawn = false;
 
@@ -293,7 +297,7 @@ void HardwareRenderer::drawView(player_t* player)
         R_DrawPlayerSprites();
         fuzzcolfunc = fuzz;
         if (g_shadeDrawn)
-            platform::renderer3d()->setShadeIndex(g_shade);
+            platform::renderer3d()->setShadeIndex(g_shade, kSpectreOpacity);
     }
     g_frameHasScene = true;
 }
@@ -303,6 +307,14 @@ void HardwareRenderer::redrawUnderWipe(player_t* player)
     beginFrame(true);
     drawScene(player);
     g_frameHasScene = true;
+}
+
+void R_HardwareDimScene(byte* dim, int opacity)
+{
+    if (!g_frameHasScene)
+        return;
+    dim[g_key] = dim[g_shade] = static_cast<byte>(g_shade);
+    platform::renderer3d()->setShadeIndex(g_shade, opacity);
 }
 
 int R_HardwareKey()

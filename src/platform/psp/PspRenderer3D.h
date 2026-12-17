@@ -40,7 +40,7 @@ public:
                      const platform::Vertex3D* vertices, int count) override;
     void setBounds(const platform::Bounds3D* bounds) override;
     void endScene() override;
-    void setShadeIndex(int index) override;
+    void setShadeIndex(int index, int opacity) override;
     void textureWritten(const platform::Texture3D& texture, bool inBlocks) override;
     bool textureBlocks() const override { return true; }
     Stats takeStats() override;

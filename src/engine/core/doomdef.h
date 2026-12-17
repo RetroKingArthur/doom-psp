@@ -282,6 +282,9 @@ constexpr auto KEY_WEAPNEXT = 0xe0;
 constexpr auto KEY_WEAPPREV = 0xe1;
 // In a network game, SELECT held: the quick chat list (hu_stuff).
 constexpr auto KEY_QUICKCHAT = 0xe2;
+// In the menus, L and R: the tab before, the tab after (m_settings_page).
+constexpr auto KEY_TABPREV = 0xe3;
+constexpr auto KEY_TABNEXT = 0xe4;
 
 
 // DOOM basic types (boolean),

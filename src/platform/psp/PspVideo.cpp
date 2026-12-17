@@ -31,8 +31,6 @@ constexpr int kVertexFormat = GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_
 // The GE texture cache works best with narrow slices; wide sprites thrash
 // it. 32 texels per slice keeps a slice inside the 8 KiB cache.
 constexpr int kSliceWidth = 32;
-// The overlay's shade (ABGR): black, as the hardware renderer's spectres.
-constexpr std::uint32_t kShadeColor = 0x60000000u;
 
 int nextPowerOfTwo(int v)
 {
@@ -225,7 +223,7 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
         std::copy(std::begin(clut_), std::end(clut_), std::begin(keyedClut_));
         keyedClut_[overlayKey_] &= 0x00ffffffu;
         if (shade)
-            keyedClut_[overlayShade_] = kShadeColor;
+            keyedClut_[overlayShade_] = static_cast<std::uint32_t>(overlayShadeOpacity_) << 24;
         sceKernelDcacheWritebackRange(keyedClut_, sizeof(keyedClut_));
         clut = keyedClut_;
     }

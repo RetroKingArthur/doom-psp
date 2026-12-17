@@ -42,7 +42,8 @@ void M_Ticker();
 
 // Called by main loop,
 // draws the menus directly into the screen buffer.
-void M_Drawer();
+// (melting: again, on top of a screen wipe.)
+void M_Drawer(bool melting = false);
 
 // Changes whenever what M_Drawer() shows may change other than through
 // input events (the skull cursor's animation) (for D_Display).
@@ -62,12 +63,11 @@ int M_StringWidth(const char* string, int scale = 1);
 // does nothing if menu is already up.
 void M_StartControlPanel();
 
-// Whether a menu (or a menu message) is up, and whether it is a help or
-// "read this" screen.
+// Whether a menu (or a menu message) is up.
 bool M_MenuActive();
-bool M_InHelpScreens();
 
-// Highlighted menu item (label or graphic name), "" if no menu is open.
+// Highlighted menu item (label or graphic name; on the settings page, the
+// current tab's title), "" if no menu is open.
 const char* M_SelectedItem();
 
 // Menu-controlled settings (saved in the config file).
