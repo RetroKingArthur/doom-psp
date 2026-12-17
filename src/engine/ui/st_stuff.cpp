@@ -1117,15 +1117,12 @@ int drawHudAmmo(int right, int bottom)
     return iconRight - kIconWidth;
 }
 
-// The weapons, 2 to 7, those owned yellow, as on the status bar: in `rows`
-// rows up from `bottom`.
-constexpr int kArmsStep = 8;
-void drawHudArms(int right, int bottom, int rows)
+// The weapons, 2 to 7, those owned yellow, as on the status bar.
+void drawHudArms(int right, int bottom)
 {
-    const int columns = 6 / rows;
+    constexpr int kStep = 8;
     for (int i = 0; i < 6; ++i)
-        drawSmallAt(right - (columns - 1 - i % columns) * kArmsStep,
-                    bottom - (rows - 1 - i / columns) * 10, arms[i][plyr->weaponowned[i + 1]]);
+        drawSmallAt(right - (5 - i) * kStep, bottom, arms[i][plyr->weaponowned[i + 1]]);
 }
 
 // In deathmatch: in the HUD's letters, from the last.
@@ -1165,52 +1162,59 @@ const char* armorIcon()
     return plyr->armortype >= 2 ? "ARM2A0" : "ARM1A0";
 }
 
-// HUD: CORNERS. Health at the bottom left, armor above it; the ammo at the
-// bottom right, the weapons above it, the keys beside.
-void drawHudCorners()
-{
-    constexpr int kRow = 20; // from a row to the one above
-    const int bottom = hudHeight() - kHudMargin;
-    drawHudPercent(kHudMargin, bottom, "MEDIA0", plyr->health);
-    if (plyr->armorpoints > 0)
-        drawHudPercent(kHudMargin, bottom - kRow, armorIcon(), plyr->armorpoints);
+constexpr int kHudRow = 20; // from a row to the one above
 
+// The bottom right corner: the ammo, the keys beside it, the weapons above it.
+void drawHudRight(int bottom)
+{
     const int right = hudWidth() - kHudMargin;
     const int left = drawHudAmmo(right, bottom);
-    drawHudArms(right, bottom - kRow, 1);
-    drawHudFrags(right, bottom - kRow - 13);
+    drawHudArms(right, bottom - kHudRow);
+    drawHudFrags(right, bottom - kHudRow - 13);
     drawHudKeys(left - 4, bottom);
 }
 
-// HUD: ONE LINE. Health and armor, the status bar's face in the middle, the
-// keys, the weapons and the ammo.
+// HUD: CORNERS. Health at the bottom left, armor above it.
+void drawHudCorners()
+{
+    const int bottom = hudHeight() - kHudMargin;
+    drawHudPercent(kHudMargin, bottom, "MEDIA0", plyr->health);
+    if (plyr->armorpoints > 0)
+        drawHudPercent(kHudMargin, bottom - kHudRow, armorIcon(), plyr->armorpoints);
+    drawHudRight(bottom);
+}
+
+// An icon, smaller than it is (the line has to end before the face), beside
+// the middle of the number right of it: returns where that ends.
+int drawHudItem(int x, int bottom, const char* icon, int value)
+{
+    constexpr int kIconPercent = 60;
+    if (patch_t* p = hudIcon(icon)) {
+        const int middle = bottom - SHORT(tallnum[0]->height) / 2;
+        V_DrawPatchPercent(x * 100 / kIconPercent,
+                           middle * 100 / kIconPercent - SHORT(p->height) / 2, p,
+                           M_HudSize() * kIconPercent / 100);
+        x += SHORT(p->width) * kIconPercent / 100 + 2;
+    }
+    const int right = x + 3 * SHORT(tallnum[0]->width);
+    drawHudNumber(right, bottom, value, false);
+    return right;
+}
+
+// HUD: ONE LINE. Health and armor, the status bar's face in the middle, and
+// the corner.
 void drawHudLine()
 {
     const int bottom = hudHeight() - kHudMargin;
-    const int number = 3 * SHORT(tallnum[0]->width);
     // (Its offsets as on the status bar: it looks round.)
     constexpr int kFaceWidth = 24, kFaceHeight = 31, kFaceInset = 5;
     patch_t* const face = ST_FacePatch();
     drawPatchAt((hudWidth() - kFaceWidth) / 2 - kFaceInset - SHORT(face->leftoffset),
                 hudHeight() - kFaceHeight - 1 - SHORT(face->topoffset), face);
-    constexpr int kHealthLeft = 29;
-    int x = kHealthLeft + number;
-    drawHudNumber(x, bottom, plyr->health, false);
-    if (plyr->armorpoints > 0) {
-        // (Its icon at half its size: the line has to end before the face.)
-        x += 5;
-        if (patch_t* p = hudIcon(armorIcon())) {
-            V_DrawPatchPercent(x * 2, bottom * 2 - SHORT(p->height) - 7, p, M_HudSize() / 2);
-            x += SHORT(p->width) / 2 + 2;
-        }
-        drawHudNumber(x + number, bottom, plyr->armorpoints, false);
-    }
-
-    const int right = hudWidth() - kHudMargin;
-    x = drawHudAmmo(right, bottom) - 4;
-    drawHudArms(x, bottom - 1, 2);
-    drawHudFrags(right, bottom - 20);
-    drawHudKeys(x - 3 * kArmsStep - 2, bottom);
+    const int x = drawHudItem(kHudMargin, bottom, "MEDIA0", plyr->health);
+    if (plyr->armorpoints > 0)
+        drawHudItem(x + 5, bottom, armorIcon(), plyr->armorpoints);
+    drawHudRight(bottom);
 }
 
 } // namespace
