@@ -570,6 +570,10 @@ std::unique_ptr<SoundFontSynth> MusicPlayer::setSoundFont(std::unique_ptr<SoundF
 void MusicPlayer::setInstrumentBank(const std::uint8_t* genmidi, std::size_t length)
 {
     impl_->haveBank = impl_->opl.setBank(genmidi, length);
+    // (A song on the OPL: from where it is, its own programs on the new
+    // instruments, not the first one on every channel.)
+    if (impl_->playing && impl_->active == &impl_->opl)
+        impl_->applySynth();
 }
 
 struct MusicPlayer::Score
