@@ -108,7 +108,7 @@ auto Launcher::drawTabs(const Look& look) -> void
     titles.reserve(tabs_.size());
     for (const Tab& t : tabs_)
         titles.push_back(t.title);
-    V_DrawTopTabs(titles, tab_, tabFont(look));
+    V_DrawTopTabs(titles, tab_, tabFont(look), false);
 }
 
 auto Launcher::tabFont(const Look& look) -> V_TabFont

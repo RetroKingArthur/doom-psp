@@ -4,8 +4,8 @@
 // the titles in the middle, L and R at the edges. A screen keeps its titles
 // and which is current; to add a tab is to add its title:
 //
-//   const int top = V_DrawTopTabs(titles, current, font); // the rest from top
-//   current = V_TurnTab(current, direction, count);       // on L and R
+//   const int top = V_DrawTopTabs(titles, current, font, true); // the rest from top
+//   current = V_TurnTab(current, direction, count);             // on L and R
 //
 #pragma once
 
@@ -26,9 +26,11 @@ struct V_TabFont
     std::function<void(int x, int y, const std::string& text, bool current)> draw;
 };
 
-// On a screen without a heading: the tabs at its top, a line across the
-// whole frame under them. Returns where what the tab shows begins.
-int V_DrawTopTabs(const std::vector<std::string>& titles, int current, const V_TabFont& font);
+// On a screen without a heading: the tabs at its top; with `separator`, a
+// line across the whole frame under them. Returns where what the tab shows
+// begins (the same with the line or without).
+int V_DrawTopTabs(const std::vector<std::string>& titles, int current, const V_TabFont& font,
+                  bool separator);
 // (What it returns, for a screen's layout.)
 constexpr int kTopTabRowY = 9;
 constexpr int kTopTabLineY = kTopTabRowY + 15;

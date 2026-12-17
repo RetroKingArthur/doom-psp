@@ -128,11 +128,13 @@ void M_DrawSettingsPage(bool melting)
     titles.reserve(std::size(kTabs));
     for (const SettingsTab& tab : kTabs)
         titles.emplace_back(tab.title);
-    const int top = V_DrawTopTabs(
-        titles, g_tab,
-        {playpal(), textWidth, [](int x, int y, const std::string& title, bool current) {
-             drawText(x, y, title, current ? g_tints.white : g_tints.grey);
-         }});
+    const int top =
+        V_DrawTopTabs(titles, g_tab,
+                      {playpal(), textWidth,
+                       [](int x, int y, const std::string& title, bool current) {
+                           drawText(x, y, title, current ? g_tints.white : g_tints.grey);
+                       }},
+                      true);
     if (const auto draw = kTabs[g_tab].draw)
         draw(top);
 

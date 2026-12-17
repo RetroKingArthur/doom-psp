@@ -62,10 +62,12 @@ void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_Tab
     }
 }
 
-int V_DrawTopTabs(const std::vector<std::string>& titles, int current, const V_TabFont& font)
+int V_DrawTopTabs(const std::vector<std::string>& titles, int current, const V_TabFont& font,
+                  bool separator)
 {
     V_DrawTabs(titles, current, font, kTopTabRowY);
-    drawLine(0, SCREENWIDTH, kTopTabLineY, 85, font.playpal); // (the buttons' grey)
+    if (separator)
+        drawLine(0, SCREENWIDTH, kTopTabLineY, 85, font.playpal); // (the buttons' grey)
     return kTopTabBodyY;
 }
 
