@@ -13,9 +13,9 @@ namespace engine {
 
 enum class LayoutRow
 {
-    ScreenSize, // the view's, 1 to 9 (the setting's 3 to 11)
+    Hud, // the status bar, or the whole screen with its data over the view
 };
-constexpr int kLayoutRows = static_cast<int>(LayoutRow::ScreenSize) + 1;
+constexpr int kLayoutRows = static_cast<int>(LayoutRow::Hud) + 1;
 
 SettingRow M_DescribeLayoutRow(LayoutRow row);
 // All of them, from the top (LayoutRow's order).

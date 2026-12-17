@@ -39,7 +39,7 @@ struct Settings
     int snd_reverb_bright = 6;
 
     // Display
-    int screenblocks = 0; // view size, 3-11
+    int screenblocks = 0; // HUD: kHudStatusBar or kHudFullScreen (Doom's view size)
     int detailLevel = 0;  // 0 high, 1 low (software renderer)
     int usegamma = 0;     // 0-4
     int showMessages = 0;
@@ -186,6 +186,11 @@ inline const char* M_StickName(int mode)
     static const char* const kNames[kStickChoices] = {"MOVE + TURN", "MOVE + STRAFE", "OFF"};
     return kNames[mode >= 0 && mode < kStickChoices ? mode : 0];
 }
+
+// HUD's choices (screenblocks, Doom's two largest view sizes): the status
+// bar under the view, or the view on the whole screen with the data over it.
+constexpr int kHudStatusBar = 10;
+constexpr int kHudFullScreen = 11;
 
 // CROSSHAIR's choices (video_crosshair): OFF, then its colours.
 constexpr int kCrosshairChoices = 6;

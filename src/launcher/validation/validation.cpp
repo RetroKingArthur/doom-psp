@@ -2,6 +2,7 @@
 #include "launcher/validation/validation.h"
 
 #include "game/m_misc.h"
+#include "game/m_settings.h"
 #include "net/net_connection.h"
 #include "net/net_structs.h"
 #include "sys/i_system.h"
@@ -73,7 +74,7 @@ const std::vector<SettingRule>& settingRules()
         {"joyb_strafe", -1, 3},
         {"joyb_use", -1, 3},
         {"joyb_speed", -1, 3},
-        {"screenblocks", 3, 11},
+        {"screenblocks", kHudStatusBar, kHudFullScreen},
         {"detaillevel", 0, 1},
         {"snd_channels", 1, 16},
         {"snd_music", 0, 1},

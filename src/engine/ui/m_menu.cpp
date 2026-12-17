@@ -72,7 +72,6 @@
 #include "sys/i_net.h"
 
 #include "platform/Platform.h"
-#include "game/m_layout_rows.h"
 #include "game/m_settings.h"
 #include "game/d_options.h"
 #include "game/g_session.h"
@@ -191,7 +190,6 @@ static void M_SaveGame(int choice);
 static void M_SettingsPage(int choice);
 static void M_QuitDOOM(int choice);
 
-static void M_SizeDisplay(int choice);
 void M_StartGame(int choice);
 
 static void M_LoadSelect(int choice);
@@ -746,13 +744,6 @@ static void M_QuitDOOM(int choice)
 }
 
 
-static void M_SizeDisplay(int choice)
-{
-    M_ChangeLayoutRow(LayoutRow::ScreenSize, choice ? 1 : -1);
-    R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
-}
-
-
 // A yes/no prompt names the keys y and n ("press y or n.", "(press y to
 // quit)"); on the pad they are the confirm and back buttons, so the prompt
 // shows those instead, as the system assigns them (X or O confirms).
@@ -1058,20 +1049,6 @@ boolean M_Responder(event_t* ev)
     // F-Keys
     if (!menuactive)
         switch (ch) {
-        case KEY_MINUS: // Screen size down
-            if (AM_Active() || HU_ChatOn())
-                return false;
-            M_SizeDisplay(0);
-            S_StartSound(nullptr, sfx_stnmov);
-            return true;
-
-        case KEY_EQUALS: // Screen size up
-            if (AM_Active() || HU_ChatOn())
-                return false;
-            M_SizeDisplay(1);
-            S_StartSound(nullptr, sfx_stnmov);
-            return true;
-
         case KEY_F2: // Save
             M_StartControlPanel();
             S_StartSound(nullptr, sfx_swtchn);

@@ -53,7 +53,6 @@ struct hu_textline_t
     int len;                      // current line length
 
     // whether this line needs to be udpated
-    int needsupdate;
 };
 
 
@@ -67,7 +66,6 @@ struct hu_stext_t
 
     // pointer to boolean stating whether to update window
     boolean* on;
-    boolean laston; // last value of *->on.
 };
 
 
@@ -82,7 +80,6 @@ struct hu_itext_t
 
     // pointer to boolean stating whether to update window
     boolean* on;
-    boolean laston; // last value of *->on;
 };
 
 
@@ -111,9 +108,6 @@ boolean HUlib_addCharToTextLine(hu_textline_t* t, char ch);
 // draws tline
 void HUlib_drawTextLine(hu_textline_t* l, boolean drawcursor);
 
-// erases text line
-void HUlib_eraseTextLine(hu_textline_t* l);
-
 
 //
 // Scrolling Text window widget routines
@@ -131,9 +125,6 @@ void HUlib_addMessageToSText(hu_stext_t* s, const char* prefix, const char* msg)
 
 // draws stext
 void HUlib_drawSText(hu_stext_t* s);
-
-// erases all stext lines
-void HUlib_eraseSText(hu_stext_t* s);
 
 // Input Text Line widget routines
 void HUlib_initIText(hu_itext_t* it, int x, int y, patch_t** font, int startchar, boolean* on);
@@ -154,8 +145,5 @@ void HUlib_resetIText(hu_itext_t* it);
 boolean HUlib_keyInIText(hu_itext_t* it, unsigned char ch);
 
 void HUlib_drawIText(hu_itext_t* it);
-
-// erases all itext lines
-void HUlib_eraseIText(hu_itext_t* it);
 
 } // namespace engine

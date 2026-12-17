@@ -95,15 +95,9 @@ struct ViewState
 struct RenderView
 {
     // View window, in the frame's pixels (r_draw.cpp).
-    int viewwidth = 0; // in columns drawn (half at low detail)
-    int scaledviewwidth = 0;
-    // The window's width on the classic 320 screen: what Doom's 90 degree
-    // field of view spans. A widescreen view is wider and sees further to
-    // the sides, at the same scale (R_ExecuteSetViewSize).
-    int nonwidewidth = 0;
+    int viewwidth = 0;       // in columns drawn (half at low detail)
+    int scaledviewwidth = 0; // (the frame's)
     int viewheight = 0;
-    int viewwindowx = 0;
-    int viewwindowy = 0;
 
     ViewState view{}; // the camera, set up for each frame
     fixed_t projection = 0;

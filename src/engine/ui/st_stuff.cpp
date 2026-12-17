@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <string>
 
 #include "core/deh_misc.h"
 #include "core/per_game.h"
@@ -47,6 +48,7 @@
 #include "play/p_inter.h"
 
 #include "ui/am_map.h"
+#include "ui/m_menu.h"
 #include "game/m_cheat.h"
 
 #include "sound/s_sound.h"
@@ -1013,10 +1015,11 @@ void ST_Drawer(boolean fullscreen, boolean refresh)
 //
 // Full-screen HUD
 //
-// At the largest screen size Doom draws no status bar. Like modern ports,
-// show the essentials over the view instead: health and armor at the bottom
-// left, keys and ammo for the current weapon at the bottom right, using the
-// status bar's digits and the items' own sprites as icons.
+// HUD: FULL SCREEN has no status bar. Its data over the view instead, clear of
+// the weapon in the middle: health at the bottom left, armor above it; at the
+// bottom right the weapon's ammo and how much fits, the weapons owned above
+// it (in deathmatch the frags over them), the keys beside. The status bar's
+// digits, with the items' own sprites as icons.
 //
 namespace {
 
@@ -1048,40 +1051,31 @@ patch_t* hudIcon(const char* lump)
     return num >= 0 ? W_CacheLumpNumAs<patch_t>(num, PU_CACHE) : nullptr;
 }
 
-// Right-aligned tall number ending at x; returns its left edge.
-int drawHudNumber(int right, int bottom, int value)
+// Right-aligned number in those digits, ending at x.
+void drawHudNumber(int right, int bottom, int value, patch_t* const* digits)
 {
     value = std::clamp(value, 0, 999);
     int x = right;
     do {
-        patch_t* digit = tallnum[value % 10];
+        patch_t* digit = digits[value % 10];
         x -= SHORT(digit->width);
         drawPatchAt(x, bottom - SHORT(digit->height), digit);
         value /= 10;
     } while (value);
-    return x;
 }
 
-// An icon followed by a number (and optionally a percent sign); returns
-// the x after it.
-int drawHudCounter(int x, int bottom, const char* icon, int value, bool percent)
+// An icon in the middle of its column (`width` from x, `height` up), and the
+// number right of it, as a percentage.
+void drawHudPercent(int x, int bottom, const char* icon, int value)
 {
-    if (patch_t* p = hudIcon(icon)) {
-        drawPatchAt(x, bottom - SHORT(p->height), p);
-        x += SHORT(p->width) + 2;
-    }
-    // Left-aligned next to the icon.
-    value = std::clamp(value, 0, 999);
-    for (int v = value; v; v /= 10)
-        x += SHORT(tallnum[v % 10]->width);
-    if (value == 0)
-        x += SHORT(tallnum[0]->width);
-    drawHudNumber(x, bottom, value);
-    if (percent) {
-        drawPatchAt(x, bottom - SHORT(tallpercent->height), tallpercent);
-        x += SHORT(tallpercent->width);
-    }
-    return x;
+    constexpr int kIconWidth = 32, kIconHeight = 18;
+    if (patch_t* p = hudIcon(icon))
+        drawPatchAt(x + (kIconWidth - SHORT(p->width)) / 2,
+                    bottom - kIconHeight + (kIconHeight - SHORT(p->height)) / 2, p);
+    const int right = x + kIconWidth + 4 + 3 * SHORT(tallnum[0]->width);
+    const int base = bottom - (kIconHeight - SHORT(tallnum[0]->height)) / 2;
+    drawHudNumber(right, base, value, tallnum);
+    drawPatchAt(right, base - SHORT(tallpercent->height), tallpercent);
 }
 
 } // namespace
@@ -1092,26 +1086,43 @@ void ST_DrawFullscreenHud()
         return;
     if (SB_DrawFullscreen(plyr))
         return;
+    constexpr int kRow = 20; // from a row to the one above
     const int bottom = SCREENHEIGHT - kHudMargin;
+    const int left = hudLeft() + kHudMargin;
+    drawHudPercent(left, bottom, "MEDIA0", plyr->health);
+    if (plyr->armorpoints > 0)
+        drawHudPercent(left, bottom - kRow, plyr->armortype >= 2 ? "ARM2A0" : "ARM1A0",
+                       plyr->armorpoints);
 
-    int x = drawHudCounter(hudLeft() + kHudMargin, bottom, "MEDIA0", plyr->health, true);
-    drawHudCounter(x + 8, bottom, plyr->armortype >= 2 ? "ARM2A0" : "ARM1A0", plyr->armorpoints,
-                   true);
-
-    // Ammo for the current weapon, right-aligned with its pickup icon.
-    int right = hudRight() - kHudMargin;
+    // From the right: how much fits, small; the ammo; its icon. Their places
+    // stay, whatever the weapon.
+    const int right = hudRight() - kHudMargin;
+    const int ammoRight = right - 3 * SHORT(shortnum[0]->width) - 2;
+    const int iconRight = ammoRight - 3 * SHORT(tallnum[0]->width) - 2;
     const ammotype_t ammo = weaponinfo[plyr->readyweapon].ammo;
     if (ammo != am_noammo) {
         static const char* const icons[NUMAMMO] = {"CLIPA0", "SHELA0", "CELLA0", "ROCKA0"};
-        if (patch_t* p = hudIcon(icons[ammo])) {
-            right -= SHORT(p->width);
-            drawPatchAt(right, bottom - SHORT(p->height), p);
-            right -= 2;
-        }
-        right = drawHudNumber(right, bottom, plyr->ammo[ammo]) - 8;
+        drawHudNumber(right, bottom, plyr->maxammo[ammo], shortnum);
+        drawHudNumber(ammoRight, bottom, plyr->ammo[ammo], tallnum);
+        if (patch_t* p = hudIcon(icons[ammo]))
+            drawPatchAt(iconRight - SHORT(p->width), bottom - SHORT(p->height), p);
+    }
+
+    // The weapons, 2 to 7: those owned yellow, as on the status bar.
+    constexpr int kArmsStep = 8;
+    const int armsBottom = bottom - kRow;
+    for (int i = 0; i < 6; ++i) {
+        patch_t* p = arms[i][plyr->weaponowned[i + 1] ? 1 : 0];
+        drawPatchAt(right - (5 - i) * kArmsStep - SHORT(p->width), armsBottom - SHORT(p->height),
+                    p);
+    }
+    if (G_Session().deathmatch) {
+        const std::string frags = "FRAGS " + std::to_string(st_fragscount);
+        M_WriteText(right - M_StringWidth(frags.c_str()), armsBottom - kRow, frags.c_str());
     }
 
     // Keys, stacked; a skull key replaces the card of the same colour.
+    constexpr int kAmmoIconWidth = 17; // (the widest, the cell's)
     for (int i = 0; i < 3; ++i) {
         int key = -1;
         if (plyr->cards[i])
@@ -1122,7 +1133,7 @@ void ST_DrawFullscreenHud()
             continue;
         patch_t* p = keys[key];
         const int h = SHORT(p->height) + 1;
-        drawPatchAt(right - SHORT(p->width), bottom - (3 - i) * h, p);
+        drawPatchAt(iconRight - kAmmoIconWidth - 4 - SHORT(p->width), bottom - (3 - i) * h, p);
     }
 }
 

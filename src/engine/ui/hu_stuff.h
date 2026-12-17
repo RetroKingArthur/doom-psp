@@ -59,7 +59,6 @@ void HU_Drawer();
 // chat's choice).
 void HU_SendChatMacro(int index);
 char HU_dequeueChatChar();
-void HU_Erase();
 
 // Changes whenever what HU_Drawer() shows may change (for D_Display).
 unsigned HU_DisplayKey();

@@ -3,26 +3,15 @@
 
 #include "game/m_settings.h"
 
-#include <algorithm>
-
 namespace engine {
-
-namespace {
-
-// screenblocks: 10 fills the width over the status bar, 11 the whole screen.
-constexpr int kSmallest = 3, kOverStatusBar = 10, kWhole = 11;
-
-} // namespace
 
 SettingRow M_DescribeLayoutRow(LayoutRow row)
 {
-    const int blocks = M_Settings().screenblocks;
+    const bool full = M_Settings().screenblocks == kHudFullScreen;
     switch (row) {
-    case LayoutRow::ScreenSize:
-        return {"SCREEN SIZE", std::to_string(blocks - kSmallest + 1),
-                blocks == kWhole           ? "THE WHOLE SCREEN, NO STATUS BAR"
-                : blocks == kOverStatusBar ? "DOWN TO THE STATUS BAR"
-                                           : "SMALLER, WITH A BORDER ROUND IT"};
+    case LayoutRow::Hud:
+        return {"HUD", full ? "FULL SCREEN" : "STATUS BAR",
+                full ? "THE WHOLE SCREEN, THE NUMBERS OVER IT" : "DOOM'S OWN, UNDER THE VIEW"};
     }
     return {};
 }
@@ -36,12 +25,12 @@ std::vector<SettingRow> M_DescribeLayoutRows()
     return rows;
 }
 
-void M_ChangeLayoutRow(LayoutRow row, int turn)
+void M_ChangeLayoutRow(LayoutRow row, int /*turn*/)
 {
     int& blocks = M_EditSettings().screenblocks;
     switch (row) {
-    case LayoutRow::ScreenSize:
-        blocks = std::clamp(blocks + (turn > 0 ? 1 : -1), kSmallest, kWhole);
+    case LayoutRow::Hud:
+        blocks = blocks == kHudFullScreen ? kHudStatusBar : kHudFullScreen;
         break;
     }
 }

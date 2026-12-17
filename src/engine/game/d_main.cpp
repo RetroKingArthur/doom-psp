@@ -255,16 +255,13 @@ static void D_Display()
     // one's "saved" with it).
     if (platform::video().screenshotWanted())
         HU_DropMessage();
-    static boolean viewactivestate = false;
     static boolean menuactivestate = false;
     static boolean fullscreen = false;
     static int oldgamestate = -1; // gamestate_t or -1
-    static int borderdrawcount;
-    PER_GAME(viewactivestate, menuactivestate, fullscreen, oldgamestate, borderdrawcount);
+    PER_GAME(menuactivestate, fullscreen, oldgamestate);
     int nowtime;
     int tics;
     int wipestart;
-    int y;
     boolean done;
     boolean wipe;
     boolean redrawsbar;
@@ -280,7 +277,6 @@ static void D_Display()
     if (R_View().setsizeneeded) {
         R_ExecuteSetViewSize();
         oldgamestate = -1; // force background redraw
-        borderdrawcount = 3;
     }
 
     player_t* const viewer = &players[G_Session().displayplayer];
@@ -300,9 +296,6 @@ static void D_Display()
     // The screen melts away over the view: keep it opaque there.
     if (const byte* remap = renderer.wipeRemap(); wipe && remap)
         wipe_RemapStartScreen(remap);
-
-    if (G_Session().gamestate == GS_LEVEL && G_Session().gametic)
-        HU_Erase();
 
     // do buffered drawing
     switch (G_Session().gamestate) {
@@ -348,7 +341,7 @@ static void D_Display()
         R_InterpEndFrame();
     }
 
-    // At the largest screen size there is no status bar: overlay the essentials.
+    // HUD: FULL SCREEN, the data over the view.
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active() &&
         R_View().viewheight == SCREENHEIGHT)
         ST_DrawFullscreenHud();
@@ -363,37 +356,13 @@ static void D_Display()
     if (G_Session().gamestate != oldgamestate && G_Session().gamestate != GS_LEVEL)
         I_SetPalette(W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
 
-    // see if the border needs to be initially drawn
-    if (G_Session().gamestate == GS_LEVEL && oldgamestate != GS_LEVEL) {
-        viewactivestate = false; // view was not active
-        R_FillBackScreen();      // draw the pattern into the back screen
-    }
-
-    // see if the border needs to be updated to the screen
-    if (G_Session().gamestate == GS_LEVEL && !AM_Active() &&
-        R_View().scaledviewwidth != SCREENWIDTH) {
-        // The FPS readout is drawn over the border at reduced view sizes.
-        if (M_MenuActive() || menuactivestate || !viewactivestate || M_ShowFps())
-            borderdrawcount = 3;
-        if (borderdrawcount) {
-            R_DrawViewBorder(); // erase old menu stuff
-            borderdrawcount--;
-        }
-    }
-
     menuactivestate = M_MenuActive();
-    viewactivestate = G_Session().viewactive;
     oldgamestate = G_EditSession().wipegamestate = G_EditSession().gamestate;
 
     // draw pause pic
     if (G_Session().paused) {
-        if (AM_Active())
-            y = 4;
-        else
-            y = R_View().viewwindowy + 4;
-        V_DrawPatchDirect(R_View().viewwindowx - WIDESCREENDELTA +
-                              (R_View().scaledviewwidth - 68) / 2,
-                          y, 0, W_CacheLumpNameAs<patch_t>("M_PAUSE", PU_CACHE));
+        V_DrawPatchDirect((ORIGWIDTH - 68) / 2, 4, 0,
+                          W_CacheLumpNameAs<patch_t>("M_PAUSE", PU_CACHE));
     }
 
 
@@ -479,8 +448,8 @@ static void D_DrawCrosshair()
     if (black < 0)
         black = closest({0, 0, 0});
     const auto& view = R_View();
-    const int cx = view.viewwindowx + view.scaledviewwidth / 2;
-    const int cy = view.viewwindowy + view.viewheight / 2;
+    const int cx = view.scaledviewwidth / 2;
+    const int cy = view.viewheight / 2;
     constexpr int kArm = 3; // pixels each way from the middle
     auto plot = [](int x, int y, int colour) {
         if (x >= 0 && x < SCREENWIDTH && y >= 0 && y < SCREENHEIGHT)
