@@ -243,3 +243,7 @@ Each section is a pull request; its lines are its commits.
 - More notes than the PSP plays at once (32): the one least heard fades out for a new one, rather than a note cut off while it could be heard
 - A note faded too far to be heard is no longer rendered; the mixing in whole numbers: no slower than before
 - The oldest of two notes as loud makes room, and one still starting counts as loud as it gets
+
+## Release 1.6.1
+
+- Release 1.6.1: VERSION, the site's changelog
