@@ -257,21 +257,7 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
         drawTabBar(look, {"GRAPHICS", "SOUND", "LAUNCHER", "DEBUG"}, settingsTab_);
         const std::vector<SettingRow> rows = settingsRows();
-        for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
-            const SettingRow& row = rows[static_cast<std::size_t>(i)];
-            const int y = kListTop + i * kRowHeight;
-            const bool selected = i == setting_;
-            // (A row of the one above: set in, under it.)
-            const int x = row.sub ? 38 : 28;
-            if (selected)
-                drawText(look, x - 10, y, ">", look.white);
-            drawText(look, x, y, row.name, selected ? look.white : nullptr);
-            const int right = SCREENWIDTH - 12;
-            const std::string value =
-                fit(look, "< " + row.value + " >", right - x - textWidth(look, row.name) - 12);
-            drawText(look, right - textWidth(look, value), y, value,
-                     selected ? look.white : look.grey);
-        }
+        V_DrawSettingRows(rows, setting_, kListTop, fontOn(look));
         const std::string note = rows[static_cast<std::size_t>(std::clamp(
                                           setting_, 0, static_cast<int>(rows.size()) - 1))]
                                      .note;
@@ -309,58 +295,14 @@ auto Launcher::drawSettings(const Look& look) -> void
     }
     const std::string heading = "KEY BINDINGS";
     drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
-    constexpr int kTop = 20;
-    constexpr int kStep = 11; // (PRESET, STICK and 12 buttons: the last at 163)
-    // PRESET: the one the buttons are, else CUSTOM.
-    {
-        const bool selected = binding_ == 0;
-        if (selected)
-            drawText(look, 18, kTop, ">", look.white);
-        drawText(look, 28, kTop, "PRESET", selected ? look.white : nullptr);
-        const std::string shown = std::string("< ") + M_PadPresetName() + " >";
-        drawText(look, SCREENWIDTH - 12 - textWidth(look, shown), kTop, shown,
-                 selected ? look.white : look.gold);
-    }
-    {
-        // STICK: what its left and right do.
-        const int y = kTop + kBindingStick * kStep;
-        const bool selected = binding_ == kBindingStick;
-        if (selected)
-            drawText(look, 18, y, ">", look.white);
-        drawText(look, 28, y, "STICK", selected ? look.white : nullptr);
-        const std::string shown =
-            std::string("< ") + M_StickName(M_Settings().joy_stick_mode) + " >";
-        drawText(look, SCREENWIDTH - 12 - textWidth(look, shown), y, shown,
-                 selected ? look.white : look.grey);
-    }
-    for (int b = 0; b < platform::kPadButtonCount; ++b) {
-        const int y = kTop + (b + kBindingFirstButton) * kStep;
-        const bool selected = b + kBindingFirstButton == binding_;
-        if (selected)
-            drawText(look, 18, y, ">", look.white);
-        const bool fixed = b == kFixedButton;
-        // The button, then its name the same gap after it (START and
-        // SELECT are wider than the others).
-        const std::string glyph = button(V_PadButtonGlyph(b));
-        drawText(look, 28, y, glyph, nullptr);
-        drawText(look, 28 + textWidth(look, glyph) + 4, y, kButtonNames[b],
-                 fixed      ? look.grey
-                 : selected ? look.white
-                            : nullptr);
-        const std::string action = M_PadActionName(M_Settings().pad_bindings[b]);
-        const std::string shown = fixed ? action : "< " + action + " >";
-        drawText(look, SCREENWIDTH - 12 - textWidth(look, shown), y, shown,
-                 fixed      ? look.grey
-                 : selected ? look.white
-                            : look.grey);
-    }
-    const bool fixedRow = binding_ - kBindingFirstButton == kFixedButton;
-    const std::string note = binding_ == kBindingStick
-                                 ? "WHAT ITS LEFT AND RIGHT DO: TURN OR STRAFE"
-                                 : M_PadPresetAbout();
-    drawFooter(look, {note,
-                      Tone::Grey,
-                      {{PadGlyph::LeftRight, fixedRow ? "" : "CHANGE"}, {V_BackButton(), "BACK"}}});
+    constexpr int kTop = 24; // (so that all fit)
+    const std::vector<SettingRow> rows = M_DescribeBindingRows();
+    V_DrawSettingRows(rows, binding_, kTop, fontOn(look));
+    const SettingRow& chosen = rows[static_cast<std::size_t>(binding_)];
+    drawFooter(look,
+               {chosen.note,
+                Tone::Grey,
+                {{PadGlyph::LeftRight, chosen.fixed ? "" : "CHANGE"}, {V_BackButton(), "BACK"}}});
 }
 
 // SETTINGS' tab shown: its rows. (GRAPHICS and SOUND: the game's settings page

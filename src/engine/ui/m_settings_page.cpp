@@ -17,6 +17,7 @@
 #include "render/v_buttons.h"
 #include "render/v_footer.h"
 #include "render/v_font.h"
+#include "render/v_rows.h"
 #include "render/v_tabs.h"
 #include "render/v_video.h"
 #include "sound/s_sound.h"
@@ -228,21 +229,6 @@ void drawText(int x, int y, const std::string& text, V_Tone tone)
     }
 }
 
-// At the right edge: where the `visible` rows from `first` are among `count`.
-void drawScrollBar(int top, int height, int first, int visible, int count)
-{
-    constexpr int kWidth = 2;
-    const byte* const remap = V_PatchRemap();
-    const auto colour = [remap](int grey) {
-        return remap[static_cast<byte>(V_NearestColour(playpal(), grey, grey, grey))];
-    };
-    const byte track = colour(48), shown = colour(160);
-    const int from = height * first / count, to = height * (first + visible) / count;
-    for (int y = 0; y < height; ++y)
-        std::fill_n(screens[0] + (top + y) * SCREENWIDTH + SCREENWIDTH - kHintEdge / 2 - 1, kWidth,
-                    y >= from && y < to ? shown : track);
-}
-
 } // namespace
 
 void M_OpenSettingsPage()
@@ -338,31 +324,8 @@ void M_DrawSettingsPage(bool melting)
     const V_Font font{playpal(), textWidth, drawText};
     const int top = V_DrawTopTabs(titles, g_tab, font, true);
 
-    // The rows as the launcher's: the one chosen white, its values at the
-    // right; what it is, at the bottom.
-    constexpr int kTitle = kHintEdge + 20, kRowHeight = 10, kSetIn = 10;
     const std::vector<SettingRow> rows = rowsShown();
-    // More than fit: scrolled to the one chosen and the next.
-    const int count = static_cast<int>(rows.size());
-    const int visible = std::min(count, (kHintNoteY - top) / kRowHeight);
-    const int first = std::clamp(g_row - visible + 2, 0, count - visible);
-    if (visible < count)
-        drawScrollBar(top, visible * kRowHeight, first, visible, count);
-    for (int i = first; i < first + visible; ++i) {
-        const SettingRow& row = rows[static_cast<std::size_t>(i)];
-        const bool chosen = i == g_row;
-        const int y = top + (i - first) * kRowHeight;
-        const int x = kTitle + (row.sub ? kSetIn : 0);
-        if (chosen)
-            drawText(x - 10, y, ">", V_Tone::White);
-        drawText(x, y, row.name, chosen ? V_Tone::White : V_Tone::Warn);
-        if (!row.action.empty())
-            continue;
-        const int right = SCREENWIDTH - kHintEdge;
-        const std::string value = V_FitText(font, row.fixed ? row.value : "< " + row.value + " >",
-                                            right - x - textWidth(row.name) - 12);
-        drawText(right - textWidth(value), y, value, chosen ? V_Tone::White : V_Tone::Grey);
-    }
+    V_DrawSettingRows(rows, g_row, top, font);
     const SettingRow& chosen = rows[static_cast<std::size_t>(g_row)];
     std::vector<V_Hint> hints{{PadGlyph::Triangle, "HIDE"}, {V_BackButton(), "BACK"}};
     if (!chosen.action.empty())

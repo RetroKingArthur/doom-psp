@@ -3,13 +3,40 @@
 
 #include "core/doomdef.h"
 #include "game/m_settings.h"
+#include "render/v_buttons.h"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
+#include <string>
 
 namespace engine {
 
-std::vector<Action> M_PadActions()
+namespace {
+
+constexpr int kFixedButton = 10; // Start
+
+// What a button can do in play: the key it sends (the game's own keys, as
+// default.cfg has them).
+struct Action
+{
+    const char* name;
+    int key;
+};
+
+// KEY BINDINGS' presets: every button's key and the STICK at once.
+// CLASSIC is the defaults; SHOOTER fires and uses on the shoulders, as the
+// PSP's shooters do, strafing on Square and Circle; STICK MOVES walks and
+// strafes on the stick, turning on Square and Circle.
+struct Preset
+{
+    const char* name;
+    const char* about;
+    std::array<int, platform::kPadButtonCount> keys;
+    int stick; // joy_stick_mode
+};
+
+std::vector<Action> actions()
 {
     const Settings& s = M_Settings();
     return {{"MOVE FORWARD", s.key_up},
@@ -29,19 +56,13 @@ std::vector<Action> M_PadActions()
             {"NOTHING", 0}};
 }
 
-const char* M_PadActionName(int key)
-{
-    for (const Action& a : M_PadActions())
-        if (a.key == key)
-            return a.name;
-    return "OTHER KEY";
-}
-
-void M_TurnPadBinding(int button, int direction)
+// A button's next (1) or previous (-1) action, round (one that is none of
+// these counts as the last).
+void turnBinding(int button, int direction)
 {
     if (button == kFixedButton)
         return;
-    const std::vector<Action> list = M_PadActions();
+    const std::vector<Action> list = actions();
     int& key = M_EditSettings().pad_bindings[button];
     const int count = static_cast<int>(list.size());
     int at = count - 1;
@@ -51,7 +72,7 @@ void M_TurnPadBinding(int button, int direction)
     key = list[static_cast<std::size_t>((at + direction + count) % count)].key;
 }
 
-const std::vector<Preset>& M_PadPresets()
+const std::vector<Preset>& presets()
 {
     static const std::vector<Preset> kPresets = [] {
         const Settings defaults;
@@ -78,10 +99,11 @@ const std::vector<Preset>& M_PadPresets()
     return kPresets;
 }
 
-int M_PadPresetOf()
+// (-1: CUSTOM.)
+int presetOf()
 {
     const Settings& s = M_Settings();
-    const std::vector<Preset>& list = M_PadPresets();
+    const std::vector<Preset>& list = presets();
     for (int i = 0; i < static_cast<int>(list.size()); ++i) {
         const Preset& p = list[static_cast<std::size_t>(i)];
         if (p.stick == s.joy_stick_mode &&
@@ -91,27 +113,73 @@ int M_PadPresetOf()
     return -1;
 }
 
-const char* M_PadPresetName()
+const char* presetAbout()
 {
-    const int preset = M_PadPresetOf();
-    return preset < 0 ? "CUSTOM" : M_PadPresets()[static_cast<std::size_t>(preset)].name;
-}
-
-const char* M_PadPresetAbout()
-{
-    const int preset = M_PadPresetOf();
+    const int preset = presetOf();
     return preset < 0 ? "YOUR OWN: A PRESET REPLACES THEM ALL"
-                      : M_PadPresets()[static_cast<std::size_t>(preset)].about;
+                      : presets()[static_cast<std::size_t>(preset)].about;
 }
 
-void M_TurnPadPreset(int direction)
+// The next (1) or previous (-1) preset, round; from CUSTOM the first or last.
+void turnPreset(int direction)
 {
-    const int count = static_cast<int>(M_PadPresets().size());
-    const int at = M_PadPresetOf();
+    const int count = static_cast<int>(presets().size());
+    const int at = presetOf();
     const int next = at < 0 ? (direction > 0 ? 0 : count - 1) : (at + direction + count) % count;
-    const Preset& p = M_PadPresets()[static_cast<std::size_t>(next)];
+    const Preset& p = presets()[static_cast<std::size_t>(next)];
     std::copy(p.keys.begin(), p.keys.end(), std::begin(M_EditSettings().pad_bindings));
     M_EditSettings().joy_stick_mode = p.stick;
+}
+
+SettingRow describeButton(int button)
+{
+    SettingRow row{std::string(1, V_ButtonChar(V_PadButtonGlyph(button))) + " " +
+                       kButtonNames[button],
+                   M_PadActionName(M_Settings().pad_bindings[button]), "WHAT IT DOES IN PLAY"};
+    if (button == kFixedButton) {
+        row.fixed = true;
+        row.note = "ALWAYS THE MENU";
+    }
+    return row;
+}
+
+constexpr int kPresetRow = 0, kStickRow = 1, kFirstButtonRow = 2;
+
+} // namespace
+
+const char* M_PadActionName(int key)
+{
+    for (const Action& a : actions())
+        if (a.key == key)
+            return a.name;
+    return "OTHER KEY";
+}
+
+const char* M_PadPresetName()
+{
+    const int preset = presetOf();
+    return preset < 0 ? "CUSTOM" : presets()[static_cast<std::size_t>(preset)].name;
+}
+
+std::vector<SettingRow> M_DescribeBindingRows()
+{
+    std::vector<SettingRow> rows{{"PRESET", M_PadPresetName(), presetAbout()},
+                                 {"STICK", M_StickName(M_Settings().joy_stick_mode),
+                                  "WHAT ITS LEFT AND RIGHT DO: TURN OR STRAFE"}};
+    for (int button = 0; button < platform::kPadButtonCount; ++button)
+        rows.push_back(describeButton(button));
+    return rows;
+}
+
+void M_ChangeBindingRow(int row, int turn)
+{
+    int& stick = M_EditSettings().joy_stick_mode;
+    if (row == kPresetRow)
+        turnPreset(turn);
+    else if (row == kStickRow)
+        stick = (stick + turn + kStickChoices) % kStickChoices;
+    else
+        turnBinding(row - kFirstButtonRow, turn);
 }
 
 } // namespace engine

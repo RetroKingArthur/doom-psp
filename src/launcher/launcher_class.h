@@ -39,6 +39,7 @@
 #include "render/r_renderer.h"
 #include "render/v_buttons.h"
 #include "render/v_footer.h"
+#include "render/v_rows.h"
 #include "render/v_tabs.h"
 #include "render/v_video.h"
 #include "sys/i_net.h"
@@ -932,9 +933,6 @@ private:
     int setting_ = 0;     // the row chosen, of its tab's
     int settingsTab_ = 0; // GRAPHICS, SOUND, LAUNCHER, DEBUG
     static constexpr int kGraphicsTab = 0, kSoundTab = 1, kLauncherTab = 2, kSettingsTabs = 4;
-    // KEY BINDINGS' rows: PRESET, STICK, then the buttons.
-    static constexpr int kBindingStick = 1;
-    static constexpr int kBindingFirstButton = 2;
     // YOUR ICON's previews, by file and look (empty: not a picture).
     std::map<std::string, std::vector<std::uint8_t>> iconPreviews_;
     std::vector<std::uint8_t> genmidi_; // a bank for WADs without one
