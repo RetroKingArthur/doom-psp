@@ -65,8 +65,7 @@ void drawText(const Look& look, int x, int y, const std::string& text, const std
 
 constexpr int kRowHeight = 10;
 constexpr int kFooterTop = 172;
-// The bottom lines' margins, left and right: the same on every screen (the
-// game list's full line needs them this narrow).
+// The bottom lines' margins, left and right: the same on every screen.
 constexpr int kFooterEdge = kHintEdge;
 static_assert(kFooterTop + 2 == kHintNoteY && kFooterTop + 14 == kHintLineY,
               "the launcher's bottom lines where every screen's are");

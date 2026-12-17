@@ -80,7 +80,9 @@ struct V_Hint
     // chosen).
     bool off = false;
 };
-constexpr int kHintEdge = 6;
+// (Every screen's margins, left and right: the tabs' L and R too, and the
+// game list.)
+constexpr int kHintEdge = 10;
 // Its two lines' tops on a 200-high screen: the note, the buttons.
 constexpr int kHintNoteY = 174;
 constexpr int kHintLineY = 186;
@@ -104,7 +106,11 @@ std::vector<V_PlacedHint> V_PlaceHints(const std::vector<V_Hint>& hints, const s
 // heading, above what the tab shows, from kTabBodyY). measure, draw: the
 // screen's font (shown: the current tab's title); playpal as V_DrawButton's.
 constexpr int kTabRowY = 21;
-constexpr int kTopTabRowY = 9; // (on a screen without a heading)
+// On a screen without a heading: the titles, a line across under them
+// (V_DrawSeparator), what the tab shows.
+constexpr int kTopTabRowY = 9;
+constexpr int kTopTabLineY = kTopTabRowY + 15;
+constexpr int kTopTabBodyY = kTopTabLineY + 7;
 constexpr int kTabBodyY = 36;
 void V_DrawTabBar(int y, const std::vector<std::string>& titles, int current, const byte* playpal,
                   const std::function<int(const std::string&)>& measure,

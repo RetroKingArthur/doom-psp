@@ -110,6 +110,7 @@ auto Launcher::drawTabs(const Look& look) -> void
     for (const Tab& t : tabs_)
         titles.push_back(t.title);
     drawTabBar(look, titles, tab_, kTopTabRowY);
+    V_DrawSeparator(kTopTabLineY, look.playpal.data());
 }
 
 auto Launcher::drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,

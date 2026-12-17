@@ -426,13 +426,13 @@ void V_DrawTabBar(int y, const std::vector<std::string>& titles, int current, co
                   const std::function<int(const std::string&)>& measure,
                   const std::function<void(int x, const std::string&, bool shown)>& draw)
 {
-    constexpr int kGap = 12, kEdge = 4;
+    constexpr int kGap = 12;
     const int count = static_cast<int>(titles.size());
     if (current < 0 || current >= count)
         return;
     auto width = [&](int i) { return measure(titles[static_cast<std::size_t>(i)]); };
     const int shoulder = V_ButtonAdvance(V_ButtonChar(PadGlyph::L), true) - 1;
-    const int buttonRoom = kEdge + shoulder + 6; // a button and a gap, each side
+    const int buttonRoom = kHintEdge + shoulder + 6; // a button and a gap, each side
     const int space = SCREENWIDTH - 2 * buttonRoom;
     int first = current;
     int last = current;
@@ -458,8 +458,9 @@ void V_DrawTabBar(int y, const std::vector<std::string>& titles, int current, co
         x += titleWidth + kGap;
     }
     if (count > 1) {
-        V_DrawButton(kEdge, y, V_ButtonChar(PadGlyph::L), playpal, true);
-        V_DrawButton(SCREENWIDTH - kEdge - shoulder, y, V_ButtonChar(PadGlyph::R), playpal, true);
+        V_DrawButton(kHintEdge, y, V_ButtonChar(PadGlyph::L), playpal, true);
+        V_DrawButton(SCREENWIDTH - kHintEdge - shoulder, y, V_ButtonChar(PadGlyph::R), playpal,
+                     true);
     }
 }
 

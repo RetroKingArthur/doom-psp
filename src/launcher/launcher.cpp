@@ -555,29 +555,32 @@ auto Launcher::draw() -> void
     if (t.selected + 1 >= t.top + kGameRows)
         t.top = t.selected + 2 - kGameRows;
     t.top = std::clamp(t.top, 0, std::max(0, rows - kGameRows));
+    // (In line with the L and R above and the buttons below.)
+    constexpr int kLeft = kHintEdge, kTitle = kLeft + 20;
+    const int kRight = SCREENWIDTH - kHintEdge;
     for (int r = 0; r < kGameRows && t.top + r < rows; ++r) {
         const int index = t.top + r;
         const Row& row = t.rows[static_cast<std::size_t>(index)];
         const int y = kGamesTop + r * kRowHeight;
         if (row.group) {
-            drawText(*look, 12, y, row.group->title, look->gold);
+            drawText(*look, kLeft, y, row.group->title, look->gold);
             continue;
         }
         const bool isSelected = index == t.selected;
         const CatalogEntry& e = entryOf(row);
         const std::uint8_t* color = e.needs ? look->grey : isSelected ? look->white : nullptr;
         if (isSelected)
-            drawText(*look, 18, y, ">", look->white);
+            drawText(*look, kLeft + 10, y, ">", look->white);
         if (isPlaying(row))
-            drawText(*look, 6, y, "*", look->gold); // CURRENTLY PLAYING
-        int titleWidth = SCREENWIDTH - 36;
+            drawText(*look, kLeft, y, "*", look->gold); // CURRENTLY PLAYING
+        int titleWidth = kRight - kTitle;
         if (row.versions.size() > 1) {
             // The version, at the right, between arrows (none on the
             // game CURRENTLY PLAYING: its version is fixed).
             const std::string version = isPlaying(row) ? e.version : "< " + e.version + " >";
-            const int x = SCREENWIDTH - 12 - textWidth(*look, version);
+            const int x = kRight - textWidth(*look, version);
             drawText(*look, x, y, version, isSelected ? look->white : look->grey);
-            titleWidth = x - 8 - 28;
+            titleWidth = x - 8 - kTitle;
         }
         // After the title: its level pack, + MODS if mods are on (MAPS and
         // MODS, in its GAME DETAILS).
@@ -585,15 +588,14 @@ auto Launcher::draw() -> void
                                  (e.mods.empty() ? "" : " + MODS");
         const std::string title =
             fit(*look, e.title, titleWidth - (mark.empty() ? 0 : textWidth(*look, mark)));
-        drawText(*look, 28, y, title, color);
+        drawText(*look, kTitle, y, title, color);
         if (!mark.empty())
-            drawText(*look, 28 + textWidth(*look, title), y, mark, look->gold);
+            drawText(*look, kTitle + textWidth(*look, title), y, mark, look->gold);
     }
     if (t.top > 0)
-        drawText(*look, SCREENWIDTH - 16, kGamesTop, "^", look->grey);
+        drawText(*look, kRight - 8, kGamesTop, "^", look->grey);
     if (t.top + kGameRows < rows)
-        drawText(*look, SCREENWIDTH - 16, kGamesTop + (kGameRows - 1) * kRowHeight, "V",
-                 look->grey);
+        drawText(*look, kRight - 8, kGamesTop + (kGameRows - 1) * kRowHeight, "V", look->grey);
 
     // The buttons, Square's CURRENTLY PLAYING among them (a game that
     // cannot play: what it needs, where PLAY would be); above them, at

@@ -67,8 +67,8 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
     }
     const byte* pal = look.playpal.data();
     const int shoulder = V_ButtonAdvance(V_ButtonChar(PadGlyph::L), true) - 1;
-    V_DrawButton(4, 6, V_ButtonChar(PadGlyph::L), pal, true);
-    V_DrawButton(SCREENWIDTH - 4 - shoulder, 6, V_ButtonChar(PadGlyph::R), pal, true);
+    V_DrawButton(kHintEdge, 6, V_ButtonChar(PadGlyph::L), pal, true);
+    V_DrawButton(SCREENWIDTH - kHintEdge - shoulder, 6, V_ButtonChar(PadGlyph::R), pal, true);
     const std::string title = fit(look, e.title, SCREENWIDTH - 24);
     drawText(look, (SCREENWIDTH - textWidth(look, title)) / 2, kTabsTop, title, look.white);
     if (detailsPage_ == kDetailsProgress) {
