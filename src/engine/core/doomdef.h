@@ -285,6 +285,9 @@ constexpr auto KEY_QUICKCHAT = 0xe2;
 // In the menus, L and R: the tab before, the tab after (m_settings_page).
 constexpr auto KEY_TABPREV = 0xe3;
 constexpr auto KEY_TABNEXT = 0xe4;
+// Triangle there: back (m_menu makes it KEY_BACKSPACE), but the settings
+// page's own.
+constexpr auto KEY_MENUNORTH = 0xe5;
 
 
 // DOOM basic types (boolean),

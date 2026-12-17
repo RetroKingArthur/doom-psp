@@ -456,36 +456,7 @@ auto Launcher::upperCase(std::string text) -> std::string
 
 auto Launcher::drawFooter(const Look& look, const Footer& f) -> void
 {
-    // The note, and what is at its right.
-    int noteRoom = SCREENWIDTH - 2 * kFooterEdge;
-    if (!f.noteRight.action.empty()) {
-        const std::string right = button(f.noteRight.button) + " " + f.noteRight.action;
-        const int width = textWidth(look, right);
-        drawText(look, SCREENWIDTH - kFooterEdge - width, kFooterTop + 2, right, look.grey);
-        noteRoom -= width + 12;
-    }
-    if (!f.note.empty())
-        drawText(look, kFooterEdge, kFooterTop + 2, fit(look, f.note, noteRoom),
-                 f.tone == Tone::Warn   ? nullptr
-                 : f.tone == Tone::Gold ? look.gold
-                                        : look.grey);
-    // The buttons (render/v_buttons places them, as on every screen).
-    for (const V_PlacedHint& p :
-         V_PlaceHints(f.hints, f.instead, SCREENWIDTH,
-                      [&look](const std::string& text) { return textWidth(look, text); })) {
-        const std::string text = fit(look, p.text, p.room);
-        drawText(look, p.x, kFooterTop + 14, text, p.instead ? look.gold : look.grey);
-        if (p.off) {
-            // Greyed out: the button and its word darkened.
-            const std::uint8_t* dark = &look.colormap[22 * 256];
-            const int right = std::min(SCREENWIDTH, p.x + textWidth(look, text));
-            for (int y = kFooterTop + 13; y < std::min(SCREENHEIGHT, kFooterTop + 24); ++y)
-                for (int x = std::max(0, p.x); x < right; ++x) {
-                    std::uint8_t& px = screens[0][y * SCREENWIDTH + x];
-                    px = dark[px];
-                }
-        }
-    }
+    V_DrawFooter(f, fontOn(look));
 }
 
 auto Launcher::drawPencil(const Look& look, int x, int y) -> int

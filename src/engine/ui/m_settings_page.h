@@ -11,10 +11,11 @@ namespace engine {
 
 // Opened: at its first tab.
 void M_OpenSettingsPage();
-// A menu's key (but back and close, m_menu's): L and R the tab, up and down
-// the row, left, right and confirm its value.
-void M_SettingsPageKey(int key);
-// The row chosen, or the tab's title if it has none (scripted tests).
+// A menu's key (but START's): L and R the tab, up and down the row, left,
+// right and confirm its value; Triangle hides the page, to see the game
+// behind, and any brings it back. False: back, for m_menu to do.
+bool M_SettingsPageKey(int key);
+// The row chosen, the tab's title if it has none, HIDDEN (scripted tests).
 const char* M_SettingsPageItem();
 // `melting`: in a screen wipe (R_DimFrame).
 void M_DrawSettingsPage(bool melting);

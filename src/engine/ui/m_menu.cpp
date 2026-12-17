@@ -1354,6 +1354,9 @@ boolean M_Responder(event_t* ev)
     if (ch == -1)
         return false;
 
+    // Triangle: back, but on the settings page.
+    if (ch == KEY_MENUNORTH && (messageToPrint || currentMenu != &SettingsPageDef))
+        ch = KEY_BACKSPACE;
 
     // Save Game string input
     if (saveStringEnter) {
@@ -1507,12 +1510,10 @@ boolean M_Responder(event_t* ev)
     }
 
 
-    // The settings page has no items here: its own keys, but (as any menu)
-    // back and close.
-    if (currentMenu == &SettingsPageDef && ch != KEY_ESCAPE && ch != KEY_BACKSPACE) {
-        M_SettingsPageKey(ch);
+    // The settings page has no items here: its own keys (START closes it, as
+    // any menu).
+    if (currentMenu == &SettingsPageDef && ch != KEY_ESCAPE && M_SettingsPageKey(ch))
         return true;
-    }
 
     // Keys usable within menu
     switch (ch) {

@@ -10,6 +10,8 @@
 #include "game/m_sound_rows.h"
 #include "render/r_renderer.h"
 #include "render/v_buttons.h"
+#include "render/v_footer.h"
+#include "render/v_font.h"
 #include "render/v_tabs.h"
 #include "render/v_video.h"
 #include "sound/s_sound.h"
@@ -75,6 +77,9 @@ constexpr SettingsTab kTabs[] = {
 };
 int g_tab = 0;
 int g_row = 0; // the row chosen, in the tab shown
+// HIDE: the page away, the game as it looks with what was chosen, until a
+// button brings the page back.
+bool g_hidden = false;
 
 std::vector<SettingRow> rowsShown()
 {
@@ -86,7 +91,7 @@ std::vector<SettingRow> rowsShown()
 V_Tints g_tints;
 bool g_tintsMade = false;
 
-PER_GAME(g_tab, g_row, g_gamesFont, g_otherFonts, g_tints, g_tintsMade);
+PER_GAME(g_tab, g_row, g_hidden, g_gamesFont, g_otherFonts, g_tints, g_tintsMade);
 
 const byte* playpal()
 {
@@ -114,20 +119,14 @@ int textWidth(const std::string& text)
     return width;
 }
 
-// Cut to fit `width` pixels, with "..." when shortened.
-std::string fitted(std::string text, int width)
+// Text in the small font, its top-left at (x, y) in the frame's pixels (all
+// its width, in widescreen), cut at the right edge.
+void drawText(int x, int y, const std::string& text, V_Tone tone)
 {
-    if (textWidth(text) <= width)
-        return text;
-    while (!text.empty() && textWidth(text + "...") > width)
-        text.pop_back();
-    return text + "...";
-}
-
-// Text in the small font and a colour of V_Tints (null: its own), its top-left at (x, y) in
-// the frame's pixels (all its width, in widescreen), cut at the right edge.
-void drawText(int x, int y, const std::string& text, const byte* tint)
-{
+    const byte* const tint = tone == V_Tone::White  ? g_tints.white
+                             : tone == V_Tone::Gold ? g_tints.gold
+                             : tone == V_Tone::Grey ? g_tints.grey
+                                                    : nullptr;
     // The letters through the tint, then what patches are drawn through
     // anyway (the hardware's view behind: its index kept out of them).
     const byte* const remap = V_PatchRemap();
@@ -160,6 +159,7 @@ void M_OpenSettingsPage()
 {
     g_tab = 0;
     g_row = 0;
+    g_hidden = false;
     if (g_gamesFont.empty())
         g_gamesFont = M_SoundFontFile();
     const std::vector<std::string> fonts = I_SoundFonts();
@@ -168,17 +168,24 @@ void M_OpenSettingsPage()
     });
 }
 
-void M_SettingsPageKey(int key)
+bool M_SettingsPageKey(int key)
 {
+    if (g_hidden || key == KEY_MENUNORTH) {
+        g_hidden = !g_hidden;
+        S_StartSound(nullptr, g_hidden ? sfx_swtchx : sfx_swtchn);
+        return true;
+    }
+    if (key == KEY_BACKSPACE)
+        return false;
     if (key == KEY_TABPREV || key == KEY_TABNEXT) {
         g_tab = V_TurnTab(g_tab, key == KEY_TABNEXT ? 1 : -1, static_cast<int>(std::size(kTabs)));
         g_row = 0;
         S_StartSound(nullptr, sfx_pstop);
-        return;
+        return true;
     }
     const int count = static_cast<int>(rowsShown().size());
     if (!count)
-        return;
+        return true;
     const int before = g_row;
     switch (key) {
     case KEY_UPARROW:
@@ -196,10 +203,13 @@ void M_SettingsPageKey(int key)
     default:
         break;
     }
+    return true;
 }
 
 const char* M_SettingsPageItem()
 {
+    if (g_hidden)
+        return "HIDDEN";
     static std::string name;
     const std::vector<SettingRow> rows = rowsShown();
     name = rows.empty() ? kTabs[g_tab].title : rows[static_cast<std::size_t>(g_row)].name;
@@ -208,6 +218,8 @@ const char* M_SettingsPageItem()
 
 void M_DrawSettingsPage(bool melting)
 {
+    if (g_hidden)
+        return;
     if (!g_tintsMade) {
         V_MakeTints(playpal(), g_tints);
         g_tintsMade = true;
@@ -218,13 +230,8 @@ void M_DrawSettingsPage(bool melting)
     titles.reserve(std::size(kTabs));
     for (const SettingsTab& tab : kTabs)
         titles.emplace_back(tab.title);
-    const int top =
-        V_DrawTopTabs(titles, g_tab,
-                      {playpal(), textWidth,
-                       [](int x, int y, const std::string& title, bool current) {
-                           drawText(x, y, title, current ? g_tints.white : g_tints.grey);
-                       }},
-                      true);
+    const V_Font font{playpal(), textWidth, drawText};
+    const int top = V_DrawTopTabs(titles, g_tab, font, true);
 
     // The rows as the launcher's: the one chosen white, its values at the
     // right; what it is, at the bottom.
@@ -236,24 +243,17 @@ void M_DrawSettingsPage(bool melting)
         const int y = top + i * kRowHeight;
         const int x = kTitle + (row.sub ? kSetIn : 0);
         if (chosen)
-            drawText(x - 10, y, ">", g_tints.white);
-        drawText(x, y, row.name, chosen ? g_tints.white : nullptr);
+            drawText(x - 10, y, ">", V_Tone::White);
+        drawText(x, y, row.name, chosen ? V_Tone::White : V_Tone::Warn);
         const int right = SCREENWIDTH - kHintEdge;
         const std::string value =
-            fitted("< " + row.value + " >", right - x - textWidth(row.name) - 12);
-        drawText(right - textWidth(value), y, value, chosen ? g_tints.white : g_tints.grey);
+            V_FitText(font, "< " + row.value + " >", right - x - textWidth(row.name) - 12);
+        drawText(right - textWidth(value), y, value, chosen ? V_Tone::White : V_Tone::Grey);
     }
-    if (!rows.empty())
-        drawText(kHintEdge, kHintNoteY,
-                 fitted(rows[static_cast<std::size_t>(g_row)].note, SCREENWIDTH - 2 * kHintEdge),
-                 g_tints.grey);
-
-    for (const V_PlacedHint& hint :
-         V_PlaceHints({{PadGlyph::LeftRight, rows.empty() ? "" : "CHANGE"},
-                       {V_BackButton(), "BACK"},
-                       {PadGlyph::Start, "CLOSE"}},
-                      "", SCREENWIDTH, textWidth))
-        drawText(hint.x, kHintLineY, hint.text, g_tints.grey);
+    V_DrawFooter({rows.empty() ? "" : rows[static_cast<std::size_t>(g_row)].note,
+                  V_Tone::Grey,
+                  {{PadGlyph::Triangle, "HIDE"}, {V_BackButton(), "BACK"}}},
+                 font);
 }
 
 } // namespace engine

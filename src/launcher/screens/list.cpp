@@ -108,21 +108,26 @@ auto Launcher::drawTabs(const Look& look) -> void
     titles.reserve(tabs_.size());
     for (const Tab& t : tabs_)
         titles.push_back(t.title);
-    V_DrawTopTabs(titles, tab_, tabFont(look), false);
+    V_DrawTopTabs(titles, tab_, fontOn(look), false);
 }
 
-auto Launcher::tabFont(const Look& look) -> V_TabFont
+auto Launcher::fontOn(const Look& look) -> V_Font
 {
     return {look.playpal.data(), [&look](const std::string& text) { return textWidth(look, text); },
-            [&look](int x, int y, const std::string& text, bool current) {
-                drawText(look, x, y, text, current ? look.white : look.grey);
-            }};
+            [&look](int x, int y, const std::string& text, V_Tone tone) {
+                drawText(look, x, y, text,
+                         tone == V_Tone::White  ? look.white
+                         : tone == V_Tone::Gold ? look.gold
+                         : tone == V_Tone::Grey ? look.grey
+                                                : nullptr);
+            },
+            &look.colormap[22 * 256]};
 }
 
 auto Launcher::drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,
                           int y) -> void
 {
-    V_DrawTabs(titles, current, tabFont(look), y);
+    V_DrawTabs(titles, current, fontOn(look), y);
 }
 
 auto Launcher::findEntry(const std::string& key) const -> const CatalogEntry*

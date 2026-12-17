@@ -24,7 +24,7 @@ void drawLine(int x, int right, int y, int grey, const byte* playpal)
 
 } // namespace
 
-void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_TabFont& font, int y)
+void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_Font& font, int y)
 {
     const int count = static_cast<int>(titles.size());
     if (current < 0 || current >= count)
@@ -50,7 +50,8 @@ void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_Tab
     int x = (SCREENWIDTH - used) / 2;
     for (int i = first; i <= last; ++i) {
         const int right = x + width(i);
-        font.draw(x, y, titles[static_cast<std::size_t>(i)], i == current);
+        font.draw(x, y, titles[static_cast<std::size_t>(i)],
+                  i == current ? V_Tone::White : V_Tone::Grey);
         if (i == current)
             drawLine(x, right, y + 9, 255, font.playpal);
         x = right + kGap;
@@ -62,7 +63,7 @@ void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_Tab
     }
 }
 
-int V_DrawTopTabs(const std::vector<std::string>& titles, int current, const V_TabFont& font,
+int V_DrawTopTabs(const std::vector<std::string>& titles, int current, const V_Font& font,
                   bool separator)
 {
     V_DrawTabs(titles, current, font, kTopTabRowY);

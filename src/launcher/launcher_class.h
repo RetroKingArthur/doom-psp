@@ -37,6 +37,7 @@
 #include "platform/Platform.h"
 #include "render/r_renderer.h"
 #include "render/v_buttons.h"
+#include "render/v_footer.h"
 #include "render/v_tabs.h"
 #include "render/v_video.h"
 #include "sys/i_net.h"
@@ -424,8 +425,9 @@ private:
     static std::vector<int> settingsRows(int tab);
     static SoundRow soundRow(int row); // (SOUND's: game/m_sound_rows)
 
-    // How tabs (render/v_tabs) are written in the launcher's font.
-    static V_TabFont tabFont(const Look& look);
+    // How the parts every screen shares (render/v_tabs, v_footer) are
+    // written: the launcher's font, on this look.
+    static V_Font fontOn(const Look& look);
     // `titles`' tab bar, `current` underlined (ONLINE's too).
     static void drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,
                            int y = kTabRowY);
@@ -476,28 +478,10 @@ private:
     static constexpr const char* kSkillNames[] = {"I'M TOO YOUNG TO DIE", "HEY, NOT TOO ROUGH",
                                                   "HURT ME PLENTY", "ULTRA-VIOLENCE", "NIGHTMARE!"};
 
-    // A button at the bottom and what it does there ("": left out, the
-    // others close up).
+    // The bottom of a screen (render/v_footer), in the launcher's font.
     using Hint = V_Hint;
-    enum class Tone
-    {
-        Grey,
-        Warn, // (the font's own red)
-        Gold,
-    };
-    // The bottom of a screen, every screen's the same way: a note (at its
-    // right, the game list's SELECT), and below it the buttons: from the
-    // left in V_HintRank's order (Cross, Square, Triangle, Circle), START
-    // and SELECT at the right (or `instead`, in gold: what stops a game
-    // playing); kFooterEdge from both sides, closer together when full.
-    struct Footer
-    {
-        std::string note;
-        Tone tone = Tone::Grey;
-        std::vector<Hint> hints;
-        std::string instead;
-        Hint noteRight{PadGlyph::Select, ""};
-    };
+    using Tone = V_Tone;
+    using Footer = V_Footer;
     static void drawFooter(const Look& look, const Footer& f);
 
     // A small pencil (YOUR NAME is typed, not chosen), its tip at the left,

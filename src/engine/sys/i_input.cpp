@@ -92,7 +92,7 @@ int menuKey(int index)
         return isSouth == southConfirms ? KEY_ENTER : KEY_BACKSPACE;
     }
     case bitIndex(PadButton::North):
-        return KEY_BACKSPACE;
+        return KEY_MENUNORTH;
     case bitIndex(PadButton::Start):
         return KEY_ESCAPE;
     case bitIndex(PadButton::LShoulder):
