@@ -6,10 +6,13 @@
 #include "core/per_game.h"
 #include "core/sounds.h"
 #include "core/z_zone.h"
+#include "game/g_session.h"
 #include "game/m_control_rows.h"
 #include "game/m_graphics_rows.h"
+#include "game/m_layout_rows.h"
 #include "game/m_settings.h"
 #include "game/m_sound_rows.h"
+#include "render/r_main.h"
 #include "render/r_renderer.h"
 #include "render/v_buttons.h"
 #include "render/v_footer.h"
@@ -20,6 +23,7 @@
 #include "sys/i_sound.h"
 #include "sys/i_video.h"
 #include "ui/hu_stuff.h"
+#include "ui/m_menu.h"
 #include "wad/w_wad.h"
 
 #include <algorithm>
@@ -33,14 +37,19 @@ namespace engine {
 namespace {
 
 // A tab: its title, and its rows from the top, each with its value, and what
-// changes one (turn: -1 or 1). To add one is to fill one in and add it to
-// kTabs.
+// changes one (turn: -1 or 1) or, for something to do, does it. To add one is
+// to fill one in and add it to kTabs.
 struct SettingsTab
 {
     const char* title;
-    std::vector<SettingRow> (*rows)() = nullptr; // (null: nothing yet)
-    void (*change)(int row, int turn) = nullptr;
+    std::vector<SettingRow> (*rows)();
+    void (*change)(int row, int turn);
 };
+
+void applyViewSize()
+{
+    R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
+}
 
 // GRAPHICS: the launcher's (game/m_graphics_rows), seen at once; then, with
 // the launcher's DEBUG OPTIONS, the hardware renderer's test mode.
@@ -50,7 +59,9 @@ constexpr int kHwTestCount = static_cast<int>(std::size(kHwTests));
 
 std::vector<SettingRow> graphicsRows()
 {
-    std::vector<SettingRow> rows = M_DescribeGraphicsRows();
+    std::vector<SettingRow> rows;
+    for (const GraphicsRow row : M_GraphicsRows())
+        rows.push_back(M_DescribeGraphicsRow(row));
     if (M_Settings().debug_options)
         rows.push_back({"HW TEST",
                         kHwTests[std::clamp(M_Settings().video_hw_test, 0, kHwTestCount - 1)],
@@ -60,13 +71,15 @@ std::vector<SettingRow> graphicsRows()
 
 void changeGraphics(int index, int turn)
 {
-    if (index == kGraphicsRows) {
+    const std::vector<GraphicsRow> rows = M_GraphicsRows();
+    if (index == static_cast<int>(rows.size())) {
         int& test = M_EditSettings().video_hw_test;
         test = (test + turn + kHwTestCount) % kHwTestCount;
         return;
     }
-    M_ChangeGraphicsRow(static_cast<GraphicsRow>(index), turn);
+    M_ChangeGraphicsRow(rows[static_cast<std::size_t>(index)], turn);
     I_ApplyVideoOptions();
+    applyViewSize(); // (DETAIL)
 }
 
 // SOUND: the launcher's (game/m_sound_rows). A .sf2 file is read into memory
@@ -103,12 +116,37 @@ void changeControl(int index, int turn)
     M_ChangeControlRow(static_cast<ControlRow>(index), turn);
 }
 
-// (The last a placeholder so far.)
+void changeLayout(int index, int turn)
+{
+    M_ChangeLayoutRow(static_cast<LayoutRow>(index), turn);
+    applyViewSize();
+}
+
+// GAME: the messages, and ending it.
+std::vector<SettingRow> gameRows()
+{
+    SettingRow end{"END GAME", "",
+                   G_Session().usergame ? "BACK TO THE TITLE SCREEN" : "NO GAME IS BEING PLAYED"};
+    end.action = "END";
+    return {
+        {"MESSAGES", M_Settings().showMessages ? "ON" : "OFF", "WHAT YOU PICK UP, AT THE TOP LEFT"},
+        end};
+}
+
+void changeGame(int index, int /*turn*/)
+{
+    if (index == 0)
+        M_ToggleMessages();
+    else
+        M_EndGame();
+}
+
 constexpr SettingsTab kTabs[] = {
     {"GRAPHICS", graphicsRows, changeGraphics},
     {"SOUND", soundRows, changeSound},
     {"CONTROLS", M_DescribeControlRows, changeControl},
-    {"TAB 4"},
+    {"LAYOUT", M_DescribeLayoutRows, changeLayout},
+    {"GAME", gameRows, changeGame},
 };
 int g_tab = 0;
 int g_row = 0; // the row chosen, in the tab shown
@@ -118,8 +156,7 @@ bool g_hidden = false;
 
 std::vector<SettingRow> rowsShown()
 {
-    const auto rows = kTabs[g_tab].rows;
-    return rows ? rows() : std::vector<SettingRow>{};
+    return kTabs[g_tab].rows();
 }
 
 // The letters' colours, made from the game's palette when first drawn.
@@ -218,9 +255,8 @@ bool M_SettingsPageKey(int key)
         S_StartSound(nullptr, sfx_pstop);
         return true;
     }
-    const int count = static_cast<int>(rowsShown().size());
-    if (!count)
-        return true;
+    const std::vector<SettingRow> rows = rowsShown();
+    const int count = static_cast<int>(rows.size());
     const int before = g_row;
     switch (key) {
     case KEY_UPARROW:
@@ -232,6 +268,14 @@ bool M_SettingsPageKey(int key)
     case KEY_LEFTARROW:
     case KEY_RIGHTARROW:
     case KEY_ENTER:
+        // (Something to do: by the confirm button alone.)
+        if (!rows[static_cast<std::size_t>(g_row)].action.empty()) {
+            if (key == KEY_ENTER) {
+                S_StartSound(nullptr, sfx_pistol);
+                kTabs[g_tab].change(g_row, 1);
+            }
+            break;
+        }
         kTabs[g_tab].change(g_row, key == KEY_LEFTARROW ? -1 : 1);
         S_StartSound(nullptr, sfx_stnmov); // (at the volume just chosen)
         break;
@@ -251,8 +295,7 @@ const char* M_SettingsPageItem()
     if (g_hidden)
         return "HIDDEN";
     static std::string name;
-    const std::vector<SettingRow> rows = rowsShown();
-    name = rows.empty() ? kTabs[g_tab].title : rows[static_cast<std::size_t>(g_row)].name;
+    name = rowsShown()[static_cast<std::size_t>(g_row)].name;
     return name.c_str();
 }
 
@@ -285,15 +328,18 @@ void M_DrawSettingsPage(bool melting)
         if (chosen)
             drawText(x - 10, y, ">", V_Tone::White);
         drawText(x, y, row.name, chosen ? V_Tone::White : V_Tone::Warn);
+        if (!row.action.empty())
+            continue;
         const int right = SCREENWIDTH - kHintEdge;
         const std::string value =
             V_FitText(font, "< " + row.value + " >", right - x - textWidth(row.name) - 12);
         drawText(right - textWidth(value), y, value, chosen ? V_Tone::White : V_Tone::Grey);
     }
-    V_DrawFooter({rows.empty() ? "" : rows[static_cast<std::size_t>(g_row)].note,
-                  V_Tone::Grey,
-                  {{PadGlyph::Triangle, "HIDE"}, {V_BackButton(), "BACK"}}},
-                 font);
+    const SettingRow& chosen = rows[static_cast<std::size_t>(g_row)];
+    std::vector<V_Hint> hints{{PadGlyph::Triangle, "HIDE"}, {V_BackButton(), "BACK"}};
+    if (!chosen.action.empty())
+        hints.push_back({V_ConfirmButton(), chosen.action});
+    V_DrawFooter({chosen.note, V_Tone::Grey, hints}, font);
 }
 
 } // namespace engine

@@ -16,18 +16,19 @@ enum class GraphicsRow
     Screen,    // 4:3, WIDE, FULL
     Smoothing, // the picture's pixels, as it is scaled up
     Renderer,  // the 3D view: the graphics hardware's, or Doom's own
+    Detail,    // HIGH or LOW: Doom's own renderer's, there while it draws
     FrameRate, // 35 or 60
     Crosshair, // OFF, or its colour
     ShowFps,   // the frame rate, on the screen
 };
-constexpr int kGraphicsRows = static_cast<int>(GraphicsRow::ShowFps) + 1;
+
+// The rows there are now, from the top.
+std::vector<GraphicsRow> M_GraphicsRows();
 
 SettingRow M_DescribeGraphicsRow(GraphicsRow row);
-// All of them, from the top (GraphicsRow's order).
-std::vector<SettingRow> M_DescribeGraphicsRows();
 
 // The value after (turn 1) or before (-1). (In a game it shows once
-// I_ApplyVideoOptions has run; the launcher has no need: a game starts with
+// I_ApplyVideoOptions and R_SetViewSize have run; the launcher has no need: a game starts with
 // it.)
 void M_ChangeGraphicsRow(GraphicsRow row, int turn);
 

@@ -373,8 +373,12 @@ auto Launcher::settingsRows() -> std::vector<SettingRow>
 {
     const auto onOff = [](int value) { return value ? "ON" : "OFF"; };
     switch (settingsTab_) {
-    case kGraphicsTab:
-        return M_DescribeGraphicsRows();
+    case kGraphicsTab: {
+        std::vector<SettingRow> rows;
+        for (const GraphicsRow row : M_GraphicsRows())
+            rows.push_back(M_DescribeGraphicsRow(row));
+        return rows;
+    }
     case kSoundTab: {
         std::vector<SettingRow> rows;
         for (const SoundRow row : M_SoundRows())
@@ -401,7 +405,7 @@ auto Launcher::changeSetting(int index, int turn) -> void
     Settings& set = M_EditSettings();
     switch (settingsTab_) {
     case kGraphicsTab:
-        M_ChangeGraphicsRow(static_cast<GraphicsRow>(index), turn);
+        M_ChangeGraphicsRow(M_GraphicsRows()[static_cast<std::size_t>(index)], turn);
         return;
     case kSoundTab: {
         const SoundRow row = M_SoundRows()[static_cast<std::size_t>(index)];

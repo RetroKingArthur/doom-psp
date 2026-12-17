@@ -34,6 +34,7 @@
 
 #include "core/m_bbox.h"
 
+#include "render/r_hw.h"
 #include "render/r_local.h"
 #include "render/r_renderer.h"
 #include "render/r_interp.h"
@@ -541,7 +542,9 @@ void R_ExecuteSetViewSize()
         R_EditView().viewheight = (setblocks * 168 / 10) & ~7;
     }
 
-    detailshift = setdetail;
+    // (DETAIL is this renderer's: the weapon over the hardware's scene, drawn
+    // here too, stays at its full width.)
+    detailshift = R_HardwareDraws() ? 0 : setdetail;
     R_EditView().viewwidth = R_EditView().scaledviewwidth >> detailshift;
     // In the columns drawn, as viewwidth.
     const int nonwide = R_View().nonwidewidth >> detailshift;

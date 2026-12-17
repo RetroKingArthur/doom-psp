@@ -3,8 +3,7 @@
 // The settings page in the game's menu (m_menu): over the dimmed game, laid
 // out as the launcher's screens are, a row of tabs (L and R) at the top, the
 // tab's settings under it and the buttons at the bottom. GRAPHICS and
-// SOUND are the launcher's, CONTROLS the game's own; the last tab is a
-// placeholder so far.
+// SOUND are the launcher's, CONTROLS, LAYOUT and GAME the game's own.
 //
 #pragma once
 
@@ -17,7 +16,7 @@ void M_OpenSettingsPage();
 // behind, and any brings it back. False: back, for m_menu to do.
 bool M_SettingsPageKey(int key);
 bool M_SettingsPageHidden();
-// The row chosen, the tab's title if it has none, HIDDEN (scripted tests).
+// The row chosen, or HIDDEN (scripted tests).
 const char* M_SettingsPageItem();
 // `melting`: in a screen wipe (R_DimFrame).
 void M_DrawSettingsPage(bool melting);

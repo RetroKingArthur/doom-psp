@@ -69,9 +69,12 @@ bool M_MenuActive();
 bool M_SettingsPageShown();
 
 // Highlighted menu item (label or graphic name; on the settings page, the
-// row chosen or the tab's title), "" if no menu is open.
+// row chosen), "" if no menu is open.
 const char* M_SelectedItem();
 
-// Menu-controlled settings (saved in the config file).
+// The settings page's GAME: the messages on or off; to the title screen,
+// once confirmed.
+void M_ToggleMessages();
+void M_EndGame();
 
 } // namespace engine

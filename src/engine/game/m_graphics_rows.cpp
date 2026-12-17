@@ -9,6 +9,27 @@
 
 namespace engine {
 
+namespace {
+
+// (Without the graphics hardware's, as in the host build, it stays at
+// SOFTWARE.)
+bool hardwareDraws()
+{
+    return platform::renderer3d() && M_Settings().video_hardware;
+}
+
+} // namespace
+
+std::vector<GraphicsRow> M_GraphicsRows()
+{
+    std::vector<GraphicsRow> rows{GraphicsRow::Screen, GraphicsRow::Smoothing,
+                                  GraphicsRow::Renderer};
+    if (!hardwareDraws())
+        rows.push_back(GraphicsRow::Detail);
+    rows.insert(rows.end(), {GraphicsRow::FrameRate, GraphicsRow::Crosshair, GraphicsRow::ShowFps});
+    return rows;
+}
+
 SettingRow M_DescribeGraphicsRow(GraphicsRow row)
 {
     static const char* const kScreens[] = {"FULL", "4:3", "WIDE"};
@@ -21,13 +42,13 @@ SettingRow M_DescribeGraphicsRow(GraphicsRow row)
         return {"SMOOTHING", set.video_smooth ? "ON" : "OFF",
                 "SOFTER PIXELS AS THE PICTURE IS SCALED UP"};
     case GraphicsRow::Renderer: {
-        // (Without the graphics hardware's, as in the host build, it stays at
-        // SOFTWARE.)
-        const bool hardware = platform::renderer3d() && set.video_hardware;
+        const bool hardware = hardwareDraws();
         return {"RENDERER", hardware ? "HARDWARE" : "SOFTWARE",
                 hardware ? "DRAWN BY THE PSP'S GRAPHICS CHIP: FASTER"
                          : "DRAWN AS DOOM DID: SLOWER"};
     }
+    case GraphicsRow::Detail:
+        return {"DETAIL", set.detailLevel ? "LOW" : "HIGH", "LOW: WIDER PIXELS, FASTER", true};
     case GraphicsRow::FrameRate:
         return {"FRAME RATE", set.video_interpolate ? "60 FPS" : "35 FPS",
                 "60: SMOOTHER MOVEMENT, THE SAME SPEED"};
@@ -38,15 +59,6 @@ SettingRow M_DescribeGraphicsRow(GraphicsRow row)
         return {"SHOW FPS", set.video_show_fps ? "ON" : "OFF", "THE FRAME RATE, AT THE TOP RIGHT"};
     }
     return {};
-}
-
-std::vector<SettingRow> M_DescribeGraphicsRows()
-{
-    std::vector<SettingRow> rows;
-    rows.reserve(kGraphicsRows);
-    for (int i = 0; i < kGraphicsRows; ++i)
-        rows.push_back(M_DescribeGraphicsRow(static_cast<GraphicsRow>(i)));
-    return rows;
 }
 
 void M_ChangeGraphicsRow(GraphicsRow row, int turn)
@@ -65,6 +77,9 @@ void M_ChangeGraphicsRow(GraphicsRow row, int turn)
         break;
     case GraphicsRow::Renderer:
         set.video_hardware = !set.video_hardware;
+        break;
+    case GraphicsRow::Detail:
+        set.detailLevel = !set.detailLevel;
         break;
     case GraphicsRow::FrameRate:
         set.video_interpolate = !set.video_interpolate;

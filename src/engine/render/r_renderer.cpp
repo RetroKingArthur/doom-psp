@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "render/r_renderer.h"
 
+#include "game/m_settings.h"
 #include "render/r_hw.h"
 #include "render/r_main.h"
 #include "render/r_state.h"
@@ -56,6 +57,8 @@ void R_LevelFreed()
 void R_LevelLoaded()
 {
     forBoth([](ViewRenderer& r) { r.levelLoaded(); });
+    // (A level too big for the hardware is drawn in software, with DETAIL.)
+    R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
 }
 
 void R_TextureChanged(int texture)

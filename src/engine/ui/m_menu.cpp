@@ -72,6 +72,7 @@
 #include "sys/i_net.h"
 
 #include "platform/Platform.h"
+#include "game/m_layout_rows.h"
 #include "game/m_settings.h"
 #include "game/d_options.h"
 #include "game/g_session.h"
@@ -89,9 +90,6 @@ namespace engine {
 
 
 // Blocky mode, has default, 0 = high, 1 = normal
-
-// temp for screenblocks (0-9)
-static int screenSize;
 
 // -1 = no quicksave slot picked!
 static int quickSaveSlot;
@@ -190,13 +188,9 @@ static void M_Episode(int choice);
 static void M_ChooseSkill(int choice);
 static void M_LoadGame(int choice);
 static void M_SaveGame(int choice);
-static void M_Options(int choice);
-static void M_EndGame(int choice);
 static void M_SettingsPage(int choice);
 static void M_QuitDOOM(int choice);
 
-static void M_ChangeMessages(int choice);
-static void M_ChangeDetail(int choice);
 static void M_SizeDisplay(int choice);
 void M_StartGame(int choice);
 
@@ -209,13 +203,11 @@ static void M_QuickLoad();
 static void M_DrawMainMenu();
 static void M_DrawNewGame();
 static void M_DrawEpisode();
-static void M_DrawOptions();
 static void M_DrawLoad();
 static void M_DrawSave();
 
 static void M_DrawSaveLoadBorder(int x, int y);
 static void M_SetupNextMenu(menu_t* menudef);
-static void M_DrawThermo(int x, int y, int thermWidth, int thermDot);
 static int M_StringHeight(const char* string);
 static void M_StartMessage(const char* string, MessageRoutine routine, boolean input);
 static void M_ClearMenus();
@@ -229,21 +221,17 @@ enum
     options,
     loadgame,
     savegame,
-    settingspage,
     quitdoom,
     main_end
 };
 
 static menuitem_t MainMenu[] = {{1, "M_NGAME", M_NewGame, 'n'},
-                                {1, "M_OPTION", M_Options, 'o'},
+                                {1, "M_OPTION", M_SettingsPage, 'o'},
                                 {1, "M_LOADG", M_LoadGame, 'l'},
                                 {1, "M_SAVEG", M_SaveGame, 's'},
-                                // (Still named READ THIS! on screen: the
-                                // picture stays until it has its own.)
-                                {1, "M_RDTHIS", M_SettingsPage, 'r'},
                                 {1, "M_QUITG", M_QuitDOOM, 'q'}};
 
-static menu_t MainDef = {main_end, nullptr, MainMenu, M_DrawMainMenu, 97, 64, 0};
+static menu_t MainDef = {main_end, nullptr, MainMenu, M_DrawMainMenu, 97, 72, 0};
 
 
 //
@@ -309,26 +297,8 @@ static menu_t NewDef = {
 
 
 //
-// OPTIONS MENU
-//
-enum
-{
-    endgame,
-    messages,
-    detail,
-    scrnsize,
-    opt_end
-};
-
-static menuitem_t OptionsMenu[] = {{1, "M_ENDGAM", M_EndGame, 'e'},
-                                   {1, "M_MESSG", M_ChangeMessages, 'm'},
-                                   {1, "M_DETAIL", M_ChangeDetail, 'g'},
-                                   {2, "M_SCRNSZ", M_SizeDisplay, 's'}};
-
-static menu_t OptionsDef = {opt_end, &MainDef, OptionsMenu, M_DrawOptions, 60, 37, 0};
-
-//
-// THE SETTINGS PAGE (m_settings_page): drawn whole by itself, no items here
+// OPTIONS: THE SETTINGS PAGE (m_settings_page), drawn whole by itself, no
+// items here
 //
 static menu_t SettingsPageDef = {0, &MainDef, nullptr, nullptr, 0, 0, 0};
 
@@ -679,35 +649,9 @@ static void M_Episode(int choice)
 
 
 //
-// M_Options
-//
-static char detailNames[2][9] = {"M_GDHIGH", "M_GDLOW"};
-static char msgNames[2][9] = {"M_MSGOFF", "M_MSGON"};
-
-
-static void M_DrawOptions()
-{
-    V_DrawPatchDirect(108, 15, 0, W_CacheLumpNameAs<patch_t>("M_OPTTTL", PU_CACHE));
-
-    V_DrawPatchDirect(OptionsDef.x + 175, OptionsDef.y + LINEHEIGHT * detail, 0,
-                      W_CacheLumpNameAs<patch_t>(detailNames[M_Settings().detailLevel], PU_CACHE));
-
-    V_DrawPatchDirect(OptionsDef.x + 120, OptionsDef.y + LINEHEIGHT * messages, 0,
-                      W_CacheLumpNameAs<patch_t>(msgNames[M_Settings().showMessages], PU_CACHE));
-
-    M_DrawThermo(OptionsDef.x, OptionsDef.y + LINEHEIGHT * (scrnsize + 1), 9, screenSize);
-}
-
-static void M_Options(int choice)
-{
-    M_SetupNextMenu(&OptionsDef);
-}
-
-
-//
 //      Toggle messages on/off
 //
-static void M_ChangeMessages(int choice)
+void M_ToggleMessages()
 {
     M_EditSettings().showMessages = 1 - M_EditSettings().showMessages;
 
@@ -733,7 +677,7 @@ static void M_EndGameResponse(int ch)
     D_StartTitle();
 }
 
-static void M_EndGame(int choice)
+void M_EndGame()
 {
     if (!G_Session().usergame) {
         S_StartSound(nullptr, sfx_oof);
@@ -802,65 +746,12 @@ static void M_QuitDOOM(int choice)
 }
 
 
-static void M_ChangeDetail(int choice)
-{
-    M_EditSettings().detailLevel = 1 - M_EditSettings().detailLevel;
-
-    // FIXME - does not work. Remove anyway?
-    I_Printf("M_ChangeDetail: low detail mode n.a.\n");
-
-
-    /*R_SetViewSize (screenblocks, detailLevel);
-
-    if (!detailLevel)
-	players[consoleplayer].message = DETAILHI;
-    else
-	players[consoleplayer].message = DETAILLO;*/
-}
-
-
 static void M_SizeDisplay(int choice)
 {
-    switch (choice) {
-    case 0:
-        if (screenSize > 0) {
-            M_EditSettings().screenblocks--;
-            screenSize--;
-        }
-        break;
-    case 1:
-        if (screenSize < 8) {
-            M_EditSettings().screenblocks++;
-            screenSize++;
-        }
-        break;
-    }
-
-
+    M_ChangeLayoutRow(LayoutRow::ScreenSize, choice ? 1 : -1);
     R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
 }
 
-
-//
-//      Menu Functions
-//
-static void M_DrawThermo(int x, int y, int thermWidth, int thermDot)
-{
-    int xx;
-    int i;
-
-    xx = x;
-    V_DrawPatchDirect(xx, y, 0, W_CacheLumpNameAs<patch_t>("M_THERML", PU_CACHE));
-    xx += 8;
-    for (i = 0; i < thermWidth; i++) {
-        V_DrawPatchDirect(xx, y, 0, W_CacheLumpNameAs<patch_t>("M_THERMM", PU_CACHE));
-        xx += 8;
-    }
-    V_DrawPatchDirect(xx, y, 0, W_CacheLumpNameAs<patch_t>("M_THERMR", PU_CACHE));
-
-    V_DrawPatchDirect((x + 8) + thermDot * 8, y, 0,
-                      W_CacheLumpNameAs<patch_t>("M_THERMO", PU_CACHE));
-}
 
 // A yes/no prompt names the keys y and n ("press y or n.", "(press y to
 // quit)"); on the pad they are the confirm and back buttons, so the prompt
@@ -1193,11 +1084,6 @@ boolean M_Responder(event_t* ev)
             M_LoadGame(0);
             return true;
 
-        case KEY_F5: // Detail toggle
-            M_ChangeDetail(0);
-            S_StartSound(nullptr, sfx_swtchn);
-            return true;
-
         case KEY_F6: // Quicksave
             S_StartSound(nullptr, sfx_swtchn);
             M_QuickSave();
@@ -1205,11 +1091,11 @@ boolean M_Responder(event_t* ev)
 
         case KEY_F7: // End game
             S_StartSound(nullptr, sfx_swtchn);
-            M_EndGame(0);
+            M_EndGame();
             return true;
 
         case KEY_F8: // Toggle messages
-            M_ChangeMessages(0);
+            M_ToggleMessages();
             S_StartSound(nullptr, sfx_swtchn);
             return true;
 
@@ -1464,15 +1350,10 @@ void M_Init()
     itemOn = currentMenu->lastOn;
     whichSkull = 0;
     skullAnimCounter = 10;
-    screenSize = M_Settings().screenblocks - 3;
     messageToPrint = 0;
     messageString = nullptr;
     messageLastMenuActive = menuactive;
     quickSaveSlot = -1;
-
-    // (An IWAD without the picture: as text.)
-    if (W_CheckNumForName(MainMenu[settingspage].name) < 0)
-        MainMenu[settingspage].label = "READ THIS!";
 
     // Here we could catch other version dependencies,
     //  like four episodes.
@@ -1553,12 +1434,10 @@ const char* M_SelectedItem()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(messageRoutine, menuactive, OptionsDef, screenSize, tempstring, whichSkull, currentMenu,
-         detailNames, EpisodeMenu, messageText, NewGameMenu, OptionsMenu, episodeStart,
-         messageString, quickSaveSlot, saveCharIndex, saveOldString, messageToPrint,
-         savegamestrings, saveStringEnter, skullAnimCounter, messageNeedsInput,
+PER_GAME(messageRoutine, menuactive, tempstring, whichSkull, currentMenu, EpisodeMenu, messageText,
+         NewGameMenu, episodeStart, messageString, quickSaveSlot, saveCharIndex, saveOldString,
+         messageToPrint, savegamestrings, saveStringEnter, skullAnimCounter, messageNeedsInput,
          messageLastMenuActive, epi, EpiDef, itemOn, NewDef, LoadDef, MainDef, SaveDef,
-         SettingsPageDef, gammamsg, LoadMenu, MainMenu, msgNames, SaveMenu, saveSlot, endstring,
-         skullName);
+         SettingsPageDef, gammamsg, LoadMenu, MainMenu, SaveMenu, saveSlot, endstring, skullName);
 
 } // namespace engine
