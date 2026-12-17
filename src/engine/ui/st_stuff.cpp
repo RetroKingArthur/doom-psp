@@ -1177,6 +1177,16 @@ void drawHudRight(int bottom)
     drawHudKeys(left - 4, bottom);
 }
 
+// FACE: the status bar's, at the bottom in the middle.
+void drawHudFace()
+{
+    // (Its offsets as on the status bar: it looks round.)
+    constexpr int kWidth = 24, kHeight = 31, kInset = 5;
+    patch_t* const face = ST_FacePatch();
+    drawPatchAt((hudWidth() - kWidth) / 2 - kInset - SHORT(face->leftoffset),
+                hudHeight() - kHeight - 1 - SHORT(face->topoffset), face);
+}
+
 // HUD: CORNERS. Health at the bottom left, armor above it.
 void drawHudCorners()
 {
@@ -1204,16 +1214,10 @@ int drawHudItem(int x, int bottom, const char* icon, int value)
     return right;
 }
 
-// HUD: ONE LINE. Health and armor, the status bar's face in the middle, and
-// the corner.
+// HUD: ONE LINE. Health and armor at the left, and the corner.
 void drawHudLine()
 {
     const int bottom = hudHeight() - kHudMargin;
-    // (Its offsets as on the status bar: it looks round.)
-    constexpr int kFaceWidth = 24, kFaceHeight = 31, kFaceInset = 5;
-    patch_t* const face = ST_FacePatch();
-    drawPatchAt((hudWidth() - kFaceWidth) / 2 - kFaceInset - SHORT(face->leftoffset),
-                hudHeight() - kFaceHeight - 1 - SHORT(face->topoffset), face);
     const int x = drawHudItem(kHudMargin, bottom, "MEDIA0", plyr->health);
     if (plyr->armorpoints > 0)
         drawHudItem(x + 5, bottom, armorIcon(), plyr->armorpoints);
@@ -1228,6 +1232,8 @@ void ST_DrawFullscreenHud()
         return;
     if (SB_DrawFullscreen(plyr))
         return;
+    if (M_Settings().hud_face)
+        drawHudFace();
     if (M_Settings().hud_style == kHudLine)
         drawHudLine();
     else

@@ -172,6 +172,7 @@ const IntSetting intSettings[] = {
     {"screenblocks", &M_EditSettings().screenblocks, kHudStatusBar},
     {"hud_style", &M_EditSettings().hud_style, kHudCorners},
     {"hud_size", &M_EditSettings().hud_size, 100},
+    {"hud_face", &M_EditSettings().hud_face, 1},
     {"detaillevel", &M_EditSettings().detailLevel, 0},
     {"snd_channels", &M_EditSettings().numChannels, 8},
     {"snd_music", &M_EditSettings().snd_music, 1},

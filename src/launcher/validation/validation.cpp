@@ -77,6 +77,7 @@ const std::vector<SettingRule>& settingRules()
         {"screenblocks", kHudStatusBar, kHudFullScreen},
         {"hud_style", kHudCorners, kHudLine},
         {"hud_size", kHudSizeLeast, kHudSizeMost},
+        {"hud_face", 0, 1},
         {"detaillevel", 0, 1},
         {"snd_channels", 1, 16},
         {"snd_music", 0, 1},

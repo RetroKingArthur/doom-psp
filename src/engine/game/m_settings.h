@@ -42,6 +42,7 @@ struct Settings
     int screenblocks = 0; // HUD: kHudStatusBar or kHudFullScreen (Doom's view size)
     int hud_style = 0;    // the whole screen's: kHudCorners or kHudLine
     int hud_size = 100;   // its size, in percent
+    int hud_face = 1;     // the status bar's face there too
     int detailLevel = 0;  // 0 high, 1 low (software renderer)
     int usegamma = 0;     // 0-4
     int showMessages = 0;

@@ -16,6 +16,7 @@ enum class LayoutRow
     Hud,     // the status bar, or the whole screen with its data over the view,
              // in the corners or in one line
     HudSize, // that data's, there while it shows
+    HudFace, // the status bar's face with it, or not; as the size
 };
 
 // The rows there are now, from the top.
