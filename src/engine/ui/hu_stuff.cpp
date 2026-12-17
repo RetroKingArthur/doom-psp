@@ -749,7 +749,8 @@ boolean HU_Responder(event_t* ev)
 
 //
 // HU_DrawPerf
-// Frame rate and where the frame time goes, top right, in the HUD font.
+// Frame rate, top right, in the HUD font; with the debug options, the tics
+// and where the frame time goes.
 //
 namespace {
 
@@ -783,6 +784,11 @@ void HU_DrawPerf(const PerfReport& r)
     char line[64];
     const int step = SHORT(hu_font[0]->height) + 1;
     int y = 2;
+    if (!M_Settings().debug_options) {
+        std::snprintf(line, sizeof(line), "%d FPS", r.framesPerSecond);
+        drawRightAligned(y, line);
+        return;
+    }
     std::snprintf(line, sizeof(line), "%d FPS %d TICS", r.framesPerSecond, r.ticsPerSecond);
     drawRightAligned(y, line);
     y += step;

@@ -18,8 +18,9 @@ enum class GraphicsRow
     Renderer,  // the 3D view: the graphics hardware's, or Doom's own
     FrameRate, // 35 or 60
     Crosshair, // OFF, or its colour
+    ShowFps,   // the frame rate, on the screen
 };
-constexpr int kGraphicsRows = static_cast<int>(GraphicsRow::Crosshair) + 1;
+constexpr int kGraphicsRows = static_cast<int>(GraphicsRow::ShowFps) + 1;
 
 SettingRow M_DescribeGraphicsRow(GraphicsRow row);
 // All of them, from the top (GraphicsRow's order).

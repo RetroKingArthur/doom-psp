@@ -72,7 +72,6 @@
 #include "sys/i_net.h"
 
 #include "platform/Platform.h"
-#include "game/m_graphics_rows.h"
 #include "game/m_settings.h"
 #include "game/d_options.h"
 #include "game/g_session.h"
@@ -351,17 +350,17 @@ static menuitem_t OptionsMenu[] = {{1, "M_ENDGAM", M_EndGame, 'e'},
                                    {1, "M_DETAIL", M_ChangeDetail, 'g'},
                                    {2, "M_SCRNSZ", M_SizeDisplay, 's'},
                                    {-1, "", nullptr},
-                                   {1, "", M_PspSettings, 'c', "CONTROLS & DISPLAY"},
+                                   {1, "", M_PspSettings, 'c', "CONTROLS"},
                                    {-1, "", nullptr},
                                    {1, "M_SVOL", M_Sound, 's'}};
 
 static menu_t OptionsDef = {opt_end, &MainDef, OptionsMenu, M_DrawOptions, 60, 37, 0};
 
 //
-// CONTROLS & DISPLAY (PSP settings)
+// CONTROLS (PSP settings)
 //
-// Settings that only exist on this port and used to be reachable only by
-// editing default.cfg. Left/right (or confirm) changes the value.
+// Settings that only exist on this port. Left/right (or confirm) changes
+// the value. (The graphics' are on the settings page.)
 //
 enum
 {
@@ -369,13 +368,7 @@ enum
     psp_stick,
     psp_turnspeed,
     psp_movespeed,
-    psp_aspect,
-    psp_smooth,
-    psp_renderer,
-    psp_crosshair,
-    psp_framerate,
-    psp_fps,     // the debug options, last: hidden unless the launcher's
-    psp_hw_test, // SETTINGS allow them
+    psp_hw_test, // a debug option, last: hidden unless the launcher's SETTINGS allow it
     psp_end
 };
 
@@ -409,38 +402,6 @@ static void M_ChangeMoveSpeed(int choice)
     M_StepPercent(M_EditSettings().joy_move_sensitivity, choice);
 }
 
-// (As on the settings page: game/m_graphics_rows.)
-static void M_ChangeGraphics(GraphicsRow row, int choice)
-{
-    M_ChangeGraphicsRow(row, choice ? 1 : -1);
-    I_ApplyVideoOptions();
-}
-
-static void M_ToggleAspect(int choice)
-{
-    M_ChangeGraphics(GraphicsRow::Screen, choice);
-}
-
-static void M_ToggleSmooth(int choice)
-{
-    M_ChangeGraphics(GraphicsRow::Smoothing, choice);
-}
-
-static void M_ChangeCrosshair(int choice)
-{
-    M_ChangeGraphics(GraphicsRow::Crosshair, choice);
-}
-
-static void M_ToggleFrameRate(int choice)
-{
-    M_ChangeGraphics(GraphicsRow::FrameRate, choice);
-}
-
-static void M_ToggleRenderer(int choice)
-{
-    M_ChangeGraphics(GraphicsRow::Renderer, choice);
-}
-
 static void M_ChangeHwTest(int choice)
 {
     // Off, fine floors, plain floors, no occlusion, no draw, no sky mask,
@@ -448,29 +409,19 @@ static void M_ChangeHwTest(int choice)
     M_EditSettings().video_hw_test = (M_EditSettings().video_hw_test + (choice ? 1 : 7)) % 8;
 }
 
-static void M_ToggleFps(int choice)
-{
-    M_EditSettings().video_show_fps = !M_EditSettings().video_show_fps;
-}
-
 static void M_DrawPspSettings();
 
 static menuitem_t PspMenu[] = {
     {2, "", M_ToggleAlwaysRun, 'r', "ALWAYS RUN"}, {2, "", M_ChangeStick, 'k', "STICK"},
     {2, "", M_ChangeTurnSpeed, 't', "TURN SPEED"}, {2, "", M_ChangeMoveSpeed, 'm', "MOVE SPEED"},
-    {2, "", M_ToggleAspect, 'a', "SCREEN"},        {2, "", M_ToggleSmooth, 's', "SMOOTHING"},
-    {2, "", M_ToggleRenderer, 'h', "RENDERER"},    {2, "", M_ChangeCrosshair, 'c', "CROSSHAIR"},
-    {2, "", M_ToggleFrameRate, 'p', "FRAME RATE"}, {2, "", M_ToggleFps, 'f', "FPS COUNTER"},
     {2, "", M_ChangeHwTest, 'x', "HW TEST"},
 };
 
-// (From y 36: its nine rows fit above the screen's foot; M_PspSettings
-// moves them for the debug options' two more.)
 static menu_t PspDef = {psp_end, &OptionsDef, PspMenu, M_DrawPspSettings, 36, 36, 0};
 
 static void M_DrawPspSettings()
 {
-    M_WriteHeading("CONTROLS & DISPLAY");
+    M_WriteHeading("CONTROLS");
 
     char value[16];
     auto row = [](int item) { return PspDef.y + PspDef.lineHeight * item + 1; };
@@ -481,17 +432,8 @@ static void M_DrawPspSettings()
     M_WriteValue(row(psp_turnspeed), value);
     snprintf(value, sizeof(value), "%d%%", M_Settings().joy_move_sensitivity);
     M_WriteValue(row(psp_movespeed), value);
-    const auto graphics = [&row](int item, GraphicsRow which) {
-        M_WriteValue(row(item), M_DescribeGraphicsRow(which).value.c_str());
-    };
-    graphics(psp_aspect, GraphicsRow::Screen);
-    graphics(psp_smooth, GraphicsRow::Smoothing);
-    graphics(psp_renderer, GraphicsRow::Renderer);
-    graphics(psp_crosshair, GraphicsRow::Crosshair);
-    graphics(psp_framerate, GraphicsRow::FrameRate);
     if (!M_Settings().debug_options)
         return;
-    M_WriteValue(row(psp_fps), M_Settings().video_show_fps ? "ON" : "OFF");
     static const char* const kHwTests[] = {"OFF",     "FINE FLOORS", "PLAIN FLOORS", "NO OCCLUSION",
                                            "NO DRAW", "NO SKY MASK", "GE AFTER",     "PROFILE"};
     M_WriteValue(row(psp_hw_test), kHwTests[std::clamp(M_Settings().video_hw_test, 0, 7)]);
@@ -499,13 +441,8 @@ static void M_DrawPspSettings()
 
 static void M_PspSettings(int choice)
 {
-    // The debug options are the last items: without them, the menu ends
-    // before.
-    PspDef.numitems = static_cast<short>(M_Settings().debug_options ? psp_end : psp_fps);
-    // (Their eleven rows a little closer together, from higher up: above
-    // the screen's foot still.)
-    PspDef.y = static_cast<short>(M_Settings().debug_options ? 34 : 36);
-    PspDef.lineHeight = static_cast<short>(M_Settings().debug_options ? 15 : LINEHEIGHT);
+    // The debug option is the last item: without it, the menu ends before.
+    PspDef.numitems = static_cast<short>(M_Settings().debug_options ? psp_end : psp_hw_test);
     PspDef.lastOn = std::min<short>(PspDef.lastOn, static_cast<short>(PspDef.numitems - 1));
     M_SetupNextMenu(&PspDef);
 }
@@ -1620,8 +1557,8 @@ void M_Drawer(bool melting)
     // status bar), whatever else is on screen.
     if (const std::string trouble = I_NetTrouble(); !trouble.empty())
         M_WriteText(320 - 4 - M_StringWidth(trouble.c_str()), 168 - 10, trouble.c_str());
-    // NET STATS: at the top right (under the FPS counter's three lines).
-    int statsY = M_ShowFps() ? 2 + 3 * 9 : 2;
+    // NET STATS: at the top right (under the FPS counter's line, or three).
+    int statsY = !M_ShowFps() ? 2 : M_Settings().debug_options ? 2 + 3 * 9 : 2 + 9;
     for (const std::string& line : I_NetStats()) {
         M_WriteText(320 - 4 - M_StringWidth(line.c_str()), statsY, line.c_str());
         statsY += 9;
@@ -1795,6 +1732,12 @@ void M_Init()
 bool M_MenuActive()
 {
     return menuactive;
+}
+
+bool M_SettingsPageShown()
+{
+    return menuactive && !messageToPrint && currentMenu == &SettingsPageDef &&
+           !M_SettingsPageHidden();
 }
 
 const char* M_SelectedItem()

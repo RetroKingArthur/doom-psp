@@ -65,6 +65,8 @@ void M_StartControlPanel();
 
 // Whether a menu (or a menu message) is up.
 bool M_MenuActive();
+// Whether the settings page is on the screen (up, and not hidden).
+bool M_SettingsPageShown();
 
 // Highlighted menu item (label or graphic name; on the settings page, the
 // row chosen or the tab's title), "" if no menu is open.

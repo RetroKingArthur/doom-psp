@@ -52,9 +52,9 @@ struct Settings
     int video_hardware = 1; // 3D view on the graphics hardware
     int video_show_fps = 0;
     int video_hw_test = 0; // hardware renderer test modes (r_hw.cpp)
-    // The debug options (FPS COUNTER, HW TEST) in the game's Controls &
-    // Display menu; off, they are hidden and have no effect (the launcher's
-    // SETTINGS). Read through M_ShowFps() and M_HwTest(). Off unless set.
+    // The debug options (the launcher's SETTINGS): HW TEST in the game's
+    // CONTROLS menu (off, hidden and without effect: read it through
+    // M_HwTest()), and where the time goes under SHOW FPS. Off unless set.
     int debug_options = 0;
     // doom.log on the Memory Stick (SETTINGS: LOGGING; PSP/PSPDOOM/DEBUG/):
     // what happened, for finding problems; off (unless set), nothing is
@@ -169,10 +169,10 @@ inline Settings& M_EditSettings()
     return settings_internal::g_settings;
 }
 
-// The frame rate and timing readout: on, and the debug options allowed.
+// SHOW FPS: the frame rate at the top right (HU_DrawPerf).
 inline bool M_ShowFps()
 {
-    return M_Settings().debug_options && M_Settings().video_show_fps;
+    return M_Settings().video_show_fps != 0;
 }
 
 // STICK's choices (joy_stick_mode): what the analog stick's left and

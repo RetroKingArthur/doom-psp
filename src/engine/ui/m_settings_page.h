@@ -15,6 +15,7 @@ void M_OpenSettingsPage();
 // right and confirm its value; Triangle hides the page, to see the game
 // behind, and any brings it back. False: back, for m_menu to do.
 bool M_SettingsPageKey(int key);
+bool M_SettingsPageHidden();
 // The row chosen, the tab's title if it has none, HIDDEN (scripted tests).
 const char* M_SettingsPageItem();
 // `melting`: in a screen wipe (R_DimFrame).

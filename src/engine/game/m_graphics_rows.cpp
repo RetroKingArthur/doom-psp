@@ -34,6 +34,8 @@ SettingRow M_DescribeGraphicsRow(GraphicsRow row)
     case GraphicsRow::Crosshair:
         return {"CROSSHAIR", M_CrosshairName(set.video_crosshair),
                 "A MARK WHERE YOU AIM: OFF, OR ITS COLOUR"};
+    case GraphicsRow::ShowFps:
+        return {"SHOW FPS", set.video_show_fps ? "ON" : "OFF", "THE FRAME RATE, AT THE TOP RIGHT"};
     }
     return {};
 }
@@ -70,6 +72,9 @@ void M_ChangeGraphicsRow(GraphicsRow row, int turn)
     case GraphicsRow::Crosshair:
         set.video_crosshair =
             (set.video_crosshair + (turn > 0 ? 1 : kCrosshairChoices - 1)) % kCrosshairChoices;
+        break;
+    case GraphicsRow::ShowFps:
+        set.video_show_fps = !set.video_show_fps;
         break;
     }
 }

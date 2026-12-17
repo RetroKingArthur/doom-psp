@@ -235,8 +235,9 @@ static bool displayUnchanged()
     const bool still = (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active() &&
                         !R_InterpBetweenTics()) ||
                        G_Session().gamestate == GS_DEMOSCREEN;
-    if (still && !G_Session().netgame && !D_Options().singletics && valid && key == last &&
-        skipped < kMaxSkipped) {
+    // (SHOW FPS counts the frames: none left out.)
+    if (still && !M_ShowFps() && !G_Session().netgame && !D_Options().singletics && valid &&
+        key == last && skipped < kMaxSkipped) {
         ++skipped;
         return true;
     }
@@ -396,7 +397,7 @@ static void D_Display()
     }
 
 
-    if (M_ShowFps())
+    if (M_ShowFps() && !M_SettingsPageShown()) // (its L and R are there)
         HU_DrawPerf(PERF_Report());
 
     // menus go directly to the screen

@@ -215,6 +215,11 @@ bool M_SettingsPageKey(int key)
     return true;
 }
 
+bool M_SettingsPageHidden()
+{
+    return g_hidden;
+}
+
 const char* M_SettingsPageItem()
 {
     if (g_hidden)

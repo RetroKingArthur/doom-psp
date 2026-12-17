@@ -391,7 +391,7 @@ auto Launcher::settingsRows() -> std::vector<SettingRow>
     default:
         return {
             {"DEBUG OPTIONS", onOff(M_Settings().debug_options),
-             "FPS COUNTER AND HW TEST IN GAME MENUS"},
+             "MORE FIGURES WITH SHOW FPS, AND HW TEST"},
             {"LOGGING", onOff(M_Settings().debug_logging), "WRITES DOOM.LOG, TO FIND PROBLEMS"}};
     }
 }
