@@ -27,7 +27,9 @@ namespace engine::audio {
 class SoundFontSynth final : public MusicSynth
 {
 public:
-    static constexpr int kVoices = 32;
+    // 32 sound at once (tsf.h: TSF_VOICES_SOUNDING); the rest are for those
+    // fading out to make room.
+    static constexpr int kVoices = 48;
 
     SoundFontSynth() = default;
     ~SoundFontSynth() override;

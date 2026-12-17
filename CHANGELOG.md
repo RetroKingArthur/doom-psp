@@ -236,3 +236,10 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.6.0
 
 - Release 1.6.0: VERSION, the site's changelog; the release workflow makes the ZIP
+
+## SoundFont music: smoother notes, none cut off
+
+- SoundFont music: between two samples, a curve through four rather than a line through two: high notes are cleaner
+- More notes than the PSP plays at once (32): the one least heard fades out for a new one, rather than a note cut off while it could be heard
+- A note faded too far to be heard is no longer rendered; the mixing in whole numbers: no slower than before
+- The oldest of two notes as loud makes room, and one still starting counts as loud as it gets

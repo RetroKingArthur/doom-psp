@@ -453,7 +453,8 @@ struct tsf_voice
 	int playingPreset, playingKey, playingChannel, heldSustain;
 	struct tsf_region* region;
 	float pitchInputTimecents, pitchOutputFactor;
-	unsigned int sourcePos; float sourceFrac; /* DOOM for PSP */
+	unsigned int sourcePos, sourceFrac; /* DOOM for PSP: whole samples, and 2^-32ths of one */
+	float lastGain; TSF_BOOL stolen; /* DOOM for PSP: see tsf_voice_steal */
 	float  noteGainDB, panFactorLeft, panFactorRight;
 	unsigned int playIndex, loopStart, loopEnd;
 	struct tsf_voice_envelope ampenv, modenv;
@@ -1227,6 +1228,25 @@ static void tsf_voice_calcpitchratio(struct tsf_voice* v, float pitchShift, floa
 	v->pitchOutputFactor = v->region->sample_rate / (tsf_timecents2Secsd(v->region->pitch_keycenter * 100.0f) * outSampleRate);
 }
 
+/* DOOM for PSP: between two samples, the cubic through the four around
+   (Catmull-Rom), its weights for 256 places between them, in 1/16384ths. (A
+   straight line between the two, upstream's, adds harmonics of its own:
+   high notes sounded rough.) Filled at tsf_load. */
+static short tsf_cubic[256][4];
+
+static void tsf_cubic_fill(void)
+{
+	for (int i = 0; i < 256; i++)
+	{
+		float t = (i + 0.5f) / 256.0f, t2 = t * t, t3 = t2 * t;
+		float a = -0.5f * t3 + t2 - 0.5f * t, c = -1.5f * t3 + 2.0f * t2 + 0.5f * t, d = 0.5f * t3 - 0.5f * t2;
+		tsf_cubic[i][0] = (short)(a * 16384.0f - 0.5f);
+		tsf_cubic[i][2] = (short)(c * 16384.0f + 0.5f);
+		tsf_cubic[i][3] = (short)(d * 16384.0f - 0.5f);
+		tsf_cubic[i][1] = (short)(16384 - tsf_cubic[i][0] - tsf_cubic[i][2] - tsf_cubic[i][3]);
+	}
+}
+
 static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, int numSamples)
 {
 	/* DOOM for PSP: 16-bit samples, the position as a whole sample and a
@@ -1242,7 +1262,7 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 	unsigned int tmpLoopStart = v->loopStart, tmpLoopEnd = v->loopEnd, loopLength = tmpLoopEnd - tmpLoopStart + 1;
 	unsigned int sampleEnd = region->end;
 	unsigned int pos = v->sourcePos;
-	float frac = v->sourceFrac;
+	unsigned int frac = v->sourceFrac;
 	struct tsf_voice_lowpass tmpLowpass = v->lowpass;
 
 	TSF_BOOL dynamicLowpass = (region->modLfoToFilterFc || region->modEnvToFilterFc);
@@ -1254,7 +1274,7 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 
 	TSF_BOOL dynamicGain = (region->modLfoToVolume != 0);
 	float noteGain = 0, tmpModLfoToVolume;
-	const float sampleScale = 1.0f / 32767.0f;
+	const float sampleScale = 1.0f / (32767.0f * 16384.0f);
 
 	if (dynamicLowpass) tmpInitialFilterFc = (float)region->initialFilterFc, tmpModLfoToFilterFc = (float)region->modLfoToFilterFc, tmpModEnvToFilterFc = (float)region->modEnvToFilterFc;
 	else tmpInitialFilterFc = 0, tmpModLfoToFilterFc = 0, tmpModEnvToFilterFc = 0;
@@ -1285,6 +1305,16 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 		if (dynamicGain)
 			noteGain = tsf_decibelsToGain(v->noteGainDB + (v->modlfo.level * tmpModLfoToVolume));
 
+		/* (One still starting counts as loud as it gets.) Too quiet to be
+		   heard, and only getting quieter: over. (Under a 30,000th of full
+		   level.) */
+		v->lastGain = (v->ampenv.segment < TSF_SEGMENT_DECAY ? noteGain : noteGain * v->ampenv.level);
+		if (v->ampenv.segment == TSF_SEGMENT_RELEASE && !dynamicGain && v->lastGain < 1.0f / 30000.0f)
+		{
+			tsf_voice_kill(v);
+			return;
+		}
+
 		gainMono = noteGain * v->ampenv.level * sampleScale;
 
 		tsf_voice_envelope_process(&v->ampenv, blockSamples, tmpSampleRate);
@@ -1293,45 +1323,69 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 		if (updateVibLFO) tsf_voice_lfo_process(&v->viblfo, blockSamples);
 
 		gainLeft = gainMono * v->panFactorLeft, gainRight = gainMono * v->panFactorRight;
-		/* As far as no loop point or end can be reached, whatever the rounding
-		   (two samples to spare): the same sums, without looking for one. */
-		if (!tmpLowpass.active && pitchRatio < 64.0f)
 		{
-			unsigned int edge = (isLooping && tmpLoopEnd < sampleEnd ? tmpLoopEnd : sampleEnd);
-			while (blockSamples > 0 && pos + 3 < edge)
+			const unsigned int stepPos = (unsigned int)pitchRatio;
+			const unsigned int stepFrac = (unsigned int)((pitchRatio - (float)stepPos) * 4294967296.0f);
+			const unsigned int edge = (isLooping && tmpLoopEnd < sampleEnd ? tmpLoopEnd : sampleEnd);
+			while (blockSamples > 0 && pos < sampleEnd)
 			{
-				int run = (int)((float)(edge - pos - 3) / (pitchRatio + 0.001f));
-				const short* in = input + pos;
-				if (run > blockSamples) run = blockSamples;
-				if (run <= 0) break;
-				blockSamples -= run;
-				do
+				/* As far as no loop point or end can be reached, whatever the
+				   rounding: without looking for one. */
+				int run = 0;
+				if (pos > 0 && pos + 4 < edge && pitchRatio < 64.0f)
 				{
-					float a = (float)in[0], val = a + ((float)in[1] - a) * frac;
-					int step;
+					run = (int)((float)(edge - pos - 4) / (pitchRatio + 0.001f));
+					if (run > blockSamples) run = blockSamples;
+				}
+				if (run > 0)
+				{
+					const short* in = input + pos;
+					blockSamples -= run;
+					if (!tmpLowpass.active)
+						do
+						{
+							const short* c = tsf_cubic[frac >> 24];
+							float val = (float)(in[-1] * c[0] + in[0] * c[1] + in[1] * c[2] + in[2] * c[3]);
+							unsigned int was = frac;
+							outL[0] += val * gainLeft;
+							outL[1] += val * gainRight;
+							outL += 2;
+							frac += stepFrac;
+							in += stepPos + (frac < was);
+						} while (--run);
+					else
+						do
+						{
+							const short* c = tsf_cubic[frac >> 24];
+							float val = (float)(in[-1] * c[0] + in[0] * c[1] + in[1] * c[2] + in[2] * c[3]);
+							unsigned int was = frac;
+							val = tsf_voice_lowpass_process(&tmpLowpass, val);
+							outL[0] += val * gainLeft;
+							outL[1] += val * gainRight;
+							outL += 2;
+							frac += stepFrac;
+							in += stepPos + (frac < was);
+						} while (--run);
+					pos = (unsigned int)(in - input);
+					continue;
+				}
+				{
+					/* One, the samples after it found past the loop's end. */
+					unsigned int next = (isLooping && pos >= tmpLoopEnd ? tmpLoopStart : pos + 1);
+					unsigned int after = (isLooping && next >= tmpLoopEnd ? tmpLoopStart : next + 1 < sampleEnd ? next + 1 : next);
+					unsigned int was = frac;
+					const short* c = tsf_cubic[frac >> 24];
+					float val = (float)(input[pos > 0 ? pos - 1 : 0] * c[0] + input[pos] * c[1] + input[next] * c[2] + input[after] * c[3]);
+					if (tmpLowpass.active) val = tsf_voice_lowpass_process(&tmpLowpass, val);
 					outL[0] += val * gainLeft;
 					outL[1] += val * gainRight;
 					outL += 2;
-					frac += pitchRatio;
-					step = (int)frac;
-					in += step;
-					frac -= (float)step;
-				} while (--run);
-				pos = (unsigned int)(in - input);
+					frac += stepFrac;
+					pos += stepPos + (frac < was);
+					if (isLooping) while (pos > tmpLoopEnd) pos -= loopLength;
+					blockSamples--;
+				}
 			}
-		}
-		while (blockSamples-- && pos < sampleEnd)
-		{
-			unsigned int nextPos = (pos >= tmpLoopEnd && isLooping ? tmpLoopStart : pos + 1), step;
-			float a = (float)input[pos], val = a + ((float)input[nextPos] - a) * frac;
-			if (tmpLowpass.active) val = tsf_voice_lowpass_process(&tmpLowpass, val);
-			*outL++ += val * gainLeft;
-			*outL++ += val * gainRight;
-			frac += pitchRatio;
-			step = (unsigned int)frac;
-			pos += step;
-			frac -= (float)step;
-			if (isLooping) while (pos > tmpLoopEnd) pos -= loopLength;
 		}
 
 		if (pos >= sampleEnd || v->ampenv.segment == TSF_SEGMENT_DONE)
@@ -1352,6 +1406,7 @@ TSFDEF tsf* tsf_load(struct tsf_stream* stream)
 	struct tsf_riffchunk chunkHead;
 	struct tsf_riffchunk chunkList;
 	struct tsf_hydra hydra;
+	tsf_cubic_fill();
 	void* rawBuffer = TSF_NULL;
 	short* floatBuffer = TSF_NULL;
 	tsf_u32 smplCount = 0;
@@ -1538,6 +1593,32 @@ TSFDEF int tsf_set_max_voices(tsf* f, int max_voices)
 	return 1;
 }
 
+/* DOOM for PSP: room for a new voice where TSF_VOICES_SOUNDING sound: the one
+   least heard (those let go of count for less; of two as loud, the older)
+   fades out, in a hundredth of a second, in one of the voices there are
+   besides. (Upstream's cut one off
+   where it stood, a click, or with none let go of left the new note out.) */
+#ifndef TSF_VOICES_SOUNDING
+#define TSF_VOICES_SOUNDING 32
+#endif
+static void tsf_voice_steal(tsf* f)
+{
+	struct tsf_voice *v = f->voices, *vEnd = v + f->voiceNum, *least = TSF_NULL;
+	float leastGain = 0;
+	int sounding = 0;
+	for (; v != vEnd; v++)
+	{
+		float gain;
+		if (v->playingPreset == -1 || v->stolen) continue;
+		sounding++;
+		gain = (v->ampenv.segment == TSF_SEGMENT_RELEASE ? v->lastGain * 0.25f : v->lastGain);
+		if (!least || gain < leastGain || (gain == leastGain && v->playIndex < least->playIndex)) { least = v; leastGain = gain; }
+	}
+	if (sounding < TSF_VOICES_SOUNDING || !least) return;
+	tsf_voice_endquick(f, least);
+	least->stolen = TSF_TRUE;
+}
+
 TSFDEF int tsf_note_on(tsf* f, int preset_index, int key, float vel)
 {
 	short midiVelocity = (short)(vel * 127);
@@ -1554,6 +1635,7 @@ TSFDEF int tsf_note_on(tsf* f, int preset_index, int key, float vel)
 		struct tsf_voice *voice, *v, *vEnd; TSF_BOOL doLoop; float lowpassFilterQDB, lowpassFc;
 		if (key < region->lokey || key > region->hikey || midiVelocity < region->lovel || midiVelocity > region->hivel) continue;
 
+		tsf_voice_steal(f);
 		voice = TSF_NULL, v = f->voices, vEnd = v + f->voiceNum;
 		if (region->group)
 		{
@@ -1567,20 +1649,13 @@ TSFDEF int tsf_note_on(tsf* f, int preset_index, int key, float vel)
 		{
 			if (f->maxVoiceNum)
 			{
-				// Voices have been pre-allocated and limited to a maximum, try to kill a voice off in its release envelope
-				int bestKillReleaseSamplePos = -999999999;
+				// Voices have been pre-allocated and limited to a maximum: the one
+				// least heard makes room (DOOM for PSP; upstream: the one furthest
+				// into its release, heard or not)
+				float leastGain = 0;
 				for (v = f->voices; v != vEnd; v++)
 				{
-					if (v->ampenv.segment == TSF_SEGMENT_RELEASE)
-					{
-						// We're looking for the voice furthest into its release
-						int releaseSamplesDone = tsf_voice_envelope_release_samples(&v->ampenv, f->outSampleRate) - v->ampenv.samplesUntilNextSegment;
-						if (releaseSamplesDone > bestKillReleaseSamplePos)
-						{
-							bestKillReleaseSamplePos = releaseSamplesDone;
-							voice = v;
-						}
-					}
+					if (!voice || v->lastGain < leastGain) { voice = v; leastGain = v->lastGain; }
 				}
 				if (!voice)
 					continue;
@@ -1619,7 +1694,8 @@ TSFDEF int tsf_note_on(tsf* f, int preset_index, int key, float vel)
 		}
 
 		// Offset/end.
-		voice->sourcePos = region->offset; voice->sourceFrac = 0.0f;
+		voice->sourcePos = region->offset; voice->sourceFrac = 0;
+		voice->lastGain = 1.0f; voice->stolen = TSF_FALSE;
 
 		// Loop.
 		doLoop = (region->loop_mode != TSF_LOOPMODE_NONE && region->loop_start < region->loop_end);
