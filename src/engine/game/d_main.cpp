@@ -346,6 +346,9 @@ static void D_Display()
         R_View().viewheight == SCREENHEIGHT)
         ST_DrawFullscreenHud();
 
+    if (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active())
+        ST_DrawWeaponChoice();
+
     // (Not under the settings page: in the way of its rows, as the FPS counter.)
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active() &&
         !M_SettingsPageShown())

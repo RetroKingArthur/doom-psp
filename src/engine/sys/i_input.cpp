@@ -157,12 +157,28 @@ bool handleSelect(int i, bool pressed, int key, Context ctx)
     return true;
 }
 
+// The key a button sends in play: its own; but L and R choose a weapon while
+// one bound to WEAPON SELECT (HOLD) is held (not the one held, if it is L or R).
+int gameKey(int index, std::uint32_t buttons)
+{
+    const int* const bindings = M_Settings().pad_bindings;
+    const int key = bindings[index];
+    const bool shoulder =
+        index == bitIndex(PadButton::LShoulder) || index == bitIndex(PadButton::RShoulder);
+    if (!shoulder || key == KEY_WEAPSELECT)
+        return key;
+    for (int i = 0; i < platform::kPadButtonCount; ++i)
+        if (((buttons >> i) & 1u) && bindings[i] == KEY_WEAPSELECT)
+            return index == bitIndex(PadButton::LShoulder) ? KEY_WEAPPICKPREV : KEY_WEAPPICKNEXT;
+    return key;
+}
+
 void handleButtons(const PadState& pad, Context ctx)
 {
     for (int i = 0; i < platform::kPadButtonCount; ++i) {
         const bool pressed = (pad.buttons >> i) & 1u;
         ButtonState& b = g_buttons[i];
-        const int key = ctx == Context::Menu ? menuKey(i) : M_Settings().pad_bindings[i];
+        const int key = ctx == Context::Menu ? menuKey(i) : gameKey(i, pad.buttons);
         if (handleSelect(i, pressed, key, ctx))
             continue;
         if (b.keyDown < 0) {
@@ -172,6 +188,12 @@ void handleButtons(const PadState& pad, Context ctx)
             continue;
         }
 
+        // Held on as its key changes (WEAPON SELECT pressed or let go with
+        // it): the old one let go, the new pressed.
+        if (pressed && b.keyDown > 0 && key != b.keyDown) {
+            postKey(ev_keyup, b.keyDown);
+            b = ButtonState{};
+        }
         if (pressed && key) {
             if (!b.keyDown) {
                 b.keyDown = key;

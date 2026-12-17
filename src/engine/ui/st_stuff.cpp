@@ -50,6 +50,8 @@
 
 #include "ui/am_map.h"
 #include "ui/hu_stuff.h"
+#include "render/v_buttons.h"
+#include "ui/m_menu.h"
 #include "game/m_cheat.h"
 
 #include "sound/s_sound.h"
@@ -1238,6 +1240,59 @@ void ST_DrawFullscreenHud()
         drawHudLine();
     else
         drawHudCorners();
+}
+
+//
+// WEAPON SELECT (HOLD), held: the weapon chosen with those before and after
+// it (dimmed), as their pickups look, its name under them; L and R beside.
+//
+void ST_DrawWeaponChoice()
+{
+    int chosen = 0, before = 0, after = 0;
+    if (!G_WeaponChoice(chosen, before, after))
+        return;
+    static const char* const kSprites[NUMWEAPONS] = {
+        "", "PISTA0", "SHOTA0", "MGUNA0", "LAUNA0", "PLASA0", "BFUGA0", "CSAWA0", "SGN2A0"};
+    static const char* const kNames[NUMWEAPONS] = {"FIST",     "PISTOL",          "SHOTGUN",
+                                                   "CHAINGUN", "ROCKET LAUNCHER", "PLASMA GUN",
+                                                   "BFG 9000", "CHAINSAW",        "SUPER SHOTGUN"};
+    // In the classic screen's coordinates, over the status bar (or where it
+    // would be).
+    constexpr int kBottom = 150, kStep = 72, kNameY = kBottom + 4;
+    const byte* const remap = V_PatchRemap();
+    byte dimmed[256];
+    for (int i = 0; i < 256; ++i)
+        dimmed[i] = remap[R_Data().colormaps[16 * 256 + i]];
+    const auto draw = [&](int weapon, int middle, bool dim) {
+        if (weapon < 0 || weapon >= NUMWEAPONS)
+            return;
+        const char* const name = kSprites[weapon];
+        patch_t* const p = name[0] ? hudIcon(name) : nullptr;
+        if (!p) { // (the fist: none; its name)
+            const int width = M_StringWidth(kNames[weapon]);
+            if (!dim)
+                return;
+            M_WriteText(middle - width / 2, kBottom - 8, kNames[weapon]);
+            return;
+        }
+        if (dim)
+            V_SetPatchRemap(dimmed);
+        V_DrawPatch(middle - SHORT(p->width) / 2 + SHORT(p->leftoffset),
+                    kBottom - SHORT(p->height) + SHORT(p->topoffset), 0, p);
+        V_SetPatchRemap(remap);
+    };
+    constexpr int kMiddle = ORIGWIDTH / 2;
+    if (before != wp_nochange && before != chosen)
+        draw(before, kMiddle - kStep, true);
+    if (after != wp_nochange && after != chosen && after != before)
+        draw(after, kMiddle + kStep, true);
+    draw(chosen, kMiddle, false);
+    const std::string name = kNames[chosen];
+    M_WriteText(kMiddle - M_StringWidth(name.c_str()) / 2, kNameY, name.c_str());
+    const char l = V_ButtonChar(PadGlyph::L), r = V_ButtonChar(PadGlyph::R);
+    const std::string left(1, l), right(1, r);
+    M_WriteText(kMiddle - kStep - 40, kNameY, left.c_str());
+    M_WriteText(kMiddle + kStep + 40 - M_StringWidth(right.c_str()), kNameY, right.c_str());
 }
 
 static void ST_loadGraphics()

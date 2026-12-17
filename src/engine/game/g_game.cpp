@@ -233,14 +233,15 @@ static int G_AnalogTurn(int axis, int fullspeed, int sensitivity)
 // with the chainsaw after the fist and the super shotgun after the shotgun.
 // Returns the weapon number to encode in BT_CHANGE, or -1.
 //
-static int G_CycleWeapon(player_t* player, int dir)
+// The weapon owned (and with the ammo to fire) after `from` (dir 1) or
+// before it (-1), round; wp_nochange: none.
+static weapontype_t G_WeaponAfter(const player_t* player, weapontype_t from, int dir)
 {
     static const weapontype_t order[] = {wp_fist,    wp_chainsaw,     wp_pistol,
                                          wp_shotgun, wp_supershotgun, wp_chaingun,
                                          wp_missile, wp_plasma,       wp_bfg};
     const int count = sizeof(order) / sizeof(order[0]);
-    const weapontype_t current =
-        player->pendingweapon != wp_nochange ? player->pendingweapon : player->readyweapon;
+    const weapontype_t current = from;
 
     int index = 0;
     for (int i = 0; i < count; i++)
@@ -258,11 +259,71 @@ static int G_CycleWeapon(player_t* player, int dir)
             (w == wp_bfg) ? DEH_Misc().bfgCellsPerShot : (w == wp_supershotgun ? 2 : 1);
         if (ammo != am_noammo && player->ammo[ammo] < needed)
             continue;
-        // The super shotgun has no slot of its own: P_PlayerThink upgrades a
-        // shotgun request to it when owned.
-        return w == wp_supershotgun ? wp_shotgun : w;
+        return w;
     }
-    return -1;
+    return wp_nochange;
+}
+
+static weapontype_t G_CurrentWeapon(const player_t* player)
+{
+    return player->pendingweapon != wp_nochange ? player->pendingweapon : player->readyweapon;
+}
+
+// A weapon as BT_CHANGE carries it. (The super shotgun has no slot of its
+// own: P_PlayerThink upgrades a shotgun request to it when owned.)
+static int G_WeaponSlot(weapontype_t w)
+{
+    return w == wp_supershotgun ? wp_shotgun : w;
+}
+
+static int G_CycleWeapon(player_t* player, int dir)
+{
+    const weapontype_t w = G_WeaponAfter(player, G_CurrentWeapon(player), dir);
+    return w == wp_nochange ? -1 : G_WeaponSlot(w);
+}
+
+// WEAPON SELECT (HOLD): the weapon chosen while it is held (wp_nochange: not
+// held). Only this console's: what reaches the game is the change on release.
+static weapontype_t g_weaponChoice = wp_nochange;
+
+bool G_WeaponChoice(int& chosen, int& before, int& after)
+{
+    if (g_weaponChoice == wp_nochange)
+        return false;
+    const player_t* const player = &players[G_Session().consoleplayer];
+    chosen = g_weaponChoice;
+    before = G_WeaponAfter(player, g_weaponChoice, -1);
+    after = G_WeaponAfter(player, g_weaponChoice, 1);
+    return true;
+}
+
+// While held, L and R (KEY_WEAPPICK*) move the choice; let go, the weapon
+// chosen is asked for.
+static void G_WeaponSelect(ticcmd_t* cmd)
+{
+    static boolean nextHeld, prevHeld;
+    PER_GAME(nextHeld, prevHeld);
+    player_t* const player = &players[G_Session().consoleplayer];
+    const bool held = gamekeydown[KEY_WEAPSELECT] && player->mo && player->health > 0;
+    if (!held) {
+        if (g_weaponChoice != wp_nochange && g_weaponChoice != G_CurrentWeapon(player) &&
+            !(cmd->buttons & BT_CHANGE))
+            cmd->buttons |= BT_CHANGE | (G_WeaponSlot(g_weaponChoice) << BT_WEAPONSHIFT);
+        g_weaponChoice = wp_nochange;
+        return;
+    }
+    if (g_weaponChoice == wp_nochange)
+        g_weaponChoice = G_CurrentWeapon(player);
+    const boolean next = gamekeydown[KEY_WEAPPICKNEXT];
+    const boolean prev = gamekeydown[KEY_WEAPPICKPREV];
+    const int dir = next && !nextHeld ? 1 : prev && !prevHeld ? -1 : 0;
+    nextHeld = next;
+    prevHeld = prev;
+    if (dir) {
+        const weapontype_t w = G_WeaponAfter(player, g_weaponChoice, dir);
+        if (w != wp_nochange)
+            g_weaponChoice = w;
+    }
 }
 
 void G_BuildTiccmd(ticcmd_t* cmd)
@@ -392,6 +453,8 @@ void G_BuildTiccmd(ticcmd_t* cmd)
                 cmd->buttons |= BT_CHANGE | (w << BT_WEAPONSHIFT);
         }
     }
+
+    G_WeaponSelect(cmd);
 
     // mouse
     if (mousebuttons[M_Settings().mousebforward])
@@ -1862,12 +1925,12 @@ void G_InitNew(skill_t skill, int episode, int map)
 
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(levelstarttic, mousebuttons, joybuttons, statcopy, mousearray, g_visitedMaps,
-         session_internal::g_session, players, joyarray, dclicktime, g_nextFair, secretexit,
-         sideSpeeds, bodyqueslot, consistancy, dclickstate, dclicktime2, gamekeydown, dclickstate2,
-         g_netSaveDue, savegameslot, slotsscanned, forwardSpeeds, savedescription, g_netSavePlayers,
-         g_resetInventory, g_startCheatsDue, slotdescriptions, pars, cpars, d_map, g_fair, mousex,
-         mousey, bodyque, d_skill, dclicks, dclicks2, joyxmove, joyymove, loadslot, sendsave,
-         slotused, turnheld, d_episode, g_netSave, sendpause);
+PER_GAME(g_weaponChoice, levelstarttic, mousebuttons, joybuttons, statcopy, mousearray,
+         g_visitedMaps, session_internal::g_session, players, joyarray, dclicktime, g_nextFair,
+         secretexit, sideSpeeds, bodyqueslot, consistancy, dclickstate, dclicktime2, gamekeydown,
+         dclickstate2, g_netSaveDue, savegameslot, slotsscanned, forwardSpeeds, savedescription,
+         g_netSavePlayers, g_resetInventory, g_startCheatsDue, slotdescriptions, pars, cpars, d_map,
+         g_fair, mousex, mousey, bodyque, d_skill, dclicks, dclicks2, joyxmove, joyymove, loadslot,
+         sendsave, slotused, turnheld, d_episode, g_netSave, sendpause);
 
 } // namespace engine

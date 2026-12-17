@@ -51,6 +51,7 @@ std::vector<Action> actions()
             {"STRAFE (HOLD)", s.key_strafe},
             {"NEXT WEAPON", KEY_WEAPNEXT},
             {"PREVIOUS WEAPON", KEY_WEAPPREV},
+            {"WEAPON SELECT (HOLD)", KEY_WEAPSELECT},
             {"AUTOMAP", KEY_TAB},
             {"MENU", KEY_ESCAPE},
             {"NOTHING", 0}};

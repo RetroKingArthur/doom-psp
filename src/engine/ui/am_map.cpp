@@ -286,6 +286,8 @@ static boolean stopped = true;
 static int g_windowX = 0, g_windowY = 0;
 static bool g_minimap = false;
 static bool g_round = false;
+// The map units a pixel of it shows (the automap starts at 5).
+constexpr int kMinimapUnits = 9;
 
 //extern byte screens[][SCREENWIDTH*SCREENHEIGHT];
 
@@ -1142,7 +1144,7 @@ static void AM_drawPlayers()
         const fixed_t x = seen ? view.x : plr->mo->x, y = seen ? view.y : plr->mo->y;
         const angle_t angle = seen ? view.angle : plr->mo->angle;
         // (Larger on the minimap: at its scale the arrow would be a dot.)
-        const fixed_t size = g_minimap ? 5 * FRACUNIT / 2 : 0;
+        const fixed_t size = g_minimap ? kMinimapUnits * 5 * FRACUNIT / 12 : 0;
         if (cheating)
             AM_drawLineCharacter(cheat_player_arrow, NUMCHEATPLYRLINES, size, angle, WHITE, x, y);
         else
@@ -1241,8 +1243,8 @@ void AM_DrawMinimap()
     player_t* const player = &players[G_Session().displayplayer];
     if (set.minimap == kMinimapOff || !player->mo || P_Level().lines.size() == 0)
         return;
-    constexpr int kMargin = 4, kTop = 12;    // (under a message)
-    constexpr fixed_t kScale = FRACUNIT / 6; // the frame's pixels a map unit
+    constexpr int kMargin = 4, kTop = 12;                // (under a message)
+    constexpr fixed_t kScale = FRACUNIT / kMinimapUnits; // the frame's pixels a map unit
     const int size = kMinimapSizes[std::clamp(set.minimap_size, 0, 2)];
     const bool circle = set.minimap_shape == kMinimapCircle;
     const int left = set.minimap == kMinimapLeft ? kMargin : SCREENWIDTH - kMargin - size;

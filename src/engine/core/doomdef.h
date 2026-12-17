@@ -288,6 +288,12 @@ constexpr auto KEY_TABNEXT = 0xe4;
 // Triangle there: back (m_menu makes it KEY_BACKSPACE), but the settings
 // page's own.
 constexpr auto KEY_MENUNORTH = 0xe5;
+// WEAPON SELECT (HOLD): while it is held, L and R send KEY_WEAPPICKPREV and
+// KEY_WEAPPICKNEXT (their own keys not), to choose; on release, the weapon
+// chosen (g_game).
+constexpr auto KEY_WEAPSELECT = 0xe6;
+constexpr auto KEY_WEAPPICKPREV = 0xe7;
+constexpr auto KEY_WEAPPICKNEXT = 0xe8;
 
 
 // DOOM basic types (boolean),

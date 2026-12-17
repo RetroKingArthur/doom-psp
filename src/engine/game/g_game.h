@@ -74,6 +74,10 @@ void G_SaveGame(int slot, const char* description);
 // Whether a key is held, as seen by the command builder.
 bool G_GameKeyDown(int key);
 
+// WEAPON SELECT (HOLD) held: the weapon chosen, and those before and after
+// it (weapontype_t; wp_nochange: none). False: not held.
+bool G_WeaponChoice(int& chosen, int& before, int& after);
+
 // Whether the level being finished was left by its secret exit.
 bool G_SecretExit();
 void G_ExitLevel();
