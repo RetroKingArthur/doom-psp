@@ -3,7 +3,17 @@
 
 #include "game/m_settings.h"
 
+#include <algorithm>
+
 namespace engine {
+
+std::vector<LayoutRow> M_LayoutRows()
+{
+    std::vector<LayoutRow> rows{LayoutRow::Hud};
+    if (M_Settings().screenblocks == kHudFullScreen)
+        rows.push_back(LayoutRow::HudSize);
+    return rows;
+}
 
 SettingRow M_DescribeLayoutRow(LayoutRow row)
 {
@@ -12,25 +22,23 @@ SettingRow M_DescribeLayoutRow(LayoutRow row)
     case LayoutRow::Hud:
         return {"HUD", full ? "FULL SCREEN" : "STATUS BAR",
                 full ? "THE WHOLE SCREEN, THE NUMBERS OVER IT" : "DOOM'S OWN, UNDER THE VIEW"};
+    case LayoutRow::HudSize:
+        return {"SIZE", std::to_string(M_Settings().hud_size) + "%", "THE NUMBERS AND THEIR ICONS",
+                true};
     }
     return {};
 }
 
-std::vector<SettingRow> M_DescribeLayoutRows()
+void M_ChangeLayoutRow(LayoutRow row, int turn)
 {
-    std::vector<SettingRow> rows;
-    rows.reserve(kLayoutRows);
-    for (int i = 0; i < kLayoutRows; ++i)
-        rows.push_back(M_DescribeLayoutRow(static_cast<LayoutRow>(i)));
-    return rows;
-}
-
-void M_ChangeLayoutRow(LayoutRow row, int /*turn*/)
-{
-    int& blocks = M_EditSettings().screenblocks;
+    Settings& set = M_EditSettings();
     switch (row) {
     case LayoutRow::Hud:
-        blocks = blocks == kHudFullScreen ? kHudStatusBar : kHudFullScreen;
+        set.screenblocks = set.screenblocks == kHudFullScreen ? kHudStatusBar : kHudFullScreen;
+        break;
+    case LayoutRow::HudSize:
+        set.hud_size = std::clamp(set.hud_size + (turn > 0 ? kHudSizeStep : -kHudSizeStep),
+                                  kHudSizeLeast, kHudSizeMost);
         break;
     }
 }

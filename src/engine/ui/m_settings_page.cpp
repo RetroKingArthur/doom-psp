@@ -116,9 +116,17 @@ void changeControl(int index, int turn)
     M_ChangeControlRow(static_cast<ControlRow>(index), turn);
 }
 
+std::vector<SettingRow> layoutRows()
+{
+    std::vector<SettingRow> rows;
+    for (const LayoutRow row : M_LayoutRows())
+        rows.push_back(M_DescribeLayoutRow(row));
+    return rows;
+}
+
 void changeLayout(int index, int turn)
 {
-    M_ChangeLayoutRow(static_cast<LayoutRow>(index), turn);
+    M_ChangeLayoutRow(M_LayoutRows()[static_cast<std::size_t>(index)], turn);
     applyViewSize();
 }
 
@@ -145,7 +153,7 @@ constexpr SettingsTab kTabs[] = {
     {"GRAPHICS", graphicsRows, changeGraphics},
     {"SOUND", soundRows, changeSound},
     {"CONTROLS", M_DescribeControlRows, changeControl},
-    {"LAYOUT", M_DescribeLayoutRows, changeLayout},
+    {"LAYOUT", layoutRows, changeLayout},
     {"GAME", gameRows, changeGame},
 };
 int g_tab = 0;

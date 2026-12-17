@@ -396,6 +396,28 @@ void V_DrawPatchScaled(int x, int y, int scrn, patch_t* patch, int scale)
 }
 
 
+void V_DrawPatchPercent(int left, int top, patch_t* patch, int percent)
+{
+    // The first of the frame's pixels that shows the screen's pixel v or one
+    // after it; a frame's pixel shows the screen's p * 100 / percent.
+    const auto first = [percent](int v) { return std::max(0, (v * percent + 99) / 100); };
+    const int right = std::min(first(left + SHORT(patch->width)), SCREENWIDTH);
+    const int bottom = std::min(first(top + SHORT(patch->height)), SCREENHEIGHT);
+    for (int x = first(left); x < right; ++x) {
+        for (const column_t* column = patch->column(x * 100 / percent - left); !column->isEnd();
+             column = column->next()) {
+            const byte* const source = column->pixels();
+            const int post = top + column->topdelta;
+            const int end = std::min(first(post + column->length), SCREENHEIGHT);
+            for (int y = first(post); y < end; ++y)
+                screens[0][y * SCREENWIDTH + x] = g_patchRemap[source[y * 100 / percent - post]];
+        }
+    }
+    if (first(left) < right && first(top) < bottom)
+        V_MarkRect(first(left), first(top), right - first(left), bottom - first(top));
+}
+
+
 //
 // V_DrawPatchDirect
 // Draws directly to the screen on the pc.

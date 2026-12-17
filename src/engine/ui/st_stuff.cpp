@@ -48,7 +48,7 @@
 #include "play/p_inter.h"
 
 #include "ui/am_map.h"
-#include "ui/m_menu.h"
+#include "ui/hu_stuff.h"
 #include "game/m_cheat.h"
 
 #include "sound/s_sound.h"
@@ -1025,24 +1025,42 @@ namespace {
 
 constexpr int kHudMargin = 3;
 
-// The frame's edges in the classic screen's coordinates (wider in
-// widescreen: the HUD sits at the frame's sides).
-int hudLeft()
+// The screen it is laid out on: the frame's, at SIZE (hud_size) the larger
+// the smaller it is drawn.
+int hudWidth()
 {
-    return -WIDESCREENDELTA;
+    return SCREENWIDTH * 100 / M_Settings().hud_size;
 }
-int hudRight()
+int hudHeight()
 {
-    return ORIGWIDTH + WIDESCREENDELTA;
+    return SCREENHEIGHT * 100 / M_Settings().hud_size;
 }
 
-// Draws `patch` with its top-left corner at (left, top) if it fits.
+// Draws `patch` with its top-left corner at (left, top) of it.
 void drawPatchAt(int left, int top, patch_t* patch)
 {
-    if (left < hudLeft() || top < 0 || left + SHORT(patch->width) > hudRight() ||
-        top + SHORT(patch->height) > SCREENHEIGHT)
-        return;
-    V_DrawPatch(left + SHORT(patch->leftoffset), top + SHORT(patch->topoffset), 0, patch);
+    V_DrawPatchPercent(left, top, patch, M_Settings().hud_size);
+}
+
+// The status bar's small digits: at their own size in a smaller HUD too, or
+// they could not be read.
+int smallPercent()
+{
+    return std::max(100, M_Settings().hud_size);
+}
+// The width of one there.
+int smallWidth()
+{
+    return (SHORT(shortnum[0]->width) * smallPercent() + M_Settings().hud_size - 1) /
+           M_Settings().hud_size;
+}
+// `patch`, one of them, with its bottom right corner at (right, bottom).
+void drawSmallAt(int right, int bottom, patch_t* patch)
+{
+    const int percent = smallPercent();
+    V_DrawPatchPercent(right * M_Settings().hud_size / percent - SHORT(patch->width),
+                       bottom * M_Settings().hud_size / percent - SHORT(patch->height), patch,
+                       percent);
 }
 
 patch_t* hudIcon(const char* lump)
@@ -1051,15 +1069,20 @@ patch_t* hudIcon(const char* lump)
     return num >= 0 ? W_CacheLumpNumAs<patch_t>(num, PU_CACHE) : nullptr;
 }
 
-// Right-aligned number in those digits, ending at x.
-void drawHudNumber(int right, int bottom, int value, patch_t* const* digits)
+// Right-aligned number in the large digits, ending at x; or in the small.
+void drawHudNumber(int right, int bottom, int value, bool small)
 {
     value = std::clamp(value, 0, 999);
     int x = right;
     do {
-        patch_t* digit = digits[value % 10];
-        x -= SHORT(digit->width);
-        drawPatchAt(x, bottom - SHORT(digit->height), digit);
+        if (small) {
+            drawSmallAt(x, bottom, shortnum[value % 10]);
+            x -= smallWidth();
+        } else {
+            patch_t* digit = tallnum[value % 10];
+            x -= SHORT(digit->width);
+            drawPatchAt(x, bottom - SHORT(digit->height), digit);
+        }
         value /= 10;
     } while (value);
 }
@@ -1074,7 +1097,7 @@ void drawHudPercent(int x, int bottom, const char* icon, int value)
                     bottom - kIconHeight + (kIconHeight - SHORT(p->height)) / 2, p);
     const int right = x + kIconWidth + 4 + 3 * SHORT(tallnum[0]->width);
     const int base = bottom - (kIconHeight - SHORT(tallnum[0]->height)) / 2;
-    drawHudNumber(right, base, value, tallnum);
+    drawHudNumber(right, base, value, false);
     drawPatchAt(right, base - SHORT(tallpercent->height), tallpercent);
 }
 
@@ -1087,8 +1110,8 @@ void ST_DrawFullscreenHud()
     if (SB_DrawFullscreen(plyr))
         return;
     constexpr int kRow = 20; // from a row to the one above
-    const int bottom = SCREENHEIGHT - kHudMargin;
-    const int left = hudLeft() + kHudMargin;
+    const int bottom = hudHeight() - kHudMargin;
+    const int left = kHudMargin;
     drawHudPercent(left, bottom, "MEDIA0", plyr->health);
     if (plyr->armorpoints > 0)
         drawHudPercent(left, bottom - kRow, plyr->armortype >= 2 ? "ARM2A0" : "ARM1A0",
@@ -1096,14 +1119,14 @@ void ST_DrawFullscreenHud()
 
     // From the right: how much fits, small; the ammo; its icon. Their places
     // stay, whatever the weapon.
-    const int right = hudRight() - kHudMargin;
-    const int ammoRight = right - 3 * SHORT(shortnum[0]->width) - 2;
+    const int right = hudWidth() - kHudMargin;
+    const int ammoRight = right - 3 * smallWidth() - 2;
     const int iconRight = ammoRight - 3 * SHORT(tallnum[0]->width) - 2;
     const ammotype_t ammo = weaponinfo[plyr->readyweapon].ammo;
     if (ammo != am_noammo) {
         static const char* const icons[NUMAMMO] = {"CLIPA0", "SHELA0", "CELLA0", "ROCKA0"};
-        drawHudNumber(right, bottom, plyr->maxammo[ammo], shortnum);
-        drawHudNumber(ammoRight, bottom, plyr->ammo[ammo], tallnum);
+        drawHudNumber(right, bottom, plyr->maxammo[ammo], true);
+        drawHudNumber(ammoRight, bottom, plyr->ammo[ammo], false);
         if (patch_t* p = hudIcon(icons[ammo]))
             drawPatchAt(iconRight - SHORT(p->width), bottom - SHORT(p->height), p);
     }
@@ -1112,13 +1135,19 @@ void ST_DrawFullscreenHud()
     constexpr int kArmsStep = 8;
     const int armsBottom = bottom - kRow;
     for (int i = 0; i < 6; ++i) {
-        patch_t* p = arms[i][plyr->weaponowned[i + 1] ? 1 : 0];
-        drawPatchAt(right - (5 - i) * kArmsStep - SHORT(p->width), armsBottom - SHORT(p->height),
-                    p);
+        drawSmallAt(right - (5 - i) * kArmsStep, armsBottom,
+                    arms[i][plyr->weaponowned[i + 1] ? 1 : 0]);
     }
     if (G_Session().deathmatch) {
+        // In the HUD's letters, from the last.
         const std::string frags = "FRAGS " + std::to_string(st_fragscount);
-        M_WriteText(right - M_StringWidth(frags.c_str()), armsBottom - kRow, frags.c_str());
+        int x = right;
+        for (auto c = frags.rbegin(); c != frags.rend(); ++c) {
+            patch_t* const letter = *c == ' ' ? nullptr : HU_FontChar(*c - HU_FONTSTART);
+            x -= letter ? SHORT(letter->width) : 4;
+            if (letter)
+                drawPatchAt(x, armsBottom - kRow, letter);
+        }
     }
 
     // Keys, stacked; a skull key replaces the card of the same colour.

@@ -13,13 +13,14 @@ namespace engine {
 
 enum class LayoutRow
 {
-    Hud, // the status bar, or the whole screen with its data over the view
+    Hud,     // the status bar, or the whole screen with its data over the view
+    HudSize, // that data's, there while it shows
 };
-constexpr int kLayoutRows = static_cast<int>(LayoutRow::Hud) + 1;
+
+// The rows there are now, from the top.
+std::vector<LayoutRow> M_LayoutRows();
 
 SettingRow M_DescribeLayoutRow(LayoutRow row);
-// All of them, from the top (LayoutRow's order).
-std::vector<SettingRow> M_DescribeLayoutRows();
 
 // The value after (turn 1) or before (-1). (In a game it shows once
 // R_SetViewSize has run.)
