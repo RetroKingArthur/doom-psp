@@ -15,6 +15,9 @@ enum class LayoutRow
              // in the corners or in one line
     HudSize, // that data's, there while it shows
     HudFace, // the status bar's face with it, or not; as the size
+    Minimap, // the automap in a corner of the view, or not
+    MapSize, // its size and shape, while it shows
+    MapShape,
 };
 
 // HUD's choices in turn: the status bar, the corners, the line.
@@ -39,6 +42,9 @@ std::vector<LayoutRow> rowsNow()
     std::vector<LayoutRow> rows{LayoutRow::Hud};
     if (M_Settings().screenblocks == kHudFullScreen)
         rows.insert(rows.end(), {LayoutRow::HudSize, LayoutRow::HudFace});
+    rows.push_back(LayoutRow::Minimap);
+    if (M_Settings().minimap != kMinimapOff)
+        rows.insert(rows.end(), {LayoutRow::MapSize, LayoutRow::MapShape});
     return rows;
 }
 
@@ -56,6 +62,19 @@ SettingRow describe(LayoutRow row)
         return {"SIZE", std::to_string(M_HudSize()) + "%", "THE NUMBERS AND THEIR ICONS", true};
     case LayoutRow::HudFace:
         return {"FACE", M_Settings().hud_face ? "ON" : "OFF", "DOOMGUY'S, AT THE BOTTOM", true};
+    case LayoutRow::Minimap: {
+        static const char* const kCorners[] = {"OFF", "LEFT", "RIGHT"};
+        return {"MINIMAP", kCorners[std::clamp(M_Settings().minimap, 0, 2)],
+                "THE AUTOMAP, IN A CORNER AT THE TOP"};
+    }
+    case LayoutRow::MapSize: {
+        static const char* const kSizes[] = {"SMALL", "MEDIUM", "LARGE"};
+        return {"SIZE", kSizes[std::clamp(M_Settings().minimap_size, 0, 2)],
+                "HOW MUCH OF THE MAP IT SHOWS", true};
+    }
+    case LayoutRow::MapShape:
+        return {"SHAPE", M_Settings().minimap_shape == kMinimapCircle ? "CIRCLE" : "SQUARE",
+                "A SQUARE OR A CIRCLE", true};
     }
     return {};
 }
@@ -92,6 +111,15 @@ void M_ChangeLayoutRow(int row, int turn)
         break;
     case LayoutRow::HudFace:
         set.hud_face = !set.hud_face;
+        break;
+    case LayoutRow::Minimap:
+        set.minimap = (set.minimap + (turn > 0 ? 1 : 2)) % 3;
+        break;
+    case LayoutRow::MapSize:
+        set.minimap_size = std::clamp(set.minimap_size + (turn > 0 ? 1 : -1), 0, 2);
+        break;
+    case LayoutRow::MapShape:
+        set.minimap_shape = set.minimap_shape == kMinimapCircle ? kMinimapSquare : kMinimapCircle;
         break;
     }
 }

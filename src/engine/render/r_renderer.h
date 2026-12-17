@@ -73,6 +73,9 @@ int R_SeeThroughIndex();
 // its background: for a page drawn over the game. `melting`: in a screen
 // wipe, whose screens are dimmed already (only a view behind them is left).
 void R_DimFrame(bool melting);
+// The same in a square of the frame (`size` across, its top left at x, y),
+// or the circle in it: for what is drawn over the view there.
+void R_DimArea(int x, int y, int size, bool circle);
 
 // Preparing the cache (-precache): from now on a level loaded only has its
 // geometry built and kept for the hardware, whatever the setting; nothing
