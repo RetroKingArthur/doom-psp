@@ -422,7 +422,7 @@ std::vector<V_PlacedHint> V_PlaceHints(const std::vector<V_Hint>& hints, const s
     return placed;
 }
 
-void V_DrawTabBar(const std::vector<std::string>& titles, int current, const byte* playpal,
+void V_DrawTabBar(int y, const std::vector<std::string>& titles, int current, const byte* playpal,
                   const std::function<int(const std::string&)>& measure,
                   const std::function<void(int x, const std::string&, bool shown)>& draw)
 {
@@ -454,14 +454,20 @@ void V_DrawTabBar(const std::vector<std::string>& titles, int current, const byt
         draw(x, titles[static_cast<std::size_t>(i)], i == current);
         if (i == current)
             for (int ux = x; ux < x + titleWidth; ++ux)
-                plot(ux, kTabRowY + 9, coloursFor(playpal).white);
+                plot(ux, y + 9, coloursFor(playpal).white);
         x += titleWidth + kGap;
     }
     if (count > 1) {
-        V_DrawButton(kEdge, kTabRowY, V_ButtonChar(PadGlyph::L), playpal, true);
-        V_DrawButton(SCREENWIDTH - kEdge - shoulder, kTabRowY, V_ButtonChar(PadGlyph::R), playpal,
-                     true);
+        V_DrawButton(kEdge, y, V_ButtonChar(PadGlyph::L), playpal, true);
+        V_DrawButton(SCREENWIDTH - kEdge - shoulder, y, V_ButtonChar(PadGlyph::R), playpal, true);
     }
+}
+
+void V_DrawSeparator(int y, const byte* playpal)
+{
+    const byte colour = coloursFor(playpal).plastic;
+    for (int x = 0; x < SCREENWIDTH; ++x)
+        plot(x, y, colour);
 }
 
 void V_TintTable(const byte* playpal, byte* table, int r, int g, int b)

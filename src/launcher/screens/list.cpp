@@ -109,17 +109,17 @@ auto Launcher::drawTabs(const Look& look) -> void
     titles.reserve(tabs_.size());
     for (const Tab& t : tabs_)
         titles.push_back(t.title);
-    drawTabBar(look, titles, tab_);
+    drawTabBar(look, titles, tab_, kTopTabRowY);
 }
 
-auto Launcher::drawTabBar(const Look& look, const std::vector<std::string>& titles, int current)
-    -> void
+auto Launcher::drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,
+                          int y) -> void
 {
     V_DrawTabBar(
-        titles, current, look.playpal.data(),
+        y, titles, current, look.playpal.data(),
         [&look](const std::string& text) { return textWidth(look, text); },
-        [&look](int x, const std::string& text, bool shown) {
-            drawText(look, x, kTabRowY, text, shown ? look.white : look.grey);
+        [&look, y](int x, const std::string& text, bool shown) {
+            drawText(look, x, y, text, shown ? look.white : look.grey);
         });
 }
 

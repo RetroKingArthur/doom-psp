@@ -23,6 +23,9 @@ namespace {
 const std::vector<std::string> kTabs = {"TAB 1", "TAB 2", "TAB 3", "TAB 4"};
 int g_tab = 0;
 
+// A line across under the tabs.
+constexpr int kLineY = kTopTabRowY + 13;
+
 // The letters' colours, made from the game's palette when first drawn.
 V_Tints g_tints;
 bool g_tintsMade = false;
@@ -111,12 +114,11 @@ void M_DrawSettingsPage(bool melting)
     }
     R_DimFrame(melting);
 
-    const std::string heading = "SETTINGS";
-    drawText((SCREENWIDTH - textWidth(heading)) / 2, kHeadingY, heading, g_tints.gold);
-    V_DrawTabBar(kTabs, g_tab, playpal(), textWidth,
+    V_DrawTabBar(kTopTabRowY, kTabs, g_tab, playpal(), textWidth,
                  [](int x, const std::string& title, bool shown) {
-                     drawText(x, kTabRowY, title, shown ? g_tints.white : g_tints.grey);
+                     drawText(x, kTopTabRowY, title, shown ? g_tints.white : g_tints.grey);
                  });
+    V_DrawSeparator(kLineY, playpal());
     for (const V_PlacedHint& hint : V_PlaceHints(
              {{V_BackButton(), "BACK"}, {PadGlyph::Start, "CLOSE"}}, "", SCREENWIDTH, textWidth))
         drawText(hint.x, kHintLineY, hint.text, g_tints.grey);

@@ -104,6 +104,9 @@ private:
     static constexpr int kTabsTop = kTabRowY;
     static constexpr int kListTop = kTabBodyY;
     static constexpr int kVisibleRows = (kFooterTop - kListTop) / kRowHeight;
+    // The game list's: no heading, its tabs at the top, more rows.
+    static constexpr int kGamesTop = kTopTabRowY + (kTabBodyY - kTabRowY);
+    static constexpr int kGameRows = (kFooterTop - kGamesTop) / kRowHeight;
 
     Tab& tab();
     const Row& currentRow();
@@ -432,7 +435,8 @@ private:
     void changeMusicChoice(int turn);
 
     // `titles`' tab bar, `current` underlined (ONLINE's too).
-    static void drawTabBar(const Look& look, const std::vector<std::string>& titles, int current);
+    static void drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,
+                           int y = kTabRowY);
 
     // HOST A GAME or SET UP THE GAME: the chosen game, the settings.
     void drawMultiplayer(const Look& look, const std::string& ok, const std::string& backKey);

@@ -545,8 +545,6 @@ auto Launcher::draw() -> void
         return;
     }
 
-    const std::string heading = "CHOOSE WHAT TO PLAY";
-    drawText(*look, (SCREENWIDTH - textWidth(*look, heading)) / 2, 6, heading, look->gold);
     drawTabs(*look);
 
     // Keep the selection in view, with a row of context.
@@ -554,13 +552,13 @@ auto Launcher::draw() -> void
     const int rows = static_cast<int>(t.rows.size());
     if (t.selected - 1 < t.top)
         t.top = std::max(0, t.selected - 1);
-    if (t.selected + 1 >= t.top + kVisibleRows)
-        t.top = t.selected + 2 - kVisibleRows;
-    t.top = std::clamp(t.top, 0, std::max(0, rows - kVisibleRows));
-    for (int r = 0; r < kVisibleRows && t.top + r < rows; ++r) {
+    if (t.selected + 1 >= t.top + kGameRows)
+        t.top = t.selected + 2 - kGameRows;
+    t.top = std::clamp(t.top, 0, std::max(0, rows - kGameRows));
+    for (int r = 0; r < kGameRows && t.top + r < rows; ++r) {
         const int index = t.top + r;
         const Row& row = t.rows[static_cast<std::size_t>(index)];
-        const int y = kListTop + r * kRowHeight;
+        const int y = kGamesTop + r * kRowHeight;
         if (row.group) {
             drawText(*look, 12, y, row.group->title, look->gold);
             continue;
@@ -592,9 +590,9 @@ auto Launcher::draw() -> void
             drawText(*look, 28 + textWidth(*look, title), y, mark, look->gold);
     }
     if (t.top > 0)
-        drawText(*look, SCREENWIDTH - 16, kListTop, "^", look->grey);
-    if (t.top + kVisibleRows < rows)
-        drawText(*look, SCREENWIDTH - 16, kListTop + (kVisibleRows - 1) * kRowHeight, "V",
+        drawText(*look, SCREENWIDTH - 16, kGamesTop, "^", look->grey);
+    if (t.top + kGameRows < rows)
+        drawText(*look, SCREENWIDTH - 16, kGamesTop + (kGameRows - 1) * kRowHeight, "V",
                  look->grey);
 
     // The buttons, Square's CURRENTLY PLAYING among them (a game that
