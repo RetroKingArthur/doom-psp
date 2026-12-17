@@ -1507,13 +1507,10 @@ boolean M_Responder(event_t* ev)
     }
 
 
-    // The settings page has no items: L and R, and (as any menu) back and
-    // close.
+    // The settings page has no items here: its own keys, but (as any menu)
+    // back and close.
     if (currentMenu == &SettingsPageDef && ch != KEY_ESCAPE && ch != KEY_BACKSPACE) {
-        if (ch == KEY_TABPREV || ch == KEY_TABNEXT) {
-            M_SwitchSettingsTab(ch == KEY_TABNEXT ? 1 : -1);
-            S_StartSound(nullptr, sfx_pstop);
-        }
+        M_SettingsPageKey(ch);
         return true;
     }
 
@@ -1807,7 +1804,7 @@ bool M_MenuActive()
 const char* M_SelectedItem()
 {
     if (menuactive && currentMenu == &SettingsPageDef)
-        return M_SettingsTabTitle();
+        return M_SettingsPageItem();
     if (!menuactive || !currentMenu || itemOn < 0 || itemOn >= currentMenu->numitems)
         return "";
     const menuitem_t& item = currentMenu->menuitems[itemOn];

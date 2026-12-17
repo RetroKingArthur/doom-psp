@@ -271,6 +271,11 @@ static void I_InitMusic()
     sendBank(bank, static_cast<std::size_t>(W_LumpLength(lump)), lumpinfo[lump].source != 0);
 }
 
+void I_ApplyMusicBank()
+{
+    I_InitMusic();
+}
+
 void I_ShutdownMusic()
 {
     if (!g_audioRunning)

@@ -67,7 +67,7 @@ void M_StartControlPanel();
 bool M_MenuActive();
 
 // Highlighted menu item (label or graphic name; on the settings page, the
-// current tab's title), "" if no menu is open.
+// row chosen or the tab's title), "" if no menu is open.
 const char* M_SelectedItem();
 
 // Menu-controlled settings (saved in the config file).
