@@ -31,7 +31,10 @@
 #include "game/g_game.h"
 #include "game/m_quickchat.h"
 #include "game/m_misc.h"
+#include "game/m_control_rows.h"
+#include "game/m_game_rows.h"
 #include "game/m_graphics_rows.h"
+#include "game/m_layout_rows.h"
 #include "game/m_settings.h"
 #include "game/m_sound_rows.h"
 #include "launcher/install/installation.h"
@@ -929,17 +932,29 @@ private:
     int chatList_ = 0; // QUICK CHAT: 0 CO-OP, 1 DEATHMATCH
     int chatRow_ = 0;
     Screen screen_ = Screen::List;
-    int option_ = 0;      // the OPTIONS row chosen
-    int setting_ = 0;     // the row chosen, of its tab's
-    int settingsTab_ = 0; // GRAPHICS, SOUND, LAUNCHER, DEBUG
-    static constexpr int kGraphicsTab = 0, kSoundTab = 1, kLauncherTab = 2, kSettingsTabs = 4;
+    int option_ = 0;  // the OPTIONS row chosen
+    int setting_ = 0; // the row chosen, of its tab's
+    // SETTINGS' tabs: the game's settings page's, then the launcher's own.
+    enum
+    {
+        kGraphicsTab,
+        kSoundTab,
+        kControlsTab,
+        kLayoutTab,
+        kGameTab,
+        kLauncherTab,
+        kDebugTab,
+        kSettingsTabs
+    };
+    int settingsTab_ = 0;
     // YOUR ICON's previews, by file and look (empty: not a picture).
     std::map<std::string, std::vector<std::uint8_t>> iconPreviews_;
     std::vector<std::uint8_t> genmidi_; // a bank for WADs without one
     bool genmidiFound_ = false;
     // Doom's menu sounds, read once and kept (they play from these bytes).
     std::map<std::string, std::vector<std::uint8_t>> sounds_;
-    int binding_ = 0; // the KEY BINDINGS row chosen
+    int binding_ = 0;                       // the KEY BINDINGS row chosen
+    Screen bindingsBack_ = Screen::Options; // where its back button goes
     std::vector<Tab> tabs_;
     int tab_ = 0;
     Catalog catalog_;                           // the games (their mods applied) and mods

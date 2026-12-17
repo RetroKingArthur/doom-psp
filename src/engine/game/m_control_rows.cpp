@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/m_control_rows.h"
 
-#include "game/m_bindings.h"
 #include "game/m_settings.h"
 
 #include <algorithm>
@@ -11,14 +10,13 @@ namespace engine {
 
 namespace {
 
-// The rows before the bindings'.
 enum
 {
     kAlwaysRun,
     kTurnSpeed, // the stick's and the buttons'
     kMoveSpeed, // the stick's
-    kBindings
 };
+static_assert(kKeyBindingsRow == kMoveSpeed + 1);
 
 } // namespace
 
@@ -31,8 +29,9 @@ std::vector<SettingRow> M_DescribeControlRows()
         {"TURN SPEED", std::to_string(set.joy_turn_sensitivity) + "%",
          "WITH THE STICK AND THE BUTTONS"},
         {"MOVE SPEED", std::to_string(set.joy_move_sensitivity) + "%", "WITH THE STICK"}};
-    const std::vector<SettingRow> bindings = M_DescribeBindingRows();
-    rows.insert(rows.end(), bindings.begin(), bindings.end());
+    SettingRow bindings{"KEY BINDINGS", "", "WHAT EACH BUTTON DOES, AND THE PRESETS"};
+    bindings.action = "OPEN";
+    rows.push_back(bindings);
     return rows;
 }
 
@@ -48,8 +47,6 @@ void M_ChangeControlRow(int row, int turn)
         step(set.joy_turn_sensitivity);
     else if (row == kMoveSpeed)
         step(set.joy_move_sensitivity);
-    else
-        M_ChangeBindingRow(row - kBindings, turn);
 }
 
 } // namespace engine

@@ -2,8 +2,9 @@
 //
 // The settings page in the game's menu (m_menu): over the dimmed game, laid
 // out as the launcher's screens are, a row of tabs (L and R) at the top, the
-// tab's settings under it and the buttons at the bottom. GRAPHICS and
-// SOUND are the launcher's, CONTROLS, LAYOUT and GAME the game's own.
+// tab's settings under it and the buttons at the bottom. They are the
+// launcher's SETTINGS' too, their rows made and drawn once (game/m_*_rows,
+// render/v_rows). KEY BINDINGS, in CONTROLS, opens its own list.
 //
 #pragma once
 

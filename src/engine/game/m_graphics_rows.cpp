@@ -11,6 +11,17 @@ namespace engine {
 
 namespace {
 
+enum class GraphicsRow
+{
+    Screen,    // 4:3, WIDE, FULL
+    Smoothing, // the picture's pixels, as it is scaled up
+    Renderer,  // the 3D view: the graphics hardware's, or Doom's own
+    Detail,    // HIGH or LOW: Doom's own renderer's, there while it draws
+    FrameRate, // 35 or 60
+    Crosshair, // OFF, or its colour
+    ShowFps,   // the frame rate, on the screen
+};
+
 // (Without the graphics hardware's, as in the host build, it stays at
 // SOFTWARE.)
 bool hardwareDraws()
@@ -18,9 +29,7 @@ bool hardwareDraws()
     return platform::renderer3d() && M_Settings().video_hardware;
 }
 
-} // namespace
-
-std::vector<GraphicsRow> M_GraphicsRows()
+std::vector<GraphicsRow> rowsNow()
 {
     std::vector<GraphicsRow> rows{GraphicsRow::Screen, GraphicsRow::Smoothing,
                                   GraphicsRow::Renderer};
@@ -30,7 +39,7 @@ std::vector<GraphicsRow> M_GraphicsRows()
     return rows;
 }
 
-SettingRow M_DescribeGraphicsRow(GraphicsRow row)
+SettingRow describe(GraphicsRow row)
 {
     static const char* const kScreens[] = {"FULL", "4:3", "WIDE"};
     const Settings& set = M_Settings();
@@ -61,10 +70,20 @@ SettingRow M_DescribeGraphicsRow(GraphicsRow row)
     return {};
 }
 
-void M_ChangeGraphicsRow(GraphicsRow row, int turn)
+} // namespace
+
+std::vector<SettingRow> M_DescribeGraphicsRows()
+{
+    std::vector<SettingRow> rows;
+    for (const GraphicsRow row : rowsNow())
+        rows.push_back(describe(row));
+    return rows;
+}
+
+void M_ChangeGraphicsRow(int row, int turn)
 {
     Settings& set = M_EditSettings();
-    switch (row) {
+    switch (rowsNow()[static_cast<std::size_t>(row)]) {
     case GraphicsRow::Screen: {
         // 4:3, WIDE, FULL in turn (the setting's 1, 2, 0).
         static constexpr int kOrder[] = {1, 2, 0};

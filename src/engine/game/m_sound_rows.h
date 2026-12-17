@@ -28,6 +28,8 @@ enum class SoundRow
 std::vector<SoundRow> M_SoundRows();
 
 SettingRow M_DescribeSoundRow(SoundRow row);
+// All there are now (MUSIC the first).
+std::vector<SettingRow> M_DescribeSoundRows();
 
 // The value after (turn 1) or before (-1). `soundFonts`: the .sf2 files
 // MUSIC offers besides the SoundFont built in. (The song's OPL instruments

@@ -129,6 +129,7 @@ auto Launcher::handleHelp(const Input& in) -> const CatalogEntry*
             screen_ = Screen::QuickChat;
         } else if (help_ == kHelpControls) {
             binding_ = 0;
+            bindingsBack_ = Screen::Help;
             screen_ = Screen::Bindings;
         }
     } else if (in.back) {

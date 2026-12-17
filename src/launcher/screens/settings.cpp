@@ -255,14 +255,15 @@ auto Launcher::drawSettings(const Look& look) -> void
     if (screen_ == Screen::Settings) {
         const std::string heading = "SETTINGS";
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
-        drawTabBar(look, {"GRAPHICS", "SOUND", "LAUNCHER", "DEBUG"}, settingsTab_);
+        drawTabBar(look, {"GRAPHICS", "SOUND", "CONTROLS", "LAYOUT", "GAME", "LAUNCHER", "DEBUG"},
+                   settingsTab_);
         const std::vector<SettingRow> rows = settingsRows();
         V_DrawSettingRows(rows, setting_, kListTop, fontOn(look));
-        const std::string note = rows[static_cast<std::size_t>(std::clamp(
-                                          setting_, 0, static_cast<int>(rows.size()) - 1))]
-                                     .note;
-        drawFooter(look,
-                   {note, Tone::Grey, {{PadGlyph::LeftRight, "CHANGE"}, {V_BackButton(), "BACK"}}});
+        const SettingRow& chosen = rows[static_cast<std::size_t>(
+            std::clamp(setting_, 0, static_cast<int>(rows.size()) - 1))];
+        const V_Hint change = chosen.action.empty() ? V_Hint{PadGlyph::LeftRight, "CHANGE"}
+                                                    : V_Hint{V_ConfirmButton(), chosen.action};
+        drawFooter(look, {chosen.note, Tone::Grey, {change, {V_BackButton(), "BACK"}}});
         return;
     }
     if (screen_ == Screen::Player) {
@@ -305,24 +306,22 @@ auto Launcher::drawSettings(const Look& look) -> void
                 {{PadGlyph::LeftRight, chosen.fixed ? "" : "CHANGE"}, {V_BackButton(), "BACK"}}});
 }
 
-// SETTINGS' tab shown: its rows. (GRAPHICS and SOUND: the game's settings page
-// has them too.)
+// SETTINGS' tab shown: its rows. (The game's settings page has those up to
+// GAME too.)
 auto Launcher::settingsRows() -> std::vector<SettingRow>
 {
     const auto onOff = [](int value) { return value ? "ON" : "OFF"; };
     switch (settingsTab_) {
-    case kGraphicsTab: {
-        std::vector<SettingRow> rows;
-        for (const GraphicsRow row : M_GraphicsRows())
-            rows.push_back(M_DescribeGraphicsRow(row));
-        return rows;
-    }
-    case kSoundTab: {
-        std::vector<SettingRow> rows;
-        for (const SoundRow row : M_SoundRows())
-            rows.push_back(M_DescribeSoundRow(row));
-        return rows;
-    }
+    case kGraphicsTab:
+        return M_DescribeGraphicsRows();
+    case kSoundTab:
+        return M_DescribeSoundRows();
+    case kControlsTab:
+        return M_DescribeControlRows();
+    case kLayoutTab:
+        return M_DescribeLayoutRows();
+    case kGameTab:
+        return M_DescribeGameRows();
     case kLauncherTab:
         return {{"MUSIC", onOff(M_Settings().launcher_music), "MUSIC IN THE LAUNCHER: ON OR OFF"},
                 {"MUSIC FROM", musicName(), "A WAD YOU HAVE WITH SONGS (EACH SET ONCE)"},
@@ -343,7 +342,7 @@ auto Launcher::changeSetting(int index, int turn) -> void
     Settings& set = M_EditSettings();
     switch (settingsTab_) {
     case kGraphicsTab:
-        M_ChangeGraphicsRow(M_GraphicsRows()[static_cast<std::size_t>(index)], turn);
+        M_ChangeGraphicsRow(index, turn);
         return;
     case kSoundTab: {
         const SoundRow row = M_SoundRows()[static_cast<std::size_t>(index)];
@@ -352,6 +351,20 @@ auto Launcher::changeSetting(int index, int turn) -> void
             playMusic(); // (its instruments may be others)
         return;
     }
+    case kControlsTab:
+        if (index == kKeyBindingsRow) {
+            binding_ = 0;
+            bindingsBack_ = Screen::Settings;
+            screen_ = Screen::Bindings;
+        } else
+            M_ChangeControlRow(index, turn);
+        return;
+    case kLayoutTab:
+        M_ChangeLayoutRow(index, turn);
+        return;
+    case kGameTab:
+        M_ChangeGameRow(index, turn);
+        return;
     case kLauncherTab: // (settingsRows' order)
         if (index == 0) {
             set.launcher_music = !set.launcher_music;
@@ -388,11 +401,15 @@ auto Launcher::handleSettings(const Input& in) -> const CatalogEntry*
         setting_ = 0;
         sound("DSPSTOP");
     }
-    setting_ = std::clamp(setting_ + in.upDown, 0, static_cast<int>(settingsRows().size()) - 1);
-    const int turn = in.down(platform::PadButton::Right)  ? 1
-                     : in.down(platform::PadButton::Left) ? -1
-                     : in.down(in.confirm)                ? 1
-                                                          : 0;
+    const std::vector<SettingRow> rows = settingsRows();
+    setting_ = std::clamp(setting_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
+    // (Something to open: by the confirm button alone.)
+    const bool opens = !rows[static_cast<std::size_t>(setting_)].action.empty();
+    const int turn = in.down(in.confirm)                   ? 1
+                     : opens                               ? 0
+                     : in.down(platform::PadButton::Right) ? 1
+                     : in.down(platform::PadButton::Left)  ? -1
+                                                           : 0;
     if (turn) {
         changeSetting(setting_, turn);
         sound("DSSTNMOV");

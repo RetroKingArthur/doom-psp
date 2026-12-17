@@ -11,25 +11,12 @@
 
 namespace engine {
 
-enum class GraphicsRow
-{
-    Screen,    // 4:3, WIDE, FULL
-    Smoothing, // the picture's pixels, as it is scaled up
-    Renderer,  // the 3D view: the graphics hardware's, or Doom's own
-    Detail,    // HIGH or LOW: Doom's own renderer's, there while it draws
-    FrameRate, // 35 or 60
-    Crosshair, // OFF, or its colour
-    ShowFps,   // the frame rate, on the screen
-};
-
 // The rows there are now, from the top.
-std::vector<GraphicsRow> M_GraphicsRows();
+std::vector<SettingRow> M_DescribeGraphicsRows();
 
-SettingRow M_DescribeGraphicsRow(GraphicsRow row);
-
-// The value after (turn 1) or before (-1). (In a game it shows once
+// A row's (0: the top) value after (turn 1) or before (-1). (In a game it shows once
 // I_ApplyVideoOptions and R_SetViewSize have run; the launcher has no need: a game starts with
 // it.)
-void M_ChangeGraphicsRow(GraphicsRow row, int turn);
+void M_ChangeGraphicsRow(int row, int turn);
 
 } // namespace engine

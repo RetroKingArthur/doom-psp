@@ -14,6 +14,7 @@ auto Launcher::handleOptions(const Input& in) -> const CatalogEntry*
     if (in.down(in.confirm) || in.down(platform::PadButton::Start)) {
         fromHelp_ = false;
         helpOpen_ = false;
+        bindingsBack_ = Screen::Options;
         screen_ = option_ == 0   ? Screen::Bindings
                   : option_ == 1 ? Screen::Settings
                   : option_ == 2 ? Screen::Player

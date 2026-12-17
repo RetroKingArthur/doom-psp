@@ -7,7 +7,9 @@
 #include "core/sounds.h"
 #include "core/z_zone.h"
 #include "game/g_session.h"
+#include "game/m_bindings.h"
 #include "game/m_control_rows.h"
+#include "game/m_game_rows.h"
 #include "game/m_graphics_rows.h"
 #include "game/m_layout_rows.h"
 #include "game/m_settings.h"
@@ -47,6 +49,8 @@ struct SettingsTab
     void (*change)(int row, int turn);
 };
 
+void openBindings(bool open);
+
 void applyViewSize()
 {
     R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
@@ -60,9 +64,7 @@ constexpr int kHwTestCount = static_cast<int>(std::size(kHwTests));
 
 std::vector<SettingRow> graphicsRows()
 {
-    std::vector<SettingRow> rows;
-    for (const GraphicsRow row : M_GraphicsRows())
-        rows.push_back(M_DescribeGraphicsRow(row));
+    std::vector<SettingRow> rows = M_DescribeGraphicsRows();
     if (M_Settings().debug_options)
         rows.push_back({"HW TEST",
                         kHwTests[std::clamp(M_Settings().video_hw_test, 0, kHwTestCount - 1)],
@@ -72,13 +74,12 @@ std::vector<SettingRow> graphicsRows()
 
 void changeGraphics(int index, int turn)
 {
-    const std::vector<GraphicsRow> rows = M_GraphicsRows();
-    if (index == static_cast<int>(rows.size())) {
+    if (index == static_cast<int>(M_DescribeGraphicsRows().size())) {
         int& test = M_EditSettings().video_hw_test;
         test = (test + turn + kHwTestCount) % kHwTestCount;
         return;
     }
-    M_ChangeGraphicsRow(rows[static_cast<std::size_t>(index)], turn);
+    M_ChangeGraphicsRow(index, turn);
     I_ApplyVideoOptions();
     applyViewSize(); // (DETAIL)
 }
@@ -91,13 +92,9 @@ bool g_otherFonts = false;
 
 std::vector<SettingRow> soundRows()
 {
-    std::vector<SettingRow> rows;
-    for (const SoundRow row : M_SoundRows()) {
-        rows.push_back(M_DescribeSoundRow(row));
-        if (row == SoundRow::Music && g_otherFonts && M_Settings().snd_music &&
-            I_SoundFontProblem().empty())
-            rows.back().note = "OTHER SOUNDFONTS: IN THE LAUNCHER";
-    }
+    std::vector<SettingRow> rows = M_DescribeSoundRows();
+    if (g_otherFonts && M_Settings().snd_music && I_SoundFontProblem().empty())
+        rows.front().note = "OTHER SOUNDFONTS: IN THE LAUNCHER"; // (MUSIC)
     return rows;
 }
 
@@ -112,35 +109,41 @@ void changeSound(int index, int turn)
         I_ApplyMusicBank();
 }
 
-std::vector<SettingRow> layoutRows()
-{
-    std::vector<SettingRow> rows;
-    for (const LayoutRow row : M_LayoutRows())
-        rows.push_back(M_DescribeLayoutRow(row));
-    return rows;
-}
-
 void changeLayout(int index, int turn)
 {
-    M_ChangeLayoutRow(M_LayoutRows()[static_cast<std::size_t>(index)], turn);
+    M_ChangeLayoutRow(index, turn);
     applyViewSize();
 }
 
-// GAME: the messages, and ending it.
+// CONTROLS: the launcher's (game/m_control_rows); KEY BINDINGS opens its list
+// (game/m_bindings) in place of the tabs, until the back button.
+bool g_bindings = false;
+
+void changeControls(int index, int turn)
+{
+    if (index == kKeyBindingsRow)
+        openBindings(true);
+    else
+        M_ChangeControlRow(index, turn);
+}
+
+// GAME: the launcher's (game/m_game_rows), and ending it.
 std::vector<SettingRow> gameRows()
 {
+    std::vector<SettingRow> rows = M_DescribeGameRows();
     SettingRow end{"END GAME", "",
                    G_Session().usergame ? "BACK TO THE TITLE SCREEN" : "NO GAME IS BEING PLAYED"};
     end.action = "END";
-    return {
-        {"MESSAGES", M_Settings().showMessages ? "ON" : "OFF", "WHAT YOU PICK UP, AT THE TOP LEFT"},
-        end};
+    rows.push_back(end);
+    return rows;
 }
 
-void changeGame(int index, int /*turn*/)
+void changeGame(int index, int turn)
 {
-    if (index == 0)
+    if (index == kMessagesRow)
         M_ToggleMessages();
+    else if (index < static_cast<int>(M_DescribeGameRows().size()))
+        M_ChangeGameRow(index, turn);
     else
         M_EndGame();
 }
@@ -148,26 +151,34 @@ void changeGame(int index, int /*turn*/)
 constexpr SettingsTab kTabs[] = {
     {"GRAPHICS", graphicsRows, changeGraphics},
     {"SOUND", soundRows, changeSound},
-    {"CONTROLS", M_DescribeControlRows, M_ChangeControlRow},
-    {"LAYOUT", layoutRows, changeLayout},
+    {"CONTROLS", M_DescribeControlRows, changeControls},
+    {"LAYOUT", M_DescribeLayoutRows, changeLayout},
     {"GAME", gameRows, changeGame},
 };
+constexpr SettingsTab kBindingsPage = {"KEY BINDINGS", M_DescribeBindingRows, M_ChangeBindingRow};
 int g_tab = 0;
 int g_row = 0; // the row chosen, in the tab shown
 // HIDE: the page away, the game as it looks with what was chosen, until a
 // button brings the page back.
 bool g_hidden = false;
 
-std::vector<SettingRow> rowsShown()
+// The tab shown, or KEY BINDINGS.
+const SettingsTab& shown()
 {
-    return kTabs[g_tab].rows();
+    return g_bindings ? kBindingsPage : kTabs[g_tab];
+}
+
+void openBindings(bool open)
+{
+    g_bindings = open;
+    g_row = open ? 0 : kKeyBindingsRow;
 }
 
 // The letters' colours, made from the game's palette when first drawn.
 V_Tints g_tints;
 bool g_tintsMade = false;
 
-PER_GAME(g_tab, g_row, g_hidden, g_gamesFont, g_otherFonts, g_tints, g_tintsMade);
+PER_GAME(g_bindings, g_tab, g_row, g_hidden, g_gamesFont, g_otherFonts, g_tints, g_tintsMade);
 
 const byte* playpal()
 {
@@ -235,6 +246,7 @@ void M_OpenSettingsPage()
 {
     g_tab = 0;
     g_row = 0;
+    g_bindings = false;
     g_hidden = false;
     if (g_gamesFont.empty())
         g_gamesFont = M_SoundFontFile();
@@ -251,15 +263,22 @@ bool M_SettingsPageKey(int key)
         S_StartSound(nullptr, g_hidden ? sfx_swtchx : sfx_swtchn);
         return true;
     }
-    if (key == KEY_BACKSPACE)
-        return false;
+    if (key == KEY_BACKSPACE) {
+        if (!g_bindings)
+            return false;
+        openBindings(false);
+        S_StartSound(nullptr, sfx_swtchn);
+        return true;
+    }
     if (key == KEY_TABPREV || key == KEY_TABNEXT) {
+        if (g_bindings)
+            return true;
         g_tab = V_TurnTab(g_tab, key == KEY_TABNEXT ? 1 : -1, static_cast<int>(std::size(kTabs)));
         g_row = 0;
         S_StartSound(nullptr, sfx_pstop);
         return true;
     }
-    const std::vector<SettingRow> rows = rowsShown();
+    const std::vector<SettingRow> rows = shown().rows();
     const int count = static_cast<int>(rows.size());
     const int before = g_row;
     switch (key) {
@@ -276,13 +295,13 @@ bool M_SettingsPageKey(int key)
         if (!rows[static_cast<std::size_t>(g_row)].action.empty()) {
             if (key == KEY_ENTER) {
                 S_StartSound(nullptr, sfx_pistol);
-                kTabs[g_tab].change(g_row, 1);
+                shown().change(g_row, 1);
             }
             break;
         }
         if (rows[static_cast<std::size_t>(g_row)].fixed)
             break;
-        kTabs[g_tab].change(g_row, key == KEY_LEFTARROW ? -1 : 1);
+        shown().change(g_row, key == KEY_LEFTARROW ? -1 : 1);
         S_StartSound(nullptr, sfx_stnmov); // (at the volume just chosen)
         break;
     default:
@@ -301,7 +320,7 @@ const char* M_SettingsPageItem()
     if (g_hidden)
         return "HIDDEN";
     static std::string name;
-    name = rowsShown()[static_cast<std::size_t>(g_row)].name;
+    name = shown().rows()[static_cast<std::size_t>(g_row)].name;
     if (V_IsButtonChar(name[0])) // (a button's picture and a space)
         name.erase(0, 2);
     return name.c_str();
@@ -318,13 +337,15 @@ void M_DrawSettingsPage(bool melting)
     R_DimFrame(melting);
 
     std::vector<std::string> titles;
-    titles.reserve(std::size(kTabs));
-    for (const SettingsTab& tab : kTabs)
-        titles.emplace_back(tab.title);
+    if (g_bindings)
+        titles.emplace_back(kBindingsPage.title);
+    else
+        for (const SettingsTab& tab : kTabs)
+            titles.emplace_back(tab.title);
     const V_Font font{playpal(), textWidth, drawText};
-    const int top = V_DrawTopTabs(titles, g_tab, font, true);
+    const int top = V_DrawTopTabs(titles, g_bindings ? 0 : g_tab, font, true);
 
-    const std::vector<SettingRow> rows = rowsShown();
+    const std::vector<SettingRow> rows = shown().rows();
     V_DrawSettingRows(rows, g_row, top, font);
     const SettingRow& chosen = rows[static_cast<std::size_t>(g_row)];
     std::vector<V_Hint> hints{{PadGlyph::Triangle, "HIDE"}, {V_BackButton(), "BACK"}};

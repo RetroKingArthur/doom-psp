@@ -133,6 +133,14 @@ SettingRow M_DescribeSoundRow(SoundRow row)
     return {};
 }
 
+std::vector<SettingRow> M_DescribeSoundRows()
+{
+    std::vector<SettingRow> rows;
+    for (const SoundRow row : M_SoundRows())
+        rows.push_back(M_DescribeSoundRow(row));
+    return rows;
+}
+
 void M_ChangeSoundRow(SoundRow row, int turn, const std::vector<std::string>& soundFonts)
 {
     Settings& set = M_EditSettings();

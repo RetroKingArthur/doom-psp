@@ -20,7 +20,7 @@ auto Launcher::handleBindings(const Input& in) -> const CatalogEntry*
     }
     if (in.back) {
         M_SaveDefaults();
-        screen_ = fromHelp_ ? Screen::Help : Screen::Options;
+        screen_ = bindingsBack_;
     }
     return nullptr;
 }

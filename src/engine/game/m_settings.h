@@ -199,6 +199,9 @@ constexpr int kHudCorners = 0;
 constexpr int kHudLine = 1;
 constexpr int kHudSizeLeast = 75, kHudSizeMost = 150, kHudSizeStep = 25;
 
+// SCREEN (video_keep_aspect): 0 FULL, 1 4:3, and the wider frame, WIDE.
+constexpr int kScreenWide = 2;
+
 // CROSSHAIR's choices (video_crosshair): OFF, then its colours.
 constexpr int kCrosshairChoices = 6;
 inline const char* M_CrosshairName(int choice)
