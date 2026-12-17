@@ -47,12 +47,14 @@ byte* I_ZoneBase(int* size)
     // (The largest free block before: less than the memory free when it is
     // split, as by something left in the middle of it.)
     const std::size_t largest = platform::system().largestHeapBlock();
+    const std::size_t used = platform::system().heapInUse();
     void* block = platform::system().allocateZone(bytes);
     if (!block)
         I_Error("I_ZoneBase: not enough memory for the zone");
     *size = static_cast<int>(bytes);
-    I_Printf("I_ZoneBase: %d KiB zone (the largest free block was %u KiB)\n", *size / 1024,
-             static_cast<unsigned>(largest / 1024));
+    I_Printf(
+        "I_ZoneBase: %d KiB zone (the largest free block was %u KiB, %u KiB of the heap in use)\n",
+        *size / 1024, static_cast<unsigned>(largest / 1024), static_cast<unsigned>(used / 1024));
     return static_cast<byte*>(block);
 }
 

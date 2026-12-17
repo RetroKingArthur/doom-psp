@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "PspSystem.h"
 
+#include "PspCrash.h"
 #include "PspShots.h"
 
 #include "PspDialogs.h"
 #include "SceIo.h"
 
+#include <malloc.h>
 #include <pspkernel.h>
 #include <psploadexec.h>
 #include <psppower.h>
@@ -27,16 +29,22 @@ std::atomic<unsigned> PspSystem::suspendGeneration_{0};
 
 namespace {
 
-// Zone sizing. Leave headroom in the newlib heap for the C++ runtime,
-// file buffers and the framebuffer. On the 52 MB models the zone stops at
-// 32 MB: the hardware renderer's level geometry is in the heap, and big
-// maps' is several MB (Legacy of Rust's MAP13: 5.7 MB).
+// Zone sizing. Leave headroom in the newlib heap for what is outside the
+// zone: the C++ runtime, the WADs' tables and read buffers, the sounds, a
+// level's geometry where the zone has no room for it (core/z_alloc.h).
+// Where it runs out the program ends (Legacy of Rust with Crispy n Brutal
+// takes 4 MB of it before its first level), so the 52 MB models leave it
+// more, and their zone stops at 32 MB.
 constexpr std::size_t kZoneMax = 32u * 1024 * 1024;
 constexpr std::size_t kZoneMin = 6u * 1024 * 1024;
 constexpr std::size_t kZoneStep = 1u * 1024 * 1024;
 constexpr std::size_t kHeapHeadroom = 3u * 1024 * 1024;
 // (Enough, when it is a piece of its own: a level's geometry fits.)
 constexpr std::size_t kHeapHeadroomLeast = 2u * 1024 * 1024;
+// The same where there is memory for it (not a PSP-1000's).
+constexpr std::size_t kRoomy = 28u * 1024 * 1024;
+constexpr std::size_t kRoomyHeadroom = 6u * 1024 * 1024;
+constexpr std::size_t kRoomyHeadroomLeast = 5u * 1024 * 1024;
 
 // How long the HOME-menu exit waits for the game to shut down cleanly
 // (saving its configuration) before forcing termination.
@@ -128,13 +136,15 @@ void* PspSystem::allocateZone(std::size_t& size)
     // memory is in two pieces (after another game: the last zone's and the
     // rest), else out of it.
     const auto rounded = [](std::size_t bytes) { return bytes & ~(kZoneStep / 16 - 1); };
-    const std::size_t available = largestAllocatable(kZoneMax + kHeapHeadroom);
+    const std::size_t available = largestAllocatable(kZoneMax + kRoomyHeadroom);
+    const bool roomy = available >= kRoomy;
+    const std::size_t headroom = roomy ? kRoomyHeadroom : kHeapHeadroom;
     std::size_t want = rounded(std::min(available, kZoneMax));
     void* block = want >= kZoneMin ? std::malloc(want) : nullptr;
-    const std::size_t beside = block ? largestAllocatable(kHeapHeadroom) : 0;
-    if (beside < kHeapHeadroomLeast) {
+    const std::size_t beside = block ? largestAllocatable(headroom) : 0;
+    if (beside < (roomy ? kRoomyHeadroomLeast : kHeapHeadroomLeast)) {
         std::free(block);
-        const std::size_t missing = kHeapHeadroom - beside;
+        const std::size_t missing = headroom - beside;
         want = available > missing ? rounded(std::min(available - missing, kZoneMax)) : 0;
         block = want >= kZoneMin ? std::malloc(want) : nullptr;
     }
@@ -145,6 +155,11 @@ void* PspSystem::allocateZone(std::size_t& size)
 void PspSystem::freeZone(void* zone)
 {
     std::free(zone);
+}
+
+std::size_t PspSystem::heapInUse()
+{
+    return static_cast<std::size_t>(mallinfo().uordblks);
 }
 
 std::size_t PspSystem::largestHeapBlock()
@@ -349,6 +364,13 @@ void PspSystem::exit()
 // milliseconds and wears its flash: during play messages wait in memory
 // and go out together, at a level load, past kLogFlushBytes, or on exit.
 constexpr std::size_t kLogFlushBytes = 8 * 1024;
+
+void PspSystem::setLogging(bool on)
+{
+    logging_ = on;
+    if (on) // (what they say goes in the log)
+        crash::watchFaults();
+}
 
 void PspSystem::log(const char* message)
 {

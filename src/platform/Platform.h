@@ -753,6 +753,8 @@ public:
     // The largest block the heap could give now (0: not known). For the
     // log, where something big does not fit.
     virtual std::size_t largestHeapBlock() { return 0; }
+    // What the C heap has in use, in bytes (0: not known).
+    virtual std::size_t heapInUse() { return 0; }
 
     // Set when the OS asks the application to close (e.g. PSP HOME -> Exit).
     virtual bool quitRequested() const = 0;
