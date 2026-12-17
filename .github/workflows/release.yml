@@ -4,7 +4,8 @@
 #
 # The version asked for must be the one in the VERSION file, in the form X.Y.Z (semantic
 # versioning), and must not be released yet. It builds main, then tags that commit <VERSION>
-# (no "v" in front) and publishes the release with its download, EBOOT.PBP.
+# (no "v" in front) and publishes the release with its download, a zip to extract on the
+# Memory Stick (tools/release_zip.sh).
 name: release
 
 on:
@@ -68,7 +69,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=$(cat VERSION)
-          gh release create "$v" release/EBOOT.PBP \
+          tools/release_zip.sh "$v" release/EBOOT.PBP release
+          gh release create "$v" "release/DOOM-for-PSP-$v.zip" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "DOOM for PSP $v" \
-            --notes "Copy EBOOT.PBP to your Memory Stick (or a PSP Go's internal storage) as PSP/GAME/DOOM/EBOOT.PBP, and your DOOM WADs into PSP/GAME/DOOM/WADS/ (no DOOM? Freedoom, a complete free game, is at https://freedoom.github.io/). Start DOOM from the PSP's Game menu. You need ARK-4, ARK-5 or PRO custom firmware. To update, copy the new EBOOT.PBP over the old one. The steps and known issues are in the README."
+            --notes "Extract the zip at the top of your Memory Stick (or a PSP Go's internal storage): it puts the game in PSP/GAME/DOOM/. Copy your DOOM WADs into PSP/GAME/DOOM/WADS/ (no DOOM? Freedoom, a complete free game, is at https://freedoom.github.io/). Start DOOM from the PSP's Game menu. You need ARK-4, ARK-5 or PRO custom firmware. To update, extract the new zip over it: your WADs, settings and saves stay. The steps and known issues are in the README."
