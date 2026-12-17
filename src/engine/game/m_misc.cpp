@@ -170,6 +170,7 @@ const IntSetting intSettings[] = {
     {"joyb_speed", &M_EditSettings().joybspeed, 2},
 
     {"screenblocks", &M_EditSettings().screenblocks, kHudStatusBar},
+    {"hud_style", &M_EditSettings().hud_style, kHudCorners},
     {"hud_size", &M_EditSettings().hud_size, 100},
     {"detaillevel", &M_EditSettings().detailLevel, 0},
     {"snd_channels", &M_EditSettings().numChannels, 8},

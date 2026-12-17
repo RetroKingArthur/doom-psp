@@ -1,11 +1,34 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game/m_layout_rows.h"
 
+#include "core/doomdef.h"
 #include "game/m_settings.h"
 
 #include <algorithm>
 
 namespace engine {
+
+namespace {
+
+// HUD's choices in turn: the status bar, the corners, the line.
+int hudChosen()
+{
+    const Settings& set = M_Settings();
+    return set.screenblocks != kHudFullScreen ? 0 : set.hud_style == kHudLine ? 2 : 1;
+}
+
+// (The line's two halves would meet on the classic width.)
+int hudSizeMost()
+{
+    return M_Settings().hud_style == kHudLine && SCREENWIDTH <= ORIGWIDTH ? 125 : kHudSizeMost;
+}
+
+} // namespace
+
+int M_HudSize()
+{
+    return std::min(M_Settings().hud_size, hudSizeMost());
+}
 
 std::vector<LayoutRow> M_LayoutRows()
 {
@@ -17,14 +40,16 @@ std::vector<LayoutRow> M_LayoutRows()
 
 SettingRow M_DescribeLayoutRow(LayoutRow row)
 {
-    const bool full = M_Settings().screenblocks == kHudFullScreen;
     switch (row) {
-    case LayoutRow::Hud:
-        return {"HUD", full ? "FULL SCREEN" : "STATUS BAR",
-                full ? "THE WHOLE SCREEN, THE NUMBERS OVER IT" : "DOOM'S OWN, UNDER THE VIEW"};
+    case LayoutRow::Hud: {
+        static const SettingRow kHuds[] = {
+            {"HUD", "STATUS BAR", "DOOM'S OWN, UNDER THE VIEW"},
+            {"HUD", "CORNERS", "THE WHOLE SCREEN, THE NUMBERS OVER IT"},
+            {"HUD", "ONE LINE", "THE WHOLE SCREEN, A LINE WITH THE FACE"}};
+        return kHuds[hudChosen()];
+    }
     case LayoutRow::HudSize:
-        return {"SIZE", std::to_string(M_Settings().hud_size) + "%", "THE NUMBERS AND THEIR ICONS",
-                true};
+        return {"SIZE", std::to_string(M_HudSize()) + "%", "THE NUMBERS AND THEIR ICONS", true};
     }
     return {};
 }
@@ -33,12 +58,16 @@ void M_ChangeLayoutRow(LayoutRow row, int turn)
 {
     Settings& set = M_EditSettings();
     switch (row) {
-    case LayoutRow::Hud:
-        set.screenblocks = set.screenblocks == kHudFullScreen ? kHudStatusBar : kHudFullScreen;
+    case LayoutRow::Hud: {
+        const int next = (hudChosen() + (turn > 0 ? 1 : 2)) % 3;
+        set.screenblocks = next ? kHudFullScreen : kHudStatusBar;
+        if (next)
+            set.hud_style = next == 1 ? kHudCorners : kHudLine;
         break;
+    }
     case LayoutRow::HudSize:
-        set.hud_size = std::clamp(set.hud_size + (turn > 0 ? kHudSizeStep : -kHudSizeStep),
-                                  kHudSizeLeast, kHudSizeMost);
+        set.hud_size = std::clamp(M_HudSize() + (turn > 0 ? kHudSizeStep : -kHudSizeStep),
+                                  kHudSizeLeast, hudSizeMost());
         break;
     }
 }

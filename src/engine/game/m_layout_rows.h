@@ -13,12 +13,16 @@ namespace engine {
 
 enum class LayoutRow
 {
-    Hud,     // the status bar, or the whole screen with its data over the view
+    Hud,     // the status bar, or the whole screen with its data over the view,
+             // in the corners or in one line
     HudSize, // that data's, there while it shows
 };
 
 // The rows there are now, from the top.
 std::vector<LayoutRow> M_LayoutRows();
+
+// The size the data is drawn at, in percent: hud_size, as far as it fits.
+int M_HudSize();
 
 SettingRow M_DescribeLayoutRow(LayoutRow row);
 

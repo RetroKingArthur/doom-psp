@@ -75,6 +75,7 @@ const std::vector<SettingRule>& settingRules()
         {"joyb_use", -1, 3},
         {"joyb_speed", -1, 3},
         {"screenblocks", kHudStatusBar, kHudFullScreen},
+        {"hud_style", kHudCorners, kHudLine},
         {"hud_size", kHudSizeLeast, kHudSizeMost},
         {"detaillevel", 0, 1},
         {"snd_channels", 1, 16},

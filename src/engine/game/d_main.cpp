@@ -341,7 +341,7 @@ static void D_Display()
         R_InterpEndFrame();
     }
 
-    // HUD: FULL SCREEN, the data over the view.
+    // HUD: CORNERS or ONE LINE, the data over the view.
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active() &&
         R_View().viewheight == SCREENHEIGHT)
         ST_DrawFullscreenHud();

@@ -40,7 +40,8 @@ struct Settings
 
     // Display
     int screenblocks = 0; // HUD: kHudStatusBar or kHudFullScreen (Doom's view size)
-    int hud_size = 100;   // HUD SIZE: FULL SCREEN's, in percent
+    int hud_style = 0;    // the whole screen's: kHudCorners or kHudLine
+    int hud_size = 100;   // its size, in percent
     int detailLevel = 0;  // 0 high, 1 low (software renderer)
     int usegamma = 0;     // 0-4
     int showMessages = 0;
@@ -192,7 +193,9 @@ inline const char* M_StickName(int mode)
 // bar under the view, or the view on the whole screen with the data over it.
 constexpr int kHudStatusBar = 10;
 constexpr int kHudFullScreen = 11;
-// FULL SCREEN's size (hud_size), in percent.
+// How that data is laid out (hud_style), and its size (hud_size), in percent.
+constexpr int kHudCorners = 0;
+constexpr int kHudLine = 1;
 constexpr int kHudSizeLeast = 75, kHudSizeMost = 150, kHudSizeStep = 25;
 
 // CROSSHAIR's choices (video_crosshair): OFF, then its colours.

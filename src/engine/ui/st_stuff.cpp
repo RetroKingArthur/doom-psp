@@ -39,6 +39,7 @@
 #include "game/g_game.h"
 #include "game/g_mapinfo.h"
 
+#include "game/m_layout_rows.h"
 #include "ui/st_stuff.h"
 #include "ui/st_sbardef.h"
 #include "ui/st_lib.h"
@@ -1015,11 +1016,9 @@ void ST_Drawer(boolean fullscreen, boolean refresh)
 //
 // Full-screen HUD
 //
-// HUD: FULL SCREEN has no status bar. Its data over the view instead, clear of
-// the weapon in the middle: health at the bottom left, armor above it; at the
-// bottom right the weapon's ammo and how much fits, the weapons owned above
-// it (in deathmatch the frags over them), the keys beside. The status bar's
-// digits, with the items' own sprites as icons.
+// HUD: CORNERS and ONE LINE have no status bar. Its data over the view
+// instead, in the status bar's digits, with the items' own sprites as icons,
+// clear of the weapon in the middle.
 //
 namespace {
 
@@ -1029,38 +1028,36 @@ constexpr int kHudMargin = 3;
 // the smaller it is drawn.
 int hudWidth()
 {
-    return SCREENWIDTH * 100 / M_Settings().hud_size;
+    return SCREENWIDTH * 100 / M_HudSize();
 }
 int hudHeight()
 {
-    return SCREENHEIGHT * 100 / M_Settings().hud_size;
+    return SCREENHEIGHT * 100 / M_HudSize();
 }
 
 // Draws `patch` with its top-left corner at (left, top) of it.
 void drawPatchAt(int left, int top, patch_t* patch)
 {
-    V_DrawPatchPercent(left, top, patch, M_Settings().hud_size);
+    V_DrawPatchPercent(left, top, patch, M_HudSize());
 }
 
 // The status bar's small digits: at their own size in a smaller HUD too, or
 // they could not be read.
 int smallPercent()
 {
-    return std::max(100, M_Settings().hud_size);
+    return std::max(100, M_HudSize());
 }
 // The width of one there.
 int smallWidth()
 {
-    return (SHORT(shortnum[0]->width) * smallPercent() + M_Settings().hud_size - 1) /
-           M_Settings().hud_size;
+    return (SHORT(shortnum[0]->width) * smallPercent() + M_HudSize() - 1) / M_HudSize();
 }
 // `patch`, one of them, with its bottom right corner at (right, bottom).
 void drawSmallAt(int right, int bottom, patch_t* patch)
 {
     const int percent = smallPercent();
-    V_DrawPatchPercent(right * M_Settings().hud_size / percent - SHORT(patch->width),
-                       bottom * M_Settings().hud_size / percent - SHORT(patch->height), patch,
-                       percent);
+    V_DrawPatchPercent(right * M_HudSize() / percent - SHORT(patch->width),
+                       bottom * M_HudSize() / percent - SHORT(patch->height), patch, percent);
 }
 
 patch_t* hudIcon(const char* lump)
@@ -1101,25 +1098,12 @@ void drawHudPercent(int x, int bottom, const char* icon, int value)
     drawPatchAt(right, base - SHORT(tallpercent->height), tallpercent);
 }
 
-} // namespace
-
-void ST_DrawFullscreenHud()
+// At the right end, from the right: how much ammo fits, small; the weapon's
+// ammo; its icon. Their places stay, whatever the weapon: returns where they
+// begin.
+int drawHudAmmo(int right, int bottom)
 {
-    if (!plyr || !tallnum[0])
-        return;
-    if (SB_DrawFullscreen(plyr))
-        return;
-    constexpr int kRow = 20; // from a row to the one above
-    const int bottom = hudHeight() - kHudMargin;
-    const int left = kHudMargin;
-    drawHudPercent(left, bottom, "MEDIA0", plyr->health);
-    if (plyr->armorpoints > 0)
-        drawHudPercent(left, bottom - kRow, plyr->armortype >= 2 ? "ARM2A0" : "ARM1A0",
-                       plyr->armorpoints);
-
-    // From the right: how much fits, small; the ammo; its icon. Their places
-    // stay, whatever the weapon.
-    const int right = hudWidth() - kHudMargin;
+    constexpr int kIconWidth = 17; // (the widest, the cell's)
     const int ammoRight = right - 3 * smallWidth() - 2;
     const int iconRight = ammoRight - 3 * SHORT(tallnum[0]->width) - 2;
     const ammotype_t ammo = weaponinfo[plyr->readyweapon].ammo;
@@ -1130,28 +1114,38 @@ void ST_DrawFullscreenHud()
         if (patch_t* p = hudIcon(icons[ammo]))
             drawPatchAt(iconRight - SHORT(p->width), bottom - SHORT(p->height), p);
     }
+    return iconRight - kIconWidth;
+}
 
-    // The weapons, 2 to 7: those owned yellow, as on the status bar.
-    constexpr int kArmsStep = 8;
-    const int armsBottom = bottom - kRow;
-    for (int i = 0; i < 6; ++i) {
-        drawSmallAt(right - (5 - i) * kArmsStep, armsBottom,
-                    arms[i][plyr->weaponowned[i + 1] ? 1 : 0]);
-    }
-    if (G_Session().deathmatch) {
-        // In the HUD's letters, from the last.
-        const std::string frags = "FRAGS " + std::to_string(st_fragscount);
-        int x = right;
-        for (auto c = frags.rbegin(); c != frags.rend(); ++c) {
-            patch_t* const letter = *c == ' ' ? nullptr : HU_FontChar(*c - HU_FONTSTART);
-            x -= letter ? SHORT(letter->width) : 4;
-            if (letter)
-                drawPatchAt(x, armsBottom - kRow, letter);
-        }
-    }
+// The weapons, 2 to 7, those owned yellow, as on the status bar: in `rows`
+// rows up from `bottom`.
+constexpr int kArmsStep = 8;
+void drawHudArms(int right, int bottom, int rows)
+{
+    const int columns = 6 / rows;
+    for (int i = 0; i < 6; ++i)
+        drawSmallAt(right - (columns - 1 - i % columns) * kArmsStep,
+                    bottom - (rows - 1 - i / columns) * 10, arms[i][plyr->weaponowned[i + 1]]);
+}
 
-    // Keys, stacked; a skull key replaces the card of the same colour.
-    constexpr int kAmmoIconWidth = 17; // (the widest, the cell's)
+// In deathmatch: in the HUD's letters, from the last.
+void drawHudFrags(int right, int bottom)
+{
+    if (!G_Session().deathmatch)
+        return;
+    const std::string frags = "FRAGS " + std::to_string(st_fragscount);
+    int x = right;
+    for (auto c = frags.rbegin(); c != frags.rend(); ++c) {
+        patch_t* const letter = *c == ' ' ? nullptr : HU_FontChar(*c - HU_FONTSTART);
+        x -= letter ? SHORT(letter->width) : 4;
+        if (letter)
+            drawPatchAt(x, bottom - SHORT(letter->height), letter);
+    }
+}
+
+// The keys, stacked; a skull key replaces the card of the same colour.
+void drawHudKeys(int right, int bottom)
+{
     for (int i = 0; i < 3; ++i) {
         int key = -1;
         if (plyr->cards[i])
@@ -1162,8 +1156,75 @@ void ST_DrawFullscreenHud()
             continue;
         patch_t* p = keys[key];
         const int h = SHORT(p->height) + 1;
-        drawPatchAt(iconRight - kAmmoIconWidth - 4 - SHORT(p->width), bottom - (3 - i) * h, p);
+        drawPatchAt(right - SHORT(p->width), bottom - (3 - i) * h, p);
     }
+}
+
+const char* armorIcon()
+{
+    return plyr->armortype >= 2 ? "ARM2A0" : "ARM1A0";
+}
+
+// HUD: CORNERS. Health at the bottom left, armor above it; the ammo at the
+// bottom right, the weapons above it, the keys beside.
+void drawHudCorners()
+{
+    constexpr int kRow = 20; // from a row to the one above
+    const int bottom = hudHeight() - kHudMargin;
+    drawHudPercent(kHudMargin, bottom, "MEDIA0", plyr->health);
+    if (plyr->armorpoints > 0)
+        drawHudPercent(kHudMargin, bottom - kRow, armorIcon(), plyr->armorpoints);
+
+    const int right = hudWidth() - kHudMargin;
+    const int left = drawHudAmmo(right, bottom);
+    drawHudArms(right, bottom - kRow, 1);
+    drawHudFrags(right, bottom - kRow - 13);
+    drawHudKeys(left - 4, bottom);
+}
+
+// HUD: ONE LINE. The status bar's face, health and armor up to the weapon;
+// after it the keys, the weapons and the ammo.
+void drawHudLine()
+{
+    const int bottom = hudHeight() - kHudMargin;
+    const int number = 3 * SHORT(tallnum[0]->width);
+    // (Where it is on the status bar, its offsets with it: it looks round.)
+    constexpr int kFaceWidth = 24, kFaceHeight = 31, kFaceInset = 5;
+    patch_t* const face = ST_FacePatch();
+    drawPatchAt(kHudMargin - kFaceInset - SHORT(face->leftoffset),
+                bottom - kFaceHeight - SHORT(face->topoffset), face);
+    int x = kHudMargin + kFaceWidth + 2 + number;
+    drawHudNumber(x, bottom, plyr->health, false);
+    if (plyr->armorpoints > 0) {
+        // (Its icon at half its size: the line ends before the weapon.)
+        x += 5;
+        if (patch_t* p = hudIcon(armorIcon())) {
+            const int size = M_HudSize();
+            V_DrawPatchPercent(x * 2, bottom * 2 - SHORT(p->height) - 7, p, size / 2);
+            x += SHORT(p->width) / 2 + 2;
+        }
+        drawHudNumber(x + number, bottom, plyr->armorpoints, false);
+    }
+
+    const int right = hudWidth() - kHudMargin;
+    x = drawHudAmmo(right, bottom) - 4;
+    drawHudArms(x, bottom - 1, 2);
+    drawHudFrags(right, bottom - 20);
+    drawHudKeys(x - 3 * kArmsStep - 2, bottom);
+}
+
+} // namespace
+
+void ST_DrawFullscreenHud()
+{
+    if (!plyr || !tallnum[0])
+        return;
+    if (SB_DrawFullscreen(plyr))
+        return;
+    if (M_Settings().hud_style == kHudLine)
+        drawHudLine();
+    else
+        drawHudCorners();
 }
 
 static void ST_loadGraphics()
