@@ -363,7 +363,7 @@ std::string chosenSoundFont()
     const Settings& set = M_Settings();
     if (set.snd_music != 1)
         return "";
-    const std::string chosen = set.snd_soundfont;
+    std::string chosen = set.snd_soundfont;
     if (!chosen.empty() && !I_IsBuiltinSoundFont(chosen))
         return chosen;
     return I_BuiltinSoundFont().empty() ? "" : "*";
@@ -392,7 +392,7 @@ void loadSoundFont(const std::string& name)
             font.reset();
         }
     }
-    const unsigned ms = static_cast<unsigned>((platform::system().microseconds() - start) / 1000);
+    const auto ms = static_cast<unsigned>((platform::system().microseconds() - start) / 1000);
     if (font)
         I_Printf("SoundFont: %s read, %u KB, in %u ms\n",
                  name == "*" ? ("the one built in, " + I_BuiltinSoundFont()).c_str() : name.c_str(),
