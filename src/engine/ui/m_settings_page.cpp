@@ -111,11 +111,6 @@ void changeSound(int index, int turn)
         I_ApplyMusicBank();
 }
 
-void changeControl(int index, int turn)
-{
-    M_ChangeControlRow(static_cast<ControlRow>(index), turn);
-}
-
 std::vector<SettingRow> layoutRows()
 {
     std::vector<SettingRow> rows;
@@ -152,7 +147,7 @@ void changeGame(int index, int /*turn*/)
 constexpr SettingsTab kTabs[] = {
     {"GRAPHICS", graphicsRows, changeGraphics},
     {"SOUND", soundRows, changeSound},
-    {"CONTROLS", M_DescribeControlRows, changeControl},
+    {"CONTROLS", M_DescribeControlRows, M_ChangeControlRow},
     {"LAYOUT", layoutRows, changeLayout},
     {"GAME", gameRows, changeGame},
 };
@@ -233,6 +228,21 @@ void drawText(int x, int y, const std::string& text, V_Tone tone)
     }
 }
 
+// At the right edge: where the `visible` rows from `first` are among `count`.
+void drawScrollBar(int top, int height, int first, int visible, int count)
+{
+    constexpr int kWidth = 2;
+    const byte* const remap = V_PatchRemap();
+    const auto colour = [remap](int grey) {
+        return remap[static_cast<byte>(V_NearestColour(playpal(), grey, grey, grey))];
+    };
+    const byte track = colour(48), shown = colour(160);
+    const int from = height * first / count, to = height * (first + visible) / count;
+    for (int y = 0; y < height; ++y)
+        std::fill_n(screens[0] + (top + y) * SCREENWIDTH + SCREENWIDTH - kHintEdge / 2 - 1, kWidth,
+                    y >= from && y < to ? shown : track);
+}
+
 } // namespace
 
 void M_OpenSettingsPage()
@@ -284,6 +294,8 @@ bool M_SettingsPageKey(int key)
             }
             break;
         }
+        if (rows[static_cast<std::size_t>(g_row)].fixed)
+            break;
         kTabs[g_tab].change(g_row, key == KEY_LEFTARROW ? -1 : 1);
         S_StartSound(nullptr, sfx_stnmov); // (at the volume just chosen)
         break;
@@ -304,6 +316,8 @@ const char* M_SettingsPageItem()
         return "HIDDEN";
     static std::string name;
     name = rowsShown()[static_cast<std::size_t>(g_row)].name;
+    if (V_IsButtonChar(name[0])) // (a button's picture and a space)
+        name.erase(0, 2);
     return name.c_str();
 }
 
@@ -328,10 +342,16 @@ void M_DrawSettingsPage(bool melting)
     // right; what it is, at the bottom.
     constexpr int kTitle = kHintEdge + 20, kRowHeight = 10, kSetIn = 10;
     const std::vector<SettingRow> rows = rowsShown();
-    for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
+    // More than fit: scrolled to the one chosen and the next.
+    const int count = static_cast<int>(rows.size());
+    const int visible = std::min(count, (kHintNoteY - top) / kRowHeight);
+    const int first = std::clamp(g_row - visible + 2, 0, count - visible);
+    if (visible < count)
+        drawScrollBar(top, visible * kRowHeight, first, visible, count);
+    for (int i = first; i < first + visible; ++i) {
         const SettingRow& row = rows[static_cast<std::size_t>(i)];
         const bool chosen = i == g_row;
-        const int y = top + i * kRowHeight;
+        const int y = top + (i - first) * kRowHeight;
         const int x = kTitle + (row.sub ? kSetIn : 0);
         if (chosen)
             drawText(x - 10, y, ">", V_Tone::White);
@@ -339,8 +359,8 @@ void M_DrawSettingsPage(bool melting)
         if (!row.action.empty())
             continue;
         const int right = SCREENWIDTH - kHintEdge;
-        const std::string value =
-            V_FitText(font, "< " + row.value + " >", right - x - textWidth(row.name) - 12);
+        const std::string value = V_FitText(font, row.fixed ? row.value : "< " + row.value + " >",
+                                            right - x - textWidth(row.name) - 12);
         drawText(right - textWidth(value), y, value, chosen ? V_Tone::White : V_Tone::Grey);
     }
     const SettingRow& chosen = rows[static_cast<std::size_t>(g_row)];

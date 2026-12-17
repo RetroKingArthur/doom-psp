@@ -8,7 +8,7 @@
 //
 #include "launcher/launcher.h"
 #include "core/per_game.h"
-#include "launcher/bindings.h"
+#include "game/m_bindings.h"
 #include "launcher/choice.h"
 #include "launcher/launcher_class.h"
 #include "launcher/loader.h"

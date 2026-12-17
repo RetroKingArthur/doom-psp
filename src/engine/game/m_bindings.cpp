@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "launcher/bindings.h"
+#include "game/m_bindings.h"
 
 #include "core/doomdef.h"
 #include "game/m_settings.h"
@@ -7,9 +7,9 @@
 #include <algorithm>
 #include <iterator>
 
-namespace engine::launcher {
+namespace engine {
 
-std::vector<Action> actions()
+std::vector<Action> M_PadActions()
 {
     const Settings& s = M_Settings();
     return {{"MOVE FORWARD", s.key_up},
@@ -29,7 +29,29 @@ std::vector<Action> actions()
             {"NOTHING", 0}};
 }
 
-const std::vector<Preset>& presets()
+const char* M_PadActionName(int key)
+{
+    for (const Action& a : M_PadActions())
+        if (a.key == key)
+            return a.name;
+    return "OTHER KEY";
+}
+
+void M_TurnPadBinding(int button, int direction)
+{
+    if (button == kFixedButton)
+        return;
+    const std::vector<Action> list = M_PadActions();
+    int& key = M_EditSettings().pad_bindings[button];
+    const int count = static_cast<int>(list.size());
+    int at = count - 1;
+    for (int i = 0; i < count; ++i)
+        if (list[static_cast<std::size_t>(i)].key == key)
+            at = i;
+    key = list[static_cast<std::size_t>((at + direction + count) % count)].key;
+}
+
+const std::vector<Preset>& M_PadPresets()
 {
     static const std::vector<Preset> kPresets = [] {
         const Settings defaults;
@@ -56,10 +78,10 @@ const std::vector<Preset>& presets()
     return kPresets;
 }
 
-int presetOf()
+int M_PadPresetOf()
 {
     const Settings& s = M_Settings();
-    const std::vector<Preset>& list = presets();
+    const std::vector<Preset>& list = M_PadPresets();
     for (int i = 0; i < static_cast<int>(list.size()); ++i) {
         const Preset& p = list[static_cast<std::size_t>(i)];
         if (p.stick == s.joy_stick_mode &&
@@ -69,11 +91,27 @@ int presetOf()
     return -1;
 }
 
-void applyPreset(int preset)
+const char* M_PadPresetName()
 {
-    const Preset& p = presets()[static_cast<std::size_t>(preset)];
+    const int preset = M_PadPresetOf();
+    return preset < 0 ? "CUSTOM" : M_PadPresets()[static_cast<std::size_t>(preset)].name;
+}
+
+const char* M_PadPresetAbout()
+{
+    const int preset = M_PadPresetOf();
+    return preset < 0 ? "YOUR OWN: A PRESET REPLACES THEM ALL"
+                      : M_PadPresets()[static_cast<std::size_t>(preset)].about;
+}
+
+void M_TurnPadPreset(int direction)
+{
+    const int count = static_cast<int>(M_PadPresets().size());
+    const int at = M_PadPresetOf();
+    const int next = at < 0 ? (direction > 0 ? 0 : count - 1) : (at + direction + count) % count;
+    const Preset& p = M_PadPresets()[static_cast<std::size_t>(next)];
     std::copy(p.keys.begin(), p.keys.end(), std::begin(M_EditSettings().pad_bindings));
     M_EditSettings().joy_stick_mode = p.stick;
 }
 
-} // namespace engine::launcher
+} // namespace engine

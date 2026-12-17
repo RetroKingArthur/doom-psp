@@ -312,15 +312,12 @@ auto Launcher::drawSettings(const Look& look) -> void
     constexpr int kTop = 20;
     constexpr int kStep = 11; // (PRESET, STICK and 12 buttons: the last at 163)
     // PRESET: the one the buttons are, else CUSTOM.
-    const int preset = presetOf();
     {
         const bool selected = binding_ == 0;
         if (selected)
             drawText(look, 18, kTop, ">", look.white);
         drawText(look, 28, kTop, "PRESET", selected ? look.white : nullptr);
-        const std::string shown =
-            std::string("< ") +
-            (preset < 0 ? "CUSTOM" : presets()[static_cast<std::size_t>(preset)].name) + " >";
+        const std::string shown = std::string("< ") + M_PadPresetName() + " >";
         drawText(look, SCREENWIDTH - 12 - textWidth(look, shown), kTop, shown,
                  selected ? look.white : look.gold);
     }
@@ -350,7 +347,7 @@ auto Launcher::drawSettings(const Look& look) -> void
                  fixed      ? look.grey
                  : selected ? look.white
                             : nullptr);
-        const std::string action = actionName(M_Settings().pad_bindings[b]);
+        const std::string action = M_PadActionName(M_Settings().pad_bindings[b]);
         const std::string shown = fixed ? action : "< " + action + " >";
         drawText(look, SCREENWIDTH - 12 - textWidth(look, shown), y, shown,
                  fixed      ? look.grey
@@ -360,8 +357,7 @@ auto Launcher::drawSettings(const Look& look) -> void
     const bool fixedRow = binding_ - kBindingFirstButton == kFixedButton;
     const std::string note = binding_ == kBindingStick
                                  ? "WHAT ITS LEFT AND RIGHT DO: TURN OR STRAFE"
-                             : preset < 0 ? "YOUR OWN: A PRESET REPLACES THEM ALL"
-                                          : presets()[static_cast<std::size_t>(preset)].about;
+                                 : M_PadPresetAbout();
     drawFooter(look, {note,
                       Tone::Grey,
                       {{PadGlyph::LeftRight, fixedRow ? "" : "CHANGE"}, {V_BackButton(), "BACK"}}});

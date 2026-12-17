@@ -17,6 +17,7 @@ struct SettingRow
     bool sub = false; // (one of the row above's: set in)
     // Something to do, not a value: the confirm button's hint (no value then).
     std::string action;
+    bool fixed = false; // (its value cannot be changed)
 };
 
 } // namespace engine

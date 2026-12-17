@@ -12,7 +12,7 @@
 #include "launcher/model/wad_scan.h"
 #include "launcher/model/text.h"
 #include "launcher/launcher.h"
-#include "launcher/bindings.h"
+#include "game/m_bindings.h"
 #include "launcher/choice.h"
 #include "launcher/look.h"
 #include "launcher/rows.h"
@@ -408,12 +408,6 @@ public:
 private:
     // To the previous / next game in the tab (past the headings).
     void step(int direction);
-
-    // A button's next / previous action (one it has from default.cfg that
-    // is none of these counts as the last).
-    void turnBinding(int button, int direction);
-
-    static const char* actionName(int key);
 
     // To the previous / next tab, around the ends.
     void switchTab(int direction);

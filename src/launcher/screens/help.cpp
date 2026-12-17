@@ -84,16 +84,16 @@ auto Launcher::drawHelp(const Look& look) -> void
         });
         for (const int b : order)
             lines.emplace_back(button(V_PadButtonGlyph(b)) + "  " +
-                                   actionName(M_Settings().pad_bindings[b]),
+                                   M_PadActionName(M_Settings().pad_bindings[b]),
                                look.grey);
         lines.emplace_back(button(PadGlyph::Up) + button(PadGlyph::Down) + button(PadGlyph::Left) +
                                button(PadGlyph::Right) + "  AS THE STICK (MOVE, TURN)",
                            look.grey);
-        const int preset = presetOf();
+        const int preset = M_PadPresetOf();
         lines.emplace_back("", nullptr);
         lines.emplace_back(std::string("PRESET: ") +
                                (preset < 0 ? "CUSTOM (YOUR OWN)"
-                                           : presets()[static_cast<std::size_t>(preset)].name),
+                                           : M_PadPresets()[static_cast<std::size_t>(preset)].name),
                            look.gold);
     }
     int y = kListTop;
