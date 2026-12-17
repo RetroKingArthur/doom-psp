@@ -104,7 +104,7 @@ std::vector<V_PlacedHint> V_PlaceHints(const std::vector<V_Hint>& hints, const s
 // heading, above what the tab shows, from kTabBodyY). measure, draw: the
 // screen's font (shown: the current tab's title); playpal as V_DrawButton's.
 constexpr int kTabRowY = 21;
-constexpr int kTopTabRowY = 6; // (on a screen without a heading)
+constexpr int kTopTabRowY = 9; // (on a screen without a heading)
 constexpr int kTabBodyY = 36;
 void V_DrawTabBar(int y, const std::vector<std::string>& titles, int current, const byte* playpal,
                   const std::function<int(const std::string&)>& measure,

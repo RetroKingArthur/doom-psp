@@ -24,7 +24,7 @@ const std::vector<std::string> kTabs = {"TAB 1", "TAB 2", "TAB 3", "TAB 4"};
 int g_tab = 0;
 
 // A line across under the tabs.
-constexpr int kLineY = kTopTabRowY + 13;
+constexpr int kLineY = kTopTabRowY + 15;
 
 // The letters' colours, made from the game's palette when first drawn.
 V_Tints g_tints;
