@@ -1067,7 +1067,8 @@ patch_t* hudIcon(const char* lump)
 }
 
 // Right-aligned number in the large digits, ending at x; or in the small.
-void drawHudNumber(int right, int bottom, int value, bool small)
+// Returns its left edge.
+int drawHudNumber(int right, int bottom, int value, bool small)
 {
     value = std::clamp(value, 0, 999);
     int x = right;
@@ -1082,6 +1083,7 @@ void drawHudNumber(int right, int bottom, int value, bool small)
         }
         value /= 10;
     } while (value);
+    return x;
 }
 
 // An icon in the middle of its column (`width` from x, `height` up), and the
@@ -1099,22 +1101,23 @@ void drawHudPercent(int x, int bottom, const char* icon, int value)
 }
 
 // At the right end, from the right: how much ammo fits, small; the weapon's
-// ammo; its icon. Their places stay, whatever the weapon: returns where they
+// ammo; its icon, close by however many digits that has. Returns where they
 // begin.
 int drawHudAmmo(int right, int bottom)
 {
-    constexpr int kIconWidth = 17; // (the widest, the cell's)
-    const int ammoRight = right - 3 * smallWidth() - 2;
-    const int iconRight = ammoRight - 3 * SHORT(tallnum[0]->width) - 2;
+    constexpr int kIconGap = 5;
     const ammotype_t ammo = weaponinfo[plyr->readyweapon].ammo;
-    if (ammo != am_noammo) {
-        static const char* const icons[NUMAMMO] = {"CLIPA0", "SHELA0", "CELLA0", "ROCKA0"};
-        drawHudNumber(right, bottom, plyr->maxammo[ammo], true);
-        drawHudNumber(ammoRight, bottom, plyr->ammo[ammo], false);
-        if (patch_t* p = hudIcon(icons[ammo]))
-            drawPatchAt(iconRight - SHORT(p->width), bottom - SHORT(p->height), p);
+    const int ammoRight = right - 3 * smallWidth() - 2;
+    if (ammo == am_noammo) // (The fist, the chainsaw: the count's place left free.)
+        return ammoRight - 3 * SHORT(tallnum[0]->width);
+    static const char* const icons[NUMAMMO] = {"CLIPA0", "SHELA0", "CELLA0", "ROCKA0"};
+    drawHudNumber(right, bottom, plyr->maxammo[ammo], true);
+    int x = drawHudNumber(ammoRight, bottom, plyr->ammo[ammo], false);
+    if (patch_t* p = hudIcon(icons[ammo])) {
+        x -= kIconGap + SHORT(p->width);
+        drawPatchAt(x, bottom - SHORT(p->height), p);
     }
-    return iconRight - kIconWidth;
+    return x;
 }
 
 // The weapons, 2 to 7, those owned yellow, as on the status bar.
