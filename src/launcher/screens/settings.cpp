@@ -257,19 +257,11 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
         drawTabBar(look, {"GRAPHICS", "SOUND", "LAUNCHER", "DEBUG"}, settingsTab_);
         static const char* const kScreens[] = {"FULL", "4:3", "WIDE"};
-        static const char* const kReverbs[] = {"OFF", "MUSIC", "MUSIC + EFFECTS"};
         const std::string rows[kSettingRows][2] = {
             {"SCREEN", kScreens[std::clamp(M_Settings().video_keep_aspect, 0, 2)]},
             {"SMOOTHING", M_Settings().video_smooth ? "ON" : "OFF"},
             {"CROSSHAIR", M_CrosshairName(M_Settings().video_crosshair)},
             {"FRAME RATE", M_Settings().video_interpolate ? "60 FPS" : "35 FPS"},
-            {"MUSIC", musicChoiceName(musicChosen())},
-            {"REVERB", kReverbs[std::clamp(M_Settings().snd_reverb, 0, 2)]},
-            {"AMOUNT", std::to_string(M_Settings().snd_reverb_amount)},
-            {"ROOM SIZE", std::to_string(M_Settings().snd_reverb_room)},
-            {"BRIGHTNESS", std::to_string(M_Settings().snd_reverb_bright)},
-            {"MUSIC VOLUME", std::to_string(M_Settings().snd_MusicVolume)},
-            {"EFFECTS VOLUME", std::to_string(M_Settings().snd_SfxVolume)},
             {"MUSIC", M_Settings().launcher_music ? "ON" : "OFF"},
             {"MUSIC FROM", musicName()},
             {"SONG", songName()},
@@ -283,14 +275,17 @@ auto Launcher::drawSettings(const Look& look) -> void
             const int i = tabRows[static_cast<std::size_t>(r)];
             const int y = kListTop + r * kRowHeight;
             const bool selected = r == setting_;
+            const SettingRow row = settingsTab_ == kSoundTab
+                                       ? M_DescribeSoundRow(soundRow(i))
+                                       : SettingRow{rows[i][0], rows[i][1], "", false};
             // (A row of the one above: set in, under it.)
-            const int x = subRow(i) ? 38 : 28;
+            const int x = row.sub ? 38 : 28;
             if (selected)
                 drawText(look, x - 10, y, ">", look.white);
-            drawText(look, x, y, rows[i][0], selected ? look.white : nullptr);
+            drawText(look, x, y, row.name, selected ? look.white : nullptr);
             const int right = SCREENWIDTH - 12;
             const std::string value =
-                fit(look, "< " + rows[i][1] + " >", right - x - textWidth(look, rows[i][0]) - 12);
+                fit(look, "< " + row.value + " >", right - x - textWidth(look, row.name) - 12);
             drawText(look, right - textWidth(look, value), y, value,
                      selected ? look.white : look.grey);
         }
@@ -299,13 +294,6 @@ auto Launcher::drawSettings(const Look& look) -> void
             "SOFTER PIXELS AS THE PICTURE IS SCALED UP",
             "A MARK WHERE YOU AIM: OFF, OR ITS COLOUR",
             "60 DRAWS WHAT MOVES BETWEEN DOOM'S 35 TICS",
-            "RECORDED INSTRUMENTS (A SOUNDFONT)",
-            "A ROOM'S ECHO: ON THE MUSIC, OR ON ALL",
-            "HOW LOUD THE ECHO IS",
-            "A SMALL ROOM TO A LARGE HALL",
-            "A SOFT, DULL ECHO TO A BRIGHT ONE",
-            "THE MUSIC'S VOLUME, IN THE GAMES TOO",
-            "THE SOUNDS' VOLUME, IN THE GAMES TOO",
             "MUSIC IN THE LAUNCHER: ON OR OFF",
             "A WAD YOU HAVE WITH SONGS (EACH SET ONCE)",
             "THAT WAD'S SONGS: CHANGING ONE PLAYS IT",
@@ -316,19 +304,8 @@ auto Launcher::drawSettings(const Look& look) -> void
         };
         const int chosen = tabRows[static_cast<std::size_t>(
             std::clamp(setting_, 0, static_cast<int>(tabRows.size()) - 1))];
-        // (The music: what is chosen, or why it does not play.)
-        std::string note = kNotes[chosen];
-        if (chosen == kSettingMusicKind) {
-            const MusicChoice choice = musicChosen();
-            if (choice.music && !I_SoundFontProblem().empty())
-                note = I_SoundFontProblem();
-            else if (choice.what == "OPL2")
-                note = "THE SOUND BLASTER'S CHIP, AS ON DOS";
-            else if (choice.what == "DMXOPL3")
-                note = "THE OPL3 WITH DMXOPL3'S INSTRUMENTS";
-            else if (!choice.music)
-                note = "A .OP2 BANK'S INSTRUMENTS, ON THE OPL3";
-        }
+        const std::string note =
+            settingsTab_ == kSoundTab ? M_DescribeSoundRow(soundRow(chosen)).note : kNotes[chosen];
         drawFooter(look,
                    {note, Tone::Grey, {{PadGlyph::LeftRight, "CHANGE"}, {V_BackButton(), "BACK"}}});
         return;
@@ -421,19 +398,16 @@ auto Launcher::drawSettings(const Look& look) -> void
                       {{PadGlyph::LeftRight, fixedRow ? "" : "CHANGE"}, {V_BackButton(), "BACK"}}});
 }
 
-// SETTINGS' tabs: the rows of each. SOUND's: the music; the reverb, then its
-// rows while it is on.
+// SETTINGS' tabs: the rows of each.
 auto Launcher::settingsRows(int tab) -> std::vector<int>
 {
     switch (std::clamp(tab, 0, 3)) {
     case 0:
         return {kSettingScreen, kSettingSmooth, kSettingCrosshair, kSettingFrameRate};
-    case 1: {
-        std::vector<int> rows{kSettingMusicKind, kSettingReverb};
-        if (M_Settings().snd_reverb)
-            rows.insert(rows.end(),
-                        {kSettingReverbAmount, kSettingReverbRoom, kSettingReverbBright});
-        rows.insert(rows.end(), {kSettingMusicVolume, kSettingEffectsVolume});
+    case kSoundTab: {
+        std::vector<int> rows;
+        for (const SoundRow row : M_SoundRows())
+            rows.push_back(kSettingSound + static_cast<int>(row));
         return rows;
     }
     case 2:
@@ -443,71 +417,9 @@ auto Launcher::settingsRows(int tab) -> std::vector<int>
     }
 }
 
-auto Launcher::subRow(int row) -> bool
+auto Launcher::soundRow(int row) -> SoundRow
 {
-    switch (row) {
-    case kSettingReverbAmount:
-    case kSettingReverbRoom:
-    case kSettingReverbBright:
-        return true;
-    default:
-        return false;
-    }
-}
-
-// A SoundFont's file name as shown: without ".sf2", in capitals.
-auto Launcher::soundFontName(const std::string& file) -> std::string
-{
-    std::string name = file;
-    const std::size_t dot = name.rfind('.');
-    if (dot != std::string::npos)
-        name.erase(dot);
-    for (char& c : name)
-        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    return name;
-}
-
-// SOUND's MUSIC as chosen. (A SoundFont, and none built in: the OPL plays.)
-auto Launcher::musicChosen() -> MusicChoice
-{
-    const std::string font = M_Settings().snd_soundfont;
-    if (M_Settings().snd_music && !font.empty() && !I_IsBuiltinSoundFont(font))
-        return {1, font};
-    if (M_Settings().snd_music && !I_BuiltinSoundFont().empty())
-        return {1, ""};
-    return {0, M_Settings().snd_opl};
-}
-
-auto Launcher::musicChoiceName(const MusicChoice& choice) -> std::string
-{
-    return choice.music && choice.what.empty() ? I_BuiltinSoundFont() : soundFontName(choice.what);
-}
-
-// SOUND's MUSIC: the SoundFont built in, OPL2, DMXOPL3, then what is in
-// WADS/SOUNDFONTS/: the .sf2 SoundFonts and the .op2 banks (for the OPL).
-auto Launcher::changeMusicChoice(int turn) -> void
-{
-    std::vector<MusicChoice> choices;
-    if (!I_BuiltinSoundFont().empty())
-        choices.push_back({1, ""});
-    choices.push_back({0, "OPL2"});
-    choices.push_back({0, "DMXOPL3"});
-    for (const std::string& font : I_SoundFonts())
-        if (!I_IsBuiltinSoundFont(font))
-            choices.push_back({1, font});
-    for (const std::string& bank : I_OplBanks())
-        choices.push_back({0, bank});
-    const int count = static_cast<int>(choices.size());
-    const auto found = std::find(choices.begin(), choices.end(), musicChosen());
-    // (One not among them, from the file of settings: to the first.)
-    const int at = found == choices.end()
-                       ? 0
-                       : (static_cast<int>(found - choices.begin()) + turn + count) % count;
-    const MusicChoice& next = choices[static_cast<std::size_t>(at)];
-    M_EditSettings().snd_music = next.music;
-    setText(next.music ? M_EditSettings().snd_soundfont : M_EditSettings().snd_opl, next.what);
-    I_ApplyMusicSynth();
-    playMusic(); // (its instruments may be others)
+    return static_cast<SoundRow>(row - kSettingSound);
 }
 
 // Screen::Settings's buttons.
@@ -546,25 +458,11 @@ auto Launcher::handleSettings(const Input& in) -> const CatalogEntry*
                 kCrosshairChoices;
         else if (row == kSettingFrameRate)
             M_EditSettings().video_interpolate = !M_Settings().video_interpolate;
-        else if (row == kSettingMusicKind) {
-            changeMusicChoice(turn);
-        } else if (row == kSettingReverb) {
-            M_EditSettings().snd_reverb = (M_Settings().snd_reverb + (turn > 0 ? 1 : 2)) % 3;
-            I_ApplyMusicSynth();
-        } else if (row == kSettingReverbAmount || row == kSettingReverbRoom ||
-                   row == kSettingReverbBright) {
-            int& value = row == kSettingReverbAmount ? M_EditSettings().snd_reverb_amount
-                         : row == kSettingReverbRoom ? M_EditSettings().snd_reverb_room
-                                                     : M_EditSettings().snd_reverb_bright;
-            value = std::clamp(value + turn, 1, 10);
-            I_ApplyMusicSynth();
-        } else if (row == kSettingMusicVolume) {
-            M_EditSettings().snd_MusicVolume =
-                std::clamp(M_Settings().snd_MusicVolume + turn, 0, 15);
-            I_SetMusicVolume(M_Settings().snd_MusicVolume);
-        } else if (row == kSettingEffectsVolume)
-            M_EditSettings().snd_SfxVolume = std::clamp(M_Settings().snd_SfxVolume + turn, 0, 15);
-        else if (row == kSettingMusicOn) {
+        else if (settingsTab_ == kSoundTab) {
+            M_ChangeSoundRow(soundRow(row), turn, I_SoundFonts());
+            if (soundRow(row) == SoundRow::Music)
+                playMusic(); // (its instruments may be others)
+        } else if (row == kSettingMusicOn) {
             M_EditSettings().launcher_music = !M_Settings().launcher_music;
             playMusic();
         } else if (row == kSettingMusic)

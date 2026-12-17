@@ -32,6 +32,7 @@
 #include "game/m_quickchat.h"
 #include "game/m_misc.h"
 #include "game/m_settings.h"
+#include "game/m_sound_rows.h"
 #include "launcher/install/installation.h"
 #include "platform/Platform.h"
 #include "render/r_renderer.h"
@@ -421,19 +422,7 @@ private:
     // SETTINGS: each tab's rows; its sound rows' changes.
     // (SOUND's rows: the reverb's only while it is on.)
     static std::vector<int> settingsRows(int tab);
-    static bool subRow(int row);
-    static std::string soundFontName(const std::string& file);
-    // What can play the music (SOUND's MUSIC): a SoundFont, "" the one
-    // built in (snd_music 1, snd_soundfont), or the OPL (0, snd_opl).
-    struct MusicChoice
-    {
-        int music;
-        std::string what;
-        bool operator==(const MusicChoice& o) const { return music == o.music && what == o.what; }
-    };
-    static MusicChoice musicChosen();
-    static std::string musicChoiceName(const MusicChoice& choice);
-    void changeMusicChoice(int turn);
+    static SoundRow soundRow(int row); // (SOUND's: game/m_sound_rows)
 
     // How tabs (render/v_tabs) are written in the launcher's font.
     static V_TabFont tabFont(const Look& look);
@@ -969,13 +958,6 @@ private:
         kSettingSmooth,
         kSettingCrosshair,
         kSettingFrameRate,
-        kSettingMusicKind, // SOUND: what plays it (MusicChoice)
-        kSettingReverb,    // then its rows, while on
-        kSettingReverbAmount,
-        kSettingReverbRoom,
-        kSettingReverbBright,
-        kSettingMusicVolume,
-        kSettingEffectsVolume,
         kSettingMusicOn,
         kSettingMusic,
         kSettingSong,
@@ -983,10 +965,12 @@ private:
         kSettingFont,
         kSettingDebug,
         kSettingLogging,
-        kSettingRows
+        kSettingRows,
+        kSettingSound = kSettingRows // SOUND's: SoundRow's, from here
     };
     int setting_ = 0;     // the row chosen, of its tab's
     int settingsTab_ = 0; // GRAPHICS, SOUND, LAUNCHER, DEBUG
+    static constexpr int kSoundTab = 1;
     // KEY BINDINGS' rows: PRESET, STICK, then the buttons.
     static constexpr int kBindingStick = 1;
     static constexpr int kBindingFirstButton = 2;
