@@ -39,6 +39,26 @@ public:
     int index() const { return index_; }
     void reset() { index_ = 0; }
 
+    // next() many times in a loop: the same numbers in the same order, the
+    // place kept in a local until the run ends (stored back then).
+    class Run
+    {
+    public:
+        explicit Run(RandomStream& stream) : stream_(stream), index_(stream.index_) {}
+        ~Run() { stream_.index_ = index_; }
+        Run(const Run&) = delete;
+        Run& operator=(const Run&) = delete;
+        int next()
+        {
+            index_ = (index_ + 1) & 0xff;
+            return kTable[index_];
+        }
+
+    private:
+        RandomStream& stream_;
+        int index_;
+    };
+
 private:
     static const unsigned char kTable[256];
     int index_ = 0;
@@ -57,6 +77,12 @@ extern RandomStream g_misc;
 inline int M_Random()
 {
     return random_internal::g_misc.next();
+}
+
+// A run of M_Random()s in a loop (RandomStream::Run).
+inline RandomStream& M_RandomStream()
+{
+    return random_internal::g_misc;
 }
 
 // As M_Random, but used only by the play simulation.
