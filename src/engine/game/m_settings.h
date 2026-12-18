@@ -105,6 +105,7 @@ struct Settings
     int mods_years = 0;
     int mods_show = 0;
     int mods_sort = 0;
+    int mods_type = 0; // (every tab's: BEST, SEARCH, MY MODS)
     // Network games: ping and packets a second at the top right (OPTIONS:
     // MULTIPLAYER: NET STATS).
     int net_stats = 0;

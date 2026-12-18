@@ -208,6 +208,7 @@ const IntSetting intSettings[] = {
     {"mods_years", &M_EditSettings().mods_years, 0},
     {"mods_show", &M_EditSettings().mods_show, 0},
     {"mods_sort", &M_EditSettings().mods_sort, 0},
+    {"mods_type", &M_EditSettings().mods_type, 0},
     {"net_stats", &M_EditSettings().net_stats, 0},
     {"wifi_ask", &M_EditSettings().wifi_ask, 0},
     {"launcher_sounds", &M_EditSettings().launcher_sounds, 1},

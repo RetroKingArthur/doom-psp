@@ -625,6 +625,7 @@ private:
         std::string title, kind; // "SCYTHE", "32 MAPS"
         std::string path;        // its folder ("mods/scythe/"), or file
         std::string on;          // the games it is chosen for
+        bool pack = true;        // levels (else a gameplay mod): FILTER's TYPE
         std::int64_t size = 0;
     };
     enum PageTab
@@ -646,7 +647,8 @@ private:
         std::vector<ArchiveMod> best;           // those of BEST the filter shows
         bool filtering = false;                 // FILTER open
         int filterRow = 0;
-        std::vector<MyMod> mine; // MY MODS'
+        std::vector<MyMod> mineAll, mine;   // MY MODS': all, those the filter shows
+        std::vector<ArchiveMod> shownFound; // those of SEARCH's (found) the filter shows
         int tab = kGetBest;
         int row[kGetTabs] = {};
         int armed = -1;             // MY MODS: the row Square was pressed on once
@@ -729,7 +731,10 @@ private:
     // BEST's FILTER, kept with the settings; its list made anew (the one
     // chosen stays so, if it is shown).
     static ModFilter modFilter();
+    // BEST, SEARCH and MY MODS as the filter shows them (each time one of
+    // them, or the filter, changes).
     void filterMods();
+    int getModsCountOf(int tab) const;
     // REVIEWS or README of the chosen one: its lines made, drawn, scrolled.
     void makeLines(const Look& look);
     std::vector<std::string> readmeHere(const std::string& where) const;
@@ -842,6 +847,10 @@ private:
     void drawFilter(const Look& look);
     // The panel: each thing's name and its choice; `what`: how many it shows.
     using FilterRow = std::pair<const char*, std::string>;
+    // FILTER's rows on the tab shown (TYPE first; BEST's all of them).
+    std::vector<FilterRow> filterRows() const;
+    // FILTER's panel over the tab, if it is open (what it shows, of how many).
+    bool drawModFilter(const Look& look);
     static void drawFilterPanel(const Look& look, const std::vector<FilterRow>& rows, int at,
                                 const std::string& what);
 

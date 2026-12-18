@@ -62,9 +62,9 @@ auto Launcher::listModsHere() -> void
 auto Launcher::modFilter() -> ModFilter
 {
     const auto& s = M_Settings();
-    return {std::clamp(s.mods_game, 0, 2), std::clamp(s.mods_length, 0, 4),
+    return {std::clamp(s.mods_game, 0, 2),  std::clamp(s.mods_length, 0, 4),
             std::clamp(s.mods_years, 0, 3), std::clamp(s.mods_show, 0, 1),
-            std::clamp(s.mods_sort, 0, 3)};
+            std::clamp(s.mods_sort, 0, 3),  std::clamp(s.mods_type, 0, 2)};
 }
 
 auto Launcher::filterMods() -> void
@@ -73,11 +73,39 @@ auto Launcher::filterMods() -> void
     int& at = g.row[kGetBest];
     const int chosen =
         at < static_cast<int>(g.best.size()) ? g.best[static_cast<std::size_t>(at)].id : 0;
-    g.best = Filtered(g.checked, modFilter(), [this](const ArchiveMod& m) { return isHere(m); });
+    const ModFilter filter = modFilter();
+    g.best = Filtered(g.checked, filter, [this](const ArchiveMod& m) { return isHere(m); });
     at = 0;
     for (std::size_t i = 0; i < g.best.size(); ++i)
         if (g.best[i].id == chosen)
             at = static_cast<int>(i);
+    // SEARCH's and MY MODS': by TYPE only (what else is known of them).
+    g.shownFound.clear();
+    for (const ArchiveMod& m : g.found)
+        if (filter.shows(ArchiveHasLevels(m), ArchiveHasGameplay(m)))
+            g.shownFound.push_back(m);
+    g.mine.clear();
+    for (const MyMod& m : g.mineAll)
+        if (filter.shows(m.pack, !m.pack))
+            g.mine.push_back(m);
+    for (const int tab : {kGetSearch, kGetMine})
+        g.row[tab] = std::clamp(g.row[tab], 0, std::max(0, getModsCountOf(tab) - 1));
+}
+
+auto Launcher::filterRows() const -> std::vector<FilterRow>
+{
+    // (BEST's are all level packs the archive checked: the rest go by what
+    // is known of each; SEARCH's and MY MODS', only what they are.)
+    const ModFilter f = modFilter();
+    std::vector<FilterRow> rows{{"TYPE", ModFilter::kTypes[f.type]}};
+    if (getMods_.tab == kGetBest) {
+        rows.push_back({"GAME", ModFilter::kGames[f.game]});
+        rows.push_back({"LENGTH", ModFilter::kLengths[f.length]});
+        rows.push_back({"YEAR", ModFilter::kYears[f.years]});
+        rows.push_back({"SHOW", ModFilter::kShows[f.show]});
+        rows.push_back({"SORT BY", ModFilter::kSorts[f.sort]});
+    }
+    return rows;
 }
 
 // FILTER open: up and down choose, left and right change; the list behind
@@ -85,7 +113,8 @@ auto Launcher::filterMods() -> void
 auto Launcher::handleModFilter(const Input& in) -> void
 {
     GetMods& g = getMods_;
-    g.filterRow = std::clamp(g.filterRow + in.upDown, 0, 4);
+    const int rows = static_cast<int>(filterRows().size());
+    g.filterRow = std::clamp(g.filterRow + in.upDown, 0, rows - 1);
     const int change = in.down(platform::PadButton::Right)  ? 1
                        : in.down(platform::PadButton::Left) ? -1
                                                             : 0;
@@ -97,21 +126,24 @@ auto Launcher::handleModFilter(const Input& in) -> void
         };
         auto& s = M_EditSettings();
         if (g.filterRow == 0)
-            s.mods_game = turn(f.game, std::size(ModFilter::kGames));
+            s.mods_type = turn(f.type, std::size(ModFilter::kTypes));
         else if (g.filterRow == 1)
-            s.mods_length = turn(f.length, std::size(ModFilter::kLengths));
+            s.mods_game = turn(f.game, std::size(ModFilter::kGames));
         else if (g.filterRow == 2)
-            s.mods_years = turn(f.years, std::size(ModFilter::kYears));
+            s.mods_length = turn(f.length, std::size(ModFilter::kLengths));
         else if (g.filterRow == 3)
+            s.mods_years = turn(f.years, std::size(ModFilter::kYears));
+        else if (g.filterRow == 4)
             s.mods_show = turn(f.show, std::size(ModFilter::kShows));
         else
             s.mods_sort = turn(f.sort, std::size(ModFilter::kSorts));
         filterMods();
-        if (g.filterRow == 4)
+        if (g.filterRow == 5)
             g.row[kGetBest] = 0; // (in another order: from its top)
         sound("DSPSTOP");
     }
-    if (in.down(in.confirm) || in.down(in.cancel) || in.down(platform::PadButton::West)) {
+    if (in.down(in.confirm) || in.down(in.cancel) || in.down(platform::PadButton::West) ||
+        in.down(platform::PadButton::Select)) {
         g.filtering = false;
         sound("DSPISTOL");
     }
@@ -123,14 +155,15 @@ auto Launcher::listMyMods() -> void
 {
     auto& files = platform::fileSystem();
     const std::string& data = files.dataDirectory();
-    getMods_.mine.clear();
+    getMods_.mineAll.clear();
     const auto add = [&](const std::string& title, const std::string& kind, const std::string& key,
-                         const std::string& file) {
+                         const std::string& file, bool pack) {
         if (file.compare(0, data.size(), data) != 0)
             return;
         MyMod m;
         m.title = title;
         m.kind = kind;
+        m.pack = pack;
         m.path = file.substr(data.size());
         const std::size_t slash = m.path.rfind('/');
         if (slash != std::string::npos)
@@ -146,26 +179,35 @@ auto Launcher::listMyMods() -> void
         for (const auto& [game, e] : plain_)
             if (!key.empty() && (modChoices_.maps(game) == key || modChoices_.isOn(game, key)))
                 m.on += (m.on.empty() ? "" : ", ") + e.title;
-        getMods_.mine.push_back(std::move(m));
+        getMods_.mineAll.push_back(std::move(m));
     };
     for (const CatalogMaps& m : catalog_.maps)
         if (!m.files.empty())
-            add(m.title, m.detail, m.key, m.files.front());
+            add(m.title, m.detail, m.key, m.files.front(), true);
     for (const CatalogMod& m : catalog_.mods)
         if (!m.files.empty())
-            add(m.title, "MOD", m.key, m.files.front());
+            add(m.title, "MOD", m.key, m.files.front(), false);
     // (A pack whose game is not here is a line of the list, greyed.)
     for (const CatalogGroup& group : catalog_.groups)
         for (const CatalogEntry& e : group.entries)
             if (e.needs && !e.files.empty())
-                add(e.title, "NEEDS A GAME", "", e.files.front());
-    std::sort(getMods_.mine.begin(), getMods_.mine.end(),
+                add(e.title, "NEEDS A GAME", "", e.files.front(), true);
+    std::sort(getMods_.mineAll.begin(), getMods_.mineAll.end(),
               [](const MyMod& a, const MyMod& b) { return a.title < b.title; });
+    filterMods();
 }
 
 auto Launcher::getModsCount() const -> int
 {
-    return static_cast<int>(getMods_.tab == kGetMine ? getMods_.mine.size() : getModsList().size());
+    return getModsCountOf(getMods_.tab);
+}
+
+auto Launcher::getModsCountOf(int tab) const -> int
+{
+    return static_cast<int>(tab == kGetMine     ? getMods_.mine.size()
+                            : tab == kGetSearch ? getMods_.shownFound.size()
+                            : tab == kGetBest   ? getMods_.best.size()
+                                                : 0);
 }
 
 // Whether files of the catalogue are those of `where` (a folder's name, or a
@@ -289,7 +331,7 @@ auto Launcher::getModsList() const -> const std::vector<ArchiveMod>&
 {
     static const std::vector<ArchiveMod> kNone;
     return getMods_.tab == kGetBest     ? getMods_.best
-           : getMods_.tab == kGetSearch ? getMods_.found
+           : getMods_.tab == kGetSearch ? getMods_.shownFound
                                         : kNone;
 }
 
@@ -346,6 +388,7 @@ auto Launcher::searchMods(platform::PadButton cancel) -> void
         for (std::size_t i = 0; i < names.size(); ++i)
             if (names[i].find(wanted) != std::string::npos)
                 getMods_.found.push_back(getMods_.checked[i]);
+        filterMods();
     };
     std::string words;
     getMods_.typing = true;
@@ -355,6 +398,7 @@ auto Launcher::searchMods(platform::PadButton cancel) -> void
     if (!typed || words.find_first_not_of(' ') == std::string::npos) {
         getMods_.tab = before;
         getMods_.found = had;
+        filterMods();
         return;
     }
     getMods_.words = words;
@@ -495,6 +539,7 @@ auto Launcher::searchDone(const AskTask& task) -> void
             if (std::none_of(getMods_.found.begin(), getMods_.found.end(),
                              [&m](const ArchiveMod& f) { return f.id == m.id; }))
                 getMods_.found.push_back(std::move(m));
+    filterMods();
     const auto count = static_cast<int>(getMods_.found.size());
     const std::string words = upperCase(getMods_.words);
     getMods_.good = read && count > 0;
@@ -1179,6 +1224,8 @@ auto Launcher::drawGetMods(const Look& look) -> void
         const auto add = [&footer](const std::string& what) {
             footer.note += (footer.note.back() == ':' ? " " : ", ") + what;
         };
+        if (f.type)
+            add(ModFilter::kTypes[f.type]);
         if (f.game)
             add(ModFilter::kGames[f.game]);
         if (f.length)
@@ -1201,20 +1248,10 @@ auto Launcher::drawGetMods(const Look& look) -> void
                                                                                   : ""},
                     {V_BackButton(), "BACK"},
                     {PadGlyph::Start, start}};
+    footer.noteRight = {PadGlyph::Select, getMods_.page ? "" : "FILTER"};
     getModsNote(look, footer);
-    if (getMods_.filtering) {
-        const ModFilter f = modFilter();
-        drawFilterPanel(look,
-                        {{"GAME", ModFilter::kGames[f.game]},
-                         {"LENGTH", ModFilter::kLengths[f.length]},
-                         {"YEAR", ModFilter::kYears[f.years]},
-                         {"SHOW", ModFilter::kShows[f.show]},
-                         {"SORT BY", ModFilter::kSorts[f.sort]}},
-                        getMods_.filterRow,
-                        std::to_string(getMods_.best.size()) + " OF " +
-                            std::to_string(getMods_.checked.size()) + " SHOWN");
+    if (drawModFilter(look))
         return;
-    }
     drawFooter(look, footer);
 }
 
@@ -1305,9 +1342,25 @@ auto Launcher::drawMyMods(const Look& look) -> void
                     {PadGlyph::Square, "DELETE", "", !chosen},
                     {V_BackButton(), "BACK"},
                     {PadGlyph::Start, chosen ? "PLAY" : ""}};
+    footer.noteRight = {PadGlyph::Select, getMods_.page ? "" : "FILTER"};
     if (!armed && (getModsBusy() || getMods_.searching))
         getModsNote(look, footer);
+    if (drawModFilter(look))
+        return;
     drawFooter(look, footer);
+}
+
+auto Launcher::drawModFilter(const Look& look) -> bool
+{
+    const GetMods& g = getMods_;
+    if (!g.filtering)
+        return false;
+    const std::size_t of = g.tab == kGetBest     ? g.checked.size()
+                           : g.tab == kGetSearch ? g.found.size()
+                                                 : g.mineAll.size();
+    drawFilterPanel(look, filterRows(), g.filterRow,
+                    std::to_string(getModsCount()) + " OF " + std::to_string(of) + " SHOWN");
+    return true;
 }
 
 // MY MODS' buttons: Start plays the one chosen; Square, and Square again,
@@ -1413,6 +1466,14 @@ auto Launcher::handleGetMods(const Input& in) -> const CatalogEntry*
     }
     if (g.leaveArmed && in.pressed)
         g.stopArmed = g.leaveArmed = false;
+    // FILTER: Select on BEST, SEARCH and MY MODS (and BEST's Square).
+    if (in.down(platform::PadButton::Select) && !g.page && g.tab != kGetAdd) {
+        g.filtering = true;
+        g.filterRow = 0;
+        g.note.clear();
+        sound("DSPISTOL");
+        return nullptr;
+    }
     if (g.tab == kGetMine)
         return handleMyMods(in);
     if (g.tab == kGetAdd)

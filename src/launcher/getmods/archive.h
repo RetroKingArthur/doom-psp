@@ -60,9 +60,20 @@ struct ModFilter
     static constexpr const char* kYears[] = {"ANY", "1990S", "2000S", "2010S"};
     static constexpr const char* kShows[] = {"ALL", "NOT HERE YET"};
     static constexpr const char* kSorts[] = {"BEST RATED", "NEWEST", "MOST VOTED", "SMALLEST"};
-    int game = 0, length = 0, years = 0, show = 0, sort = 0;
-    bool all() const { return game == 0 && length == 0 && years == 0 && show == 0 && sort == 0; }
+    // TYPE: what it is (SEARCH's and MY MODS' too).
+    static constexpr const char* kTypes[] = {"ANY", "LEVEL PACKS", "GAMEPLAY MODS"};
+    int game = 0, length = 0, years = 0, show = 0, sort = 0, type = 0;
+    bool all() const
+    {
+        return game == 0 && length == 0 && years == 0 && show == 0 && sort == 0 && type == 0;
+    }
+    // Whether TYPE shows one with levels (`pack`) and gameplay changes (`mod`).
+    bool shows(bool pack, bool mod) const { return type == 0 || (type == 1 ? pack : mod); }
 };
+// What an archive's mod is, by its folder: levels/ level packs, misc/
+// gameplay mods, combos/ and themes/ either (they are often both).
+bool ArchiveHasLevels(const ArchiveMod& mod);
+bool ArchiveHasGameplay(const ArchiveMod& mod);
 // Those of `mods` (the checked ones) it shows, in its order.
 std::vector<ArchiveMod> Filtered(const std::vector<ArchiveMod>& mods, const ModFilter& filter,
                                  const std::function<bool(const ArchiveMod&)>& isHere);

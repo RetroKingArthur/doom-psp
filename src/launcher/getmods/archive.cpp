@@ -81,6 +81,16 @@ std::vector<ArchiveMod> CheckedMods()
     return mods;
 }
 
+bool ArchiveHasLevels(const ArchiveMod& mod)
+{
+    return mod.file.compare(0, 5, "misc/") != 0;
+}
+
+bool ArchiveHasGameplay(const ArchiveMod& mod)
+{
+    return mod.file.compare(0, 7, "levels/") != 0;
+}
+
 std::vector<ArchiveMod> Filtered(const std::vector<ArchiveMod>& mods, const ModFilter& filter,
                                  const std::function<bool(const ArchiveMod&)>& isHere)
 {
@@ -92,7 +102,8 @@ std::vector<ArchiveMod> Filtered(const std::vector<ArchiveMod>& mods, const ModF
         // (Any later than the last decade named: with it.)
         const int decade = std::min(m.year / 10 - 198, 3);
         const bool years = filter.years == 0 || decade == filter.years;
-        if (game && length && years && (filter.show == 0 || !isHere(m)))
+        if (game && length && years && filter.shows(ArchiveHasLevels(m), ArchiveHasGameplay(m)) &&
+            (filter.show == 0 || !isHere(m)))
             out.push_back(m);
     }
     if (filter.sort != 0)

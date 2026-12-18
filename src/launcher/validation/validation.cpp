@@ -111,6 +111,7 @@ const std::vector<SettingRule>& settingRules()
         {"mods_years", 0, 3},
         {"mods_show", 0, 1},
         {"mods_sort", 0, 3},
+        {"mods_type", 0, 2},
         {"net_stats", 0, 1},
         {"wifi_ask", 0, 1},
         {"launcher_sounds", 0, 1},
