@@ -34,6 +34,8 @@ constexpr std::size_t kListReserve = 16 * 1024;
 //   [0x110000) depth buffer   512*272*2 (used by the 3D renderer)
 //   [0x154000) kept frame     512*272*4 (the melt's: what was on the screen)
 //   [0x1dc000) free, to 0x200000
+// From the kept frame on, PspTextureCache keeps textures (the kept frame's
+// part only while no melt shows it).
 constexpr unsigned kFrameBytes = GuContext::kBufferWidth * GuContext::kScreenHeight * 4;
 constexpr unsigned kDepthBytes = GuContext::kBufferWidth * GuContext::kScreenHeight * 2;
 void* const kDrawBuffer = reinterpret_cast<void*>(0);
@@ -181,6 +183,21 @@ void* GuContext::keptBuffer()
     return kKeptBuffer;
 }
 
+void* GuContext::spareVram()
+{
+    return kKeptBuffer;
+}
+
+std::size_t GuContext::spareVramBytes()
+{
+    return 0x200000 - reinterpret_cast<std::uintptr_t>(kKeptBuffer);
+}
+
+std::size_t GuContext::keptBufferBytes()
+{
+    return kFrameBytes;
+}
+
 void GuContext::swap(bool vsync)
 {
     if (vsync)
@@ -201,6 +218,9 @@ void GuContext::runModal(const std::function<bool()>& step)
         sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
         scenePending_ = false;
     }
+    // The dialog draws with the GE as it likes: VRAM past the buffers may
+    // not hold what it did.
+    ++vramGeneration_;
     for (;;) {
         beginFrame(true);
         endFrame();

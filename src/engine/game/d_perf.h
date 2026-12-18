@@ -77,6 +77,13 @@ struct HwFrameStats
     // makes (r_hw.cpp's WalkPart), and the clock readings that took.
     std::uint32_t walkPartMicros[6] = {};
     int walkSwitches = 0;
+    // Textures in video memory (a backend keeping them there): binds from
+    // it, copies into it (bytes), binds from main memory; bytes held.
+    int vramHits = 0;
+    int vramCopies = 0;
+    int vramMisses = 0;
+    std::uint32_t vramCopiedBytes = 0;
+    std::uint32_t vramHeldBytes = 0;
 };
 void PERF_AddHwFrame(const HwFrameStats& frame);
 

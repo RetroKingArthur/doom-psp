@@ -52,11 +52,12 @@ enum class HwTest
     NoSkyMask,   // sky floors and ceilings not drawn (they only write depth)
     GeAfter,     // the hardware draws only once the scene is recorded
     Profile,     // the renderer times its stages (perf hw log line)
+    NoVram,      // textures drawn from main memory, none kept in video memory
 };
 
 inline HwTest hwTest()
 {
-    return static_cast<HwTest>(std::clamp(M_HwTest(), 0, 7));
+    return static_cast<HwTest>(std::clamp(M_HwTest(), 0, static_cast<int>(HwTest::NoVram)));
 }
 
 // A digest (FNV-1a) of what it is given.

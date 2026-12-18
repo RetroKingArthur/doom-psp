@@ -2,6 +2,7 @@
 #include "PspRenderer3D.h"
 
 #include "GuContext.h"
+#include "PspTextureCache.h"
 #include "PspVideo.h"
 
 #include <pspgu.h>
@@ -123,6 +124,17 @@ void swizzle(std::uint8_t* pixels, int width, int rows)
                 std::memcpy(out, &linear[static_cast<std::size_t>(by + r) * width + bx], 16);
 }
 
+// A texture's rows in memory: whole blocks (a texture shorter than a block
+// still occupies one).
+int rowsOf(int height)
+{
+    return (std::max(height, platform::kTextureMinRows) + 7) & ~7;
+}
+
+// Room in the scene list for one draw's commands: its state, a texture
+// copied into VRAM (PspTextureCache), the draw.
+constexpr std::size_t kDrawBytes = 384;
+
 // floorf without the library call (newlib's works on the bit pattern);
 // texture coordinates are far inside the int range.
 float floorToWhole(float x)
@@ -143,6 +155,7 @@ void PspRenderer3D::beginScene(const platform::Camera3D& camera, int transparent
 {
     auto& gu = GuContext::instance();
     gu.beginSceneList(camera.drawAfterRecording);
+    TextureCache::instance().beginScene(camera.vramTextures);
     profile_ = camera.profile;
     if (profile_ && clockCost_ == 0) {
         // What one clock reading adds to a measured stage.
@@ -166,6 +179,7 @@ void PspRenderer3D::beginScene(const platform::Camera3D& camera, int transparent
     remap_ = nullptr;
     boundClut_ = nullptr;
     boundPixels_ = nullptr;
+    boundTexture_ = nullptr;
     boundBlend_ = -1;
     windowCount_ = 0;
     boundsPlanes_ = kAllPlanes;
@@ -317,11 +331,16 @@ void PspRenderer3D::bindTexture(const std::uint8_t* pixels, int width, int heigh
         sceGuClutLoad(256 / 8, clut);
         boundClut_ = clut;
     }
-    if (pixels != boundPixels_) {
+    if (pixels == boundPixels_)
+        return;
+    boundPixels_ = pixels;
+    // (A texture this scene drew with stays where it is all scene.)
+    const TextureCache::Place place = TextureCache::instance().place(pixels, width, rowsOf(height));
+    if (place.address != boundTexture_ || place.copied) {
         sceGuTexMode(GU_PSM_T8, 0, 0, GU_TRUE); // swizzled (textureWritten)
-        sceGuTexImage(0, width, height, width, pixels);
+        sceGuTexImage(0, width, height, width, place.address);
         sceGuTexFlush();
-        boundPixels_ = pixels;
+        boundTexture_ = place.address;
     }
 }
 
@@ -379,7 +398,7 @@ void PspRenderer3D::drawBackground(const platform::Texture3D& texture, float u0,
     if (!sceneOpen_ || !texture.pixels)
         return;
     flushWindow();
-    if (!reserve(256))
+    if (!reserve(kDrawBytes))
         return;
     bindBlend(masked ? Blend3D::Masked : Blend3D::Opaque);
     if (mark > 0) {
@@ -601,7 +620,7 @@ void PspRenderer3D::flushWindow()
     });
     for (int i = 0; i < windowCount_; ++i) {
         const Draw& d = window_[order[i]];
-        if (!reserve(256))
+        if (!reserve(kDrawBytes))
             break;
         const auto blend = static_cast<Blend3D>(d.blend);
         bindBlend(blend);
@@ -648,6 +667,12 @@ platform::Renderer3D::Stats PspRenderer3D::takeStats()
     stats.testMicros = net(stats.testMicros, testLaps_);
     stats.clipMicros = net(stats.clipMicros, clipLaps_);
     stats.emitMicros = net(stats.emitMicros, emitLaps_);
+    const TextureCache::Stats vram = TextureCache::instance().takeStats();
+    stats.vramHits = vram.hits;
+    stats.vramCopies = vram.copies;
+    stats.vramMisses = vram.misses;
+    stats.vramCopiedBytes = vram.copiedBytes;
+    stats.vramHeldBytes = vram.heldBytes;
     testLaps_ = clipLaps_ = emitLaps_ = 0;
     stats_ = {};
     return stats;
@@ -655,12 +680,15 @@ platform::Renderer3D::Stats PspRenderer3D::takeStats()
 
 void PspRenderer3D::textureWritten(const platform::Texture3D& texture, bool inBlocks)
 {
-    // Whole blocks: a texture shorter than a block still occupies one.
-    const int rows = (std::max(texture.height, platform::kTextureMinRows) + 7) & ~7;
+    const int rows = rowsOf(texture.height);
     auto* pixels = const_cast<std::uint8_t*>(texture.pixels); // the backend's now
     if (!inBlocks)
         swizzle(pixels, texture.width, rows);
     sceKernelDcacheWritebackRange(pixels, static_cast<unsigned>(texture.width * rows));
+    // A copy in VRAM is of what was there before.
+    TextureCache::instance().forget(pixels);
+    if (pixels == boundPixels_)
+        boundPixels_ = nullptr;
 }
 
 } // namespace psp

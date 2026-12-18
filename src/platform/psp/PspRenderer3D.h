@@ -101,6 +101,7 @@ private:
     const std::uint8_t* remap_ = nullptr;
     const std::uint32_t* boundClut_ = nullptr;
     const std::uint8_t* boundPixels_ = nullptr;
+    const void* boundTexture_ = nullptr; // where the GE reads it (PspTextureCache)
     int boundBlend_ = -1;
 
     // Polygons recorded but not yet sent (see flushWindow); their vertices
