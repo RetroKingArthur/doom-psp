@@ -15,6 +15,7 @@ enum class GraphicsRow
 {
     Screen,    // 4:3, WIDE, FULL
     Smoothing, // the picture's pixels, as it is scaled up
+    Gamma,     // Doom's gamma correction (gammatable): OFF, 1 to 4
     Renderer,  // the 3D view: the graphics hardware's, or Doom's own
     Detail,    // HIGH or LOW: Doom's own renderer's, there while it draws
     FrameRate, // 35 or 60
@@ -30,7 +31,7 @@ bool hardwareDraws()
 
 std::vector<GraphicsRow> rowsNow()
 {
-    std::vector<GraphicsRow> rows{GraphicsRow::Screen, GraphicsRow::Smoothing,
+    std::vector<GraphicsRow> rows{GraphicsRow::Screen, GraphicsRow::Smoothing, GraphicsRow::Gamma,
                                   GraphicsRow::Renderer};
     if (!hardwareDraws())
         rows.push_back(GraphicsRow::Detail);
@@ -49,6 +50,11 @@ SettingRow describe(GraphicsRow row)
     case GraphicsRow::Smoothing:
         return {"SMOOTHING", set.video_smooth ? "ON" : "OFF",
                 "SOFTER PIXELS AS THE PICTURE IS SCALED UP"};
+    case GraphicsRow::Gamma: {
+        static const char* const kLevels[] = {"OFF", "1", "2", "3", "4"};
+        return {"GAMMA", kLevels[std::clamp(set.usegamma, 0, 4)],
+                "BRIGHTENS A DARK SCREEN (A PSP-1000'S)"};
+    }
     case GraphicsRow::Renderer: {
         const bool hardware = hardwareDraws();
         return {"RENDERER", hardware ? "HARDWARE" : "SOFTWARE",
@@ -90,6 +96,10 @@ void M_ChangeGraphicsRow(int row, int turn)
     case GraphicsRow::Smoothing:
         set.video_smooth = !set.video_smooth;
         break;
+    case GraphicsRow::Gamma:
+        // (OFF to 4, not round: the ends are where it stops.)
+        set.usegamma = std::clamp(std::clamp(set.usegamma, 0, 4) + (turn > 0 ? 1 : -1), 0, 4);
+        break;
     case GraphicsRow::Renderer:
         set.video_hardware = !set.video_hardware;
         break;
@@ -103,6 +113,7 @@ void M_ChangeGraphicsRow(int row, int turn)
         set.video_show_fps = !set.video_show_fps;
         break;
     }
+    M_SettingsChanged(SettingGroup::Video);
 }
 
 } // namespace engine

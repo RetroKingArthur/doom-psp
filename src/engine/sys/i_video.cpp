@@ -60,6 +60,13 @@ void I_ApplyVideoOptions()
     options.vsync = M_Settings().video_interpolate != 0;
     platform::video().configure(options);
     setFrameWidth(mode == kScreenWide ? WIDESCREENWIDTH : ORIGWIDTH);
+    // GAMMA: the palette shown, made again through it (a copy: I_SetPalette
+    // keeps what it is given in the same place).
+    if (const byte* shown = I_ShownPalette()) {
+        byte palette[256 * 3];
+        std::memcpy(palette, shown, sizeof palette);
+        I_SetPalette(palette);
+    }
 }
 
 bool I_GraphicsUp()
@@ -76,6 +83,8 @@ void I_InitGraphics()
     if (!platform::video().init(SCREENWIDTH, SCREENHEIGHT))
         I_Error("I_InitGraphics: video initialisation failed");
     g_graphicsUp = true;
+    // A GRAPHICS row changed, wherever it is shown: applied at once.
+    M_ListenSettings(SettingGroup::Video, I_ApplyVideoOptions);
 }
 
 void I_ShutdownGraphics()

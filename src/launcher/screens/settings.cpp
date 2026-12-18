@@ -346,7 +346,7 @@ auto Launcher::changeSetting(int index, int turn) -> void
     Settings& set = M_EditSettings();
     switch (settingsTab_) {
     case kGraphicsTab:
-        M_ChangeGraphicsRow(index, turn);
+        M_ChangeGraphicsRow(index, turn); // (applied at once: M_SettingsChanged)
         return;
     case kSoundTab: {
         const SoundRow row = M_SoundRows()[static_cast<std::size_t>(index)];

@@ -238,6 +238,18 @@ inline const char* M_CrosshairName(int choice)
     return kNames[choice >= 0 && choice < kCrosshairChoices ? choice : 0];
 }
 
+// Settings changed, told to those that apply them: whoever changes one (a
+// settings row, a game key) says which group; whoever applies them (the
+// video, at I_InitGraphics) listens, once (asked again: as it was). The
+// menus so never apply what they change, and every screen that shows a row
+// has it applied the same, the launcher's as the game's.
+enum class SettingGroup
+{
+    Video, // SCREEN, SMOOTHING, GAMMA, FRAME RATE: I_ApplyVideoOptions
+};
+void M_ListenSettings(SettingGroup group, void (*apply)());
+void M_SettingsChanged(SettingGroup group);
+
 // The hardware renderer's test mode (0: off, as when the debug options are
 // not allowed).
 inline int M_HwTest()
