@@ -135,6 +135,9 @@ struct CatalogEntry
     // are then the pack's.
     CatalogMaps levelPack;
     std::vector<CatalogMod> mods;
+    // One of the player's own (the launcher's MY GAMES): a game, its pack
+    // and mods under the name given, said alone.
+    bool named = false;
 };
 
 struct CatalogGroup

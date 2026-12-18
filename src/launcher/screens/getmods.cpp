@@ -217,11 +217,12 @@ auto Launcher::playMod(const std::string& where) -> const CatalogEntry*
     const auto gameFor = [this](const std::string& home,
                                 const std::function<bool(const CatalogEntry&)>& fits) {
         for (const std::string& key : {entry().key, home})
-            if (const auto game = plain_.find(key); game != plain_.end() && fits(game->second))
+            if (const auto game = plain_.find(key);
+                game != plain_.end() && !game->second.named && fits(game->second))
                 return key;
         for (const Row& row : allRows_)
             for (const CatalogEntry* e : row.versions)
-                if (fits(plainOf(e->key)))
+                if (!e->named && fits(plainOf(e->key)))
                     return e->key;
         return std::string();
     };

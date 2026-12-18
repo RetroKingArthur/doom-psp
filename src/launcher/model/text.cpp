@@ -24,4 +24,27 @@ std::string trimmed(const std::string& text)
     return text.substr(a, b - a);
 }
 
+std::vector<std::vector<std::string>> tabbedLines(const std::string& text)
+{
+    std::vector<std::vector<std::string>> lines;
+    std::size_t start = 0;
+    while (start < text.size()) {
+        std::size_t end = text.find('\n', start);
+        if (end == std::string::npos)
+            end = text.size();
+        std::vector<std::string> fields;
+        for (std::size_t from = start; from <= end;) {
+            std::size_t tab = text.find('\t', from);
+            if (tab == std::string::npos || tab > end)
+                tab = end;
+            fields.push_back(trimmed(text.substr(from, tab - from)));
+            from = tab + 1;
+        }
+        start = end + 1;
+        if (fields.size() > 1 || !fields[0].empty())
+            lines.push_back(std::move(fields));
+    }
+    return lines;
+}
+
 } // namespace engine::launcher

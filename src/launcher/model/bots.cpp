@@ -21,22 +21,9 @@ BotList BotList::read()
     const std::string text = platform::fileSystem().exists(Installation::botsFile())
                                  ? readSmallText(Installation::botsFile())
                                  : std::string(Installation::defaultBots());
-    std::size_t start = 0;
-    while (start < text.size() && list.size() < kMaxBots) {
-        std::size_t end = text.find('\n', start);
-        if (end == std::string::npos)
-            end = text.size();
-        std::vector<std::string> fields;
-        std::size_t from = start;
-        while (true) {
-            const std::size_t tab = text.find('\t', from);
-            if (tab == std::string::npos || tab >= end) {
-                fields.push_back(trimmed(text.substr(from, end - from)));
-                break;
-            }
-            fields.push_back(trimmed(text.substr(from, tab - from)));
-            from = tab + 1;
-        }
+    for (const std::vector<std::string>& fields : tabbedLines(text)) {
+        if (list.size() >= kMaxBots)
+            break;
         BotProfile bot;
         bot.name = D_CleanName(fields[0]);
         int skill = 2;
@@ -49,7 +36,6 @@ BotList BotList::read()
         });
         if (!bot.name.empty() && !taken)
             list.push_back(bot);
-        start = end + 1;
     }
     return list;
 }

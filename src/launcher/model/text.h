@@ -5,6 +5,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 namespace engine::launcher {
 
@@ -12,5 +13,8 @@ namespace engine::launcher {
 std::string readSmallText(const std::string& path);
 // Without the spaces (and control characters) at either end.
 std::string trimmed(const std::string& text);
+// A file's lines (servers.txt, bots.txt, mods.txt...), each split by tabs
+// and trimmed; blank lines left out.
+std::vector<std::vector<std::string>> tabbedLines(const std::string& text);
 
 } // namespace engine::launcher

@@ -33,6 +33,7 @@ public:
     static std::string serversFile(); // servers.txt: ONLINE's saved servers
     static std::string botsFile();    // bots.txt: CUSTOMIZATION: BOTS
     static std::string modsFile();    // mods.txt: the pack and mods chosen, by game
+    static std::string myGamesFile(); // mygames.txt: OPTIONS: MY GAMES
     static std::string iconsFolder(); // icons/: the player's own PNGs
 
     // Before the arguments are read: older installs moved, the folders,

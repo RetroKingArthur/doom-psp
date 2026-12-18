@@ -18,22 +18,9 @@ void ModChoices::load()
 {
     on_.clear();
     maps_.clear();
-    const std::string text = readSmallText(Installation::modsFile());
-    std::size_t start = 0;
-    while (start < text.size()) {
-        std::size_t end = text.find('\n', start);
-        if (end == std::string::npos)
-            end = text.size();
-        std::vector<std::string> fields;
-        for (std::size_t from = start; from <= end;) {
-            std::size_t tab = text.find('\t', from);
-            if (tab == std::string::npos || tab > end)
-                tab = end;
-            fields.push_back(trimmed(text.substr(from, tab - from)));
-            from = tab + 1;
-        }
-        start = end + 1;
-        if (fields.empty() || fields[0].empty())
+    for (const std::vector<std::string>& fields :
+         tabbedLines(readSmallText(Installation::modsFile()))) {
+        if (fields[0].empty())
             continue;
         std::vector<std::string>& mods = on_[fields[0]];
         for (std::size_t i = 1; i < fields.size(); ++i) {
@@ -94,6 +81,19 @@ void ModChoices::setMaps(const std::string& game, const std::string& maps)
 {
     on_[game]; // (its line: a choice made)
     maps_[game] = maps;
+}
+
+void ModChoices::setAll(const std::string& game, const std::string& maps,
+                        std::vector<std::string> mods)
+{
+    on_[game] = std::move(mods);
+    maps_[game] = maps;
+}
+
+void ModChoices::forget(const std::string& game)
+{
+    on_.erase(game);
+    maps_.erase(game);
 }
 
 } // namespace engine::launcher
