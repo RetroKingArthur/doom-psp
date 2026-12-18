@@ -1075,6 +1075,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     I_BusyTick();
     P_LoadReject(lumpnum + ML_REJECT);
     P_GroupLines();
+    P_InitSight();
     I_BusyTick();
 
     G_ResetBodyQueue();
