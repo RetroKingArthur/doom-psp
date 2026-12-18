@@ -59,6 +59,11 @@ std::string Installation::myGamesFile()
     return files().saveDirectory() + "mygames.txt";
 }
 
+std::string Installation::backgroundsFolder()
+{
+    return files().saveDirectory() + "backgrounds/";
+}
+
 std::string Installation::iconsFolder()
 {
     return files().saveDirectory() + "icons/";
@@ -177,6 +182,7 @@ void Installation::checkFiles()
     ensure(botsFile(), [] { return std::string(defaultBots()); });
     ensure(GameFiles::playerIdFile(), [] { return D_PlayerIdText(); });
     ensure(iconsFolder());
+    ensure(backgroundsFolder());
     for (const DefaultIcon& icon : kDefaultIcons)
         ensure(iconsFolder() + icon.name, [&icon] {
             return std::string(reinterpret_cast<const char*>(icon.data), icon.size);

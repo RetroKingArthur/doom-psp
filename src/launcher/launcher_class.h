@@ -984,7 +984,7 @@ private:
     // a new one); the name and label as made from the rest until chosen.
     struct MyDraft
     {
-        std::string key, game, maps, name, label;
+        std::string key, game, maps, name, label, background;
         std::vector<std::string> mods;
         bool named = false, labelled = false;
     };
@@ -1000,7 +1000,23 @@ private:
     void pickFor(int picked);
     std::string draftNote_;
     static constexpr int kDraftGame = 0, kDraftEdition = 1, kDraftMaps = 2, kDraftMods = 3,
-                         kDraftName = 4, kDraftLabel = 5, kDraftSave = 6, kDraftRows = 7;
+                         kDraftName = 4, kDraftLabel = 5, kDraftBackground = 6, kDraftSave = 7,
+                         kDraftRows = 8;
+    // BACKGROUND's choices (MyGame::background's), made as its list opens:
+    // its game's, every game's (each edition), the packs' and mods' with a
+    // title picture, the PNGs in backgrounds/.
+    std::vector<std::string> backgrounds_;
+    void listBackgrounds();
+    std::map<std::string, bool> titled_; // a pack's or mod's files have a title picture
+    std::string backgroundName(const std::string& background) const;
+    // The look with that background (MyGame::background) over `iwad`'s
+    // game, made once; its game's if it has none.
+    const Look& lookFor(const std::string& iwad, const std::string& background);
+    std::map<std::string, std::unique_ptr<Look>> backgroundLooks_;
+    // The look the launcher shows now: the chosen game's, its background if
+    // one of the player's; MY GAMES' the one chosen there, its editor's the
+    // draft's, BACKGROUND's list the one chosen in it.
+    const Look& shownLook();
     // The editor's rows shown (EDITION only for a game with several).
     std::vector<int> draftRows() const;
     // The games one can be made from, as listed: each one's editions

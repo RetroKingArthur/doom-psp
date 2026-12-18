@@ -313,3 +313,7 @@ Each section is a pull request; its lines are its commits.
 ## One list to pick from, everywhere
 
 - One list to pick from, everywhere: MAPS, MODS, MY GAMES' choices
+
+## MY GAMES: a background for each game
+
+- MY GAMES: BACKGROUND, the picture behind a game of the player's own

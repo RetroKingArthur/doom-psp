@@ -42,8 +42,9 @@ auto Launcher::pickedFrom(const Input& in, const std::vector<Pick>& picks, int& 
         pollGetMods();
         wantLocalPicture(p.picture, p.files);
     }
-    const bool press = in.down(in.confirm) || (turns && (in.down(platform::PadButton::Left) ||
-                                                         in.down(platform::PadButton::Right)));
+    const bool press =
+        in.down(in.confirm) ||
+        (turns && (in.down(platform::PadButton::Left) || in.down(platform::PadButton::Right)));
     return press && p.can ? at : -1;
 }
 
@@ -93,7 +94,7 @@ auto Launcher::modPicks(const CatalogEntry& plain, const std::vector<std::string
         p.files = m->files;
         p.title = m->title;
         p.details = {"GAMEPLAY MOD", !p.can ? "" : turnedOn ? "ON FOR THIS GAME" : "OFF"};
-        p.note = !p.can                          ? why
+        p.note = !p.can                         ? why
                  : D_ModMadeForOther(*m, plain) ? "MADE FOR DOOM II: SOME PARTS MAY NOT SHOW"
                                                 : "ITS SAVES AND PROGRESS ARE KEPT APART";
         picks.push_back(std::move(p));

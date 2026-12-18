@@ -515,10 +515,7 @@ auto Launcher::drawPencil(const Look& look, int x, int y) -> int
 
 auto Launcher::draw() -> void
 {
-    const CatalogEntry& current = entry();
-    const Look* look = &lookOf(current.iwad);
-    if (!look->ok)
-        look = &lookOf(fallback_);
+    const Look* look = &shownLook();
     if (look != shown_) {
         I_SetPalette(look->playpal.data());
         shown_ = look;
@@ -528,6 +525,7 @@ auto Launcher::draw() -> void
         drawSettings(*look);
         return;
     }
+    const CatalogEntry& current = entry();
 
     drawTabs(*look);
 

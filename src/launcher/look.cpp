@@ -2,6 +2,7 @@
 #include "launcher/look.h"
 
 #include "core/doomdef.h"
+#include "launcher/gallery/png_read.h"
 #include "launcher/wad_reader.h"
 #include "render/v_video.h"
 
@@ -253,6 +254,49 @@ void drawBackground(const Look& look)
     const std::uint8_t* dim = &look.colormap[25 * 256];
     for (int i = 0; i < SCREENWIDTH * SCREENHEIGHT; ++i)
         screen[i] = dim[screen[i]];
+}
+
+std::vector<std::uint8_t> pngPicture(const std::string& path, const Look& look, int width)
+{
+    const int height = SCREENHEIGHT;
+    if (look.playpal.size() < 768 || width <= 0 || width > 1024)
+        return {};
+    std::vector<std::uint32_t> rgba(static_cast<std::size_t>(width) * height, 0);
+    if (!ReadPng(path, width, height, width, rgba.data()))
+        return {};
+    // A patch: a post a column, the whole height (each colour matched once:
+    // 5 bits a channel).
+    std::vector<std::int16_t> matched(32768, -1);
+    std::vector<std::uint8_t> patch(8 + static_cast<std::size_t>(width) * (4 + height + 5));
+    const auto put16 = [&patch](std::size_t at, int v) {
+        patch[at] = static_cast<std::uint8_t>(v & 0xff);
+        patch[at + 1] = static_cast<std::uint8_t>((v >> 8) & 0xff);
+    };
+    put16(0, width);
+    put16(2, height);
+    std::size_t at = 8 + static_cast<std::size_t>(width) * 4;
+    for (int x = 0; x < width; ++x) {
+        const std::size_t offset = 8 + static_cast<std::size_t>(x) * 4;
+        for (int b = 0; b < 4; ++b)
+            patch[offset + b] = static_cast<std::uint8_t>((at >> (8 * b)) & 0xff);
+        patch[at++] = 0; // its top
+        patch[at++] = static_cast<std::uint8_t>(height);
+        patch[at++] = 0; // (padding)
+        for (int y = 0; y < height; ++y) {
+            const std::uint32_t p = rgba[static_cast<std::size_t>(y) * width + x];
+            const int r = static_cast<int>(p & 0xff), g = static_cast<int>((p >> 8) & 0xff),
+                      bl = static_cast<int>((p >> 16) & 0xff);
+            const int key = (r >> 3) << 10 | (g >> 3) << 5 | (bl >> 3);
+            std::int16_t& c = matched[static_cast<std::size_t>(key)];
+            if (c < 0)
+                c = static_cast<std::int16_t>(nearest(look.playpal, r, g, bl));
+            patch[at++] = static_cast<std::uint8_t>(c);
+        }
+        patch[at++] = 0; // (padding)
+        patch[at++] = 0xff;
+    }
+    patch.resize(at);
+    return patch;
 }
 
 } // namespace engine::launcher

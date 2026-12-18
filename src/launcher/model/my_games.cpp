@@ -20,14 +20,14 @@ void MyGames::load()
     for (const std::vector<std::string>& f :
          tabbedLines(readSmallText(Installation::myGamesFile())))
         if (f.size() >= 4 && isMine(f[0]) && !f[1].empty() && !f[2].empty() && !find(f[0]))
-            push_back({f[0], f[1], f[2], f[3].empty() ? f[1] : f[3]});
+            push_back({f[0], f[1], f[2], f[3].empty() ? f[1] : f[3], f.size() > 4 ? f[4] : ""});
 }
 
 void MyGames::save() const
 {
     std::string text;
     for (const MyGame& g : *this)
-        text += g.key + "\t" + g.name + "\t" + g.game + "\t" + g.label + "\n";
+        text += g.key + "\t" + g.name + "\t" + g.game + "\t" + g.label + "\t" + g.background + "\n";
     const std::string path = Installation::myGamesFile();
     M_WriteFile(path.c_str(), text.data(), static_cast<int>(text.size()));
 }
