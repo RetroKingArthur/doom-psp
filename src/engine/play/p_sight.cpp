@@ -115,6 +115,44 @@ static int P_DivlineSide(fixed_t x, fixed_t y, divline_t* node)
 }
 
 
+// P_DivlineSide(x, y, &strace), for the many points a check tests against
+// its trace: the trace's parts, its shifted deltas too, read once (into
+// registers) by whoever tests, not at every point.
+struct TraceSide
+{
+    fixed_t x, y, dx, dy;
+    fixed_t dxHigh, dyHigh; // dx, dy >> FRACBITS
+
+    explicit TraceSide(const divline_t& d)
+        : x(d.x), y(d.y), dx(d.dx), dy(d.dy), dxHigh(d.dx >> FRACBITS), dyHigh(d.dy >> FRACBITS)
+    {}
+
+    int of(fixed_t px, fixed_t py) const
+    {
+        if (!dx) {
+            if (px == x)
+                return 2;
+            if (px <= x)
+                return dy > 0;
+            return dy < 0;
+        }
+        if (!dy) {
+            if (px == y) // (vanilla's: x against y)
+                return 2;
+            if (py <= y)
+                return dx < 0;
+            return dx > 0;
+        }
+        const fixed_t left = dyHigh * ((px - x) >> FRACBITS);
+        const fixed_t right = ((py - y) >> FRACBITS) * dxHigh;
+        if (right < left)
+            return 0; // front side
+        if (left == right)
+            return 2;
+        return 1; // back side
+    }
+};
+
 //
 // P_InterceptVector2
 // Returns the fractional intercept point
@@ -170,6 +208,7 @@ static boolean P_CrossSubsector(int num)
     // check lines
     count = sub->numlines;
     seg = &P_Level().segs[sub->firstline];
+    const TraceSide trace(strace);
 
     for (; count; seg++, count--) {
         line = seg->linedef;
@@ -179,8 +218,8 @@ static boolean P_CrossSubsector(int num)
         // the same intercept, the same slopes, as the two sides' sectors
         // count alike. So no mark: fewer reads of memory than it saved.)
         const SightLine& ends = g_sightLines[line - P_Level().lines.begin()];
-        s1 = P_DivlineSide(ends.x1, ends.y1, &strace);
-        s2 = P_DivlineSide(ends.x2, ends.y2, &strace);
+        s1 = trace.of(ends.x1, ends.y1);
+        s2 = trace.of(ends.x2, ends.y2);
 
         // line isn't crossed?
         if (s1 == s2)
@@ -256,36 +295,37 @@ static boolean P_CrossSubsector(int num)
 //
 static boolean P_CrossBSPNode(int bspnum)
 {
-    node_t* bsp;
-    int side;
+    // (The ending side's crossing is the last thing done: a loop, not a
+    // call.)
+    for (;;) {
+        if (bspnum & NF_SUBSECTOR) {
+            if (bspnum == -1)
+                return P_CrossSubsector(0);
+            else
+                return P_CrossSubsector(bspnum & (~NF_SUBSECTOR));
+        }
 
-    if (bspnum & NF_SUBSECTOR) {
-        if (bspnum == -1)
-            return P_CrossSubsector(0);
-        else
-            return P_CrossSubsector(bspnum & (~NF_SUBSECTOR));
+        const node_t* bsp = &P_Level().nodes[bspnum];
+
+        // decide which side the start point is on
+        divline_t partition{bsp->x, bsp->y, bsp->dx, bsp->dy};
+        int side = P_DivlineSide(strace.x, strace.y, &partition);
+        if (side == 2)
+            side = 0; // an "on" should cross both sides
+
+        // cross the starting side
+        if (!P_CrossBSPNode(bsp->children[side]))
+            return false;
+
+        // the partition plane is crossed here
+        if (side == P_DivlineSide(t2x, t2y, &partition)) {
+            // the line doesn't touch the other side
+            return true;
+        }
+
+        // cross the ending side
+        bspnum = bsp->children[side ^ 1];
     }
-
-    bsp = &P_Level().nodes[bspnum];
-
-    // decide which side the start point is on
-    divline_t partition{bsp->x, bsp->y, bsp->dx, bsp->dy};
-    side = P_DivlineSide(strace.x, strace.y, &partition);
-    if (side == 2)
-        side = 0; // an "on" should cross both sides
-
-    // cross the starting side
-    if (!P_CrossBSPNode(bsp->children[side]))
-        return false;
-
-    // the partition plane is crossed here
-    if (side == P_DivlineSide(t2x, t2y, &partition)) {
-        // the line doesn't touch the other side
-        return true;
-    }
-
-    // cross the ending side
-    return P_CrossBSPNode(bsp->children[side ^ 1]);
 }
 
 
