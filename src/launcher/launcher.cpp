@@ -300,8 +300,8 @@ auto Launcher::run() -> const CatalogEntry&
         case Screen::MyGameEdit:
             chosen = handleMyGameEdit(in);
             break;
-        case Screen::MyGameMods:
-            chosen = handleMyGameMods(in);
+        case Screen::MyGamePick:
+            chosen = handleMyGamePick(in);
             break;
         case Screen::Wifi:
             chosen = handleWifi(in);
@@ -430,7 +430,7 @@ auto Launcher::depth(Screen screen) -> int
     case Screen::BotEdit:
     case Screen::MyGameEdit:
         return 3;
-    case Screen::MyGameMods:
+    case Screen::MyGamePick:
         return 4;
     default:
         return 2;

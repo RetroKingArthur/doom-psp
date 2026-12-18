@@ -286,7 +286,7 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawMyGames(look);
         return;
     }
-    if (screen_ == Screen::MyGameEdit || screen_ == Screen::MyGameMods) {
+    if (screen_ == Screen::MyGameEdit || screen_ == Screen::MyGamePick) {
         drawMyGameEdit(look);
         return;
     }

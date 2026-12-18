@@ -105,10 +105,10 @@ auto Launcher::refreshDetails() -> void
 auto Launcher::drawMaps(const Look& look, const CatalogEntry& e) -> void
 {
     const CatalogEntry& plain = plainOf(e.key);
-    const std::vector<const CatalogMaps*> rows = mapRows(plain);
+    const std::vector<Pick> picks = mapPicks(plain, e.levelPack.key);
     std::string note;
     bool canChoose = false;
-    if (rows.size() == 1) {
+    if (picks.size() == 1) {
         drawText(look, 28, kListTop,
                  plain.takesMaps ? "NO LEVEL PACKS FOR THIS GAME"
                                  : "THIS GAME'S LEVELS ARE ITS OWN",
@@ -118,24 +118,9 @@ auto Launcher::drawMaps(const Look& look, const CatalogEntry& e) -> void
         drawText(look, 28, kListTop + kRowHeight * 5 / 2, "HAVE ALL THE TEXTURES ITS MAPS USE",
                  nullptr);
     } else {
-        mapRow_ = std::clamp(mapRow_, 0, static_cast<int>(rows.size()) - 1);
-        drawNames(look, static_cast<int>(rows.size()), mapRow_, [&](int i) {
-            const CatalogMaps* m = rows[static_cast<std::size_t>(i)];
-            NameRow r;
-            r.title = m ? m->title : "ITS OWN LEVELS";
-            r.greyed = m && m->needs;
-            r.value = (m ? e.levelPack.key == m->key : e.levelPack.key.empty()) ? "ON" : "";
-            r.valueColour = look.gold;
-            return r;
-        });
-        const CatalogMaps* m = rows[static_cast<std::size_t>(mapRow_)];
-        drawChosen(look, m ? "w" + m->key : "g" + plain.key, true, m ? m->title : plain.title,
-                   {{m ? "LEVEL PACK" : "ITS OWN LEVELS", look.white},
-                    {m ? m->detail : std::to_string(plain.maps.size()) + " MAPS", look.grey}});
-        canChoose = !m || !m->needs;
-        note = !m         ? std::to_string(plain.maps.size()) + " MAPS, AS THE GAME HAS THEM"
-               : m->needs ? D_DescribeNeeds(m->needs)
-                          : m->detail + ": THEIR OWN SAVES AND PROGRESS";
+        drawPicks(look, picks, mapRow_);
+        note = picks[static_cast<std::size_t>(mapRow_)].note;
+        canChoose = picks[static_cast<std::size_t>(mapRow_)].can;
     }
     drawFooter(look, {note,
                       Tone::Grey,
@@ -144,27 +129,17 @@ auto Launcher::drawMaps(const Look& look, const CatalogEntry& e) -> void
                        {PadGlyph::Start, e.needs ? "" : "PLAY"}}});
 }
 
-// A game's own files, as it loads them.
-static std::vector<std::string> gameFiles(const CatalogEntry& game)
-{
-    std::vector<std::string> files{game.iwad};
-    files.insert(files.end(), game.files.begin(), game.files.end());
-    return files;
-}
-
 auto Launcher::handleMaps(const Input& in) -> void
 {
+    // (Picked: the game's pack switched.)
     const std::string key = entry().key;
     const std::vector<const CatalogMaps*> rows = mapRows(plainOf(key));
-    mapRow_ = std::clamp(mapRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
-    const CatalogMaps* m = rows[static_cast<std::size_t>(mapRow_)];
-    if (rows.size() > 1) {
-        getMods_.worker.open();
-        pollGetMods();
-        wantLocalPicture(m ? "w" + m->key : "g" + key, m ? m->files : gameFiles(plainOf(key)));
-    }
-    if (!in.down(in.confirm) || (m && m->needs) || rows.size() == 1)
+    if (rows.size() == 1)
         return;
+    const int picked = pickedFrom(in, mapPicks(plainOf(key), entry().levelPack.key), mapRow_);
+    if (picked < 0)
+        return;
+    const CatalogMaps* m = rows[static_cast<std::size_t>(picked)];
     modChoices_.setMaps(key, m ? m->key : "");
     modChoices_.save();
     applyChoices(key);
@@ -201,20 +176,10 @@ auto Launcher::modRows(const CatalogEntry& game) const -> std::vector<const Cata
 
 auto Launcher::drawMods(const Look& look, const CatalogEntry& e) -> void
 {
-    drawModList(look, plainOf(e.key), modChoices_.of(e.key),
-                {PadGlyph::Start, e.needs ? "" : "PLAY"});
-}
-
-auto Launcher::drawModList(const Look& look, const CatalogEntry& plain,
-                           const std::vector<std::string>& on, const Hint& start) -> void
-{
-    const std::vector<const CatalogMod*> rows = modRows(plain);
-    const auto isOn = [&on](const CatalogMod& m) {
-        return std::find(on.begin(), on.end(), m.key) != on.end();
-    };
+    const std::vector<Pick> picks = modPicks(plainOf(e.key), modChoices_.of(e.key));
     std::string note;
     bool canChange = false;
-    if (rows.empty()) {
+    if (picks.empty()) {
         drawText(look, 28, kListTop, "NO GAMEPLAY MODS FOUND", look.grey);
         drawText(look, 28, kListTop + kRowHeight * 3 / 2,
                  "A MOD CHANGES WEAPONS OR MONSTERS:", nullptr);
@@ -224,63 +189,31 @@ auto Launcher::drawModList(const Look& look, const CatalogEntry& plain,
                  "NEW LEVELS ARE IN MAPS. FOR MORE OF BOTH:", nullptr);
         drawText(look, 28, kListTop + kRowHeight * 5, "OPTIONS, GET MODS", nullptr);
     } else {
-        modRow_ = std::clamp(modRow_, 0, static_cast<int>(rows.size()) - 1);
-        drawNames(look, static_cast<int>(rows.size()), modRow_, [&](int i) {
-            const CatalogMod& m = *rows[static_cast<std::size_t>(i)];
-            const bool turnedOn = isOn(m);
-            NameRow r;
-            r.title = m.title;
-            r.greyed = !whyNot(m, plain).empty();
-            r.value = r.greyed ? "-" : turnedOn ? "ON" : "OFF";
-            r.valueColour = !r.greyed && turnedOn ? look.gold : look.grey;
-            return r;
-        });
-        const CatalogMod& chosen = *rows[static_cast<std::size_t>(modRow_)];
-        note = whyNot(chosen, plain);
-        drawChosen(look, "w" + chosen.key, true, chosen.title,
-                   {{"GAMEPLAY MOD", look.white},
-                    {!note.empty()  ? ""
-                     : isOn(chosen) ? "ON FOR THIS GAME"
-                                    : "OFF",
-                     look.grey}});
-        canChange = note.empty();
-        if (canChange)
-            note = D_ModMadeForOther(chosen, plain) ? "MADE FOR DOOM II: SOME PARTS MAY NOT SHOW"
-                                                    : "ITS SAVES AND PROGRESS ARE KEPT APART";
+        drawPicks(look, picks, modRow_);
+        note = picks[static_cast<std::size_t>(modRow_)].note;
+        canChange = picks[static_cast<std::size_t>(modRow_)].can;
     }
-    drawFooter(look,
-               {note,
-                Tone::Grey,
-                {{V_ConfirmButton(), canChange ? "ON/OFF" : ""}, {V_BackButton(), "BACK"}, start}});
-}
-
-auto Launcher::modTurned(const Input& in, const CatalogEntry& plain) -> const CatalogMod*
-{
-    const std::vector<const CatalogMod*> rows = modRows(plain);
-    if (rows.empty())
-        return nullptr;
-    modRow_ = std::clamp(modRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
-    const bool turn = in.down(platform::PadButton::Left) || in.down(platform::PadButton::Right) ||
-                      in.down(in.confirm);
-    const CatalogMod& mod = *rows[static_cast<std::size_t>(modRow_)];
-    getMods_.worker.open();
-    pollGetMods();
-    wantLocalPicture("w" + mod.key, mod.files);
-    return turn && whyNot(mod, plain).empty() ? &mod : nullptr;
+    drawFooter(look, {note,
+                      Tone::Grey,
+                      {{V_ConfirmButton(), canChange ? "ON/OFF" : ""},
+                       {V_BackButton(), "BACK"},
+                       {PadGlyph::Start, e.needs ? "" : "PLAY"}}});
 }
 
 auto Launcher::handleMods(const Input& in) -> void
 {
+    // (Picked: turned on or off for the game.)
     const std::string key = entry().key;
-    const CatalogMod* mod = modTurned(in, plainOf(key));
-    if (!mod)
+    const CatalogEntry& plain = plainOf(key);
+    const int picked = pickedFrom(in, modPicks(plain, modChoices_.of(key)), modRow_, true);
+    if (picked < 0)
         return;
-    const bool on = !modChoices_.isOn(key, mod->key);
-    modChoices_.set(key, mod->key, on);
+    const CatalogMod& mod = *modRows(plain)[static_cast<std::size_t>(picked)];
+    const bool on = !modChoices_.isOn(key, mod.key);
+    modChoices_.set(key, mod.key, on);
     modChoices_.save();
     applyChoices(key);
-    I_Printf("launcher: %s %s for %s\n", mod->title.c_str(), on ? "on" : "off",
-             plainOf(key).title.c_str());
+    I_Printf("launcher: %s %s for %s\n", mod.title.c_str(), on ? "on" : "off", plain.title.c_str());
     refreshDetails();
     sound("DSSTNMOV");
 }
