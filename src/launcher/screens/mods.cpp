@@ -143,7 +143,7 @@ auto Launcher::handleMaps(const Input& in) -> void
     modChoices_.setMaps(key, m ? m->key : "");
     modChoices_.save();
     applyChoices(key);
-    I_Printf("launcher: %s for %s\n", m ? m->title.c_str() : "its own levels",
+    I_Printf("launcher: %s for %s\n", m ? m->title.c_str() : "the default maps",
              plainOf(key).title.c_str());
     refreshDetails();
     sound("DSSTNMOV");
