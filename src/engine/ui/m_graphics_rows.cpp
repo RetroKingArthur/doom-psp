@@ -3,6 +3,7 @@
 
 #include "game/m_settings.h"
 #include "platform/Platform.h"
+#include "sys/i_video.h"
 
 #include <algorithm>
 #include <iterator>
@@ -15,6 +16,7 @@ enum class GraphicsRow
 {
     Screen,    // 4:3, WIDE, FULL
     Smoothing, // the picture's pixels, as it is scaled up
+    Gamma,     // Doom's gamma correction (gammatable): OFF, 1 to 4
     Renderer,  // the 3D view: the graphics hardware's, or Doom's own
     Detail,    // HIGH or LOW: Doom's own renderer's, there while it draws
     FrameRate, // 35 or 60
@@ -31,7 +33,7 @@ bool hardwareDraws()
 std::vector<GraphicsRow> rowsNow()
 {
     std::vector<GraphicsRow> rows{GraphicsRow::Screen, GraphicsRow::Smoothing,
-                                  GraphicsRow::Renderer};
+                                  GraphicsRow::Gamma, GraphicsRow::Renderer};
     if (!hardwareDraws())
         rows.push_back(GraphicsRow::Detail);
     rows.insert(rows.end(), {GraphicsRow::FrameRate, GraphicsRow::ShowFps});
@@ -49,6 +51,11 @@ SettingRow describe(GraphicsRow row)
     case GraphicsRow::Smoothing:
         return {"SMOOTHING", set.video_smooth ? "ON" : "OFF",
                 "SOFTER PIXELS AS THE PICTURE IS SCALED UP"};
+    case GraphicsRow::Gamma: {
+        static const char* const kLevels[] = {"OFF", "1", "2", "3", "4"};
+        return {"GAMMA", kLevels[std::clamp(set.usegamma, 0, 4)],
+                "BRIGHTER DARK PARTS: FOR THE PSP-1000'S DARKER SCREEN"};
+    }
     case GraphicsRow::Renderer: {
         const bool hardware = hardwareDraws();
         return {"RENDERER", hardware ? "HARDWARE" : "SOFTWARE",
@@ -89,6 +96,13 @@ void M_ChangeGraphicsRow(int row, int turn)
     }
     case GraphicsRow::Smoothing:
         set.video_smooth = !set.video_smooth;
+        break;
+    case GraphicsRow::Gamma:
+        // (OFF to 4, not round: the ends are where it stops. Shown at once:
+        // the palette on screen made again through it.)
+        set.usegamma = std::clamp(std::clamp(set.usegamma, 0, 4) + (turn > 0 ? 1 : -1), 0, 4);
+        if (const byte* shown = I_ShownPalette())
+            I_SetPalette(shown);
         break;
     case GraphicsRow::Renderer:
         set.video_hardware = !set.video_hardware;
