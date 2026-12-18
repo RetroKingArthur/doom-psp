@@ -325,3 +325,7 @@ Each section is a pull request; its lines are its commits.
 ## GET MODS: filter by type
 
 - GET MODS: FILTER's TYPE (level packs or gameplay mods), on every tab
+
+## Graphics: GAMMA for a darker screen
+
+- GRAPHICS: GAMMA, Doom's gamma correction (OFF, 1 to 4)
