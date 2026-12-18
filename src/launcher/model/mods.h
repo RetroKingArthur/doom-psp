@@ -29,6 +29,9 @@ public:
     // The level pack chosen for the game ("": none, its own levels).
     std::string maps(const std::string& game) const;
     void setMaps(const std::string& game, const std::string& maps);
+    // The pack and mods at once (MY GAMES' SAVE); a game's line gone.
+    void setAll(const std::string& game, const std::string& maps, std::vector<std::string> mods);
+    void forget(const std::string& game);
 
 private:
     std::map<std::string, std::vector<std::string>> on_;

@@ -17,6 +17,9 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
 - **A launcher:** it finds your WADs, works out which game each one is, and lists them with
   their title pictures. A game's INFO shows the levels you have finished, and puts a level
   pack or gameplay mods on it; the level, skill and cheats are in the game's OPTIONS.
+- **Your own games:** OPTIONS > MY GAMES makes one: a game, a level pack, mods, a name, and
+  the tab it is listed in (a game's, such as DOOM II, or a new one of yours). It plays as that
+  game with that pack and those mods, with the same saves.
 - **Smooth 3D:** the world is drawn at the PSP's full resolution, with lighting that fades
   smoothly with distance. Choose 4:3, WIDE or FULL, and 35 or 60 frames a second. The original
   1993 renderer is one switch away.

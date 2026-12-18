@@ -132,8 +132,9 @@ auto Launcher::entryForFound(const NetFound& found) -> const CatalogEntry*
     for (const Row& row : allRows_)
         for (const CatalogEntry* listed : row.versions) {
             const CatalogEntry* e = &plainOf(listed->key);
-            if (!e->needs && e->files.empty() && e->dehFiles.empty() && e->mode == found.gamemode &&
-                e->mission == found.gamemission && (!best || rank(*e) < rank(*best)))
+            if (!e->needs && !e->named && e->files.empty() && e->dehFiles.empty() &&
+                e->mode == found.gamemode && e->mission == found.gamemission &&
+                (!best || rank(*e) < rank(*best)))
                 best = e;
         }
     return best;

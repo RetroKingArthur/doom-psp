@@ -82,6 +82,7 @@ auto Launcher::takeCatalog() -> void
     variants_.clear();
     variantsKnown_ = false;
     joinable_.clear();
+    placeMyGames();
     Tab all{"ALL", {}};
     for (const CatalogGroup& g : catalog_.groups) {
         if (g.entries.empty())
@@ -293,6 +294,15 @@ auto Launcher::run() -> const CatalogEntry&
         case Screen::BotEdit:
             chosen = handleBotEdit(in);
             break;
+        case Screen::MyGames:
+            chosen = handleMyGames(in);
+            break;
+        case Screen::MyGameEdit:
+            chosen = handleMyGameEdit(in);
+            break;
+        case Screen::MyGameMods:
+            chosen = handleMyGameMods(in);
+            break;
         case Screen::Wifi:
             chosen = handleWifi(in);
             break;
@@ -418,7 +428,10 @@ auto Launcher::depth(Screen screen) -> int
     case Screen::GameDetails:
         return 1;
     case Screen::BotEdit:
+    case Screen::MyGameEdit:
         return 3;
+    case Screen::MyGameMods:
+        return 4;
     default:
         return 2;
     }
@@ -554,9 +567,12 @@ auto Launcher::draw() -> void
             titleWidth = x - 8 - kTitle;
         }
         // After the title: its level pack, + MODS if mods are on (MAPS and
-        // MODS, in its GAME DETAILS).
-        const std::string mark = (e.levelPack.key.empty() ? "" : " + " + e.levelPack.title) +
-                                 (e.mods.empty() ? "" : " + MODS");
+        // MODS, in its GAME DETAILS); a player's game (MY GAMES): its name
+        // alone.
+        const std::string mark = e.named
+                                     ? ""
+                                     : (e.levelPack.key.empty() ? "" : " + " + e.levelPack.title) +
+                                           (e.mods.empty() ? "" : " + MODS");
         const std::string title =
             fit(*look, e.title, titleWidth - (mark.empty() ? 0 : textWidth(*look, mark)));
         drawText(*look, kTitle, y, title, color);

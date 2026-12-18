@@ -8,6 +8,7 @@
 #include "launcher/model/arguments.h"
 #include "launcher/model/bots.h"
 #include "launcher/model/mods.h"
+#include "launcher/model/my_games.h"
 #include "launcher/model/servers.h"
 #include "launcher/model/wad_scan.h"
 #include "launcher/model/text.h"
@@ -89,6 +90,9 @@ class Launcher
         GetMods,     // OPTIONS: GET MODS (from the idgames archive)
         Cache,       // OPTIONS: CACHE (its size, its limit, every game's)
         Gallery,     // OPTIONS: GALLERY (the screenshots)
+        MyGames,     // OPTIONS: MY GAMES (the player's own: a game, its pack and mods)
+        MyGameEdit,  // OPTIONS: MY GAMES: one made or changed
+        MyGameMods,  // OPTIONS: MY GAMES: its MODS
     };
     // GAME DETAILS' rows choosing how PLAY starts the game.
 
@@ -545,6 +549,10 @@ private:
     // Why a mod cannot go on the game ("" it can).
     static std::string whyNot(const CatalogMod& mod, const CatalogEntry& game);
     void drawMods(const Look& look, const CatalogEntry& e);
+    // MODS' list for a game as listed (`plain`), `on` its mods on (keys);
+    // `start`: what START does there.
+    void drawModList(const Look& look, const CatalogEntry& plain,
+                     const std::vector<std::string>& on, const Hint& start);
     // The game's variants others may host: its own levels or each pack
     // made for it, each with no mod, each one, each two (both orders).
     void eachVariant(const CatalogEntry& plain,
@@ -943,7 +951,57 @@ private:
     std::map<std::string, CatalogEntry> plain_; // each game without mods, by key
     ModChoices modChoices_;                     // mods.txt
     int modRow_ = 0;                            // MODS' row
-    int mapRow_ = 0;                            // MAPS' row
+    // --- OPTIONS: MY GAMES (screens/mygames) ---------------------------------
+    MyGames myGames_; // mygames.txt
+    // The player's games in the catalog's groups (a label no group has: a
+    // group of its own, after the others), each its game made as it is.
+    void placeMyGames();
+    // A player's game: `e` (its game with the pack and mods) as it is listed.
+    static void asMine(CatalogEntry& e, const MyGame& mine);
+    // The list made again, its games changed.
+    void relistMyGames();
+    // One made or changed: its game, pack, mods, name and label (key ""
+    // a new one); the name and label as made from the rest until chosen.
+    struct MyDraft
+    {
+        std::string key, game, maps, name, label;
+        std::vector<std::string> mods;
+        bool named = false, labelled = false;
+    };
+    MyDraft draft_;
+    int myRow_ = 0;    // MY GAMES' row
+    int draftRow_ = 0; // its editor's (of draftRows')
+    std::string draftNote_;
+    static constexpr int kDraftGame = 0, kDraftEdition = 1, kDraftMaps = 2, kDraftMods = 3,
+                         kDraftName = 4, kDraftLabel = 5, kDraftSave = 6, kDraftRows = 7;
+    // The editor's rows shown (EDITION only for a game with several).
+    std::vector<int> draftRows() const;
+    // The games one can be made from, as listed: each one's editions
+    // (keys); all of them; the draft's game's editions. The packs that go on
+    // the draft's (its own levels: ""), the labels (the groups', then the
+    // player's).
+    std::vector<std::vector<std::string>> myGameRows() const;
+    std::vector<std::string> myGameChoices() const;
+    std::vector<std::string> draftEditions() const;
+    std::vector<std::string> draftMapChoices() const;
+    std::vector<std::string> myLabels() const;
+    // The group a game is listed in.
+    std::string groupOf(const std::string& key) const;
+    // The draft as it would play.
+    CatalogEntry draftEntry() const;
+    void openDraft(const MyGame* mine);
+    // Its game another: the pack and mods that go on it kept, the name and
+    // label made again unless chosen.
+    void draftGame(const std::string& key);
+    void draftNamed();
+    // A name typed (on the keyboard, from `name` if `fromNow`, else from
+    // nothing), cleaned (D_CleanName): kept, and `chosen`, unless empty.
+    void typeName(const std::string& title, std::string& name, bool& chosen, std::size_t most,
+                  bool fromNow = true);
+    void saveDraft();
+    void drawMyGames(const Look& look);
+    void drawMyGameEdit(const Look& look);
+    int mapRow_ = 0; // MAPS' row
     // ONLINE: every variant's fingerprint (eachVariant: its game and mods),
     // and those made for a host's game, kept while the launcher runs.
     struct Variant
@@ -1002,6 +1060,12 @@ private:
     const CatalogEntry* handlePlayer(const Input& in);
     const CatalogEntry* handleCustomize(const Input& in);
     const CatalogEntry* handleBotEdit(const Input& in);
+    // MODS' up/down, and the mod Cross (or left/right) turns on or off for
+    // `plain` (null: none).
+    const CatalogMod* modTurned(const Input& in, const CatalogEntry& plain);
+    const CatalogEntry* handleMyGames(const Input& in);
+    const CatalogEntry* handleMyGameEdit(const Input& in);
+    const CatalogEntry* handleMyGameMods(const Input& in);
     const CatalogEntry* handleWifi(const Input& in);
     const CatalogEntry* handleServers(const Input& in);
     const CatalogEntry* handleQuickChat(const Input& in);

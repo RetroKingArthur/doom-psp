@@ -44,7 +44,10 @@ auto Launcher::applyChoices(const std::string& key) -> void
     CatalogEntry* e = editable(key);
     if (!e)
         return;
-    const CatalogEntry& plain = plainOf(key);
+    // (A player's game: its game's, as that game with them would be: the
+    // same saves.)
+    const MyGame* mine = myGames_.find(key);
+    const CatalogEntry& plain = plainOf(mine ? mine->game : key);
     const CatalogMaps* maps = findMaps(modChoices_.maps(key));
     if (maps && !D_MapsFit(*maps, plain))
         maps = nullptr;
@@ -53,6 +56,8 @@ auto Launcher::applyChoices(const std::string& key) -> void
         if (const CatalogMod* mod = findMod(modKey); mod && D_ModFits(*mod, plain))
             on.push_back(*mod);
     *e = D_GameWith(plain, maps, std::move(on));
+    if (mine)
+        asMine(*e, *mine);
     fingerprints_.erase(key);
 }
 
@@ -196,7 +201,17 @@ auto Launcher::modRows(const CatalogEntry& game) const -> std::vector<const Cata
 
 auto Launcher::drawMods(const Look& look, const CatalogEntry& e) -> void
 {
-    const std::vector<const CatalogMod*> rows = modRows(plainOf(e.key));
+    drawModList(look, plainOf(e.key), modChoices_.of(e.key),
+                {PadGlyph::Start, e.needs ? "" : "PLAY"});
+}
+
+auto Launcher::drawModList(const Look& look, const CatalogEntry& plain,
+                           const std::vector<std::string>& on, const Hint& start) -> void
+{
+    const std::vector<const CatalogMod*> rows = modRows(plain);
+    const auto isOn = [&on](const CatalogMod& m) {
+        return std::find(on.begin(), on.end(), m.key) != on.end();
+    };
     std::string note;
     bool canChange = false;
     if (rows.empty()) {
@@ -212,40 +227,38 @@ auto Launcher::drawMods(const Look& look, const CatalogEntry& e) -> void
         modRow_ = std::clamp(modRow_, 0, static_cast<int>(rows.size()) - 1);
         drawNames(look, static_cast<int>(rows.size()), modRow_, [&](int i) {
             const CatalogMod& m = *rows[static_cast<std::size_t>(i)];
-            const bool on = modChoices_.isOn(e.key, m.key);
+            const bool turnedOn = isOn(m);
             NameRow r;
             r.title = m.title;
-            r.greyed = !whyNot(m, e).empty();
-            r.value = r.greyed ? "-" : on ? "ON" : "OFF";
-            r.valueColour = !r.greyed && on ? look.gold : look.grey;
+            r.greyed = !whyNot(m, plain).empty();
+            r.value = r.greyed ? "-" : turnedOn ? "ON" : "OFF";
+            r.valueColour = !r.greyed && turnedOn ? look.gold : look.grey;
             return r;
         });
         const CatalogMod& chosen = *rows[static_cast<std::size_t>(modRow_)];
-        note = whyNot(chosen, e);
+        note = whyNot(chosen, plain);
         drawChosen(look, "w" + chosen.key, true, chosen.title,
                    {{"GAMEPLAY MOD", look.white},
-                    {!note.empty()                         ? ""
-                     : modChoices_.isOn(e.key, chosen.key) ? "ON FOR THIS GAME"
-                                                           : "OFF",
+                    {!note.empty()  ? ""
+                     : isOn(chosen) ? "ON FOR THIS GAME"
+                                    : "OFF",
                      look.grey}});
         canChange = note.empty();
         if (canChange)
-            note = D_ModMadeForOther(chosen, e) ? "MADE FOR DOOM II: SOME PARTS MAY NOT SHOW"
-                                                : "ITS SAVES AND PROGRESS ARE KEPT APART";
+            note = D_ModMadeForOther(chosen, plain) ? "MADE FOR DOOM II: SOME PARTS MAY NOT SHOW"
+                                                    : "ITS SAVES AND PROGRESS ARE KEPT APART";
     }
-    drawFooter(look, {note,
-                      Tone::Grey,
-                      {{V_ConfirmButton(), canChange ? "ON/OFF" : ""},
-                       {V_BackButton(), "BACK"},
-                       {PadGlyph::Start, e.needs ? "" : "PLAY"}}});
+    drawFooter(look,
+               {note,
+                Tone::Grey,
+                {{V_ConfirmButton(), canChange ? "ON/OFF" : ""}, {V_BackButton(), "BACK"}, start}});
 }
 
-auto Launcher::handleMods(const Input& in) -> void
+auto Launcher::modTurned(const Input& in, const CatalogEntry& plain) -> const CatalogMod*
 {
-    const CatalogEntry& e = entry();
-    const std::vector<const CatalogMod*> rows = modRows(plainOf(e.key));
+    const std::vector<const CatalogMod*> rows = modRows(plain);
     if (rows.empty())
-        return;
+        return nullptr;
     modRow_ = std::clamp(modRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
     const bool turn = in.down(platform::PadButton::Left) || in.down(platform::PadButton::Right) ||
                       in.down(in.confirm);
@@ -253,14 +266,20 @@ auto Launcher::handleMods(const Input& in) -> void
     getMods_.worker.open();
     pollGetMods();
     wantLocalPicture("w" + mod.key, mod.files);
-    if (!turn || !whyNot(mod, e).empty())
+    return turn && whyNot(mod, plain).empty() ? &mod : nullptr;
+}
+
+auto Launcher::handleMods(const Input& in) -> void
+{
+    const std::string key = entry().key;
+    const CatalogMod* mod = modTurned(in, plainOf(key));
+    if (!mod)
         return;
-    const std::string key = e.key;
-    const bool on = !modChoices_.isOn(key, mod.key);
-    modChoices_.set(key, mod.key, on);
+    const bool on = !modChoices_.isOn(key, mod->key);
+    modChoices_.set(key, mod->key, on);
     modChoices_.save();
     applyChoices(key);
-    I_Printf("launcher: %s %s for %s\n", mod.title.c_str(), on ? "on" : "off",
+    I_Printf("launcher: %s %s for %s\n", mod->title.c_str(), on ? "on" : "off",
              plainOf(key).title.c_str());
     refreshDetails();
     sound("DSSTNMOV");
@@ -292,7 +311,7 @@ auto Launcher::variantFor(std::uint32_t fingerprint) -> const CatalogEntry*
 {
     if (!variantsKnown_) {
         for (const auto& game : plain_) {
-            if (game.second.needs)
+            if (game.second.needs || game.second.named)
                 continue;
             eachVariant(game.second, [&](const CatalogEntry& v) {
                 Variant variant{game.first, v.levelPack.key, {}};

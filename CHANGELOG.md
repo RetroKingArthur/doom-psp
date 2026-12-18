@@ -298,3 +298,8 @@ Each section is a pull request; its lines are its commits.
 - Docs: the official add-ons on their game's MAPS page
 - CROSSHAIR and its SHAPE: in GAME, not GRAPHICS
 - The id Deathmatch Pack on DOOM II's MAPS page, as the other add-ons
+
+## MY GAMES: your own games
+
+- Launcher: OPTIONS: MY GAMES: your own games (a game, its pack and mods, a name, a tab)
+- MY GAMES: the game, then its EDITION (only for a game with several)

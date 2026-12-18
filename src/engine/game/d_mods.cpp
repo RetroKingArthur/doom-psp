@@ -84,6 +84,8 @@ CatalogEntry D_GameWith(const CatalogEntry& game, const CatalogMaps* maps,
 std::string D_EntryTitle(const CatalogEntry& entry)
 {
     std::string title = entry.title;
+    if (entry.named)
+        return title;
     if (!entry.levelPack.key.empty())
         title += " + " + entry.levelPack.title;
     for (const CatalogMod& m : entry.mods)

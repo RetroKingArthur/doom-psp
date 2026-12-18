@@ -54,6 +54,11 @@ std::string Installation::modsFile()
     return files().saveDirectory() + "mods.txt";
 }
 
+std::string Installation::myGamesFile()
+{
+    return files().saveDirectory() + "mygames.txt";
+}
+
 std::string Installation::iconsFolder()
 {
     return files().saveDirectory() + "icons/";

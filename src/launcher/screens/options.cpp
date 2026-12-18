@@ -14,6 +14,7 @@ auto Launcher::optionRows() -> const std::vector<OptionRow>&
         {"MULTIPLAYER", Screen::Player, ""},
         {"CUSTOMIZATION", Screen::Customize, ""},
         {"GET MODS", Screen::GetMods, "FROM THE INTERNET, YOUR COMPUTER OR PHONE"},
+        {"MY GAMES", Screen::MyGames, "YOUR OWN: A GAME, ITS MAPS AND MODS, A NAME, A TAB"},
         {"CACHE", Screen::Cache, ""},
         {"GALLERY", Screen::Gallery, "YOUR SCREENSHOTS (THE SOUND BUTTON)"},
         {"HELP", Screen::Help, ""}};
@@ -34,6 +35,10 @@ auto Launcher::handleOptions(const Input& in) -> const CatalogEntry*
         if (screen_ == Screen::Customize) {
             bots_.load();
             botRow_ = 0;
+            deleteArmed_ = -1;
+        }
+        if (screen_ == Screen::MyGames) {
+            myRow_ = 0;
             deleteArmed_ = -1;
         }
         if (screen_ == Screen::Gallery)

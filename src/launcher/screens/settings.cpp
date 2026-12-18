@@ -282,6 +282,14 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawBotEdit(look);
         return;
     }
+    if (screen_ == Screen::MyGames) {
+        drawMyGames(look);
+        return;
+    }
+    if (screen_ == Screen::MyGameEdit || screen_ == Screen::MyGameMods) {
+        drawMyGameEdit(look);
+        return;
+    }
     if (screen_ == Screen::QuickChat) {
         drawQuickChat(look, ok, backKey);
         return;
