@@ -1261,6 +1261,21 @@ int* DEH_EditCommercialPar(int map)
 //
 static boolean secretexit;
 
+// The BFG Edition's DOOM II, its own levels played: MAP33 (Betray) is
+// reached from MAP02's secret exit (DMENUPIC, MAP02 and MAP33 all the
+// game's own, not a pack's).
+static bool G_HasBetray()
+{
+    if (D_Game().gamemission != doom2)
+        return false;
+    for (const char* name : {"DMENUPIC", "MAP02", "MAP33"}) {
+        const int lump = W_CheckNumForName(name);
+        if (lump < 0 || lumpinfo[lump].source != 0)
+            return false;
+    }
+    return true;
+}
+
 bool G_SecretExit()
 {
     return secretexit;
@@ -1377,8 +1392,13 @@ static void G_DoCompleted()
         G_EditSession().wminfo.nextep = D_Game().gamemode == commercial ? 0 : nextEpisode - 1;
         G_EditSession().wminfo.next = nextMap - 1;
     } else if (D_Game().gamemode == commercial) {
-        // wminfo.next is 0 biased, unlike gamemap
-        if (secret)
+        // wminfo.next is 0 biased, unlike gamemap. (The BFG Edition's
+        // MAP33, Betray: by MAP02's secret exit, then on to MAP03.)
+        if (secret && G_Session().gamemap == 2 && G_HasBetray())
+            G_EditSession().wminfo.next = 32;
+        else if (G_Session().gamemap == 33 && G_HasBetray())
+            G_EditSession().wminfo.next = 2;
+        else if (secret)
             switch (G_Session().gamemap) {
             case 15:
                 G_EditSession().wminfo.next = 30;
@@ -1800,17 +1820,21 @@ void G_SaveGame(int slot, const char* description)
     sendsave = true;
 }
 
-// The game's title screen (TITLEPIC, or INTERPIC where there is none), in
-// RGB: the picture of its saves in the system's save browser.
+int G_TitleLump()
+{
+    const int lump = W_CheckNumForName("TITLEPIC");
+    return lump >= 0 ? lump : W_CheckNumForName("INTERPIC");
+}
+
+// The game's title screen (G_TitleLump), in RGB: the picture of its saves in
+// the system's save browser.
 static const std::vector<byte>& G_TitlePicture()
 {
     static std::vector<byte> rgb;
     PER_GAME(rgb);
     if (!rgb.empty())
         return rgb;
-    int lump = W_CheckNumForName("TITLEPIC");
-    if (lump < 0)
-        lump = W_CheckNumForName("INTERPIC");
+    const int lump = G_TitleLump();
     if (lump < 0)
         return rgb;
     // The classic screen's picture: of a widescreen one (the 2024

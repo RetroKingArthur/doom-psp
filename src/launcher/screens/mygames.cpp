@@ -179,10 +179,10 @@ auto Launcher::draftNamed() -> void
 {
     const CatalogEntry e = draftEntry();
     if (!draft_.named) {
-        // (Its edition said, unless the original: the newer ones are the
+        // (Its edition said, unless CLASSIC: the newer ones are the
         // others.)
         std::string name = e.title;
-        if (!e.version.empty() && e.version != "ORIGINAL")
+        if (!e.version.empty() && e.edition != kEditionClassic)
             name += " (" + e.version + ")";
         if (const std::string added = D_EntryTitle(e); added.size() > e.title.size())
             name += added.substr(e.title.size());

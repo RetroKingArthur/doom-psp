@@ -64,6 +64,9 @@ struct GameLevel
 };
 std::vector<GameLevel> G_Levels();
 bool G_CanChooseLevel();
+// The game's title picture: TITLEPIC, or INTERPIC where there is none (the
+// BFG Edition's DOOM II); -1 if neither.
+int G_TitleLump();
 void G_StartAtLevel(skill_t skill, const GameLevel& level);
 // The cheats there (StartCheat's bits): whether they can be used now (a
 // level played alone: no network game, no demo), those on, one switched
