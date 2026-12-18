@@ -567,12 +567,9 @@ private:
         }
         if (file == "iddm1.wad") {
             // MBF21 maps with its own things (one map's missing flat is
-            // drawn with another).
-            CatalogEntry e =
-                onBase(Family::Doom2, false, {w.path}, "ID DEATHMATCH PACK", key, w.maps);
-            e.saveId = "IDDM1";
-            e.needs |= needsOf(w);
-            groups_["DOOM II"].push_back(e);
+            // drawn with another): arenas for deathmatch, on DOOM II's MAPS.
+            addOfficialPack(f, {w.path}, "ID DEATHMATCH PACK", "IDDM1", Family::Doom2, true,
+                            "DEATHMATCH MAPS");
             return;
         }
         if (file == "id1.wad") {
@@ -787,7 +784,8 @@ private:
     // it was a game. Without its game: listed under LEVEL PACKS, greyed,
     // saying so.
     void addOfficialPack(const Found& f, std::vector<std::string> files, const std::string& title,
-                         const std::string& saveId, Family family, bool ownOrder = true)
+                         const std::string& saveId, Family family, bool ownOrder = true,
+                         const std::string& kind = "MAPS")
     {
         const WadScan& w = f.scan;
         const std::string key = "addon:" + lower(f.rel);
@@ -807,7 +805,7 @@ private:
         pack.games = games;
         pack.maps = levelsInOrder(w.maps);
         const auto count = static_cast<int>(pack.maps.size());
-        pack.detail = count == 1 ? pack.maps.front() : std::to_string(count) + " MAPS";
+        pack.detail = count == 1 ? pack.maps.front() : std::to_string(count) + " " + kind;
         pack.files = std::move(files);
         pack.fits = family == Family::Doom2 ? ModFits::Doom2 : ModFits::Doom;
         pack.ownOrder = ownOrder;
