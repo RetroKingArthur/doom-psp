@@ -247,3 +247,43 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.6.1
 
 - Release 1.6.1: VERSION, the site's changelog
+
+## In-game settings: OPTIONS in tabs like the launcher's, HUD layouts, minimap, weapon select
+
+- The tab row and the letters' colours shared by every screen (render/v_buttons)
+- The settings page, from the main menu's READ THIS!, in place of the help pages
+- The settings page and the game list: no headings, their tabs at the top
+- More room round the tabs at the top, on the settings page and the game list
+- One margin for every screen's edges, and the line under the game list's tabs
+- Tabs: a component of their own (render/v_tabs), for every screen
+- Tabs: the line under them is a screen's choice; the game list has none
+- Music: the OPL's instruments changed mid-song keep each channel's program
+- The sound settings' rows in one place (game/m_sound_rows), for launcher and game
+- The settings page: SOUND, as in the launcher
+- The settings page: HIDE (Triangle), and the launcher's bottom bar as a component
+- DOOM.LOG: the Media Engine's average block time no longer wraps
+- GRAPHICS on the settings page, the same rows as the launcher's, with RENDERER
+- SHOW FPS in GRAPHICS; the graphics settings out of the game's old menu
+- Settings page: CONTROLS; the old CONTROLS and Sound Volume menus removed
+- Settings page: LAYOUT and GAME; it is OPTIONS, the old menu and READ THIS! gone
+- HUD: STATUS BAR or FULL SCREEN, in place of SCREEN SIZE; a better full-screen display
+- HUD: SIZE, 75% to 150%, for FULL SCREEN
+- HUD: ONE LINE, with the status bar's face; FULL SCREEN is now CORNERS
+- HUD: ONE LINE's face at the bottom in the middle
+- HUD: ONE LINE: the medikit by the health, the weapons over the ammo, the keys beside
+- HUD: the ammo's icon a space from its count, the keys right beside it
+- HUD: FACE, on or off, for CORNERS and ONE LINE
+- Settings page: the buttons and their presets in CONTROLS
+- One list of settings, made and drawn in one place, for the launcher and the game
+- The launcher's SETTINGS has the game's tabs; KEY BINDINGS opens from CONTROLS
+- Launcher: KEY BINDINGS no longer in OPTIONS
+- MINIMAP: the automap in a corner of the view, its size and shape
+- The settings' rows and their list in ui/, not game/ and render/
+- WEAPON SELECT (HOLD): choose a weapon with L and R, changed to on release; the minimap zoomed out
+- GAME first, with LEVEL, SKILL and the cheats; out of the launcher's INFO
+- The Master Levels: maps for DOOM II, on its MAPS page, not games
+- CROSSHAIR: a SHAPE to choose
+- GAME's LEVEL and CHEATS open a popup; the minimap's ZOOM
+- Settings page: what was changed saved as it closes
+- WEAPON SELECT on a button, besides what it does; the minimap further out
+- Docs: the settings in the game, the HUD, minimap, crosshair, weapon select, the Master Levels
