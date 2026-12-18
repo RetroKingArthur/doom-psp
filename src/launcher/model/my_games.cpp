@@ -17,7 +17,8 @@ constexpr char kPrefix[] = "MY";
 void MyGames::load()
 {
     clear();
-    for (const std::vector<std::string>& f : tabbedLines(readSmallText(Installation::myGamesFile())))
+    for (const std::vector<std::string>& f :
+         tabbedLines(readSmallText(Installation::myGamesFile())))
         if (f.size() >= 4 && isMine(f[0]) && !f[1].empty() && !f[2].empty() && !find(f[0]))
             push_back({f[0], f[1], f[2], f[3].empty() ? f[1] : f[3]});
 }
@@ -40,8 +41,7 @@ bool MyGames::isMine(const std::string& key)
 
 const MyGame* MyGames::find(const std::string& key) const
 {
-    const auto found =
-        std::find_if(begin(), end(), [&](const MyGame& g) { return g.key == key; });
+    const auto found = std::find_if(begin(), end(), [&](const MyGame& g) { return g.key == key; });
     return found == end() ? nullptr : &*found;
 }
 

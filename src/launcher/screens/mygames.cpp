@@ -57,8 +57,9 @@ auto Launcher::placeMyGames() -> void
         if (!found)
             continue; // (its game not here now: kept, said in MY GAMES)
         asMine(made, mine);
-        auto group = std::find_if(catalog_.groups.begin(), catalog_.groups.end(),
-                                  [&](const CatalogGroup& g) { return sameText(g.title, mine.label); });
+        auto group =
+            std::find_if(catalog_.groups.begin(), catalog_.groups.end(),
+                         [&](const CatalogGroup& g) { return sameText(g.title, mine.label); });
         if (group == catalog_.groups.end()) {
             catalog_.groups.push_back({mine.label, {}});
             group = std::prev(catalog_.groups.end());
@@ -85,14 +86,43 @@ auto Launcher::relistMyGames() -> void
     takeCatalog();
 }
 
+auto Launcher::myGameRows() const -> std::vector<std::vector<std::string>>
+{
+    std::vector<std::vector<std::string>> games;
+    for (const Row& row : allRows_) {
+        std::vector<std::string> editions;
+        for (const CatalogEntry* e : row.versions)
+            if (!e->named && !e->needs)
+                editions.push_back(e->key);
+        if (!editions.empty())
+            games.push_back(std::move(editions));
+    }
+    return games;
+}
+
 auto Launcher::myGameChoices() const -> std::vector<std::string>
 {
     std::vector<std::string> keys;
-    for (const Row& row : allRows_)
-        for (const CatalogEntry* e : row.versions)
-            if (!e->named && !e->needs)
-                keys.push_back(e->key);
+    for (const std::vector<std::string>& editions : myGameRows())
+        keys.insert(keys.end(), editions.begin(), editions.end());
     return keys;
+}
+
+auto Launcher::draftEditions() const -> std::vector<std::string>
+{
+    for (std::vector<std::string>& editions : myGameRows())
+        if (std::find(editions.begin(), editions.end(), draft_.game) != editions.end())
+            return std::move(editions);
+    return {};
+}
+
+auto Launcher::draftRows() const -> std::vector<int>
+{
+    std::vector<int> rows;
+    for (int i = 0; i < kDraftRows; ++i)
+        if (i != kDraftEdition || draftEditions().size() > 1)
+            rows.push_back(i);
+    return rows;
 }
 
 auto Launcher::draftMapChoices() const -> std::vector<std::string>
@@ -149,8 +179,10 @@ auto Launcher::draftNamed() -> void
 {
     const CatalogEntry e = draftEntry();
     if (!draft_.named) {
+        // (Its edition said, unless the original: the newer ones are the
+        // others.)
         std::string name = e.title;
-        if (!e.version.empty())
+        if (!e.version.empty() && e.version != "ORIGINAL")
             name += " (" + e.version + ")";
         if (const std::string added = D_EntryTitle(e); added.size() > e.title.size())
             name += added.substr(e.title.size());
@@ -164,8 +196,9 @@ auto Launcher::openDraft(const MyGame* mine) -> void
 {
     draft_ = MyDraft();
     if (mine) {
-        draft_ = {mine->key, mine->game, modChoices_.maps(mine->key), mine->name, mine->label,
-                  modChoices_.of(mine->key), true, true};
+        draft_ = {mine->key,  mine->game,  modChoices_.maps(mine->key),
+                  mine->name, mine->label, modChoices_.of(mine->key),
+                  true,       true};
     } else {
         // (Made from the game chosen in the list, else the first.)
         const std::vector<std::string> games = myGameChoices();
@@ -197,8 +230,8 @@ auto Launcher::draftGame(const std::string& key) -> void
     draftNamed();
 }
 
-auto Launcher::typeName(const std::string& title, std::string& name, bool& chosen,
-                        std::size_t most, bool fromNow) -> void
+auto Launcher::typeName(const std::string& title, std::string& name, bool& chosen, std::size_t most,
+                        bool fromNow) -> void
 {
     std::string typed = fromNow ? name : std::string();
     if (!typeText(title, typed, most))
@@ -221,8 +254,8 @@ auto Launcher::saveDraft() -> void
             draftNote_ = "ANOTHER GAME IS CALLED " + draft_.name;
             return;
         }
-    const MyGame made{draft_.key.empty() ? myGames_.newKey() : draft_.key, draft_.name,
-                      draft_.game, draft_.label};
+    const MyGame made{draft_.key.empty() ? myGames_.newKey() : draft_.key, draft_.name, draft_.game,
+                      draft_.label};
     auto at = std::find_if(myGames_.begin(), myGames_.end(),
                            [&](const MyGame& g) { return g.key == made.key; });
     if (at == myGames_.end())
@@ -248,8 +281,7 @@ auto Launcher::drawMyGames(const Look& look) -> void
     if (count == 0) {
         drawText(look, 28, kListTop, "NO GAMES OF YOUR OWN YET", look.white);
         drawText(look, 28, kListTop + kRowHeight,
-                 button(PadGlyph::Triangle) + " MAKES ONE: A GAME, MAPS, MODS",
-                 look.grey);
+                 button(PadGlyph::Triangle) + " MAKES ONE: A GAME, MAPS, MODS", look.grey);
     }
     const int right = SCREENWIDTH - 12;
     const int first = std::clamp(myRow_ - kVisibleRows + 2, 0, std::max(0, count - kVisibleRows));
@@ -265,7 +297,9 @@ auto Launcher::drawMyGames(const Look& look) -> void
         const int labelX = right - textWidth(look, label);
         drawText(look, labelX, y, label, selected && here ? look.white : look.grey);
         drawText(look, 28, y, fit(look, mine.name, labelX - 8 - 28),
-                 !here ? look.grey : selected ? look.white : nullptr);
+                 !here      ? look.grey
+                 : selected ? look.white
+                            : nullptr);
     }
     std::string note = "EACH IN ITS LABEL'S TAB";
     if (deleteArmed_ >= 0 && deleteArmed_ < count)
@@ -298,17 +332,23 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
         if (const CatalogMod* mod = findMod(draft_.mods.front()))
             mods = mod->title;
     const std::string values[kDraftRows] = {
-        !here ? "NOT HERE" : "< " + e.title + (e.version.empty() ? "" : " (" + e.version + ")") + " >",
+        !here ? "NOT HERE" : "< " + e.title + " >",
+        "< " + e.version + " >",
         !packs ? "ITS OWN LEVELS" : "< " + (maps ? maps->title : "ITS OWN LEVELS") + " >",
         mods,
         draft_.name,
         "< " + draft_.label + " >",
         ""};
-    static const char* const kLabels[kDraftRows] = {"GAME", "MAPS", "MODS", "NAME", "LABEL", "SAVE"};
+    static const char* const kLabels[kDraftRows] = {"GAME", "EDITION", "MAPS", "MODS",
+                                                    "NAME", "LABEL",   "SAVE"};
     const int right = SCREENWIDTH - 12;
-    for (int i = 0; i < kDraftRows; ++i) {
-        const int y = kListTop + i * kRowHeight;
-        const bool selected = i == draftRow_;
+    const std::vector<int> rows = draftRows();
+    draftRow_ = std::clamp(draftRow_, 0, static_cast<int>(rows.size()) - 1);
+    const int chosen = rows[static_cast<std::size_t>(draftRow_)];
+    for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
+        const int i = rows[static_cast<std::size_t>(r)];
+        const int y = kListTop + r * kRowHeight;
+        const bool selected = i == chosen;
         if (selected)
             drawText(look, 18, y, ">", look.white);
         drawText(look, 28, y, kLabels[i], selected ? look.white : nullptr);
@@ -320,20 +360,21 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
         if (pencil)
             drawPencil(look, right - 9, y);
     }
-    static const char* const kNotes[kDraftRows] = {
-        "THE GAME IT IS MADE FROM",
-        "ITS LEVELS: THE GAME'S OWN, OR A LEVEL PACK",
-        "THE GAMEPLAY MODS ON IT",
-        "AS IT IS LISTED",
-        "THE TAB IT IS IN: A GAME'S, OR A NEW ONE",
-        "SAVES: AS ITS GAME'S WITH THESE"};
-    const bool turns =
-        draftRow_ == kDraftGame || (draftRow_ == kDraftMaps && packs) || draftRow_ == kDraftLabel;
-    static const char* const kConfirm[kDraftRows] = {"", "", "CHOOSE", "EDIT", "NEW LABEL", "SAVE"};
-    drawFooter(look, {draftNote_.empty() ? std::string(kNotes[draftRow_]) : draftNote_,
+    static const char* const kNotes[kDraftRows] = {"THE GAME IT IS MADE FROM",
+                                                   "WHICH RELEASE OF IT",
+                                                   "ITS LEVELS: THE GAME'S OWN, OR A LEVEL PACK",
+                                                   "THE GAMEPLAY MODS ON IT",
+                                                   "AS IT IS LISTED",
+                                                   "THE TAB IT IS IN: A GAME'S, OR A NEW ONE",
+                                                   "SAVES: AS ITS GAME'S WITH THESE"};
+    const bool turns = chosen == kDraftGame || chosen == kDraftEdition ||
+                       (chosen == kDraftMaps && packs) || chosen == kDraftLabel;
+    static const char* const kConfirm[kDraftRows] = {"",     "",          "",    "CHOOSE",
+                                                     "EDIT", "NEW LABEL", "SAVE"};
+    drawFooter(look, {draftNote_.empty() ? std::string(kNotes[chosen]) : draftNote_,
                       draftNote_.empty() ? Tone::Grey : Tone::Gold,
                       {{PadGlyph::LeftRight, turns ? "CHANGE" : ""},
-                       {V_ConfirmButton(), kConfirm[draftRow_]},
+                       {V_ConfirmButton(), kConfirm[chosen]},
                        {V_BackButton(), "BACK"}}});
 }
 
@@ -378,35 +419,54 @@ auto Launcher::handleMyGames(const Input& in) -> const CatalogEntry*
 // Screen::MyGameEdit's buttons.
 auto Launcher::handleMyGameEdit(const Input& in) -> const CatalogEntry*
 {
-    // GAME, MAPS and LABEL: left/right; MODS: Cross, their list; NAME:
-    // Cross, the keyboard; LABEL: Cross, a new one typed; SAVE: Cross, or
-    // START anywhere.
-    draftRow_ = std::clamp(draftRow_ + in.upDown, 0, kDraftRows - 1);
+    // GAME, EDITION, MAPS and LABEL: left/right; MODS: Cross, their
+    // list; NAME: Cross, the keyboard; LABEL: Cross, a new one typed; SAVE:
+    // Cross, or START anywhere.
+    const std::vector<int> rows = draftRows();
+    draftRow_ = std::clamp(draftRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
+    const int row = rows[static_cast<std::size_t>(draftRow_)];
     if (in.upDown)
         draftNote_.clear();
     const int turn = in.down(platform::PadButton::Right)  ? 1
                      : in.down(platform::PadButton::Left) ? -1
                                                           : 0;
-    if (draftRow_ == kDraftGame && turn) {
-        draftGame(turned(myGameChoices(), draft_.game, turn));
+    if (row == kDraftGame && turn) {
+        // (Another game: in the same edition, if it has one so named.)
+        const std::vector<std::vector<std::string>> games = myGameRows();
+        std::vector<std::string> firsts;
+        firsts.reserve(games.size());
+        for (const std::vector<std::string>& editions : games)
+            firsts.push_back(editions.front());
+        const std::vector<std::string> now = draftEditions();
+        const std::string first = turned(firsts, now.empty() ? "" : now.front(), turn);
+        const std::string version = plain_.count(draft_.game) ? plainOf(draft_.game).version : "";
+        std::string key = first;
+        for (const std::vector<std::string>& editions : games)
+            if (editions.front() == first)
+                for (const std::string& k : editions)
+                    if (plainOf(k).version == version)
+                        key = k;
+        draftGame(key);
         sound("DSSTNMOV");
-    } else if (draftRow_ == kDraftMaps && turn && draftMapChoices().size() > 1) {
+    } else if (row == kDraftEdition && turn) {
+        draftGame(turned(draftEditions(), draft_.game, turn));
+        sound("DSSTNMOV");
+    } else if (row == kDraftMaps && turn && draftMapChoices().size() > 1) {
         draft_.maps = turned(draftMapChoices(), draft_.maps, turn);
         draftNamed();
         sound("DSSTNMOV");
-    } else if (draftRow_ == kDraftLabel && turn) {
+    } else if (row == kDraftLabel && turn) {
         draft_.label = turned(myLabels(), draft_.label, turn);
         draft_.labelled = true;
         sound("DSSTNMOV");
-    } else if (draftRow_ == kDraftMods && in.down(in.confirm) && plain_.count(draft_.game)) {
+    } else if (row == kDraftMods && in.down(in.confirm) && plain_.count(draft_.game)) {
         modRow_ = 0;
         screen_ = Screen::MyGameMods;
-    } else if (draftRow_ == kDraftName && in.down(in.confirm)) {
+    } else if (row == kDraftName && in.down(in.confirm)) {
         typeName("ITS NAME", draft_.name, draft_.named, kMyNameLength);
-    } else if (draftRow_ == kDraftLabel && in.down(in.confirm)) {
+    } else if (row == kDraftLabel && in.down(in.confirm)) {
         typeName("NEW LABEL", draft_.label, draft_.labelled, kMyLabelLength, false);
-    } else if ((draftRow_ == kDraftSave && in.down(in.confirm)) ||
-               in.down(platform::PadButton::Start)) {
+    } else if ((row == kDraftSave && in.down(in.confirm)) || in.down(platform::PadButton::Start)) {
         saveDraft();
     } else if (in.down(in.cancel)) {
         screen_ = Screen::MyGames;

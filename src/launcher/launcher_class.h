@@ -970,14 +970,19 @@ private:
     };
     MyDraft draft_;
     int myRow_ = 0;    // MY GAMES' row
-    int draftRow_ = 0; // its editor's
+    int draftRow_ = 0; // its editor's (of draftRows')
     std::string draftNote_;
-    static constexpr int kDraftGame = 0, kDraftMaps = 1, kDraftMods = 2, kDraftName = 3,
-                         kDraftLabel = 4, kDraftSave = 5, kDraftRows = 6;
-    // The games one can be made from (keys, as listed), the packs that go
-    // on the draft's (its own levels: ""), the labels (the groups', then the
+    static constexpr int kDraftGame = 0, kDraftEdition = 1, kDraftMaps = 2, kDraftMods = 3,
+                         kDraftName = 4, kDraftLabel = 5, kDraftSave = 6, kDraftRows = 7;
+    // The editor's rows shown (EDITION only for a game with several).
+    std::vector<int> draftRows() const;
+    // The games one can be made from, as listed: each one's editions
+    // (keys); all of them; the draft's game's editions. The packs that go on
+    // the draft's (its own levels: ""), the labels (the groups', then the
     // player's).
+    std::vector<std::vector<std::string>> myGameRows() const;
     std::vector<std::string> myGameChoices() const;
+    std::vector<std::string> draftEditions() const;
     std::vector<std::string> draftMapChoices() const;
     std::vector<std::string> myLabels() const;
     // The group a game is listed in.

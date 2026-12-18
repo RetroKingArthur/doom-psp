@@ -22,7 +22,7 @@ struct MyGame
     std::string label; // the tab it is in
 };
 
-constexpr std::size_t kMyNameLength = 28;
+constexpr std::size_t kMyNameLength = 32;
 constexpr std::size_t kMyLabelLength = 16;
 
 class MyGames : public std::vector<MyGame>
