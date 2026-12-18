@@ -303,3 +303,9 @@ Each section is a pull request; its lines are its commits.
 
 - Launcher: OPTIONS: MY GAMES: your own games (a game, its pack and mods, a name, a tab)
 - MY GAMES: the game, then its EDITION (only for a game with several)
+
+## The BFG Edition, and the editions' names
+
+- The BFG Edition: its games listed, DOOM II's title, MAP33 (Betray)
+- Editions named CLASSIC, BFG and ID24, everywhere
+- DOOM with its fourth episode listed as DOOM
