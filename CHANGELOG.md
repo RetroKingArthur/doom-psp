@@ -334,3 +334,7 @@ Each section is a pull request; its lines are its commits.
 ## Release notes from the pull requests; the version on the game list
 
 - A release's notes list its pull requests; the version on the game list
+
+## Release 1.8.0
+
+- Release 1.8.0: VERSION, the site's changelog
