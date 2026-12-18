@@ -60,6 +60,9 @@ void HU_Drawer();
 void HU_SendChatMacro(int index);
 char HU_dequeueChatChar();
 
+// A level's title as the automap shows it ("E1M1: Hangar"; UMAPINFO's).
+const char* HU_LevelTitle(int episode, int map);
+
 // Changes whenever what HU_Drawer() shows may change (for D_Display).
 unsigned HU_DisplayKey();
 

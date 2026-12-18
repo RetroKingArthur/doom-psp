@@ -18,6 +18,7 @@ enum class LayoutRow
     Minimap, // the automap in a corner of the view, or not
     MapSize, // its size and shape, while it shows
     MapShape,
+    MapZoom,
 };
 
 // HUD's choices in turn: the status bar, the corners, the line.
@@ -44,7 +45,7 @@ std::vector<LayoutRow> rowsNow()
         rows.insert(rows.end(), {LayoutRow::HudSize, LayoutRow::HudFace});
     rows.push_back(LayoutRow::Minimap);
     if (M_Settings().minimap != kMinimapOff)
-        rows.insert(rows.end(), {LayoutRow::MapSize, LayoutRow::MapShape});
+        rows.insert(rows.end(), {LayoutRow::MapSize, LayoutRow::MapShape, LayoutRow::MapZoom});
     return rows;
 }
 
@@ -75,6 +76,11 @@ SettingRow describe(LayoutRow row)
     case LayoutRow::MapShape:
         return {"SHAPE", M_Settings().minimap_shape == kMinimapCircle ? "CIRCLE" : "SQUARE",
                 "A SQUARE OR A CIRCLE", true};
+    case LayoutRow::MapZoom: {
+        static const char* const kZooms[] = {"NEAR", "MEDIUM", "FAR"};
+        return {"ZOOM", kZooms[std::clamp(M_Settings().minimap_zoom, 0, 2)],
+                "FAR: MORE OF THE LEVEL AROUND YOU", true};
+    }
     }
     return {};
 }
@@ -120,6 +126,9 @@ void M_ChangeLayoutRow(int row, int turn)
         break;
     case LayoutRow::MapShape:
         set.minimap_shape = set.minimap_shape == kMinimapCircle ? kMinimapSquare : kMinimapCircle;
+        break;
+    case LayoutRow::MapZoom:
+        set.minimap_zoom = std::clamp(set.minimap_zoom + (turn > 0 ? 1 : -1), 0, 2);
         break;
     }
 }

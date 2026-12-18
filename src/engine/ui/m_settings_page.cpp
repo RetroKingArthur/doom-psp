@@ -22,6 +22,7 @@
 #include "render/v_buttons.h"
 #include "render/v_footer.h"
 #include "render/v_font.h"
+#include "ui/v_popup.h"
 #include "ui/v_rows.h"
 #include "render/v_tabs.h"
 #include "render/v_video.h"
@@ -130,30 +131,49 @@ void changeControls(int index, int turn)
         M_ChangeControlRow(index, turn);
 }
 
-// GAME: a level to start a new game at, and its skill (not in a network game
-// nor a demo); the cheats (in a level played alone); the launcher's
-// (ui/m_game_rows); ending it. What changes them is the game's (g_game).
+// GAME: a level to start a new game at (not in a network game nor a demo),
+// the cheats (in a level played alone), the launcher's (ui/m_game_rows),
+// ending it. LEVEL and CHEATS open a popup (V_Popup): the level's skill, the
+// cheats to have; nothing changes until it is confirmed. What changes them
+// is the game's (g_game).
 enum class GameRow
 {
     Level,
-    Skill,
-    God,
-    Arsenal,
-    Ammo,
-    Noclip,
+    Cheats,
     Shared, // the first of ui/m_game_rows'
     End = Shared + 100,
 };
 std::size_t g_level = 0; // the LEVEL chosen, of G_Levels()
 int g_skill = sk_medium;
 
+// The popup open, its row chosen, and what it holds until confirmed: the
+// skill; the cheats (StartCheat's bits; kStartArsenal: given).
+enum class Popup
+{
+    None,
+    Level,
+    Cheats
+};
+Popup g_popup = Popup::None;
+int g_popupRow = 0;
+int g_popupCheats = 0;
+constexpr const char* kSkills[] = {"I'M TOO YOUNG TO DIE", "HEY, NOT TOO ROUGH", "HURT ME PLENTY",
+                                   "ULTRA-VIOLENCE", "NIGHTMARE!"};
+constexpr int kCheatRows[] = {kStartGod, kStartArsenal, kStartAmmo, kStartNoclip};
+
+GameLevel levelChosen()
+{
+    const std::vector<GameLevel> levels = G_Levels();
+    return levels[std::min(g_level, levels.size() - 1)];
+}
+
 std::vector<GameRow> gameRowsNow()
 {
     std::vector<GameRow> rows;
     if (G_CanChooseLevel() && !G_Levels().empty())
-        rows.insert(rows.end(), {GameRow::Level, GameRow::Skill});
+        rows.push_back(GameRow::Level);
     if (G_CheatsAllowed())
-        rows.insert(rows.end(), {GameRow::God, GameRow::Arsenal, GameRow::Ammo, GameRow::Noclip});
+        rows.push_back(GameRow::Cheats);
     for (std::size_t i = 0; i < M_DescribeGameRows().size(); ++i)
         rows.push_back(
             static_cast<GameRow>(static_cast<int>(GameRow::Shared) + static_cast<int>(i)));
@@ -163,42 +183,24 @@ std::vector<GameRow> gameRowsNow()
 
 std::vector<SettingRow> gameRows()
 {
-    static const char* const kSkills[] = {"I'M TOO YOUNG TO DIE", "HEY, NOT TOO ROUGH",
-                                          "HURT ME PLENTY", "ULTRA-VIOLENCE", "NIGHTMARE!"};
-    constexpr const char* kCheat = "A CHEAT: THIS GAME'S LEVELS NO LONGER COUNT";
-    const int cheats = G_CheatsOn();
-    const auto onOff = [cheats](int cheat) { return cheats & cheat ? "ON" : "OFF"; };
     const std::vector<SettingRow> shared = M_DescribeGameRows();
     std::vector<SettingRow> rows;
     for (const GameRow row : gameRowsNow()) {
         switch (row) {
         case GameRow::Level: {
-            const std::vector<GameLevel> levels = G_Levels();
-            const GameLevel& level = levels[std::min(g_level, levels.size() - 1)];
+            const GameLevel level = levelChosen();
             SettingRow r{"LEVEL", G_MapName(level.episode, level.map),
-                         "A NEW GAME THERE, AT THE SKILL UNDER IT"};
-            r.action = "PLAY";
+                         "A NEW GAME THERE: ITS SKILL NEXT"};
+            r.action = "CHOOSE";
             rows.push_back(r);
             break;
         }
-        case GameRow::Skill:
-            rows.push_back({"SKILL", kSkills[std::clamp(g_skill, 0, 4)], "THE NEW GAME'S", true});
-            break;
-        case GameRow::God:
-            rows.push_back({"GOD MODE", onOff(kStartGod), kCheat});
-            break;
-        case GameRow::Arsenal: {
-            SettingRow r{"ALL WEAPONS", "", "AND FULL AMMO, ARMOR AND KEYS (A CHEAT)"};
-            r.action = "GIVE";
+        case GameRow::Cheats: {
+            SettingRow r{"CHEATS", "", "GOD MODE, ALL WEAPONS, INFINITE AMMO, NO CLIPPING"};
+            r.action = "OPEN";
             rows.push_back(r);
             break;
         }
-        case GameRow::Ammo:
-            rows.push_back({"INFINITE AMMO", onOff(kStartAmmo), kCheat});
-            break;
-        case GameRow::Noclip:
-            rows.push_back({"NO CLIPPING", onOff(kStartNoclip), kCheat});
-            break;
         case GameRow::End: {
             SettingRow end{"END GAME", "",
                            G_Session().usergame ? "BACK TO THE TITLE SCREEN"
@@ -223,25 +225,15 @@ void changeGame(int index, int turn)
     switch (row) {
     case GameRow::Level:
         if (turn == 0) {
-            G_StartAtLevel(static_cast<skill_t>(g_skill), G_Levels()[g_level]);
-            M_LeaveMenus();
+            g_popup = Popup::Level;
+            g_popupRow = 0;
         } else
             g_level = static_cast<std::size_t>((static_cast<int>(g_level) + turn + count) % count);
         return;
-    case GameRow::Skill:
-        g_skill = std::clamp(g_skill + turn, 0, 4);
-        return;
-    case GameRow::God:
-        G_SetCheat(kStartGod, !(G_CheatsOn() & kStartGod));
-        return;
-    case GameRow::Arsenal:
-        G_SetCheat(kStartArsenal, true);
-        return;
-    case GameRow::Ammo:
-        G_SetCheat(kStartAmmo, !(G_CheatsOn() & kStartAmmo));
-        return;
-    case GameRow::Noclip:
-        G_SetCheat(kStartNoclip, !(G_CheatsOn() & kStartNoclip));
+    case GameRow::Cheats:
+        g_popup = Popup::Cheats;
+        g_popupRow = 0;
+        g_popupCheats = G_CheatsOn();
         return;
     case GameRow::End:
         M_EndGame();
@@ -253,6 +245,77 @@ void changeGame(int index, int turn)
         else
             M_ChangeGameRow(shared, turn);
     }
+    }
+}
+
+V_Popup popupShown()
+{
+    V_Popup popup;
+    popup.chosen = g_popupRow;
+    if (g_popup == Popup::Level) {
+        const GameLevel level = levelChosen();
+        popup.title = HU_LevelTitle(level.episode, level.map);
+        popup.about = "A NEW GAME THERE: THIS GAME ENDS";
+        popup.rows = {{"SKILL", kSkills[std::clamp(g_skill, 0, 4)], ""}};
+        popup.hints = {{V_ConfirmButton(), "START"}, {V_BackButton(), "CANCEL"}};
+    } else {
+        popup.title = "CHEATS";
+        popup.about = "USED: THIS GAME'S LEVELS NO LONGER COUNT";
+        static const char* const kNames[] = {"GOD MODE", "ALL WEAPONS", "INFINITE AMMO",
+                                             "NO CLIPPING"};
+        for (std::size_t i = 0; i < std::size(kCheatRows); ++i)
+            popup.rows.push_back({kNames[i], g_popupCheats & kCheatRows[i] ? "ON" : "OFF", ""});
+        popup.hints = {{V_ConfirmButton(), "APPLY"}, {V_BackButton(), "CANCEL"}};
+    }
+    return popup;
+}
+
+// The popup's keys: up and down its rows, left and right their values,
+// confirm, back (or Start: m_menu's) cancels.
+void popupKey(int key)
+{
+    const int count = static_cast<int>(popupShown().rows.size());
+    switch (key) {
+    case KEY_UPARROW:
+    case KEY_DOWNARROW: {
+        const int before = g_popupRow;
+        g_popupRow = std::clamp(g_popupRow + (key == KEY_DOWNARROW ? 1 : -1), 0, count - 1);
+        if (g_popupRow != before)
+            S_StartSound(nullptr, sfx_pstop);
+        return;
+    }
+    case KEY_LEFTARROW:
+    case KEY_RIGHTARROW:
+        if (g_popup == Popup::Level)
+            g_skill = std::clamp(g_skill + (key == KEY_RIGHTARROW ? 1 : -1), 0, 4);
+        else
+            g_popupCheats ^= kCheatRows[std::clamp(g_popupRow, 0, count - 1)];
+        S_StartSound(nullptr, sfx_stnmov);
+        return;
+    case KEY_ENTER: {
+        const Popup open = g_popup;
+        g_popup = Popup::None;
+        S_StartSound(nullptr, sfx_pistol);
+        if (open == Popup::Level) {
+            G_StartAtLevel(static_cast<skill_t>(g_skill), levelChosen());
+            M_LeaveMenus();
+            return;
+        }
+        // Each one changed: switched; ALL WEAPONS on: given.
+        const int now = G_CheatsOn();
+        for (const int cheat : kCheatRows) {
+            const bool wanted = (g_popupCheats & cheat) != 0;
+            if (cheat == kStartArsenal ? wanted : wanted != ((now & cheat) != 0))
+                G_SetCheat(cheat, wanted);
+        }
+        return;
+    }
+    case KEY_BACKSPACE:
+        g_popup = Popup::None;
+        S_StartSound(nullptr, sfx_swtchn);
+        return;
+    default:
+        return;
     }
 }
 
@@ -286,8 +349,8 @@ void openBindings(bool open)
 V_Tints g_tints;
 bool g_tintsMade = false;
 
-PER_GAME(g_level, g_skill, g_bindings, g_tab, g_row, g_hidden, g_gamesFont, g_otherFonts, g_tints,
-         g_tintsMade);
+PER_GAME(g_popup, g_popupRow, g_popupCheats, g_level, g_skill, g_bindings, g_tab, g_row, g_hidden,
+         g_gamesFont, g_otherFonts, g_tints, g_tintsMade);
 
 const byte* playpal()
 {
@@ -357,6 +420,7 @@ void M_OpenSettingsPage()
     g_row = 0;
     g_bindings = false;
     g_hidden = false;
+    g_popup = Popup::None;
     // LEVEL: the one played (the first: none), at its skill.
     const std::vector<GameLevel> levels = G_Levels();
     g_level = 0;
@@ -374,6 +438,10 @@ void M_OpenSettingsPage()
 
 bool M_SettingsPageKey(int key)
 {
+    if (g_popup != Popup::None && !g_hidden) {
+        popupKey(key);
+        return true;
+    }
     if (g_hidden || key == KEY_MENUNORTH) {
         g_hidden = !g_hidden;
         S_StartSound(nullptr, g_hidden ? sfx_swtchx : sfx_swtchn);
@@ -440,6 +508,11 @@ const char* M_SettingsPageItem()
     if (g_hidden)
         return "HIDDEN";
     static std::string name;
+    if (g_popup != Popup::None) {
+        const V_Popup popup = popupShown();
+        name = popup.rows[static_cast<std::size_t>(g_popupRow)].name;
+        return name.c_str();
+    }
     name = shown().rows()[static_cast<std::size_t>(g_row)].name;
     if (V_IsButtonChar(name[0])) // (a button's picture and a space)
         name.erase(0, 2);
@@ -472,6 +545,8 @@ void M_DrawSettingsPage(bool melting)
     if (!chosen.action.empty())
         hints.push_back({V_ConfirmButton(), chosen.action});
     V_DrawFooter({chosen.note, V_Tone::Grey, hints}, font);
+    if (g_popup != Popup::None)
+        V_DrawPopup(popupShown(), font);
 }
 
 } // namespace engine

@@ -286,8 +286,8 @@ static boolean stopped = true;
 static int g_windowX = 0, g_windowY = 0;
 static bool g_minimap = false;
 static bool g_round = false;
-// The map units a pixel of it shows (the automap starts at 5).
-constexpr int kMinimapUnits = 9;
+// Its arrow's scale: as large on it whatever its zoom.
+static fixed_t g_arrowScale = FRACUNIT;
 
 //extern byte screens[][SCREENWIDTH*SCREENHEIGHT];
 
@@ -1144,7 +1144,7 @@ static void AM_drawPlayers()
         const fixed_t x = seen ? view.x : plr->mo->x, y = seen ? view.y : plr->mo->y;
         const angle_t angle = seen ? view.angle : plr->mo->angle;
         // (Larger on the minimap: at its scale the arrow would be a dot.)
-        const fixed_t size = g_minimap ? kMinimapUnits * 5 * FRACUNIT / 12 : 0;
+        const fixed_t size = g_minimap ? g_arrowScale : 0;
         if (cheating)
             AM_drawLineCharacter(cheat_player_arrow, NUMCHEATPLYRLINES, size, angle, WHITE, x, y);
         else
@@ -1243,8 +1243,10 @@ void AM_DrawMinimap()
     player_t* const player = &players[G_Session().displayplayer];
     if (set.minimap == kMinimapOff || !player->mo || P_Level().lines.size() == 0)
         return;
-    constexpr int kMargin = 4, kTop = 12;                // (under a message)
-    constexpr fixed_t kScale = FRACUNIT / kMinimapUnits; // the frame's pixels a map unit
+    constexpr int kMargin = 4, kTop = 12; // (under a message)
+    // ZOOM: the map units a pixel shows.
+    const int units = kMinimapZooms[std::clamp(set.minimap_zoom, 0, 2)];
+    const fixed_t scale = FRACUNIT / units;
     const int size = kMinimapSizes[std::clamp(set.minimap_size, 0, 2)];
     const bool circle = set.minimap_shape == kMinimapCircle;
     const int left = set.minimap == kMinimapLeft ? kMargin : SCREENWIDTH - kMargin - size;
@@ -1259,10 +1261,11 @@ void AM_DrawMinimap()
     g_windowY = kTop;
     g_minimap = true;
     g_round = circle;
+    g_arrowScale = units * 5 * FRACUNIT / 12;
     fb = screens[0];
     plr = player;
     lightlev = 0;
-    scale_mtof = kScale;
+    scale_mtof = scale;
     scale_ftom = FixedDiv(FRACUNIT, scale_mtof);
     m_w = FTOM(f_w);
     m_h = FTOM(f_h);
@@ -1294,11 +1297,11 @@ void AM_DrawMinimap()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_windowX, g_windowY, g_minimap, g_round, leveljuststarted, finit_height, max_w, max_h,
-         min_w, min_h, cheat_amap, markpoints, scale_ftom, scale_mtof, followplayer, ftom_zoommul,
-         markpointnum, mtof_zoommul, automapactive, cheat_amap_seq, max_scale_mtof, min_scale_mtof,
-         fb, f_h, f_w, f_x, f_y, m_h, m_w, m_x, m_y, plr, grid, m_x2, m_y2, max_x, max_y, min_x,
-         min_y, amclock, old_m_h, old_m_w, old_m_x, old_m_y, stopped, cheating, f_oldloc, lightlev,
-         m_paninc, marknums);
+PER_GAME(g_windowX, g_windowY, g_minimap, g_round, g_arrowScale, leveljuststarted, finit_height,
+         max_w, max_h, min_w, min_h, cheat_amap, markpoints, scale_ftom, scale_mtof, followplayer,
+         ftom_zoommul, markpointnum, mtof_zoommul, automapactive, cheat_amap_seq, max_scale_mtof,
+         min_scale_mtof, fb, f_h, f_w, f_x, f_y, m_h, m_w, m_x, m_y, plr, grid, m_x2, m_y2, max_x,
+         max_y, min_x, min_y, amclock, old_m_h, old_m_w, old_m_x, old_m_y, stopped, cheating,
+         f_oldloc, lightlev, m_paninc, marknums);
 
 } // namespace engine

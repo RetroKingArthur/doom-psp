@@ -46,6 +46,7 @@ struct Settings
     int minimap = 0;       // MINIMAP: kMinimapOff, at the top left or right
     int minimap_size = 1;  // its SIZE: kMinimapSizes'
     int minimap_shape = 0; // its SHAPE: kMinimapSquare or kMinimapCircle
+    int minimap_zoom = 1;  // its ZOOM: kMinimapZooms'
     int detailLevel = 0;   // 0 high, 1 low (software renderer)
     int usegamma = 0;      // 0-4
     int showMessages = 0;
@@ -208,6 +209,9 @@ constexpr int kHudSizeLeast = 75, kHudSizeMost = 150, kHudSizeStep = 25;
 constexpr int kMinimapOff = 0, kMinimapLeft = 1, kMinimapRight = 2;
 constexpr int kMinimapSizes[] = {64, 88, 112};
 constexpr int kMinimapSquare = 0, kMinimapCircle = 1;
+// Its ZOOM (minimap_zoom): the map units a pixel of it shows (the automap
+// starts at 5).
+constexpr int kMinimapZooms[] = {9, 14, 20};
 
 // SCREEN (video_keep_aspect): 0 FULL, 1 4:3, and the wider frame, WIDE.
 constexpr int kScreenWide = 2;

@@ -176,6 +176,7 @@ const IntSetting intSettings[] = {
     {"minimap", &M_EditSettings().minimap, kMinimapOff},
     {"minimap_size", &M_EditSettings().minimap_size, 1},
     {"minimap_shape", &M_EditSettings().minimap_shape, kMinimapSquare},
+    {"minimap_zoom", &M_EditSettings().minimap_zoom, 1},
     {"detaillevel", &M_EditSettings().detailLevel, 0},
     {"snd_channels", &M_EditSettings().numChannels, 8},
     {"snd_music", &M_EditSettings().snd_music, 1},

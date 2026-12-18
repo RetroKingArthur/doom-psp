@@ -81,6 +81,7 @@ const std::vector<SettingRule>& settingRules()
         {"minimap", kMinimapOff, kMinimapRight},
         {"minimap_size", 0, 2},
         {"minimap_shape", kMinimapSquare, kMinimapCircle},
+        {"minimap_zoom", 0, 2},
         {"detaillevel", 0, 1},
         {"snd_channels", 1, 16},
         {"snd_music", 0, 1},

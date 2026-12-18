@@ -147,18 +147,14 @@ static const char* mapnamest[] = // TNT WAD map names.
 
 
 // The current level's name, from the table for the game being played.
-static const char* HU_OriginalLevelName()
+static const char* HU_OriginalLevelName(int episode, int map)
 {
-    const GameSession& session = G_Session();
-
     // Maps past the original ones (UMAPINFO, E5M1, MAP33): just the name.
     static std::string beyond;
     PER_GAME(beyond);
     const bool doom1 = D_Game().gamemode != commercial;
-    if (doom1 ? session.gameepisode < 1 || session.gameepisode > 4 || session.gamemap < 1 ||
-                    session.gamemap > 9
-              : session.gamemap < 1 || session.gamemap > 32) {
-        beyond = G_MapName(session.gameepisode, session.gamemap);
+    if (doom1 ? episode < 1 || episode > 4 || map < 1 || map > 9 : map < 1 || map > 32) {
+        beyond = G_MapName(episode, map);
         return beyond.c_str();
     }
 
@@ -166,36 +162,35 @@ static const char* HU_OriginalLevelName()
     case shareware:
     case registered:
     case retail:
-        return mapnames[(session.gameepisode - 1) * 9 + session.gamemap - 1];
+        return mapnames[(episode - 1) * 9 + map - 1];
 
     case commercial:
     default:
         // Final DOOM (Plutonia, TNT) has its own map names.
         if (D_Game().gamemission == pack_plut)
-            return mapnamesp[session.gamemap - 1];
+            return mapnamesp[map - 1];
         if (D_Game().gamemission == pack_tnt)
-            return mapnamest[session.gamemap - 1];
-        return mapnames2[session.gamemap - 1];
+            return mapnamest[map - 1];
+        return mapnames2[map - 1];
     }
 }
 
-static const char* HU_LevelName()
+const char* HU_LevelTitle(int episode, int map)
 {
     // UMAPINFO: its label (by default the map's name) and level name.
-    const MapInfo* info = G_MapInfo(G_Session().gameepisode, G_Session().gamemap);
+    const MapInfo* info = G_MapInfo(episode, map);
     if (info && !info->levelName.empty()) {
         static std::string title;
         PER_GAME(title);
         title.clear();
         if (!info->labelClear) {
-            title = info->label.empty() ? G_MapName(G_Session().gameepisode, G_Session().gamemap)
-                                        : info->label;
+            title = info->label.empty() ? G_MapName(episode, map) : info->label;
             title += ": ";
         }
         title += info->levelName;
         return title.c_str();
     }
-    return DEH_String(HU_OriginalLevelName());
+    return DEH_String(HU_OriginalLevelName(episode, map));
 }
 
 // Where the map title and the chat line go; they depend on the font's height.
@@ -341,7 +336,7 @@ void HU_Start()
     // create the map title widget
     HUlib_initTextLine(&w_title, HU_TITLEX, HU_TITLEY(), hu_font, HU_FONTSTART);
 
-    s = HU_LevelName();
+    s = HU_LevelTitle(G_Session().gameepisode, G_Session().gamemap);
 
     while (*s)
         HUlib_addCharToTextLine(&w_title, *(s++));
