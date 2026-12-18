@@ -1097,7 +1097,7 @@ boolean M_Responder(event_t* ev)
             if (M_Settings().usegamma > 4)
                 M_EditSettings().usegamma = 0;
             players[G_Session().consoleplayer].message = gammamsg[M_Settings().usegamma];
-            I_SetPalette(W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
+            M_SettingsChanged(SettingGroup::Video);
             return true;
         }
 

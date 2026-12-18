@@ -29,7 +29,6 @@
 #include "render/v_video.h"
 #include "sound/s_sound.h"
 #include "sys/i_sound.h"
-#include "sys/i_video.h"
 #include "ui/hu_stuff.h"
 #include "ui/m_menu.h"
 #include "wad/w_wad.h"
@@ -84,9 +83,8 @@ void changeGraphics(int index, int turn)
         test = (test + turn + kHwTestCount) % kHwTestCount;
         return;
     }
-    M_ChangeGraphicsRow(index, turn);
-    I_ApplyVideoOptions();
-    applyViewSize(); // (DETAIL)
+    M_ChangeGraphicsRow(index, turn); // (applied by the video: M_SettingsChanged)
+    applyViewSize();                  // (DETAIL)
 }
 
 // SOUND: the launcher's (ui/m_sound_rows). A .sf2 file is read into memory

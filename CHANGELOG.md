@@ -329,3 +329,4 @@ Each section is a pull request; its lines are its commits.
 ## Graphics: GAMMA for a darker screen
 
 - GRAPHICS: GAMMA, Doom's gamma correction (OFF, 1 to 4)
+- Settings applied by who applies them: M_ListenSettings, M_SettingsChanged
