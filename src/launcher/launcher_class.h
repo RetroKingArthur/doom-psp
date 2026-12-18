@@ -94,7 +94,6 @@ class Launcher
         MyGameEdit,  // OPTIONS: MY GAMES: one made or changed
         MyGamePick,  // OPTIONS: MY GAMES: a list its row is chosen from
     };
-    // GAME DETAILS' rows choosing how PLAY starts the game.
 
 public:
     explicit Launcher(const Catalog& catalog);
@@ -879,6 +878,20 @@ private:
     int cacheLevels_ = 0;         // and how many levels' geometry
     bool preparing_ = false;      // CACHE chosen (the game starting)
     std::string detailsOf_;       // the game GAME DETAILS was last opened for (key)
+    // GAME's LEVEL and SKILL: where PLAY starts it (for the game they were
+    // chosen for; not kept). LEVEL 0: the title screen; else MAPnn, or
+    // (episode-1)*9+map. SKILL only with a level (NEW GAME asks).
+    static constexpr int kStartLevel = 0, kStartSkill = 1;
+    int startLevel_ = 0;
+    int startSkill_ = 2; // HURT ME PLENTY
+    int startRow_ = 0;
+    int startRows() const { return startLevel_ == 0 ? 1 : 2; }
+    // The levels LEVEL goes through after TITLE SCREEN: as HOST A GAME's.
+    int startLevels(const CatalogEntry& e) const;
+    void changeStart(int row, int turn);
+    std::string startValue(const CatalogEntry& e, int row) const;
+    // The game's arguments for PLAY (d_main): the level, at once.
+    std::vector<std::string> startArguments(const CatalogEntry& e) const;
     // GAME DETAILS' pages (L/R): GAME, PROGRESS (d_records: the game's
     // levels finished at each skill, read as it opens), MAPS, MODS.
     static constexpr int kDetailsGame = 0, kDetailsProgress = 1, kDetailsMaps = 2, kDetailsMods = 3;

@@ -86,7 +86,7 @@ private:
     int low_ = 0;       // the first page in use (past the kept frame while it shows)
     int head_ = 0;      // where the next texture goes
     std::atomic<bool> keptFrame_{false}; // (set where frames are presented)
-    bool full_ = false; // nothing more fits this scene
+    bool full_ = false;                  // nothing more fits this scene
     std::uint32_t scene_ = 0;
     unsigned generation_ = ~0u;
     char* vram_ = nullptr; // the area, as the GE addresses it
