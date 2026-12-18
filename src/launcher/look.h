@@ -73,4 +73,9 @@ static_assert(kFooterTop + 2 == kHintNoteY && kFooterTop + 14 == kHintLineY,
 // The game's picture, dimmed so the text reads over it.
 void drawBackground(const Look& look);
 
+// A PNG made a picture for `look`'s background: `width` wide (its shape
+// kept, black round it) and the screen's height, in its palette (a patch);
+// empty if it is not one ReadPng reads.
+std::vector<std::uint8_t> pngPicture(const std::string& path, const Look& look, int width);
+
 } // namespace engine::launcher

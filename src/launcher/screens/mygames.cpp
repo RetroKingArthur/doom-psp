@@ -8,6 +8,9 @@
 //
 #include "launcher/launcher_class.h"
 
+#include "launcher/install/installation.h"
+#include "launcher/wad_reader.h"
+
 #include <strings.h>
 
 namespace engine::launcher {
@@ -183,9 +186,9 @@ auto Launcher::openDraft(const MyGame* mine) -> void
 {
     draft_ = MyDraft();
     if (mine) {
-        draft_ = {mine->key,  mine->game,  modChoices_.maps(mine->key),
-                  mine->name, mine->label, modChoices_.of(mine->key),
-                  true,       true};
+        draft_ = {mine->key,   mine->game,       modChoices_.maps(mine->key), mine->name,
+                  mine->label, mine->background, modChoices_.of(mine->key),   true,
+                  true};
     } else {
         // (Made from the game chosen in the list, else the first.)
         const std::vector<std::string> games = myGameChoices();
@@ -242,7 +245,7 @@ auto Launcher::saveDraft() -> void
             return;
         }
     const MyGame made{draft_.key.empty() ? myGames_.newKey() : draft_.key, draft_.name, draft_.game,
-                      draft_.label};
+                      draft_.label, draft_.background};
     auto at = std::find_if(myGames_.begin(), myGames_.end(),
                            [&](const MyGame& g) { return g.key == made.key; });
     if (at == myGames_.end())
@@ -368,10 +371,155 @@ auto Launcher::myPicks() const -> std::vector<Pick>
         picks.push_back(std::move(typed));
         break;
     }
+    case kDraftBackground:
+        for (const std::string& background : backgrounds_) {
+            Pick p;
+            p.name = backgroundName(background);
+            p.on = background == draft_.background;
+            p.value = p.on ? "ON" : "";
+            p.title = p.name;
+            const std::string id = background.substr(background.find(':') + 1);
+            if (background.empty() || background.compare(0, 2, "g:") == 0) {
+                const std::string key = background.empty() ? draft_.game : id;
+                if (plain_.count(key)) {
+                    p.picture = "g" + key;
+                    p.files = gameFiles(plainOf(key));
+                    p.details = {background.empty() ? "ITS GAME'S TITLE" : "A GAME'S TITLE",
+                                 plainOf(key).detail};
+                }
+            } else if (background.compare(0, 2, "w:") == 0) {
+                const CatalogMaps* maps = findMaps(id);
+                const CatalogMod* mod = findMod(id);
+                p.picture = "w" + id;
+                p.files = maps ? maps->files : mod ? mod->files : std::vector<std::string>();
+                p.details = {maps ? "A LEVEL PACK'S TITLE" : "A MOD'S TITLE"};
+            } else {
+                p.details = {"YOUR PICTURE", "BACKGROUNDS/" + id};
+            }
+            p.note = "SHOWN BEHIND IT AS YOU CHOOSE";
+            picks.push_back(std::move(p));
+        }
+        break;
     default:
         break;
     }
     return picks;
+}
+
+auto Launcher::listBackgrounds() -> void
+{
+    backgrounds_ = {""};
+    for (const std::vector<std::string>& editions : myGameRows())
+        for (const std::string& key : editions)
+            backgrounds_.push_back("g:" + key);
+    const auto titled = [this](const std::string& key, const std::vector<std::string>& files) {
+        auto known = titled_.find(key);
+        if (known == titled_.end()) {
+            bool has = false;
+            for (const std::string& file : files) {
+                WadReader wad(file);
+                has = has || wad.size("TITLEPIC") > 0 || wad.size("INTERPIC") > 0;
+            }
+            known = titled_.emplace(key, has).first;
+        }
+        return known->second;
+    };
+    for (const CatalogMaps& m : catalog_.maps)
+        if (!m.needs && titled(m.key, m.files))
+            backgrounds_.push_back("w:" + m.key);
+    for (const CatalogMod& m : catalog_.mods)
+        if (!m.needs && titled(m.key, m.files))
+            backgrounds_.push_back("w:" + m.key);
+    std::vector<std::string> pngs;
+    for (const std::string& name : platform::fileSystem().list(Installation::backgroundsFolder()))
+        if (name.size() > 4 && strcasecmp(name.c_str() + name.size() - 4, ".png") == 0)
+            pngs.push_back("png:" + name);
+    std::sort(pngs.begin(), pngs.end());
+    backgrounds_.insert(backgrounds_.end(), pngs.begin(), pngs.end());
+    // (One chosen before and gone since: listed, so it stays as it is.)
+    if (std::find(backgrounds_.begin(), backgrounds_.end(), draft_.background) ==
+        backgrounds_.end())
+        backgrounds_.push_back(draft_.background);
+}
+
+auto Launcher::backgroundName(const std::string& background) const -> std::string
+{
+    if (background.empty())
+        return "ITS GAME'S";
+    const std::string id = background.substr(background.find(':') + 1);
+    if (background.compare(0, 2, "g:") == 0) {
+        if (!plain_.count(id))
+            return "A GAME NOT HERE";
+        const CatalogEntry& game = plainOf(id);
+        return game.title + (game.version.empty() ? "" : " (" + game.version + ")");
+    }
+    if (background.compare(0, 2, "w:") == 0) {
+        const CatalogMaps* maps = findMaps(id);
+        const CatalogMod* mod = findMod(id);
+        return maps ? maps->title : mod ? mod->title : "A MOD NOT HERE";
+    }
+    return upperCase(id.substr(0, id.size() - 4)); // (without .png)
+}
+
+auto Launcher::lookFor(const std::string& iwad, const std::string& background) -> const Look&
+{
+    if (background.empty())
+        return lookOf(iwad);
+    const std::string id = background.substr(background.find(':') + 1);
+    if (background.compare(0, 2, "g:") == 0)
+        return plain_.count(id) ? lookOf(plainOf(id).iwad) : lookOf(iwad);
+    auto& slot = backgroundLooks_[iwad + "|" + background + "|" + std::to_string(SCREENWIDTH)];
+    if (slot)
+        return *slot;
+    const Look& base = lookOf(iwad);
+    slot = std::make_unique<Look>(base);
+    if (!base.ok)
+        return *slot;
+    std::vector<std::uint8_t> picture;
+    if (background.compare(0, 2, "w:") == 0) {
+        // (The last of its files with one: what the game would show.)
+        const CatalogMaps* maps = findMaps(id);
+        const CatalogMod* mod = findMod(id);
+        const std::vector<std::string> files = maps  ? maps->files
+                                               : mod ? mod->files
+                                                     : std::vector<std::string>();
+        for (const std::string& file : files) {
+            WadReader wad(file);
+            for (const char* name : {"TITLEPIC", "INTERPIC"})
+                if (wad.size(name) > 0) {
+                    picture = wad.read(name);
+                    break;
+                }
+        }
+    } else {
+        picture = pngPicture(Installation::backgroundsFolder() + id, base, SCREENWIDTH);
+    }
+    if (!picture.empty())
+        slot->picture = std::move(picture);
+    return *slot;
+}
+
+auto Launcher::shownLook() -> const Look&
+{
+    std::string iwad = entry().iwad, background;
+    const bool editing = screen_ == Screen::MyGameEdit || screen_ == Screen::MyGamePick;
+    if (editing && plain_.count(draft_.game)) {
+        iwad = plainOf(draft_.game).iwad;
+        background = draft_.background;
+        if (screen_ == Screen::MyGamePick && pickOf_ == kDraftBackground && !backgrounds_.empty())
+            background = backgrounds_[static_cast<std::size_t>(
+                std::clamp(pickRow_, 0, static_cast<int>(backgrounds_.size()) - 1))];
+    } else if (screen_ == Screen::MyGames && myRow_ < static_cast<int>(myGames_.size())) {
+        const MyGame& mine = myGames_[static_cast<std::size_t>(myRow_)];
+        if (plain_.count(mine.game)) {
+            iwad = plainOf(mine.game).iwad;
+            background = mine.background;
+        }
+    } else if (const MyGame* mine = entry().named ? myGames_.find(entry().key) : nullptr) {
+        background = mine->background;
+    }
+    const Look& look = lookFor(iwad, background);
+    return look.ok ? look : lookOf(fallback_);
 }
 
 auto Launcher::pickFor(int picked) -> void
@@ -418,6 +566,9 @@ auto Launcher::pickFor(int picked) -> void
         sound("DSSTNMOV");
         return;
     }
+    case kDraftBackground:
+        draft_.background = backgrounds_[at];
+        break;
     case kDraftLabel: {
         const std::vector<std::string> labels = myLabels();
         if (at < labels.size()) {
@@ -436,8 +587,8 @@ auto Launcher::pickFor(int picked) -> void
 
 auto Launcher::drawMyGameEdit(const Look& look) -> void
 {
-    static const char* const kLabels[kDraftRows] = {"GAME", "EDITION", "MAPS", "MODS",
-                                                    "NAME", "LABEL",   "SAVE"};
+    static const char* const kLabels[kDraftRows] = {"GAME", "EDITION", "MAPS",       "MODS",
+                                                    "NAME", "LABEL",   "BACKGROUND", "SAVE"};
     if (screen_ == Screen::MyGamePick) {
         const std::string heading = kLabels[pickOf_];
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
@@ -467,6 +618,7 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
                                             mods,
                                             draft_.name,
                                             draft_.label,
+                                            backgroundName(draft_.background),
                                             ""};
     const int right = SCREENWIDTH - 12;
     const std::vector<int> rows = draftRows();
@@ -493,6 +645,7 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
                                                    "THE GAMEPLAY MODS ON IT",
                                                    "AS IT IS LISTED",
                                                    "THE TAB IT IS IN: A GAME'S, OR A NEW ONE",
+                                                   "ITS PICTURE BEHIND THE LAUNCHER",
                                                    "SAVES: AS ITS GAME'S WITH THESE"};
     drawFooter(look, {draftNote_.empty() ? std::string(kNotes[chosen]) : draftNote_,
                       draftNote_.empty() ? Tone::Grey : Tone::Gold,
@@ -553,6 +706,8 @@ auto Launcher::handleMyGameEdit(const Input& in) -> const CatalogEntry*
         draftNote_.clear();
     if (in.down(in.confirm) && opensList(row)) {
         pickOf_ = row;
+        if (row == kDraftBackground)
+            listBackgrounds();
         const std::vector<Pick> picks = myPicks();
         const auto on =
             std::find_if(picks.begin(), picks.end(), [](const Pick& p) { return p.on; });
@@ -585,6 +740,7 @@ auto Launcher::opensList(int row) const -> bool
     switch (row) {
     case kDraftGame:
     case kDraftLabel:
+    case kDraftBackground:
         return true;
     case kDraftEdition:
         return draftEditions().size() > 1;

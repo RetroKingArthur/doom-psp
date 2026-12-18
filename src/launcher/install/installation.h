@@ -35,6 +35,8 @@ public:
     static std::string modsFile();    // mods.txt: the pack and mods chosen, by game
     static std::string myGamesFile(); // mygames.txt: OPTIONS: MY GAMES
     static std::string iconsFolder(); // icons/: the player's own PNGs
+    // backgrounds/: the player's own pictures (PNGs), MY GAMES' BACKGROUND
+    static std::string backgroundsFolder();
 
     // Before the arguments are read: older installs moved, the folders,
     // doomargs.txt (with a -masterserver line: one switched on, or off

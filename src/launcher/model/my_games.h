@@ -3,8 +3,8 @@
 // The player's own games (OPTIONS: MY GAMES), kept in mygames.txt: a line
 // each, its KEY, NAME, GAME (the key of the game it is made from) and LABEL
 // (the tab it is listed in: a group's, as DOOM II, or one of the player's
-// own), split by tabs. Its level pack and mods are mods.txt's, under its
-// key, as a game's are.
+// own) and BACKGROUND (MyGame::background), split by tabs. Its level pack
+// and mods are mods.txt's, under its key, as a game's are.
 //
 #pragma once
 
@@ -20,6 +20,10 @@ struct MyGame
     std::string name;  // as listed
     std::string game;  // the game it is made from (its key)
     std::string label; // the tab it is in
+    // Its picture behind the launcher: "" its game's; "g:" and a game's key
+    // (that game's), "w:" and a pack's or mod's (its title picture), "png:"
+    // and a file of backgrounds/ (the player's own).
+    std::string background;
 };
 
 constexpr std::size_t kMyNameLength = 32;
