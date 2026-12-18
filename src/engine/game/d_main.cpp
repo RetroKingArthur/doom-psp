@@ -572,7 +572,11 @@ void D_PageTicker()
 //
 static void D_PageDrawer()
 {
-    V_DrawPatch(0, 0, 0, W_CacheLumpNameAs<patch_t>(pagename, PU_CACHE));
+    // (The title: G_TitleLump's, the BFG Edition's DOOM II having none.)
+    const int lump =
+        std::strcmp(pagename, "TITLEPIC") == 0 ? G_TitleLump() : W_CheckNumForName(pagename);
+    if (lump >= 0)
+        V_DrawPatch(0, 0, 0, W_CacheLumpNumAs<patch_t>(lump, PU_CACHE));
 }
 
 

@@ -358,6 +358,10 @@ private:
         WadScan scan = scanOf(rel);
         if (!scan.valid)
             return;
+        // The BFG Edition's games are PWADs by their header: games all the
+        // same (a scan kept from before this was known, too).
+        if (scan.bfg && scan.doomData)
+            scan.iwad = true;
         // The same file from another release (the 2024 re-release ships the
         // DOS versions too): once is enough.
         for (const Found& f : found_)
