@@ -291,3 +291,8 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.7.0
 
 - Release 1.7.0: VERSION, the site's changelog
+
+## Official add-ons on their game's MAPS page
+
+- Official add-ons of levels: maps for their game, not games (No Rest for the Living, Legacy of Rust, SIGIL, SIGIL II)
+- Docs: the official add-ons on their game's MAPS page
