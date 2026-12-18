@@ -55,6 +55,15 @@ public:
     // buffer for a copy of it (keepShownFrame), both 512 x 272, 32-bit.
     void* shownBuffer() const;
     static void* keptBuffer();
+    // VRAM from the kept frame to the end (VRAM offsets): the kept frame
+    // while a melt shows it, the rest free. PspTextureCache keeps textures
+    // there.
+    static void* spareVram();
+    static std::size_t spareVramBytes();
+    static std::size_t keptBufferBytes();
+    // Changes when something else may have drawn into the spare VRAM (a
+    // system dialog's frames).
+    unsigned vramGeneration() const { return vramGeneration_; }
     // Presents the back buffer.
     void swap(bool vsync);
 
@@ -75,6 +84,7 @@ private:
     bool holdScene_ = false;
     void* drawBuffer_ = nullptr; // VRAM offset of the back buffer
     bool scenePending_ = false;
+    unsigned vramGeneration_ = 0;
 };
 
 } // namespace psp

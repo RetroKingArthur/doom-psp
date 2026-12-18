@@ -104,6 +104,11 @@ void PERF_AddHwFrame(const HwFrameStats& frame)
     for (int i = 0; i < 6; ++i)
         g_hwTotal.walkPartMicros[i] += frame.walkPartMicros[i];
     g_hwTotal.walkSwitches += frame.walkSwitches;
+    g_hwTotal.vramHits += frame.vramHits;
+    g_hwTotal.vramCopies += frame.vramCopies;
+    g_hwTotal.vramMisses += frame.vramMisses;
+    g_hwTotal.vramCopiedBytes += frame.vramCopiedBytes;
+    g_hwTotal.vramHeldBytes = frame.vramHeldBytes; // (the last frame's)
     ++g_hwFrames;
 }
 
@@ -228,6 +233,14 @@ void PERF_FrameDone()
                          ms(p[0]), ms(p[1]), ms(p[2]), ms(p[3]), ms(p[4]), ms(p[5]),
                          g_hwTotal.walkSwitches / g_hwFrames);
             }
+            const int binds = g_hwTotal.vramHits + g_hwTotal.vramCopies + g_hwTotal.vramMisses;
+            if (binds > 0)
+                I_Printf("perf hw vram: %d KB held | %d binds/frame: %d from vram, %d from ram | "
+                         "%d copied (%.1f KB) in %d frames\n",
+                         static_cast<int>(g_hwTotal.vramHeldBytes / 1024), binds / g_hwFrames,
+                         g_hwTotal.vramHits / g_hwFrames, g_hwTotal.vramMisses / g_hwFrames,
+                         g_hwTotal.vramCopies,
+                         static_cast<float>(g_hwTotal.vramCopiedBytes) / 1024.0f, g_hwFrames);
         }
     }
     g_hwTotal = {};

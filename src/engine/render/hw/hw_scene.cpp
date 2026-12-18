@@ -996,6 +996,7 @@ void drawScene(player_t* player)
     camera.windowHeight = R_View().viewheight;
     camera.drawAfterRecording = hwTest() == HwTest::GeAfter;
     camera.profile = hwTest() == HwTest::Profile;
+    camera.vramTextures = hwTest() != HwTest::NoVram;
 
     g_solidColumns.assign(kColumns, 0);
     ++g_angleFrame;
@@ -1066,6 +1067,11 @@ void drawScene(player_t* player)
     frame.testMicros = drawn.testMicros;
     frame.clipMicros = drawn.clipMicros;
     frame.emitMicros = drawn.emitMicros;
+    frame.vramHits = drawn.vramHits;
+    frame.vramCopies = drawn.vramCopies;
+    frame.vramMisses = drawn.vramMisses;
+    frame.vramCopiedBytes = drawn.vramCopiedBytes;
+    frame.vramHeldBytes = drawn.vramHeldBytes;
     for (int i = 0; i < kWalkParts; ++i)
         frame.walkPartMicros[i] = g_walk.micros[i];
     frame.walkSwitches = g_walk.switches;

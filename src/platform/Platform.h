@@ -289,6 +289,9 @@ struct Camera3D
     bool drawAfterRecording = false;
     // Diagnostic: time drawPolygon's stages (Stats::*Micros).
     bool profile = false;
+    // Textures may be kept in the graphics hardware's own memory (false: a
+    // diagnostic, every one read from main memory).
+    bool vramTextures = true;
 };
 
 enum class Blend3D
@@ -379,6 +382,14 @@ public:
         std::uint32_t testMicros = 0;
         std::uint32_t clipMicros = 0;
         std::uint32_t emitMicros = 0;
+        // A backend keeping textures in video memory: binds from there,
+        // textures copied there (and their bytes), binds from main memory;
+        // what it holds.
+        int vramHits = 0;
+        int vramCopies = 0;
+        int vramMisses = 0;
+        std::uint32_t vramCopiedBytes = 0;
+        std::uint32_t vramHeldBytes = 0;
     };
     virtual Stats takeStats() { return {}; }
 };
