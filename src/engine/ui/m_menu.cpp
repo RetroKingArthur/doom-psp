@@ -1175,6 +1175,8 @@ boolean M_Responder(event_t* ev)
 
     case KEY_BACKSPACE:
         currentMenu->lastOn = itemOn;
+        if (currentMenu == &SettingsPageDef)
+            M_SettingsPageClosed();
         if (currentMenu->prevMenu) {
             currentMenu = currentMenu->prevMenu;
             itemOn = currentMenu->lastOn;
@@ -1290,6 +1292,8 @@ void M_Drawer(bool melting)
 //
 static void M_ClearMenus()
 {
+    if (menuactive && currentMenu == &SettingsPageDef)
+        M_SettingsPageClosed();
     menuactive = false;
     // if (!netgame && usergame && paused)
     //       sendpause = true;

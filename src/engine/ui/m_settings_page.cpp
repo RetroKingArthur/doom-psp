@@ -15,6 +15,7 @@
 #include "ui/m_game_rows.h"
 #include "ui/m_graphics_rows.h"
 #include "ui/m_layout_rows.h"
+#include "game/m_misc.h"
 #include "game/m_settings.h"
 #include "ui/m_sound_rows.h"
 #include "render/r_main.h"
@@ -155,6 +156,8 @@ enum class Popup
     Cheats
 };
 Popup g_popup = Popup::None;
+// Something changed since the page opened: saved as it closes.
+bool g_changed = false;
 int g_popupRow = 0;
 int g_popupCheats = 0;
 constexpr const char* kSkills[] = {"I'M TOO YOUNG TO DIE", "HEY, NOT TOO ROUGH", "HURT ME PLENTY",
@@ -295,6 +298,7 @@ void popupKey(int key)
     case KEY_ENTER: {
         const Popup open = g_popup;
         g_popup = Popup::None;
+        g_changed = true;
         S_StartSound(nullptr, sfx_pistol);
         if (open == Popup::Level) {
             G_StartAtLevel(static_cast<skill_t>(g_skill), levelChosen());
@@ -349,8 +353,8 @@ void openBindings(bool open)
 V_Tints g_tints;
 bool g_tintsMade = false;
 
-PER_GAME(g_popup, g_popupRow, g_popupCheats, g_level, g_skill, g_bindings, g_tab, g_row, g_hidden,
-         g_gamesFont, g_otherFonts, g_tints, g_tintsMade);
+PER_GAME(g_changed, g_popup, g_popupRow, g_popupCheats, g_level, g_skill, g_bindings, g_tab, g_row,
+         g_hidden, g_gamesFont, g_otherFonts, g_tints, g_tintsMade);
 
 const byte* playpal()
 {
@@ -482,6 +486,7 @@ bool M_SettingsPageKey(int key)
                 S_StartSound(nullptr, sfx_pistol);
                 shown().change(g_row, 0);
             } else if (!rows[static_cast<std::size_t>(g_row)].value.empty()) {
+                g_changed = true;
                 shown().change(g_row, key == KEY_LEFTARROW ? -1 : 1);
                 S_StartSound(nullptr, sfx_stnmov);
             }
@@ -489,6 +494,7 @@ bool M_SettingsPageKey(int key)
         }
         if (rows[static_cast<std::size_t>(g_row)].fixed)
             break;
+        g_changed = true;
         shown().change(g_row, key == KEY_LEFTARROW ? -1 : 1);
         S_StartSound(nullptr, sfx_stnmov); // (at the volume just chosen)
         break;
@@ -496,6 +502,14 @@ bool M_SettingsPageKey(int key)
         break;
     }
     return true;
+}
+
+void M_SettingsPageClosed()
+{
+    if (!g_changed)
+        return;
+    g_changed = false;
+    M_SaveDefaults();
 }
 
 bool M_SettingsPageHidden()

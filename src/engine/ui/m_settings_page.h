@@ -16,6 +16,10 @@ void M_OpenSettingsPage();
 // right and confirm its value; Triangle hides the page, to see the game
 // behind, and any brings it back. False: back, for m_menu to do.
 bool M_SettingsPageKey(int key);
+// The page closed (back to the menu, or the menus closed): what was changed
+// saved (default.cfg) at once, not only as the game ends (the HOME button,
+// a flat battery: never).
+void M_SettingsPageClosed();
 bool M_SettingsPageHidden();
 // The row chosen, or HIDDEN (scripted tests).
 const char* M_SettingsPageItem();
