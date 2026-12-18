@@ -42,7 +42,7 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
   and endings, and gameplay mods such as Crispy n Brutal. Combine them: Scythe's levels with
   Crispy n Brutal's weapons. Mods made only for GZDoom or ZDoom are listed greyed.
 - **Mods over Wi-Fi:** OPTIONS > GET MODS browses, searches and fetches the idgames archive on
-  the PSP itself, with pictures and reviews. ADD MODS takes your own from a browser on the same
+  the PSP itself, with pictures and reviews; SELECT filters level packs from gameplay mods. ADD MODS takes your own from a browser on the same
   network, no cable.
 - **Screenshots:** a short press of the sound button saves one to the PSP's Photo. OPTIONS >
   GALLERY shows them.
