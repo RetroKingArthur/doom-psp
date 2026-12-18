@@ -51,7 +51,6 @@ std::vector<Action> actions()
             {"STRAFE (HOLD)", s.key_strafe},
             {"NEXT WEAPON", KEY_WEAPNEXT},
             {"PREVIOUS WEAPON", KEY_WEAPPREV},
-            {"WEAPON SELECT (HOLD)", KEY_WEAPSELECT},
             {"AUTOMAP", KEY_TAB},
             {"MENU", KEY_ESCAPE},
             {"NOTHING", 0}};
@@ -145,6 +144,7 @@ SettingRow describeButton(int button)
 }
 
 constexpr int kPresetRow = 0, kStickRow = 1, kFirstButtonRow = 2;
+constexpr int kWeaponSelectRow = kFirstButtonRow + platform::kPadButtonCount;
 
 } // namespace
 
@@ -169,6 +169,13 @@ std::vector<SettingRow> M_DescribeBindingRows()
                                   "WHAT ITS LEFT AND RIGHT DO: TURN OR STRAFE"}};
     for (int button = 0; button < platform::kPadButtonCount; ++button)
         rows.push_back(describeButton(button));
+    // WEAPON SELECT: on a button, besides what it does (sys/i_input).
+    const int holder = M_Settings().weapon_select_button;
+    const bool on = holder >= 0 && holder < platform::kPadButtonCount;
+    rows.push_back(
+        {"WEAPON SELECT",
+         on ? std::string(1, V_ButtonChar(V_PadButtonGlyph(holder))) + " HELD" : std::string("OFF"),
+         "THAT BUTTON HELD: L AND R CHOOSE A WEAPON"});
     return rows;
 }
 
@@ -179,8 +186,17 @@ void M_ChangeBindingRow(int row, int turn)
         turnPreset(turn);
     else if (row == kStickRow)
         stick = (stick + turn + kStickChoices) % kStickChoices;
-    else
+    else if (row < kWeaponSelectRow)
         turnBinding(row - kFirstButtonRow, turn);
+    else {
+        // OFF, then each button but START (the menu's), round.
+        int& holder = M_EditSettings().weapon_select_button;
+        do
+            holder = (holder + 1 + turn + platform::kPadButtonCount + 1) %
+                         (platform::kPadButtonCount + 1) -
+                     1;
+        while (holder == kFixedButton);
+    }
 }
 
 } // namespace engine

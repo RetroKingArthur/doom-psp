@@ -1261,7 +1261,7 @@ void AM_DrawMinimap()
     g_windowY = kTop;
     g_minimap = true;
     g_round = circle;
-    g_arrowScale = units * 5 * FRACUNIT / 12;
+    g_arrowScale = units * FRACUNIT / 4;
     fb = screens[0];
     plr = player;
     lightlev = 0;

@@ -214,6 +214,7 @@ const IntSetting intSettings[] = {
     {"launcher_music", &M_EditSettings().launcher_music, 1},
 
     // Gamepad: key sent by each button while playing.
+    {"weapon_select_button", &M_EditSettings().weapon_select_button, -1},
     {"pad_up", &M_EditSettings().pad_bindings[0], KEY_UPARROW},
     {"pad_down", &M_EditSettings().pad_bindings[1], KEY_DOWNARROW},
     {"pad_left", &M_EditSettings().pad_bindings[2], KEY_LEFTARROW},

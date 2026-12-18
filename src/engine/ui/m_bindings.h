@@ -20,8 +20,9 @@ constexpr const char* kButtonNames[platform::kPadButtonCount] = {
     "SQUARE", "TRIANGLE", "L",    "R",     "START", "SELECT"};
 
 // The rows, from the top: PRESET (every button and the stick at once), STICK,
-// then each button; what changes one (0: the top), to the value after (turn
-// 1) or before (-1).
+// each button, WEAPON SELECT (the button that, held, has L and R choose a
+// weapon); what changes one (0: the top), to the value after (turn 1) or
+// before (-1).
 std::vector<SettingRow> M_DescribeBindingRows();
 void M_ChangeBindingRow(int row, int turn);
 

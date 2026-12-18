@@ -137,6 +137,9 @@ struct Settings
     int joybspeed = 0;
 
     // Gamepad: the key each button sends in play, and the analog stick.
+    // KEY BINDINGS' WEAPON SELECT: the button (PadButton's bit index) that,
+    // held, has L and R choose a weapon (its tap: its own action); -1: none.
+    int weapon_select_button = -1;
     int pad_bindings[platform::kPadButtonCount] = {
         KEY_UPARROW,    // Up
         KEY_DOWNARROW,  // Down
@@ -211,7 +214,7 @@ constexpr int kMinimapSizes[] = {64, 88, 112};
 constexpr int kMinimapSquare = 0, kMinimapCircle = 1;
 // Its ZOOM (minimap_zoom): the map units a pixel of it shows (the automap
 // starts at 5).
-constexpr int kMinimapZooms[] = {9, 14, 20};
+constexpr int kMinimapZooms[] = {14, 22, 32};
 
 // SCREEN (video_keep_aspect): 0 FULL, 1 4:3, and the wider frame, WIDE.
 constexpr int kScreenWide = 2;
