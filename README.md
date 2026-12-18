@@ -11,9 +11,9 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
 ## What it does
 
 - **Every release works as copied:** the original and Ultimate DOOM, DOOM II, Final DOOM, the
-  Steam and GOG versions, the BFG Edition, the Unity port and the 2024 re-release. The add-ons
-  are listed under their game: No Rest for the Living, SIGIL and SIGIL II, and Legacy of Rust;
-  the Master Levels are DOOM II's maps, on its MAPS page.
+  Steam and GOG versions, the BFG Edition, the Unity port and the 2024 re-release. The official
+  add-ons are maps for their game, on its MAPS page: No Rest for the Living, Legacy of Rust and
+  the Master Levels on DOOM II's, SIGIL and SIGIL II on DOOM's.
 - **A launcher:** it finds your WADs, works out which game each one is, and lists them with
   their title pictures. A game's INFO shows the levels you have finished, and puts a level
   pack or gameplay mods on it; the level, skill and cheats are in the game's OPTIONS.
@@ -168,7 +168,7 @@ Start, or picks the SHOOTER preset (R fires, L uses). Its WEAPON SELECT puts a w
 button: tapped it does what it does, held L and R choose a weapon, switched to as it is let go.
 
 In a game, OPTIONS opens the settings in tabs, as the launcher's: GAME (a level to start on and its
-skill, the cheats), GRAPHICS, SOUND, CONTROLS and LAYOUT (the HUD, the minimap).
+skill, the cheats, the crosshair), GRAPHICS, SOUND, CONTROLS and LAYOUT (the HUD, the minimap).
 
 A short press of the sound button (♪) takes a screenshot, without stopping the game; held, it
 mutes the sound as it always does. OPTIONS → GALLERY shows them (Cross: on the whole screen,
