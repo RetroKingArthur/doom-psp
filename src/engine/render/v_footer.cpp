@@ -21,9 +21,11 @@ void V_DrawFooter(const V_Footer& footer, const V_Font& font)
 {
     // The note, and what is at its right.
     int noteRoom = SCREENWIDTH - 2 * kHintEdge;
-    if (!footer.noteRight.action.empty()) {
-        const std::string right =
-            std::string(1, V_ButtonChar(footer.noteRight.button)) + " " + footer.noteRight.action;
+    const std::string right =
+        !footer.noteRight.action.empty()
+            ? std::string(1, V_ButtonChar(footer.noteRight.button)) + " " + footer.noteRight.action
+            : footer.corner;
+    if (!right.empty()) {
         const int width = font.width(right);
         font.draw(SCREENWIDTH - kHintEdge - width, kHintNoteY, right, V_Tone::Grey);
         noteRoom -= width + 12;
