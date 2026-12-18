@@ -242,6 +242,7 @@ public:
             if (!f.scan.iwad && (!f.scan.maps.empty() || (f.folder.empty() && f.scan.lumpCount)))
                 addAddOn(f);
         addFolderMods();
+        nameUltimate();
         nameVersions();
 
         Catalog catalog;
@@ -260,6 +261,24 @@ public:
     }
 
 private:
+    // DOOM with its fourth episode is listed as DOOM, unless the three-episode
+    // DOOM is installed too: then it is THE ULTIMATE DOOM (two games, not
+    // editions of one).
+    void nameUltimate()
+    {
+        auto doom = groups_.find("DOOM");
+        if (doom == groups_.end())
+            return;
+        std::vector<CatalogEntry>& entries = doom->second;
+        const bool older = std::any_of(entries.begin(), entries.end(), [&](const CatalogEntry& e) {
+            return versions_.count(e.key) && e.mode == registered;
+        });
+        if (older)
+            for (CatalogEntry& e : entries)
+                if (versions_.count(e.key) && e.mode == retail)
+                    e.title = "THE ULTIMATE DOOM";
+    }
+
     // The same game from several releases (the 2024 re-release ships the
     // DOS versions too): its versions are named and listed together, the
     // original first.
@@ -459,7 +478,7 @@ private:
             e.saveId = "DOOM";
             group = "DOOM";
             if (hasMap(w, "E4M1")) {
-                e.title = "THE ULTIMATE DOOM";
+                e.title = "DOOM"; // (THE ULTIMATE DOOM beside the older one: nameUltimate)
                 e.mode = retail;
                 g.family = Family::Doom;
                 g.preference = 4;

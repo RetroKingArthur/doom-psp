@@ -113,7 +113,7 @@ inline constexpr const char* kEditionNames[] = {"CLASSIC", "BFG", "ID24"};
 
 struct CatalogEntry
 {
-    std::string title;                 // "THE ULTIMATE DOOM", "NO REST FOR THE LIVING"
+    std::string title;                 // "DOOM II: HELL ON EARTH", "NO REST FOR THE LIVING"
     std::string version;               // its edition's name: when installed from several
                                        // releases (its versions are listed together)
     std::string detail;                // version or what it runs on (GAME DETAILS' ABOUT)
