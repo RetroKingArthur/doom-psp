@@ -287,3 +287,7 @@ Each section is a pull request; its lines are its commits.
 - Settings page: what was changed saved as it closes
 - WEAPON SELECT on a button, besides what it does; the minimap further out
 - Docs: the settings in the game, the HUD, minimap, crosshair, weapon select, the Master Levels
+
+## Release 1.7.0
+
+- Release 1.7.0: VERSION, the site's changelog
