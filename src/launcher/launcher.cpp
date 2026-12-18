@@ -599,7 +599,9 @@ auto Launcher::draw() -> void
                         {V_BackButton(), "ONLINE"},
                         {PadGlyph::Start, plays ? "PLAY" : ""}},
                        plays ? "" : D_DescribeNeeds(current.needs),
-                       {PadGlyph::Select, markedEntry() ? "PLAY MARKED" : ""}});
+                       {PadGlyph::Select, markedEntry() ? "PLAY MARKED" : ""},
+                       // (This build's version: the VERSION file's, as it was built.)
+                       "V" DOOM_PSP_VERSION});
 }
 
 } // namespace launcher
