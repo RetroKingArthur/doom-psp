@@ -92,7 +92,7 @@ class Launcher
         Gallery,     // OPTIONS: GALLERY (the screenshots)
         MyGames,     // OPTIONS: MY GAMES (the player's own: a game, its pack and mods)
         MyGameEdit,  // OPTIONS: MY GAMES: one made or changed
-        MyGameMods,  // OPTIONS: MY GAMES: its MODS
+        MyGamePick,  // OPTIONS: MY GAMES: a list its row is chosen from
     };
     // GAME DETAILS' rows choosing how PLAY starts the game.
 
@@ -549,10 +549,6 @@ private:
     // Why a mod cannot go on the game ("" it can).
     static std::string whyNot(const CatalogMod& mod, const CatalogEntry& game);
     void drawMods(const Look& look, const CatalogEntry& e);
-    // MODS' list for a game as listed (`plain`), `on` its mods on (keys);
-    // `start`: what START does there.
-    void drawModList(const Look& look, const CatalogEntry& plain,
-                     const std::vector<std::string>& on, const Hint& start);
     // The game's variants others may host: its own levels or each pack
     // made for it, each with no mod, each one, each two (both orders).
     void eachVariant(const CatalogEntry& plain,
@@ -780,7 +776,31 @@ private:
     };
     static void drawNames(const Look& look, int count, int at,
                           const std::function<NameRow(int)>& row);
-    // (title "": not said again under the picture.)
+    // A list to pick from, the same wherever there is one (a game's MAPS and
+    // MODS, MY GAMES' choices; screens/picks): its names at the right, the
+    // chosen one's picture and details at the left (drawNames, drawChosen),
+    // its note on the bottom line. What a pick does is the screen's own: one
+    // switches a game's pack, another chooses a draft's.
+    struct Pick
+    {
+        std::string name;
+        std::string value;                // at the right: "ON" (the one in use), "OFF"...
+        bool on = false;                  // (its value in gold)
+        bool can = true;                  // it can be picked (else greyed)
+        std::string picture;              // its picture's key ("": none)
+        std::vector<std::string> files;   // where its picture is
+        std::string title;                // over its details: its whole name
+        std::vector<std::string> details; // under it: the first in white
+        std::string note;                 // the bottom line, it chosen
+    };
+    void drawPicks(const Look& look, const std::vector<Pick>& picks, int& at);
+    // A pack (or the game's own levels, first: mapRows) for `plain`, `chosen`
+    // the one in use; the gameplay mods, `on` those on.
+    std::vector<Pick> mapPicks(const CatalogEntry& plain, const std::string& chosen) const;
+    std::vector<Pick> modPicks(const CatalogEntry& plain, const std::vector<std::string>& on) const;
+    // A game's own files, as it loads them (its picture's).
+    static std::vector<std::string> gameFiles(const CatalogEntry& game);
+    // (title "": not said again under the picture; key "": no picture.)
     void drawChosen(const Look& look, const std::string& key, bool possible,
                     const std::string& title, const std::vector<Detail>& details);
     static int pictureWidth() { return SCREENWIDTH >= 400 ? ModPicture::kWidth : 104; }
@@ -971,6 +991,13 @@ private:
     MyDraft draft_;
     int myRow_ = 0;    // MY GAMES' row
     int draftRow_ = 0; // its editor's (of draftRows')
+    int pickOf_ = 0;   // the row its list is for (kDraftGame...)
+    int pickRow_ = 0;  // the list's
+    std::vector<Pick> myPicks() const;
+    // Whether the row's Cross opens its list (one with a choice to make).
+    bool opensList(int row) const;
+    // The draft's row as it is now (its list's choice: a pick of myPicks).
+    void pickFor(int picked);
     std::string draftNote_;
     static constexpr int kDraftGame = 0, kDraftEdition = 1, kDraftMaps = 2, kDraftMods = 3,
                          kDraftName = 4, kDraftLabel = 5, kDraftSave = 6, kDraftRows = 7;
@@ -1060,12 +1087,12 @@ private:
     const CatalogEntry* handlePlayer(const Input& in);
     const CatalogEntry* handleCustomize(const Input& in);
     const CatalogEntry* handleBotEdit(const Input& in);
-    // MODS' up/down, and the mod Cross (or left/right) turns on or off for
-    // `plain` (null: none).
-    const CatalogMod* modTurned(const Input& in, const CatalogEntry& plain);
+    // A list's up/down (the chosen one's picture asked for), and the one
+    // picked: Cross on it (or, `turns`, left/right), else -1.
+    int pickedFrom(const Input& in, const std::vector<Pick>& picks, int& at, bool turns = false);
     const CatalogEntry* handleMyGames(const Input& in);
     const CatalogEntry* handleMyGameEdit(const Input& in);
-    const CatalogEntry* handleMyGameMods(const Input& in);
+    const CatalogEntry* handleMyGamePick(const Input& in);
     const CatalogEntry* handleWifi(const Input& in);
     const CatalogEntry* handleServers(const Input& in);
     const CatalogEntry* handleQuickChat(const Input& in);

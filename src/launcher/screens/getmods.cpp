@@ -820,8 +820,11 @@ auto Launcher::drawChosen(const Look& look, const std::string& key, bool possibl
     constexpr int kLeft = 12;
     const int width = pictureWidth();
     int y = kListTop + 1;
-    drawPicture(look, key, possible, kLeft, y, width);
-    y += width * ModPicture::kHeight / ModPicture::kWidth + 4;
+    // (key "": none, as a label has; its details at the top.)
+    if (!key.empty()) {
+        drawPicture(look, key, possible, kLeft, y, width);
+        y += width * ModPicture::kHeight / ModPicture::kWidth + 4;
+    }
     const auto line = [&](const Detail& d) {
         if (y + kRowHeight > kFooterTop - 3) // (a download's bar)
             return;
