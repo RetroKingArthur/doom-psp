@@ -57,10 +57,30 @@ struct SightLine
 };
 static SightLine* g_sightLines = nullptr;
 
+// Each node's partition and children, packed: what the trace reads of it
+// (not its children's boxes), 24 bytes where the node is 56.
+struct SightNode
+{
+    fixed_t x, y, dx, dy;
+    unsigned children[2];
+};
+static SightNode* g_sightNodes = nullptr;
+
 void P_InitSight()
 {
     const auto& lines = P_Level().lines;
     g_sightLines = nullptr;
+    g_sightNodes = nullptr;
+    const auto& nodes = P_Level().nodes;
+    if (nodes.size() > 0) {
+        Z_NewArray<SightNode>(static_cast<std::size_t>(nodes.size()), PU_LEVEL, &g_sightNodes);
+        for (int i = 0; i < nodes.size(); ++i)
+            g_sightNodes[i] = {nodes[i].x,
+                               nodes[i].y,
+                               nodes[i].dx,
+                               nodes[i].dy,
+                               {nodes[i].children[0], nodes[i].children[1]}};
+    }
     if (lines.size() == 0)
         return;
     Z_NewArray<SightLine>(static_cast<std::size_t>(lines.size()), PU_LEVEL, &g_sightLines);
@@ -305,7 +325,7 @@ static boolean P_CrossBSPNode(int bspnum)
                 return P_CrossSubsector(bspnum & (~NF_SUBSECTOR));
         }
 
-        const node_t* bsp = &P_Level().nodes[bspnum];
+        const SightNode* bsp = &g_sightNodes[bspnum];
 
         // decide which side the start point is on
         divline_t partition{bsp->x, bsp->y, bsp->dx, bsp->dy};
@@ -397,6 +417,7 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2)
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(bottomslope, topslope, sightcounts, sightzstart, t2x, t2y, strace, g_sightLines);
+PER_GAME(bottomslope, topslope, sightcounts, sightzstart, t2x, t2y, strace, g_sightLines,
+         g_sightNodes);
 
 } // namespace engine
