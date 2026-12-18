@@ -101,10 +101,20 @@ struct CatalogMaps
 };
 
 // One thing the launcher can start.
+// A game's release: the DOS games (CLASSIC), the BFG Edition's (BFG), the
+// 2024 re-release's (ID24). The names are said wherever editions are.
+enum Edition
+{
+    kEditionClassic,
+    kEditionBfg,
+    kEditionId24
+};
+inline constexpr const char* kEditionNames[] = {"CLASSIC", "BFG", "ID24"};
+
 struct CatalogEntry
 {
     std::string title;                 // "THE ULTIMATE DOOM", "NO REST FOR THE LIVING"
-    std::string version;               // "ORIGINAL", "2024"...: when installed from several
+    std::string version;               // its edition's name: when installed from several
                                        // releases (its versions are listed together)
     std::string detail;                // version or what it runs on (GAME DETAILS' ABOUT)
     std::string iwad;                  // full path of the game it runs on
@@ -112,6 +122,7 @@ struct CatalogEntry
     std::vector<std::string> dehFiles; // full paths of .deh/.bex patches applied after
     GameMode_t mode = indetermined;
     GameMission_t mission = none;
+    int edition = kEditionClassic; // its release (Edition)
     bool french = false;
     // Its IWAD is Freedoom's (FreeDM, Phase 1 or 2), not one of id's.
     bool freedoom = false;

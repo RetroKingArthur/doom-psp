@@ -265,7 +265,6 @@ private:
     // original first.
     void nameVersions()
     {
-        static const char* const kVersion[] = {"ORIGINAL", "BFG EDITION", "2024"};
         for (auto& [group, entries] : groups_) {
             // The games (not add-ons): each title's versions together, where
             // its first one was, the original first.
@@ -290,7 +289,7 @@ private:
                              });
             for (std::size_t k = 0; k < slots.size(); ++k) {
                 if (copies[games[k].title] > 1)
-                    games[k].version = kVersion[versions_[games[k].key]];
+                    games[k].version = kEditionNames[games[k].edition];
                 entries[slots[k]] = std::move(games[k]);
             }
         }
@@ -372,11 +371,12 @@ private:
         found_.push_back({std::move(scan), rel, folder});
     }
 
-    // A game's release and what it holds, in a line ("2024 RE-RELEASE: 4
-    // EPISODES, 36 MAPS"): GAME DETAILS' ABOUT.
+    // A game's release and what it holds, in a line ("ID24: 4 EPISODES, 36
+    // MAPS"): GAME DETAILS' ABOUT.
     static std::string describeGame(const WadScan& w, const CatalogEntry& e)
     {
-        std::string text = w.rerelease ? "2024 RE-RELEASE: " : w.bfg ? "BFG EDITION: " : "";
+        std::string text =
+            e.edition == kEditionClassic ? "" : std::string(kEditionNames[e.edition]) + ": ";
         const auto maps = static_cast<int>(w.maps.size());
         const std::string mapCount = std::to_string(maps) + (maps == 1 ? " MAP" : " MAPS");
         if (e.mode == shareware)
@@ -476,6 +476,7 @@ private:
                 g.preference = 0; // mods need the full game
             }
         }
+        e.edition = w.rerelease ? kEditionId24 : w.bfg ? kEditionBfg : kEditionClassic;
         e.detail = describeGame(w, e);
         e.gameId = w.freedm                 ? "freedm"
                    : w.freedoom             ? (e.mode == commercial ? "freedoom2" : "freedoom1")
@@ -485,7 +486,7 @@ private:
                                             : "doom";
         e.takesMaps = !w.freedm && e.mode != shareware;
         gameTextures_[e.key] = std::set<std::string>(w.textures.begin(), w.textures.end());
-        versions_[e.key] = w.rerelease ? 2 : w.bfg ? 1 : 0;
+        versions_[e.key] = e.edition;
         // Each release's saves apart from the others' (their WADs differ);
         // the original keeps the plain id.
         if (!e.saveId.empty() && (w.rerelease || w.bfg))
@@ -905,7 +906,7 @@ private:
     std::map<std::string, std::vector<CatalogEntry>> groups_;
     std::vector<CatalogMaps> maps_;
     std::vector<CatalogMod> mods_;
-    std::map<std::string, int> versions_; // a game's (by key): 0 original, 1 BFG, 2 2024
+    std::map<std::string, int> versions_; // the games' editions (Edition), by key
 
     // --- The WADs' scans, kept (catalog.cache in the save directory) ----------
     //

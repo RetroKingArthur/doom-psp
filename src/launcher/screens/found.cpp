@@ -124,10 +124,7 @@ auto Launcher::entryForFound(const NetFound& found) -> const CatalogEntry*
     if (emptyServer(found))
         return entry().needs ? nullptr : &entry();
     const CatalogEntry* best = nullptr;
-    auto rank = [](const CatalogEntry& e) {
-        const int release = e.version == "2024" ? 2 : e.version == "BFG EDITION" ? 1 : 0;
-        return (e.freedoom ? 10 : 0) + release;
-    };
+    auto rank = [](const CatalogEntry& e) { return (e.freedoom ? 10 : 0) + e.edition; };
     // (Each game as it is without mods: Chocolate Doom has none.)
     for (const Row& row : allRows_)
         for (const CatalogEntry* listed : row.versions) {
