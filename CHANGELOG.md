@@ -309,3 +309,7 @@ Each section is a pull request; its lines are its commits.
 - The BFG Edition: its games listed, DOOM II's title, MAP33 (Betray)
 - Editions named CLASSIC, BFG and ID24, everywhere
 - DOOM with its fourth episode listed as DOOM
+
+## One list to pick from, everywhere
+
+- One list to pick from, everywhere: MAPS, MODS, MY GAMES' choices
