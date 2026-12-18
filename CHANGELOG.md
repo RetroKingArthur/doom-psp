@@ -317,3 +317,7 @@ Each section is a pull request; its lines are its commits.
 ## MY GAMES: a background for each game
 
 - MY GAMES: BACKGROUND, the picture behind a game of the player's own
+
+## MAPS: DEFAULT, and FAN beside fan-made packs
+
+- MAPS: DEFAULT for the game's own maps; FAN beside packs not official

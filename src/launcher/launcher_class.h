@@ -763,6 +763,7 @@ private:
     {
         std::string title;
         std::string value;                         // at the right ("ON", "45%")
+        std::string tag;                           // grey, before the value ("FAN")
         const std::uint8_t* colour = nullptr;      // (chosen: white)
         const std::uint8_t* valueColour = nullptr; //
         bool greyed = false;                       // (chosen too)
@@ -785,6 +786,7 @@ private:
     {
         std::string name;
         std::string value;                // at the right: "ON" (the one in use), "OFF"...
+        std::string tag;                  // grey, before it: "FAN" (a pack not official)
         bool on = false;                  // (its value in gold)
         bool can = true;                  // it can be picked (else greyed)
         std::string picture;              // its picture's key ("": none)

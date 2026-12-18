@@ -787,8 +787,13 @@ auto Launcher::drawNames(const Look& look, int count, int at,
             drawText(look, left, y, ">", look.white);
         const int valueX = right - textWidth(look, r.value);
         drawText(look, valueX, y, r.value, r.valueColour);
-        drawText(look, left + 10, y,
-                 fit(look, r.title, valueX - (r.value.empty() ? 0 : 6) - left - 10),
+        // (Its tag: in the same place on every row, so they line up.)
+        const int tagX =
+            r.tag.empty() ? valueX : right - textWidth(look, "OFF") - 8 - textWidth(look, r.tag);
+        if (!r.tag.empty())
+            drawText(look, tagX, y, r.tag, look.grey);
+        const int textEnd = r.tag.empty() ? valueX - (r.value.empty() ? 0 : 6) : tagX - 6;
+        drawText(look, left + 10, y, fit(look, r.title, textEnd - left - 10),
                  r.greyed  ? look.grey
                  : i == at ? look.white
                            : r.colour);

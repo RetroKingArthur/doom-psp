@@ -93,7 +93,8 @@ struct CatalogMaps
     // UMAPINFO: its levels are all there are (without it, the game's own
     // ones it does not replace are played too: D_GameWith)
     bool ownOrder = false;
-    unsigned needs = 0; // WadNeeds (made for GZDoom...): cannot be chosen
+    unsigned needs = 0;    // WadNeeds (made for GZDoom...): cannot be chosen
+    bool official = false; // id's (or Romero's SIGIL), not the community's
     // As for CatalogMod: the game it ran on when level packs were games of
     // their own, and its saves' id there.
     std::string home;

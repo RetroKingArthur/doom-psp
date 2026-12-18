@@ -834,6 +834,7 @@ private:
         pack.fits = family == Family::Doom2 ? ModFits::Doom2 : ModFits::Doom;
         pack.ownOrder = ownOrder;
         pack.needs = needsOf(w);
+        pack.official = true;
         // (On the game they ran on as games of their own.)
         const Game* base = baseFor(family, false);
         pack.home = base && std::find(games.begin(), games.end(), base->entry.key) != games.end()

@@ -97,7 +97,8 @@ Data.
 The launcher lists your games. What you add to them is chosen in a game's INFO (Cross), with L
 and R:
 
-- **MAPS:** a level pack, such as Scythe or Alien Vendetta, or NONE for the game's own levels.
+- **MAPS:** a level pack, such as Scythe or Alien Vendetta, or DEFAULT for the game's own levels
+  (packs not made by id are marked FAN).
   The pack's levels replace the game's of the same name; the others stay (DTWID on Ultimate
   DOOM: its three episodes, then the game's fourth).
 - **MODS:** gameplay mods, such as Crispy n Brutal: new weapons, monsters or gore, no levels of

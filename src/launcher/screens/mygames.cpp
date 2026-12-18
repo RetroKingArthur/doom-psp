@@ -614,7 +614,7 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
             mods = mod->title;
     const std::string values[kDraftRows] = {here ? e.title : "NOT HERE",
                                             kEditionNames[e.edition],
-                                            maps ? maps->title : "ITS OWN LEVELS",
+                                            maps ? maps->title : "DEFAULT",
                                             mods,
                                             draft_.name,
                                             draft_.label,
@@ -641,7 +641,7 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
     }
     static const char* const kNotes[kDraftRows] = {"THE GAME IT IS MADE FROM",
                                                    "WHICH RELEASE OF IT",
-                                                   "ITS LEVELS: THE GAME'S OWN, OR A LEVEL PACK",
+                                                   "ITS MAPS: DEFAULT (THE GAME'S OWN), OR A PACK",
                                                    "THE GAMEPLAY MODS ON IT",
                                                    "AS IT IS LISTED",
                                                    "THE TAB IT IS IN: A GAME'S, OR A NEW ONE",

@@ -18,6 +18,7 @@ auto Launcher::drawPicks(const Look& look, const std::vector<Pick>& picks, int& 
         NameRow r;
         r.title = p.name;
         r.value = p.value;
+        r.tag = p.tag;
         r.valueColour = p.on ? look.gold : look.grey;
         r.greyed = !p.can;
         return r;
@@ -62,14 +63,18 @@ auto Launcher::mapPicks(const CatalogEntry& plain, const std::string& chosen) co
     const std::string own = std::to_string(plain.maps.size()) + " MAPS";
     for (const CatalogMaps* m : mapRows(plain)) {
         Pick p;
-        p.name = m ? m->title : "ITS OWN LEVELS";
+        p.name = m ? m->title : "DEFAULT";
         p.on = m ? chosen == m->key : chosen.empty();
         p.value = p.on ? "ON" : "";
         p.can = !m || !m->needs;
+        p.tag = m && !m->official ? "FAN" : "";
         p.picture = m ? "w" + m->key : "g" + plain.key;
         p.files = m ? m->files : gameFiles(plain);
         p.title = m ? m->title : plain.title;
-        p.details = {m ? "LEVEL PACK" : "ITS OWN LEVELS", m ? m->detail : own};
+        p.details = {!m            ? "THE GAME'S OWN MAPS"
+                     : m->official ? "OFFICIAL ADD-ON"
+                                   : "FAN-MADE LEVEL PACK",
+                     m ? m->detail : own};
         p.note = !m         ? own + ", AS THE GAME HAS THEM"
                  : m->needs ? D_DescribeNeeds(m->needs)
                             : m->detail + ": THEIR OWN SAVES AND PROGRESS";
