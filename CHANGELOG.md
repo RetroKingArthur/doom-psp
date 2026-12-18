@@ -321,3 +321,7 @@ Each section is a pull request; its lines are its commits.
 ## MAPS: DEFAULT, and FAN beside fan-made packs
 
 - MAPS: DEFAULT for the game's own maps; FAN beside packs not official
+
+## GET MODS: filter by type
+
+- GET MODS: FILTER's TYPE (level packs or gameplay mods), on every tab
