@@ -552,19 +552,17 @@ private:
         const std::string key = "addon:" + lower(f.rel);
 
         if (const MasterLevel* ml = masterLevel(file)) {
-            addMasterLevels(f, ml->title, saveIdFor("ML" + stem(file), key));
+            addOfficialPack(f, {w.path}, ml->title, saveIdFor("ML" + stem(file), key),
+                            Family::Doom2, w.umapinfo);
             return;
         }
         if (file == "nerve.wad") {
-            CatalogEntry e =
-                onBase(Family::Doom2, false, {w.path}, "NO REST FOR THE LIVING", key, w.maps);
-            e.saveId = "NERVE";
-            e.needs |= needsOf(w);
-            groups_["DOOM II"].push_back(e);
+            addOfficialPack(f, {w.path}, "NO REST FOR THE LIVING", "NERVE", Family::Doom2);
             return;
         }
         if (file == "masterlevels.wad") {
-            addMasterLevels(f, "MASTER LEVELS (ALL)", "MASTERLVL");
+            addOfficialPack(f, {w.path}, "MASTER LEVELS (ALL)", "MASTERLVL", Family::Doom2,
+                            w.umapinfo);
             return;
         }
         if (file == "iddm1.wad") {
@@ -584,10 +582,7 @@ private:
             const auto res = id24res_.find(f.rel.substr(0, f.rel.rfind('/') + 1));
             if (res != id24res_.end())
                 files.insert(files.begin(), res->second);
-            CatalogEntry e = onBase(Family::Doom2, false, files, "LEGACY OF RUST", key, w.maps);
-            e.saveId = "ID1";
-            e.needs |= needsOf(w);
-            groups_["DOOM II"].push_back(e);
+            addOfficialPack(f, files, "LEGACY OF RUST", "ID1", Family::Doom2);
             return;
         }
         if (file.rfind("sigil", 0) == 0) {
@@ -597,12 +592,9 @@ private:
             std::string title = second ? "SIGIL II" : "SIGIL";
             if (compat)
                 title += " (AS EPISODE 3)";
-            CatalogEntry e = onBase(Family::Doom, false, {w.path}, title, key, w.maps);
-            e.saveId = saveIdFor(second ? "SIGIL2" : "SIGIL", key);
-            e.needs |= needsOf(w);
-            if (compat)
-                e.firstEpisode = 3;
-            groups_["DOOM"].push_back(e);
+            // (As episode 3: a new game at E3M1, its first map.)
+            addOfficialPack(f, {w.path}, title, saveIdFor(second ? "SIGIL2" : "SIGIL", key),
+                            Family::Doom);
             return;
         }
         if (!f.folder.empty())
@@ -787,19 +779,23 @@ private:
         maps_.push_back(std::move(pack));
     }
 
-    // The Master Levels (one, or masterlevels.wad's all): maps for DOOM II, a
-    // level pack on it (on its MAPS page). Listed as games of their own
-    // before: their saves (`saveId`) follow them there. Without DOOM II:
-    // listed under LEVEL PACKS, greyed, saying so.
-    void addMasterLevels(const Found& f, const std::string& title, const std::string& saveId)
+    // An official add-on of levels (the Master Levels, No Rest for the
+    // Living, Legacy of Rust, SIGIL and SIGIL II): maps for DOOM's or DOOM
+    // II's game, a level pack on it (on its MAPS page), loading `files`.
+    // Listed as games of their own before: their saves (`saveId`) follow
+    // them there. ownOrder: only its levels are listed (PROGRESS), as when
+    // it was a game. Without its game: listed under LEVEL PACKS, greyed,
+    // saying so.
+    void addOfficialPack(const Found& f, std::vector<std::string> files, const std::string& title,
+                         const std::string& saveId, Family family, bool ownOrder = true)
     {
         const WadScan& w = f.scan;
         const std::string key = "addon:" + lower(f.rel);
         ModInfo info;
-        info.games = {"doom2"};
-        const std::vector<std::string> games = packGames({&f}, Family::Doom2, false, info);
+        info.games = {family == Family::Doom2 ? "doom2" : "doom"};
+        const std::vector<std::string> games = packGames({&f}, family, false, info);
         if (games.empty()) {
-            CatalogEntry e = onBase(Family::Doom2, false, {w.path}, title, key, w.maps);
+            CatalogEntry e = onBase(family, false, files, title, key, w.maps);
             e.saveId = saveId;
             e.needs |= needsOf(w) | kNeedsBaseGame;
             groups_["LEVEL PACKS"].push_back(e);
@@ -809,15 +805,15 @@ private:
         pack.title = title;
         pack.key = key;
         pack.games = games;
-        const auto count = static_cast<int>(w.maps.size());
-        pack.detail = count == 1 ? w.maps.front() : std::to_string(count) + " MAPS";
-        pack.files = {w.path};
-        pack.maps = w.maps;
-        pack.fits = ModFits::Doom2;
-        pack.ownOrder = w.umapinfo;
+        pack.maps = levelsInOrder(w.maps);
+        const auto count = static_cast<int>(pack.maps.size());
+        pack.detail = count == 1 ? pack.maps.front() : std::to_string(count) + " MAPS";
+        pack.files = std::move(files);
+        pack.fits = family == Family::Doom2 ? ModFits::Doom2 : ModFits::Doom;
+        pack.ownOrder = ownOrder;
         pack.needs = needsOf(w);
-        // (On the DOOM II they ran on as games of their own.)
-        const Game* base = baseFor(Family::Doom2, false);
+        // (On the game they ran on as games of their own.)
+        const Game* base = baseFor(family, false);
         pack.home = base && std::find(games.begin(), games.end(), base->entry.key) != games.end()
                         ? base->entry.key
                         : games.front();
