@@ -168,7 +168,7 @@ Start, or picks the SHOOTER preset (R fires, L uses). Its WEAPON SELECT puts a w
 button: tapped it does what it does, held L and R choose a weapon, switched to as it is let go.
 
 In a game, OPTIONS opens the settings in tabs, as the launcher's: GAME (a level to start on and its
-skill, the cheats), GRAPHICS, SOUND, CONTROLS and LAYOUT (the HUD, the minimap).
+skill, the cheats, the crosshair), GRAPHICS, SOUND, CONTROLS and LAYOUT (the HUD, the minimap).
 
 A short press of the sound button (♪) takes a screenshot, without stopping the game; held, it
 mutes the sound as it always does. OPTIONS → GALLERY shows them (Cross: on the whole screen,

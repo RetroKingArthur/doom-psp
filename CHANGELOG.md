@@ -296,3 +296,4 @@ Each section is a pull request; its lines are its commits.
 
 - Official add-ons of levels: maps for their game, not games (No Rest for the Living, Legacy of Rust, SIGIL, SIGIL II)
 - Docs: the official add-ons on their game's MAPS page
+- CROSSHAIR and its SHAPE: in GAME, not GRAPHICS
