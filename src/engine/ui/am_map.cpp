@@ -48,6 +48,11 @@
 
 #include "ui/am_map.h"
 #include "game/g_session.h"
+#include "game/m_settings.h"
+#include "render/r_renderer.h"
+
+#include <algorithm>
+#include <tuple>
 
 namespace engine {
 
@@ -275,6 +280,14 @@ static unsigned char cheat_amap_seq[] = {0xb2, 0x26, 0x26, 0x2e, 0xff};
 static cheatseq_t cheat_amap = {cheat_amap_seq, nullptr};
 
 static boolean stopped = true;
+
+// The minimap (AM_DrawMinimap) being drawn: where its window is in the frame
+// (f_x and f_y are 0, the window's own pixels), and a circle that clips it.
+static int g_windowX = 0, g_windowY = 0;
+static bool g_minimap = false;
+static bool g_round = false;
+// Its arrow's scale: as large on it whatever its zoom.
+static fixed_t g_arrowScale = FRACUNIT;
 
 //extern byte screens[][SCREENWIDTH*SCREENHEIGHT];
 
@@ -908,7 +921,16 @@ static void AM_drawFline(fline_t* fl, int color)
         return;
     }
 
-    auto putdot = [](int x, int y, int c) { fb[y * f_w + x] = static_cast<byte>(c); };
+    auto putdot = [](int x, int y, int c) {
+        if (g_round) {
+            const int dx = 2 * x + 1 - f_w, dy = 2 * y + 1 - f_h;
+            if (dx * dx + dy * dy > f_w * f_w)
+                return;
+        }
+        // (Through what patches are drawn through: the hardware's view behind
+        // keeps its index out of them.)
+        fb[(g_windowY + y) * SCREENWIDTH + g_windowX + x] = V_PatchRemap()[static_cast<byte>(c)];
+    };
 
     dx = fl->b.x - fl->a.x;
     ax = 2 * (dx < 0 ? -dx : dx);
@@ -1116,12 +1138,17 @@ static void AM_drawPlayers()
     int color;
 
     if (!G_Session().netgame) {
+        // (The minimap: where the view is, between tics too.)
+        const ViewState& view = R_View().view;
+        const bool seen = g_minimap && view.player == plr;
+        const fixed_t x = seen ? view.x : plr->mo->x, y = seen ? view.y : plr->mo->y;
+        const angle_t angle = seen ? view.angle : plr->mo->angle;
+        // (Larger on the minimap: at its scale the arrow would be a dot.)
+        const fixed_t size = g_minimap ? g_arrowScale : 0;
         if (cheating)
-            AM_drawLineCharacter(cheat_player_arrow, NUMCHEATPLYRLINES, 0, plr->mo->angle, WHITE,
-                                 plr->mo->x, plr->mo->y);
+            AM_drawLineCharacter(cheat_player_arrow, NUMCHEATPLYRLINES, size, angle, WHITE, x, y);
         else
-            AM_drawLineCharacter(player_arrow, NUMPLYRLINES, 0, plr->mo->angle, WHITE, plr->mo->x,
-                                 plr->mo->y);
+            AM_drawLineCharacter(player_arrow, NUMPLYRLINES, size, angle, WHITE, x, y);
         return;
     }
 
@@ -1210,11 +1237,71 @@ void AM_Drawer()
     V_MarkRect(f_x, f_y, f_w, f_h);
 }
 
+void AM_DrawMinimap()
+{
+    const Settings& set = M_Settings();
+    player_t* const player = &players[G_Session().displayplayer];
+    if (set.minimap == kMinimapOff || !player->mo || P_Level().lines.size() == 0)
+        return;
+    constexpr int kMargin = 4, kTop = 12; // (under a message)
+    // ZOOM: the map units a pixel shows.
+    const int units = kMinimapZooms[std::clamp(set.minimap_zoom, 0, 2)];
+    const fixed_t scale = FRACUNIT / units;
+    const int size = kMinimapSizes[std::clamp(set.minimap_size, 0, 2)];
+    const bool circle = set.minimap_shape == kMinimapCircle;
+    const int left = set.minimap == kMinimapLeft ? kMargin : SCREENWIDTH - kMargin - size;
+    R_DimArea(left, kTop, size, circle);
+
+    // The automap's window, kept: the minimap's in its place for the while.
+    const auto kept = std::make_tuple(f_x, f_y, f_w, f_h, m_x, m_y, m_x2, m_y2, m_w, m_h,
+                                      scale_mtof, scale_ftom, fb, plr, lightlev);
+    f_x = f_y = 0;
+    f_w = f_h = size;
+    g_windowX = left;
+    g_windowY = kTop;
+    g_minimap = true;
+    g_round = circle;
+    g_arrowScale = units * FRACUNIT / 4;
+    fb = screens[0];
+    plr = player;
+    lightlev = 0;
+    scale_mtof = scale;
+    scale_ftom = FixedDiv(FRACUNIT, scale_mtof);
+    m_w = FTOM(f_w);
+    m_h = FTOM(f_h);
+    m_x = R_View().view.x - m_w / 2;
+    m_y = R_View().view.y - m_h / 2;
+    m_x2 = m_x + m_w;
+    m_y2 = m_y + m_h;
+
+    AM_drawWalls();
+    AM_drawPlayers();
+    if (cheating == 2)
+        AM_drawThings(THINGCOLORS, THINGRANGE);
+    // The edge: a frame, or a ring.
+    const int edge = V_PatchRemap()[GRAYS + 8];
+    for (int i = 0; i < size; ++i)
+        for (int j = 0; j < size; ++j) {
+            const int dx = 2 * i + 1 - size, dy = 2 * j + 1 - size, d = dx * dx + dy * dy;
+            const bool onEdge = circle ? d <= size * size && d > (size - 4) * (size - 4)
+                                       : i == 0 || j == 0 || i == size - 1 || j == size - 1;
+            if (onEdge)
+                screens[0][(kTop + j) * SCREENWIDTH + left + i] = static_cast<byte>(edge);
+        }
+    V_MarkRect(left, kTop, size, size);
+
+    g_windowX = g_windowY = 0;
+    g_minimap = g_round = false;
+    std::tie(f_x, f_y, f_w, f_h, m_x, m_y, m_x2, m_y2, m_w, m_h, scale_mtof, scale_ftom, fb, plr,
+             lightlev) = kept;
+}
+
 // A game's, gone with it (core/per_game.h).
-PER_GAME(leveljuststarted, finit_height, max_w, max_h, min_w, min_h, cheat_amap, markpoints,
-         scale_ftom, scale_mtof, followplayer, ftom_zoommul, markpointnum, mtof_zoommul,
-         automapactive, cheat_amap_seq, max_scale_mtof, min_scale_mtof, fb, f_h, f_w, f_x, f_y, m_h,
-         m_w, m_x, m_y, plr, grid, m_x2, m_y2, max_x, max_y, min_x, min_y, amclock, old_m_h,
-         old_m_w, old_m_x, old_m_y, stopped, cheating, f_oldloc, lightlev, m_paninc, marknums);
+PER_GAME(g_windowX, g_windowY, g_minimap, g_round, g_arrowScale, leveljuststarted, finit_height,
+         max_w, max_h, min_w, min_h, cheat_amap, markpoints, scale_ftom, scale_mtof, followplayer,
+         ftom_zoommul, markpointnum, mtof_zoommul, automapactive, cheat_amap_seq, max_scale_mtof,
+         min_scale_mtof, fb, f_h, f_w, f_x, f_y, m_h, m_w, m_x, m_y, plr, grid, m_x2, m_y2, max_x,
+         max_y, min_x, min_y, amclock, old_m_h, old_m_w, old_m_x, old_m_y, stopped, cheating,
+         f_oldloc, lightlev, m_paninc, marknums);
 
 } // namespace engine

@@ -12,7 +12,7 @@
 #include "launcher/model/wad_scan.h"
 #include "launcher/model/text.h"
 #include "launcher/launcher.h"
-#include "launcher/bindings.h"
+#include "ui/m_bindings.h"
 #include "launcher/choice.h"
 #include "launcher/look.h"
 #include "launcher/rows.h"
@@ -31,11 +31,19 @@
 #include "game/g_game.h"
 #include "game/m_quickchat.h"
 #include "game/m_misc.h"
+#include "ui/m_control_rows.h"
+#include "ui/m_game_rows.h"
+#include "ui/m_graphics_rows.h"
+#include "ui/m_layout_rows.h"
 #include "game/m_settings.h"
+#include "ui/m_sound_rows.h"
 #include "launcher/install/installation.h"
 #include "platform/Platform.h"
 #include "render/r_renderer.h"
 #include "render/v_buttons.h"
+#include "render/v_footer.h"
+#include "ui/v_rows.h"
+#include "render/v_tabs.h"
 #include "render/v_video.h"
 #include "sys/i_net.h"
 #include "sys/i_sound.h"
@@ -83,17 +91,6 @@ class Launcher
         Gallery,     // OPTIONS: GALLERY (the screenshots)
     };
     // GAME DETAILS' rows choosing how PLAY starts the game.
-    enum StartRow
-    {
-        kStartLevel,
-        kStartSkill,
-        kStartGod,
-        kStartArsenal,
-        kStartAmmo,
-        kStartNoclip,
-    };
-    static constexpr const char* kStartLabels[] = {"LEVEL",       "SKILL",         "GOD MODE",
-                                                   "ALL WEAPONS", "INFINITE AMMO", "NO CLIPPING"};
 
 public:
     explicit Launcher(const Catalog& catalog);
@@ -101,10 +98,12 @@ public:
     const CatalogEntry& run();
 
 private:
-    static constexpr int kTabsTop = 21;
-    static constexpr int kTabGap = 12;
-    static constexpr int kListTop = 36;
+    static constexpr int kTabsTop = kTabRowY;
+    static constexpr int kListTop = kTabBodyY;
     static constexpr int kVisibleRows = (kFooterTop - kListTop) / kRowHeight;
+    // The game list's: no heading, its tabs at the top, more rows.
+    static constexpr int kGamesTop = kTopTabBodyY;
+    static constexpr int kGameRows = (kFooterTop - kGamesTop) / kRowHeight;
 
     Tab& tab();
     const Row& currentRow();
@@ -403,37 +402,22 @@ private:
     // To the previous / next game in the tab (past the headings).
     void step(int direction);
 
-    // A button's next / previous action (one it has from default.cfg that
-    // is none of these counts as the last).
-    void turnBinding(int button, int direction);
-
-    static const char* actionName(int key);
-
     // To the previous / next tab, around the ends.
     void switchTab(int direction);
 
     // The tabs: as many as fit around the current one, between the L and R
     // buttons that switch them.
     void drawTabs(const Look& look);
-    // SETTINGS: each tab's rows; its sound rows' changes.
-    // (SOUND's rows: the reverb's only while it is on.)
-    static std::vector<int> settingsRows(int tab);
-    static bool subRow(int row);
-    static std::string soundFontName(const std::string& file);
-    // What can play the music (SOUND's MUSIC): a SoundFont, "" the one
-    // built in (snd_music 1, snd_soundfont), or the OPL (0, snd_opl).
-    struct MusicChoice
-    {
-        int music;
-        std::string what;
-        bool operator==(const MusicChoice& o) const { return music == o.music && what == o.what; }
-    };
-    static MusicChoice musicChosen();
-    static std::string musicChoiceName(const MusicChoice& choice);
-    void changeMusicChoice(int turn);
+    // SETTINGS: the tab shown's rows, and one changed.
+    std::vector<SettingRow> settingsRows();
+    void changeSetting(int index, int turn);
 
+    // How the parts every screen shares (render/v_tabs, v_footer) are
+    // written: the launcher's font, on this look.
+    static V_Font fontOn(const Look& look);
     // `titles`' tab bar, `current` underlined (ONLINE's too).
-    static void drawTabBar(const Look& look, const std::vector<std::string>& titles, int current);
+    static void drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,
+                           int y = kTabRowY);
 
     // HOST A GAME or SET UP THE GAME: the chosen game, the settings.
     void drawMultiplayer(const Look& look, const std::string& ok, const std::string& backKey);
@@ -481,28 +465,10 @@ private:
     static constexpr const char* kSkillNames[] = {"I'M TOO YOUNG TO DIE", "HEY, NOT TOO ROUGH",
                                                   "HURT ME PLENTY", "ULTRA-VIOLENCE", "NIGHTMARE!"};
 
-    // A button at the bottom and what it does there ("": left out, the
-    // others close up).
+    // The bottom of a screen (render/v_footer), in the launcher's font.
     using Hint = V_Hint;
-    enum class Tone
-    {
-        Grey,
-        Warn, // (the font's own red)
-        Gold,
-    };
-    // The bottom of a screen, every screen's the same way: a note (at its
-    // right, the game list's SELECT), and below it the buttons: from the
-    // left in V_HintRank's order (Cross, Square, Triangle, Circle), START
-    // and SELECT at the right (or `instead`, in gold: what stops a game
-    // playing); kFooterEdge from both sides, closer together when full.
-    struct Footer
-    {
-        std::string note;
-        Tone tone = Tone::Grey;
-        std::vector<Hint> hints;
-        std::string instead;
-        Hint noteRight{PadGlyph::Select, ""};
-    };
+    using Tone = V_Tone;
+    using Footer = V_Footer;
     static void drawFooter(const Look& look, const Footer& f);
 
     // A small pencil (YOUR NAME is typed, not chosen), its tip at the left,
@@ -589,18 +555,7 @@ private:
 
     // GAME DETAILS' rows choosing how PLAY starts the game (SKILL only
     // with a level chosen: from the title screen, NEW GAME asks).
-    std::vector<StartRow> startRows() const;
 
-    // The levels LEVEL goes through after TITLE SCREEN (0): as HOST A GAME's.
-    int startLevels(const CatalogEntry& e) const;
-
-    void changeStart(StartRow row, int turn);
-
-    std::string startValue(const CatalogEntry& e, StartRow row) const;
-
-    // The game's arguments for GAME DETAILS' PLAY (d_main): the level, at
-    // once, and the cheats.
-    std::vector<std::string> startArguments(const CatalogEntry& e) const;
 
     // Its folder in the cache (as d_iwad.cpp names it when it starts).
     static std::string cacheName(const CatalogEntry& e);
@@ -864,7 +819,7 @@ private:
     // its game as others come and go, or the filter changes.)
     void refilter();
 
-    // OPTIONS, or its KEY BINDINGS or SETTINGS.
+    // OPTIONS, or its SETTINGS or their KEY BINDINGS.
     void drawSettings(const Look& look);
 
     // The list.
@@ -884,9 +839,7 @@ private:
     std::int64_t cacheBytes_ = 0; // GAME DETAILS: what its cache holds
     int cacheLevels_ = 0;         // and how many levels' geometry
     bool preparing_ = false;      // CACHE chosen (the game starting)
-    // GAME DETAILS: how PLAY starts the game (StartSetup, model/arguments).
-    StartSetup start_;
-    int startRow_ = 0;
+    std::string detailsOf_;       // the game GAME DETAILS was last opened for (key)
     // GAME DETAILS' pages (L/R): GAME, PROGRESS (d_records: the game's
     // levels finished at each skill, read as it opens), MAPS, MODS.
     static constexpr int kDetailsGame = 0, kDetailsProgress = 1, kDetailsMaps = 2, kDetailsMods = 3;
@@ -930,9 +883,15 @@ private:
     std::string joinNote_;      // why the last SEARCH could not start
     std::string status_;        // what SEARCH is doing (drawn while it waits)
     std::map<std::string, std::uint32_t> fingerprints_; // the entries', by key
-    // KEY BINDINGS, SETTINGS, MULTIPLAYER, CUSTOMIZATION, GET MODS, CACHE,
-    // GALLERY, HELP
-    static constexpr int kOptionCount = 8;
+    // OPTIONS' rows, from the top: each one's name, the screen it opens, and
+    // what it is when its name does not say it all.
+    struct OptionRow
+    {
+        const char* name;
+        Screen screen;
+        const char* note;
+    };
+    static const std::vector<OptionRow>& optionRows();
     // HELP's topics: QUICK CHAT, CONTROLS; helpOpen_: one shown; fromHelp_:
     // its Cross went to where it is set up (back comes to HELP again).
     static constexpr int kHelpQuickChat = 0, kHelpControls = 1, kHelpShots = 2, kHelpTopics = 3;
@@ -955,42 +914,29 @@ private:
     int chatList_ = 0; // QUICK CHAT: 0 CO-OP, 1 DEATHMATCH
     int chatRow_ = 0;
     Screen screen_ = Screen::List;
-    int option_ = 0; // the OPTIONS row chosen
-    // SETTINGS' rows.
+    int option_ = 0;  // the OPTIONS row chosen
+    int setting_ = 0; // the row chosen, of its tab's
+    // SETTINGS' tabs: the game's settings page's, then the launcher's own.
     enum
     {
-        kSettingScreen,
-        kSettingSmooth,
-        kSettingCrosshair,
-        kSettingFrameRate,
-        kSettingMusicKind, // SOUND: what plays it (MusicChoice)
-        kSettingReverb,    // then its rows, while on
-        kSettingReverbAmount,
-        kSettingReverbRoom,
-        kSettingReverbBright,
-        kSettingMusicVolume,
-        kSettingEffectsVolume,
-        kSettingMusicOn,
-        kSettingMusic,
-        kSettingSong,
-        kSettingSounds,
-        kSettingFont,
-        kSettingDebug,
-        kSettingLogging,
-        kSettingRows
+        kGameTab,
+        kGraphicsTab,
+        kSoundTab,
+        kControlsTab,
+        kLayoutTab,
+        kLauncherTab,
+        kDebugTab,
+        kSettingsTabs
     };
-    int setting_ = 0;     // the row chosen, of its tab's
-    int settingsTab_ = 0; // GRAPHICS, SOUND, LAUNCHER, DEBUG
-    // KEY BINDINGS' rows: PRESET, STICK, then the buttons.
-    static constexpr int kBindingStick = 1;
-    static constexpr int kBindingFirstButton = 2;
+    int settingsTab_ = 0;
     // YOUR ICON's previews, by file and look (empty: not a picture).
     std::map<std::string, std::vector<std::uint8_t>> iconPreviews_;
     std::vector<std::uint8_t> genmidi_; // a bank for WADs without one
     bool genmidiFound_ = false;
     // Doom's menu sounds, read once and kept (they play from these bytes).
     std::map<std::string, std::vector<std::uint8_t>> sounds_;
-    int binding_ = 0; // the KEY BINDINGS row chosen
+    int binding_ = 0;                       // the KEY BINDINGS row chosen
+    Screen bindingsBack_ = Screen::Options; // where its back button goes
     std::vector<Tab> tabs_;
     int tab_ = 0;
     Catalog catalog_;                           // the games (their mods applied) and mods

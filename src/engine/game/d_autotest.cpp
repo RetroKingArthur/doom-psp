@@ -261,7 +261,8 @@ void runCommand(const Command& c)
         // emulator's GPU output, which a .pcx of the indexed frame lacks).
         g_captureDisplay = true;
     } else if (c.verb == "expect" && !c.args.empty()) {
-        // expect menu | nomenu | level | item <NAME> | launched <TITLE>
+        // expect menu | nomenu | level | item <NAME> | launched <TITLE> |
+        // weapon <number> (the one in hand: weapontype_t) | map <episode> <map>
         // (_ stands for a space)
         bool ok = false;
         std::string what = c.args[0];
@@ -282,6 +283,18 @@ void runCommand(const Command& c)
             what += " " + exact;
             ok = strcasecmp(M_SelectedItem(), exact.c_str()) == 0 ||
                  strcasecmp(M_SelectedItem(), spaced.c_str()) == 0;
+        } else if (what == "map" && c.args.size() == 3) {
+            // map <episode> <map> (DOOM II's: episode 1)
+            what += " " + c.args[1] + " " + c.args[2];
+            ok = G_Session().gamestate == GS_LEVEL &&
+                 G_Session().gameepisode ==
+                     static_cast<int>(std::strtol(c.args[1].c_str(), nullptr, 10)) &&
+                 G_Session().gamemap ==
+                     static_cast<int>(std::strtol(c.args[2].c_str(), nullptr, 10));
+        } else if (what == "weapon" && c.args.size() == 2) {
+            what += " " + c.args[1];
+            ok = players[G_Session().consoleplayer].readyweapon ==
+                 static_cast<int>(std::strtol(c.args[1].c_str(), nullptr, 10));
         } else if (what == "launched" && c.args.size() == 2) {
             // The launcher's choice, by its title.
             std::string title = c.args[1];

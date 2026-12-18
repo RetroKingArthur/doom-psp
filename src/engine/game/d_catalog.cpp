@@ -245,8 +245,7 @@ public:
         nameVersions();
 
         Catalog catalog;
-        for (const char* title :
-             {"DOOM", "DOOM II", "FINAL DOOM", "MASTER LEVELS", "FREEDOOM", "LEVEL PACKS"}) {
+        for (const char* title : {"DOOM", "DOOM II", "FINAL DOOM", "FREEDOOM", "LEVEL PACKS"}) {
             auto it = groups_.find(title);
             if (it != groups_.end() && !it->second.empty())
                 catalog.groups.push_back({title, it->second});
@@ -553,11 +552,7 @@ private:
         const std::string key = "addon:" + lower(f.rel);
 
         if (const MasterLevel* ml = masterLevel(file)) {
-            CatalogEntry e = onBase(Family::Doom2, false, {w.path}, ml->title, key, w.maps);
-            e.firstMap = static_cast<int>(std::strtol(w.maps.front().c_str() + 3, nullptr, 10));
-            e.saveId = saveIdFor("ML" + stem(file), key);
-            e.needs |= needsOf(w);
-            groups_["MASTER LEVELS"].push_back(e);
+            addMasterLevels(f, ml->title, saveIdFor("ML" + stem(file), key));
             return;
         }
         if (file == "nerve.wad") {
@@ -569,11 +564,7 @@ private:
             return;
         }
         if (file == "masterlevels.wad") {
-            CatalogEntry e =
-                onBase(Family::Doom2, false, {w.path}, "MASTER LEVELS (ALL)", key, w.maps);
-            e.saveId = "MASTERLVL";
-            e.needs |= needsOf(w);
-            groups_["MASTER LEVELS"].push_back(e);
+            addMasterLevels(f, "MASTER LEVELS (ALL)", "MASTERLVL");
             return;
         }
         if (file == "iddm1.wad") {
@@ -793,6 +784,44 @@ private:
                         ? base->entry.key
                         : games.front();
         pack.homeSaveId = e.saveId;
+        maps_.push_back(std::move(pack));
+    }
+
+    // The Master Levels (one, or masterlevels.wad's all): maps for DOOM II, a
+    // level pack on it (on its MAPS page). Listed as games of their own
+    // before: their saves (`saveId`) follow them there. Without DOOM II:
+    // listed under LEVEL PACKS, greyed, saying so.
+    void addMasterLevels(const Found& f, const std::string& title, const std::string& saveId)
+    {
+        const WadScan& w = f.scan;
+        const std::string key = "addon:" + lower(f.rel);
+        ModInfo info;
+        info.games = {"doom2"};
+        const std::vector<std::string> games = packGames({&f}, Family::Doom2, false, info);
+        if (games.empty()) {
+            CatalogEntry e = onBase(Family::Doom2, false, {w.path}, title, key, w.maps);
+            e.saveId = saveId;
+            e.needs |= needsOf(w) | kNeedsBaseGame;
+            groups_["LEVEL PACKS"].push_back(e);
+            return;
+        }
+        CatalogMaps pack;
+        pack.title = title;
+        pack.key = key;
+        pack.games = games;
+        const auto count = static_cast<int>(w.maps.size());
+        pack.detail = count == 1 ? w.maps.front() : std::to_string(count) + " MAPS";
+        pack.files = {w.path};
+        pack.maps = w.maps;
+        pack.fits = ModFits::Doom2;
+        pack.ownOrder = w.umapinfo;
+        pack.needs = needsOf(w);
+        // (On the DOOM II they ran on as games of their own.)
+        const Game* base = baseFor(Family::Doom2, false);
+        pack.home = base && std::find(games.begin(), games.end(), base->entry.key) != games.end()
+                        ? base->entry.key
+                        : games.front();
+        pack.homeSaveId = saveId;
         maps_.push_back(std::move(pack));
     }
 

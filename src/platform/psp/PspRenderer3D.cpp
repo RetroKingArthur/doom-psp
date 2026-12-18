@@ -254,9 +254,9 @@ void PspRenderer3D::beginScene(const platform::Camera3D& camera, int transparent
     video_.setOverlayKey(key_);
 }
 
-void PspRenderer3D::setShadeIndex(int index)
+void PspRenderer3D::setShadeIndex(int index, int opacity)
 {
-    video_.setOverlayShade(index);
+    video_.setOverlayShade(index, opacity);
 }
 
 bool PspRenderer3D::reserve(std::size_t bytes)

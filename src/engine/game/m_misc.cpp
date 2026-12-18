@@ -169,7 +169,14 @@ const IntSetting intSettings[] = {
     {"joyb_use", &M_EditSettings().joybuse, 3},
     {"joyb_speed", &M_EditSettings().joybspeed, 2},
 
-    {"screenblocks", &M_EditSettings().screenblocks, 10},
+    {"screenblocks", &M_EditSettings().screenblocks, kHudStatusBar},
+    {"hud_style", &M_EditSettings().hud_style, kHudCorners},
+    {"hud_size", &M_EditSettings().hud_size, 100},
+    {"hud_face", &M_EditSettings().hud_face, 1},
+    {"minimap", &M_EditSettings().minimap, kMinimapOff},
+    {"minimap_size", &M_EditSettings().minimap_size, 1},
+    {"minimap_shape", &M_EditSettings().minimap_shape, kMinimapSquare},
+    {"minimap_zoom", &M_EditSettings().minimap_zoom, 1},
     {"detaillevel", &M_EditSettings().detailLevel, 0},
     {"snd_channels", &M_EditSettings().numChannels, 8},
     {"snd_music", &M_EditSettings().snd_music, 1},
@@ -183,6 +190,7 @@ const IntSetting intSettings[] = {
     {"video_keep_aspect", &M_EditSettings().video_keep_aspect, 0},
     {"video_smooth", &M_EditSettings().video_smooth, 1},
     {"video_crosshair", &M_EditSettings().video_crosshair, 0},
+    {"video_crosshair_shape", &M_EditSettings().video_crosshair_shape, 0},
     {"video_interpolate", &M_EditSettings().video_interpolate, 0},
     {"video_hardware", &M_EditSettings().video_hardware, 1},
     {"video_show_fps", &M_EditSettings().video_show_fps, 0},
@@ -206,6 +214,7 @@ const IntSetting intSettings[] = {
     {"launcher_music", &M_EditSettings().launcher_music, 1},
 
     // Gamepad: key sent by each button while playing.
+    {"weapon_select_button", &M_EditSettings().weapon_select_button, -1},
     {"pad_up", &M_EditSettings().pad_bindings[0], KEY_UPARROW},
     {"pad_down", &M_EditSettings().pad_bindings[1], KEY_DOWNARROW},
     {"pad_left", &M_EditSettings().pad_bindings[2], KEY_LEFTARROW},

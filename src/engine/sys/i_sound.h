@@ -91,6 +91,9 @@ void I_SetAudioIdle(bool idle);
 // and the reverb (snd_reverb...), at once: a SoundFont no longer chosen is
 // freed now, the one chosen read (a second or so for a large one).
 void I_ApplyMusicSynth();
+// A game's: the OPL's instruments (GENMIDI) as snd_opl chooses them, once it
+// has changed; a song playing goes on with them.
+void I_ApplyMusicBank();
 // Where SoundFonts are (WADS/SOUNDFONTS/), and the .sf2 files there; the
 // OPL instrument banks there (.op2, GENMIDI files).
 std::string I_SoundFontDirectory();

@@ -59,7 +59,7 @@ void I_ApplyVideoOptions()
     // display shows them: paced by it.
     options.vsync = M_Settings().video_interpolate != 0;
     platform::video().configure(options);
-    setFrameWidth(mode == 2 ? WIDESCREENWIDTH : ORIGWIDTH);
+    setFrameWidth(mode == kScreenWide ? WIDESCREENWIDTH : ORIGWIDTH);
 }
 
 bool I_GraphicsUp()

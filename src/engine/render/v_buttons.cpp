@@ -14,19 +14,7 @@
 
 namespace engine {
 
-namespace {
-
-// The colours, as palette indices (before V_PatchRemap).
-struct Colours
-{
-    byte blue, red, pink, green; // Cross, Circle, Square, Triangle
-    byte shadow;                 // under the symbols, as the font's
-    byte white;
-    byte plastic, plasticLight, plasticDark; // the shoulder, Start and Select buttons
-    byte pad;                                // the d-pad's arms not meant
-};
-
-int nearest(const byte* pal, int r, int g, int b)
+int V_NearestColour(const byte* pal, int r, int g, int b)
 {
     int best = 0;
     int bestDistance = 1 << 30;
@@ -43,6 +31,18 @@ int nearest(const byte* pal, int r, int g, int b)
     return best;
 }
 
+namespace {
+
+// The colours, as palette indices (before V_PatchRemap).
+struct Colours
+{
+    byte blue, red, pink, green; // Cross, Circle, Square, Triangle
+    byte shadow;                 // under the symbols, as the font's
+    byte white;
+    byte plastic, plasticLight, plasticDark; // the shoulder, Start and Select buttons
+    byte pad;                                // the d-pad's arms not meant
+};
+
 // For the palette last asked about (the launcher changes it with the game
 // chosen; a game keeps one).
 const Colours& coloursFor(const byte* pal)
@@ -55,7 +55,9 @@ const Colours& coloursFor(const byte* pal)
         return colours;
     std::memcpy(palette, pal, sizeof(palette));
     known = true;
-    auto index = [&](int r, int g, int b) { return static_cast<byte>(nearest(pal, r, g, b)); };
+    auto index = [&](int r, int g, int b) {
+        return static_cast<byte>(V_NearestColour(pal, r, g, b));
+    };
     // The PlayStation's own: a blue cross, a red circle, a pink square, a
     // green triangle.
     colours.blue = index(100, 150, 255);
@@ -420,6 +422,22 @@ std::vector<V_PlacedHint> V_PlaceHints(const std::vector<V_Hint>& hints, const s
         at += std::min(item.width, room) + gap;
     }
     return placed;
+}
+
+void V_TintTable(const byte* playpal, byte* table, int r, int g, int b)
+{
+    for (int i = 0; i < 256; ++i) {
+        const int light = std::max({playpal[i * 3], playpal[i * 3 + 1], playpal[i * 3 + 2]});
+        table[i] = static_cast<byte>(
+            V_NearestColour(playpal, r * light / 255, g * light / 255, b * light / 255));
+    }
+}
+
+void V_MakeTints(const byte* playpal, V_Tints& tints)
+{
+    V_TintTable(playpal, tints.white, 255, 255, 255);
+    V_TintTable(playpal, tints.gold, 255, 200, 60);
+    V_TintTable(playpal, tints.grey, 150, 150, 150);
 }
 
 } // namespace engine

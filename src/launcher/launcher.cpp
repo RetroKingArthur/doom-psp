@@ -8,7 +8,7 @@
 //
 #include "launcher/launcher.h"
 #include "core/per_game.h"
-#include "launcher/bindings.h"
+#include "ui/m_bindings.h"
 #include "launcher/choice.h"
 #include "launcher/launcher_class.h"
 #include "launcher/loader.h"
@@ -456,36 +456,7 @@ auto Launcher::upperCase(std::string text) -> std::string
 
 auto Launcher::drawFooter(const Look& look, const Footer& f) -> void
 {
-    // The note, and what is at its right.
-    int noteRoom = SCREENWIDTH - 2 * kFooterEdge;
-    if (!f.noteRight.action.empty()) {
-        const std::string right = button(f.noteRight.button) + " " + f.noteRight.action;
-        const int width = textWidth(look, right);
-        drawText(look, SCREENWIDTH - kFooterEdge - width, kFooterTop + 2, right, look.grey);
-        noteRoom -= width + 12;
-    }
-    if (!f.note.empty())
-        drawText(look, kFooterEdge, kFooterTop + 2, fit(look, f.note, noteRoom),
-                 f.tone == Tone::Warn   ? nullptr
-                 : f.tone == Tone::Gold ? look.gold
-                                        : look.grey);
-    // The buttons (render/v_buttons places them, as on every screen).
-    for (const V_PlacedHint& p :
-         V_PlaceHints(f.hints, f.instead, SCREENWIDTH,
-                      [&look](const std::string& text) { return textWidth(look, text); })) {
-        const std::string text = fit(look, p.text, p.room);
-        drawText(look, p.x, kFooterTop + 14, text, p.instead ? look.gold : look.grey);
-        if (p.off) {
-            // Greyed out: the button and its word darkened.
-            const std::uint8_t* dark = &look.colormap[22 * 256];
-            const int right = std::min(SCREENWIDTH, p.x + textWidth(look, text));
-            for (int y = kFooterTop + 13; y < std::min(SCREENHEIGHT, kFooterTop + 24); ++y)
-                for (int x = std::max(0, p.x); x < right; ++x) {
-                    std::uint8_t& px = screens[0][y * SCREENWIDTH + x];
-                    px = dark[px];
-                }
-        }
-    }
+    V_DrawFooter(f, fontOn(look));
 }
 
 auto Launcher::drawPencil(const Look& look, int x, int y) -> int
@@ -545,8 +516,6 @@ auto Launcher::draw() -> void
         return;
     }
 
-    const std::string heading = "CHOOSE WHAT TO PLAY";
-    drawText(*look, (SCREENWIDTH - textWidth(*look, heading)) / 2, 6, heading, look->gold);
     drawTabs(*look);
 
     // Keep the selection in view, with a row of context.
@@ -554,32 +523,35 @@ auto Launcher::draw() -> void
     const int rows = static_cast<int>(t.rows.size());
     if (t.selected - 1 < t.top)
         t.top = std::max(0, t.selected - 1);
-    if (t.selected + 1 >= t.top + kVisibleRows)
-        t.top = t.selected + 2 - kVisibleRows;
-    t.top = std::clamp(t.top, 0, std::max(0, rows - kVisibleRows));
-    for (int r = 0; r < kVisibleRows && t.top + r < rows; ++r) {
+    if (t.selected + 1 >= t.top + kGameRows)
+        t.top = t.selected + 2 - kGameRows;
+    t.top = std::clamp(t.top, 0, std::max(0, rows - kGameRows));
+    // (In line with the L and R above and the buttons below.)
+    constexpr int kLeft = kHintEdge, kTitle = kLeft + 20;
+    const int kRight = SCREENWIDTH - kHintEdge;
+    for (int r = 0; r < kGameRows && t.top + r < rows; ++r) {
         const int index = t.top + r;
         const Row& row = t.rows[static_cast<std::size_t>(index)];
-        const int y = kListTop + r * kRowHeight;
+        const int y = kGamesTop + r * kRowHeight;
         if (row.group) {
-            drawText(*look, 12, y, row.group->title, look->gold);
+            drawText(*look, kLeft, y, row.group->title, look->gold);
             continue;
         }
         const bool isSelected = index == t.selected;
         const CatalogEntry& e = entryOf(row);
         const std::uint8_t* color = e.needs ? look->grey : isSelected ? look->white : nullptr;
         if (isSelected)
-            drawText(*look, 18, y, ">", look->white);
+            drawText(*look, kLeft + 10, y, ">", look->white);
         if (isPlaying(row))
-            drawText(*look, 6, y, "*", look->gold); // CURRENTLY PLAYING
-        int titleWidth = SCREENWIDTH - 36;
+            drawText(*look, kLeft, y, "*", look->gold); // CURRENTLY PLAYING
+        int titleWidth = kRight - kTitle;
         if (row.versions.size() > 1) {
             // The version, at the right, between arrows (none on the
             // game CURRENTLY PLAYING: its version is fixed).
             const std::string version = isPlaying(row) ? e.version : "< " + e.version + " >";
-            const int x = SCREENWIDTH - 12 - textWidth(*look, version);
+            const int x = kRight - textWidth(*look, version);
             drawText(*look, x, y, version, isSelected ? look->white : look->grey);
-            titleWidth = x - 8 - 28;
+            titleWidth = x - 8 - kTitle;
         }
         // After the title: its level pack, + MODS if mods are on (MAPS and
         // MODS, in its GAME DETAILS).
@@ -587,15 +559,14 @@ auto Launcher::draw() -> void
                                  (e.mods.empty() ? "" : " + MODS");
         const std::string title =
             fit(*look, e.title, titleWidth - (mark.empty() ? 0 : textWidth(*look, mark)));
-        drawText(*look, 28, y, title, color);
+        drawText(*look, kTitle, y, title, color);
         if (!mark.empty())
-            drawText(*look, 28 + textWidth(*look, title), y, mark, look->gold);
+            drawText(*look, kTitle + textWidth(*look, title), y, mark, look->gold);
     }
     if (t.top > 0)
-        drawText(*look, SCREENWIDTH - 16, kListTop, "^", look->grey);
-    if (t.top + kVisibleRows < rows)
-        drawText(*look, SCREENWIDTH - 16, kListTop + (kVisibleRows - 1) * kRowHeight, "V",
-                 look->grey);
+        drawText(*look, kRight - 8, kGamesTop, "^", look->grey);
+    if (t.top + kGameRows < rows)
+        drawText(*look, kRight - 8, kGamesTop + (kGameRows - 1) * kRowHeight, "V", look->grey);
 
     // The buttons, Square's CURRENTLY PLAYING among them (a game that
     // cannot play: what it needs, where PLAY would be); above them, at

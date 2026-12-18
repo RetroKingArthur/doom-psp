@@ -43,6 +43,10 @@ namespace {
 // locks.
 constexpr int kPrepareRoom = 4 * 1024 * 1024;
 
+// How dark the weapon's shade is (partial invisibility), of 255: as the
+// spectres' in the scene.
+constexpr int kSpectreOpacity = 0x60;
+
 // The weapon was drawn with the shade this frame.
 bool g_shadeDrawn = false;
 
@@ -259,8 +263,7 @@ void HardwareRenderer::prepareWipe(player_t* player)
         return;
     }
     for (int y = 0; y < R_View().viewheight; ++y)
-        std::memset(screens[0] + (R_View().viewwindowy + y) * SCREENWIDTH + R_View().viewwindowx,
-                    g_black, R_View().scaledviewwidth);
+        std::memset(screens[0] + y * SCREENWIDTH, g_black, R_View().scaledviewwidth);
 }
 
 void HardwareRenderer::beginFrame(bool draws)
@@ -279,8 +282,7 @@ void HardwareRenderer::drawView(player_t* player)
     // The view window of the indexed frame shows the scene; the weapon is
     // drawn over it in software.
     for (int y = 0; y < R_View().viewheight; ++y)
-        std::memset(screens[0] + (R_View().viewwindowy + y) * SCREENWIDTH + R_View().viewwindowx,
-                    g_key, R_View().scaledviewwidth);
+        std::memset(screens[0] + y * SCREENWIDTH, g_key, R_View().scaledviewwidth);
     if (!R_View().viewangleoffset) {
         // Partial invisibility: the weapon darkens the scene behind it (the
         // software fuzz would read the frame, which holds no scene here).
@@ -293,7 +295,7 @@ void HardwareRenderer::drawView(player_t* player)
         R_DrawPlayerSprites();
         fuzzcolfunc = fuzz;
         if (g_shadeDrawn)
-            platform::renderer3d()->setShadeIndex(g_shade);
+            platform::renderer3d()->setShadeIndex(g_shade, kSpectreOpacity);
     }
     g_frameHasScene = true;
 }
@@ -303,6 +305,14 @@ void HardwareRenderer::redrawUnderWipe(player_t* player)
     beginFrame(true);
     drawScene(player);
     g_frameHasScene = true;
+}
+
+void R_HardwareDimScene(byte* dim, int opacity)
+{
+    if (!g_frameHasScene)
+        return;
+    dim[g_key] = dim[g_shade] = static_cast<byte>(g_shade);
+    platform::renderer3d()->setShadeIndex(g_shade, opacity);
 }
 
 int R_HardwareKey()

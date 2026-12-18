@@ -55,7 +55,11 @@ public:
     void setOverlayKey(int index) { overlayKey_ = index; }
     // With the overlay: this index is drawn as see-through black (the next
     // frame only).
-    void setOverlayShade(int index) { overlayShade_ = index; }
+    void setOverlayShade(int index, int opacity)
+    {
+        overlayShade_ = index;
+        overlayShadeOpacity_ = opacity;
+    }
 
     bool smooth() const { return options_.smooth; }
 
@@ -85,6 +89,7 @@ private:
     bool paletteDirty_ = true;
     int overlayKey_ = -1;
     int overlayShade_ = -1;
+    int overlayShadeOpacity_ = 0; // of 255
     PresentStats presentStats_;
     // The display's refresh count as the last frame was handed over.
     unsigned lastVcount_ = 0;

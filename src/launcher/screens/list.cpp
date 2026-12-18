@@ -99,8 +99,7 @@ auto Launcher::togglePlaying() -> void
 
 auto Launcher::switchTab(int direction) -> void
 {
-    const int count = static_cast<int>(tabs_.size());
-    tab_ = (tab_ + direction + count) % count;
+    tab_ = V_TurnTab(tab_, direction, static_cast<int>(tabs_.size()));
 }
 
 auto Launcher::drawTabs(const Look& look) -> void
@@ -109,50 +108,26 @@ auto Launcher::drawTabs(const Look& look) -> void
     titles.reserve(tabs_.size());
     for (const Tab& t : tabs_)
         titles.push_back(t.title);
-    drawTabBar(look, titles, tab_);
+    V_DrawTopTabs(titles, tab_, fontOn(look), false);
 }
 
-auto Launcher::drawTabBar(const Look& look, const std::vector<std::string>& titles, int current)
-    -> void
+auto Launcher::fontOn(const Look& look) -> V_Font
 {
-    constexpr int gap = kTabGap;
-    const int count = static_cast<int>(titles.size());
-    auto width = [&](int g) { return textWidth(look, titles[static_cast<std::size_t>(g)]); };
-    const int shoulder = V_ButtonAdvance(V_ButtonChar(PadGlyph::L), true) - 1;
-    const int buttonRoom = 4 + shoulder + 6; // a button and a gap, each side
-    const int kSpace = SCREENWIDTH - 2 * buttonRoom;
-    int first = current;
-    int last = current;
-    int used = width(current);
-    for (bool grew = true; grew;) {
-        grew = false;
-        if (last + 1 < count && used + gap + width(last + 1) <= kSpace) {
-            used += gap + width(++last);
-            grew = true;
-        }
-        if (first > 0 && used + gap + width(first - 1) <= kSpace) {
-            used += gap + width(--first);
-            grew = true;
-        }
-    }
-    int x = (SCREENWIDTH - used) / 2;
-    for (int g = first; g <= last; ++g) {
-        const bool shown = g == current;
-        drawText(look, x, kTabsTop, titles[static_cast<std::size_t>(g)],
-                 shown ? look.white : look.grey);
-        if (shown) {
-            // Underlined.
-            const std::uint8_t underline = look.whiteIndex;
-            for (int ux = x; ux < x + width(g); ++ux)
-                screens[0][(kTabsTop + 9) * SCREENWIDTH + ux] = underline;
-        }
-        x += width(g) + gap;
-    }
-    if (count > 1) {
-        const byte* pal = look.playpal.data();
-        V_DrawButton(4, kTabsTop, V_ButtonChar(PadGlyph::L), pal, true);
-        V_DrawButton(SCREENWIDTH - 4 - shoulder, kTabsTop, V_ButtonChar(PadGlyph::R), pal, true);
-    }
+    return {look.playpal.data(), [&look](const std::string& text) { return textWidth(look, text); },
+            [&look](int x, int y, const std::string& text, V_Tone tone) {
+                drawText(look, x, y, text,
+                         tone == V_Tone::White  ? look.white
+                         : tone == V_Tone::Gold ? look.gold
+                         : tone == V_Tone::Grey ? look.grey
+                                                : nullptr);
+            },
+            &look.colormap[22 * 256]};
+}
+
+auto Launcher::drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,
+                          int y) -> void
+{
+    V_DrawTabs(titles, current, fontOn(look), y);
 }
 
 auto Launcher::findEntry(const std::string& key) const -> const CatalogEntry*

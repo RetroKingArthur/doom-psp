@@ -48,9 +48,6 @@ namespace engine {
 constexpr auto MAXWIDTH = 1120;
 constexpr auto MAXHEIGHT = 832;
 
-// status bar height at bottom of screen
-constexpr auto SBARHEIGHT = 32;
-
 //
 // All drawing to the view buffer is accomplished in this file.
 // The other refresh files only know about ccordinates,
@@ -645,39 +642,18 @@ void R_DrawSpanLow()
 // Creats lookup tables that avoid
 //  multiplies and other hazzles
 //  for getting the framebuffer address
-//  of a pixel to draw.
+//  of a pixel to draw. (The view fills the frame's width, from its top.)
 //
 void R_InitBuffer(int width, int height)
 {
-    int i;
-
-    // Handle resize,
-    //  e.g. smaller view windows
-    //  with border and/or status bar.
-    R_EditView().viewwindowx = (SCREENWIDTH - width) >> 1;
-
-    // Column offset. For windows.
-    for (i = 0; i < width; i++)
-        columnofs[i] = R_View().viewwindowx + i;
-
-    // Samw with base row offset.
-    if (width == SCREENWIDTH)
-        R_EditView().viewwindowy = 0;
-    else
-        R_EditView().viewwindowy = (SCREENHEIGHT - SBARHEIGHT - height) >> 1;
-
-    // Preclaculate all row offsets.
-    for (i = 0; i < height; i++)
-        ylookup[i] = screens[0] + (i + R_View().viewwindowy) * SCREENWIDTH;
+    for (int i = 0; i < width; i++)
+        columnofs[i] = i;
+    for (int i = 0; i < height; i++)
+        ylookup[i] = screens[0] + i * SCREENWIDTH;
 }
 
 
-//
-// R_FillBackScreen
-// Fills the back screen with a pattern
-//  for variable screen sizes
-// Also draws a beveled edge.
-//
+// (R_TileBorderFlat: beside the status bar, in widescreen.)
 void R_TileBorderFlat(byte* dest, int rows)
 {
     // DOOM's border flat, or DOOM II's.
@@ -691,99 +667,6 @@ void R_TileBorderFlat(byte* dest, int rows)
         for (int x = 0; x < SCREENWIDTH; x++)
             *dest++ = remap[row[x & 63]];
     }
-}
-
-void R_FillBackScreen()
-{
-    int x;
-    int y;
-    patch_t* patch;
-
-    if (R_View().scaledviewwidth == SCREENWIDTH)
-        return;
-
-    R_TileBorderFlat(screens[1], SCREENHEIGHT - SBARHEIGHT);
-
-    // The view window is in the frame's columns, patches in the classic
-    // screen's (centred in a wider frame).
-    auto draw = [](int px, int py, patch_t* p) { V_DrawPatch(px - WIDESCREENDELTA, py, 1, p); };
-    const int left = R_View().viewwindowx;
-    const int right = left + R_View().scaledviewwidth;
-    const int top = R_View().viewwindowy;
-    const int bottom = top + R_View().viewheight;
-
-    patch = W_CacheLumpNameAs<patch_t>("brdr_t", PU_CACHE);
-    for (x = 0; x < R_View().scaledviewwidth; x += 8)
-        draw(left + x, top - 8, patch);
-    patch = W_CacheLumpNameAs<patch_t>("brdr_b", PU_CACHE);
-    for (x = 0; x < R_View().scaledviewwidth; x += 8)
-        draw(left + x, bottom, patch);
-    patch = W_CacheLumpNameAs<patch_t>("brdr_l", PU_CACHE);
-    for (y = 0; y < R_View().viewheight; y += 8)
-        draw(left - 8, top + y, patch);
-    patch = W_CacheLumpNameAs<patch_t>("brdr_r", PU_CACHE);
-    for (y = 0; y < R_View().viewheight; y += 8)
-        draw(right, top + y, patch);
-
-    // Draw beveled edge.
-    draw(left - 8, top - 8, W_CacheLumpNameAs<patch_t>("brdr_tl", PU_CACHE));
-    draw(right, top - 8, W_CacheLumpNameAs<patch_t>("brdr_tr", PU_CACHE));
-    draw(left - 8, bottom, W_CacheLumpNameAs<patch_t>("brdr_bl", PU_CACHE));
-    draw(right, bottom, W_CacheLumpNameAs<patch_t>("brdr_br", PU_CACHE));
-}
-
-
-//
-// Copy a screen buffer.
-//
-void R_VideoErase(unsigned ofs, int count)
-{
-    // LFB copy.
-    // This might not be a good idea if memcpy
-    //  is not optiomal, e.g. byte by byte on
-    //  a 32bit CPU, as GNU GCC/Linux libc did
-    //  at one point.
-    memcpy(screens[0] + ofs, screens[1] + ofs, count);
-}
-
-
-//
-// R_DrawViewBorder
-// Draws the border around the view
-//  for different size windows?
-//
-
-void R_DrawViewBorder()
-{
-    int top;
-    int side;
-    int ofs;
-    int i;
-
-    if (R_View().scaledviewwidth == SCREENWIDTH)
-        return;
-
-    top = ((SCREENHEIGHT - SBARHEIGHT) - R_View().viewheight) / 2;
-    side = (SCREENWIDTH - R_View().scaledviewwidth) / 2;
-
-    // copy top and one line of left side
-    R_VideoErase(0, top * SCREENWIDTH + side);
-
-    // copy one line of right side and bottom
-    ofs = (R_View().viewheight + top) * SCREENWIDTH - side;
-    R_VideoErase(ofs, top * SCREENWIDTH + side);
-
-    // copy sides using wraparound
-    ofs = top * SCREENWIDTH + SCREENWIDTH - side;
-    side <<= 1;
-
-    for (i = 1; i < R_View().viewheight; i++) {
-        R_VideoErase(ofs, side);
-        ofs += SCREENWIDTH;
-    }
-
-    // ?
-    V_MarkRect(0, 0, SCREENWIDTH, SCREENHEIGHT - SBARHEIGHT);
 }
 
 // A game's, gone with it (core/per_game.h).

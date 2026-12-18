@@ -34,16 +34,6 @@ int nearest(const std::vector<std::uint8_t>& pal, int r, int g, int b)
     return best;
 }
 
-// Each colour to its brightness in the given hue.
-static void tint(const std::vector<std::uint8_t>& pal, std::uint8_t* table, int r, int g, int b)
-{
-    for (int i = 0; i < 256; ++i) {
-        const int lum = std::max({pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]});
-        table[i] =
-            static_cast<std::uint8_t>(nearest(pal, r * lum / 255, g * lum / 255, b * lum / 255));
-    }
-}
-
 static std::map<std::string, std::unique_ptr<Look>> g_looks; // (by IWAD)
 
 void closeLooks()
@@ -74,9 +64,7 @@ const Look& lookOf(const std::string& iwad)
     }
     look.ok = look.playpal.size() >= 768 && look.colormap.size() >= 34 * 256;
     if (look.ok) {
-        tint(look.playpal, look.white, 255, 255, 255);
-        tint(look.playpal, look.gold, 255, 200, 60);
-        tint(look.playpal, look.grey, 150, 150, 150);
+        V_MakeTints(look.playpal.data(), look);
         look.whiteIndex = static_cast<std::uint8_t>(nearest(look.playpal, 255, 255, 255));
     }
     return look;

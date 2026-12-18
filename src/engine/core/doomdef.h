@@ -282,6 +282,19 @@ constexpr auto KEY_WEAPNEXT = 0xe0;
 constexpr auto KEY_WEAPPREV = 0xe1;
 // In a network game, SELECT held: the quick chat list (hu_stuff).
 constexpr auto KEY_QUICKCHAT = 0xe2;
+// In the menus, L and R: the tab before, the tab after (m_settings_page).
+constexpr auto KEY_TABPREV = 0xe3;
+constexpr auto KEY_TABNEXT = 0xe4;
+// Triangle there: back (m_menu makes it KEY_BACKSPACE), but the settings
+// page's own.
+constexpr auto KEY_MENUNORTH = 0xe5;
+// KEY BINDINGS' WEAPON SELECT: its button held (sys/i_input: past a tap),
+// KEY_WEAPSELECT is held, and L and R send KEY_WEAPPICKPREV and
+// KEY_WEAPPICKNEXT (their own keys not), to choose; on release, the weapon
+// chosen (g_game).
+constexpr auto KEY_WEAPSELECT = 0xe6;
+constexpr auto KEY_WEAPPICKPREV = 0xe7;
+constexpr auto KEY_WEAPPICKNEXT = 0xe8;
 
 
 // DOOM basic types (boolean),

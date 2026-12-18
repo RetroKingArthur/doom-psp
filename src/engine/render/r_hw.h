@@ -30,6 +30,11 @@ bool R_HardwareDraws();
 // shows there).
 int R_HardwareKey();
 
+// R_DimFrame's part in this renderer: when the frame lies over its scene,
+// `dim` (256 entries, each colour to its dimmed one) given what darkens the
+// scene where it shows through, `opacity` of 255 black.
+void R_HardwareDimScene(byte* dim, int opacity);
+
 // See R_KeepGeometryOnly and R_KeptLevels.
 void R_HardwareGeometryOnly();
 int R_HardwareKeptLevels(const std::string& game);

@@ -209,7 +209,7 @@ static const char* pagename; // the demo loop's current page
 static bool displayUnchanged()
 {
     constexpr int kMaxSkipped = 7;
-    using Key = std::array<std::intptr_t, 15>;
+    using Key = std::array<std::intptr_t, 13>;
     static Key last{};
     static bool valid = false;
     static int skipped = 0;
@@ -225,7 +225,6 @@ static bool displayUnchanged()
         M_MenuActive(),
         AM_Active(),
         R_View().setsizeneeded,
-        M_InHelpScreens(),
         M_DisplayKey(),
         static_cast<std::intptr_t>(HU_DisplayKey()),
         ST_DisplayKey(),
@@ -236,8 +235,9 @@ static bool displayUnchanged()
     const bool still = (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active() &&
                         !R_InterpBetweenTics()) ||
                        G_Session().gamestate == GS_DEMOSCREEN;
-    if (still && !G_Session().netgame && !D_Options().singletics && valid && key == last &&
-        skipped < kMaxSkipped) {
+    // (SHOW FPS counts the frames: none left out.)
+    if (still && !M_ShowFps() && !G_Session().netgame && !D_Options().singletics && valid &&
+        key == last && skipped < kMaxSkipped) {
         ++skipped;
         return true;
     }
@@ -255,18 +255,13 @@ static void D_Display()
     // one's "saved" with it).
     if (platform::video().screenshotWanted())
         HU_DropMessage();
-    static boolean viewactivestate = false;
     static boolean menuactivestate = false;
-    static boolean inhelpscreensstate = false;
     static boolean fullscreen = false;
     static int oldgamestate = -1; // gamestate_t or -1
-    static int borderdrawcount;
-    PER_GAME(viewactivestate, menuactivestate, inhelpscreensstate, fullscreen, oldgamestate,
-             borderdrawcount);
+    PER_GAME(menuactivestate, fullscreen, oldgamestate);
     int nowtime;
     int tics;
     int wipestart;
-    int y;
     boolean done;
     boolean wipe;
     boolean redrawsbar;
@@ -282,7 +277,6 @@ static void D_Display()
     if (R_View().setsizeneeded) {
         R_ExecuteSetViewSize();
         oldgamestate = -1; // force background redraw
-        borderdrawcount = 3;
     }
 
     player_t* const viewer = &players[G_Session().displayplayer];
@@ -303,9 +297,6 @@ static void D_Display()
     if (const byte* remap = renderer.wipeRemap(); wipe && remap)
         wipe_RemapStartScreen(remap);
 
-    if (G_Session().gamestate == GS_LEVEL && G_Session().gametic)
-        HU_Erase();
-
     // do buffered drawing
     switch (G_Session().gamestate) {
     case GS_LEVEL:
@@ -315,8 +306,6 @@ static void D_Display()
             AM_Drawer();
         if (wipe || (R_View().viewheight != 200 && fullscreen))
             redrawsbar = true;
-        if (inhelpscreensstate && !M_InHelpScreens())
-            redrawsbar = true; // just put away the help screen
         // Menus can reach over the status bar, which otherwise only redraws
         // what changed: redraw it all while a menu is up and as it closes.
         if (M_MenuActive() || menuactivestate)
@@ -352,10 +341,18 @@ static void D_Display()
         R_InterpEndFrame();
     }
 
-    // At the largest screen size there is no status bar: overlay the essentials.
+    // HUD: CORNERS or ONE LINE, the data over the view.
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active() &&
         R_View().viewheight == SCREENHEIGHT)
         ST_DrawFullscreenHud();
+
+    if (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active())
+        ST_DrawWeaponChoice();
+
+    // (Not under the settings page: in the way of its rows, as the FPS counter.)
+    if (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active() &&
+        !M_SettingsPageShown())
+        AM_DrawMinimap();
 
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic)
         HU_Drawer();
@@ -367,42 +364,17 @@ static void D_Display()
     if (G_Session().gamestate != oldgamestate && G_Session().gamestate != GS_LEVEL)
         I_SetPalette(W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
 
-    // see if the border needs to be initially drawn
-    if (G_Session().gamestate == GS_LEVEL && oldgamestate != GS_LEVEL) {
-        viewactivestate = false; // view was not active
-        R_FillBackScreen();      // draw the pattern into the back screen
-    }
-
-    // see if the border needs to be updated to the screen
-    if (G_Session().gamestate == GS_LEVEL && !AM_Active() &&
-        R_View().scaledviewwidth != SCREENWIDTH) {
-        // The FPS readout is drawn over the border at reduced view sizes.
-        if (M_MenuActive() || menuactivestate || !viewactivestate || M_ShowFps())
-            borderdrawcount = 3;
-        if (borderdrawcount) {
-            R_DrawViewBorder(); // erase old menu stuff
-            borderdrawcount--;
-        }
-    }
-
     menuactivestate = M_MenuActive();
-    viewactivestate = G_Session().viewactive;
-    inhelpscreensstate = M_InHelpScreens();
     oldgamestate = G_EditSession().wipegamestate = G_EditSession().gamestate;
 
     // draw pause pic
     if (G_Session().paused) {
-        if (AM_Active())
-            y = 4;
-        else
-            y = R_View().viewwindowy + 4;
-        V_DrawPatchDirect(R_View().viewwindowx - WIDESCREENDELTA +
-                              (R_View().scaledviewwidth - 68) / 2,
-                          y, 0, W_CacheLumpNameAs<patch_t>("M_PAUSE", PU_CACHE));
+        V_DrawPatchDirect((ORIGWIDTH - 68) / 2, 4, 0,
+                          W_CacheLumpNameAs<patch_t>("M_PAUSE", PU_CACHE));
     }
 
 
-    if (M_ShowFps())
+    if (M_ShowFps() && !M_SettingsPageShown()) // (its L and R are there)
         HU_DrawPerf(PERF_Report());
 
     // menus go directly to the screen
@@ -439,7 +411,7 @@ static void D_Display()
         done = wipe_ScreenWipe(wipe_Melt, 0, 0, SCREENWIDTH, SCREENHEIGHT, tics);
         I_UpdateNoBlit();
         renderer.redrawUnderWipe(viewer); // the new view, under the melt
-        M_Drawer();                       // menu is drawn even on top of wipes
+        M_Drawer(true);                   // menu is drawn even on top of wipes
         I_FinishUpdate();                 // page flip or blit buffer
     } while (!done);
 }
@@ -484,23 +456,47 @@ static void D_DrawCrosshair()
     if (black < 0)
         black = closest({0, 0, 0});
     const auto& view = R_View();
-    const int cx = view.viewwindowx + view.scaledviewwidth / 2;
-    const int cy = view.viewwindowy + view.viewheight / 2;
-    constexpr int kArm = 3; // pixels each way from the middle
+    const int cx = view.scaledviewwidth / 2;
+    const int cy = view.viewheight / 2;
+    // SHAPE: its pixels, the middle at the grid's (M_CrosshairShapeName's
+    // order).
+    static const char* const kShapes[kCrosshairShapes][9] = {
+        {"         ", "    #    ", "    #    ", "    #    ", " ####### ", "    #    ", "    #    ",
+         "    #    ", "         "},
+        {"         ", "         ", "         ", "    #    ", "   ###   ", "    #    ", "         ",
+         "         ", "         "},
+        {"         ", "         ", "         ", "         ", "    #    ", "         ", "         ",
+         "         ", "         "},
+        {"         ", " #     # ", "  #   #  ", "   # #   ", "    #    ", "   # #   ", "  #   #  ",
+         " #     # ", "         "},
+        {"         ", "   ###   ", "  #   #  ", " #     # ", " #     # ", " #     # ", "  #   #  ",
+         "   ###   ", "         "},
+        {"    #    ", "    #    ", "    #    ", "         ", "###   ###", "         ", "    #    ",
+         "    #    ", "    #    "},
+        {"         ", "         ", "         ", "         ", "    #    ", "   # #   ", "  #   #  ",
+         " #     # ", "         "}};
+    const auto& grid =
+        kShapes[std::clamp(M_Settings().video_crosshair_shape, 0, kCrosshairShapes - 1)];
     auto plot = [](int x, int y, int colour) {
         if (x >= 0 && x < SCREENWIDTH && y >= 0 && y < SCREENHEIGHT)
             screens[0][y * SCREENWIDTH + x] = static_cast<byte>(colour);
     };
-    // The outline: the cross one pixel wider all round, in black.
-    for (int d = -kArm - 1; d <= kArm + 1; ++d)
-        for (int side = -1; side <= 1; ++side) {
-            plot(cx + d, cy + side, black);
-            plot(cx + side, cy + d, black);
-        }
-    for (int d = -kArm; d <= kArm; ++d) {
-        plot(cx + d, cy, nearest[choice]);
-        plot(cx, cy + d, nearest[choice]);
-    }
+    // The outline: each pixel's neighbours in black, so that it shows on any
+    // wall; then the mark.
+    for (int pass = 0; pass < 2; ++pass)
+        for (int row = 0; row < 9; ++row)
+            for (int col = 0; col < 9; ++col) {
+                if (grid[row][col] != '#')
+                    continue;
+                const int x = cx + col - 4, y = cy + row - 4;
+                if (pass == 1) {
+                    plot(x, y, nearest[choice]);
+                    continue;
+                }
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx)
+                        plot(x + dx, y + dy, black);
+            }
 }
 
 //

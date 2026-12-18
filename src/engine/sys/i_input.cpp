@@ -53,6 +53,7 @@ struct ButtonState
     // key, on release) or held (the quick chat).
     std::uint64_t pressedAt = 0;
     bool waiting = false;
+    int tapUp = 0; // a tap's key, let go at the next poll (WEAPON SELECT's button)
 };
 
 // SELECT held this long in a network game opens the quick chat.
@@ -92,9 +93,13 @@ int menuKey(int index)
         return isSouth == southConfirms ? KEY_ENTER : KEY_BACKSPACE;
     }
     case bitIndex(PadButton::North):
-        return KEY_BACKSPACE;
+        return KEY_MENUNORTH;
     case bitIndex(PadButton::Start):
         return KEY_ESCAPE;
+    case bitIndex(PadButton::LShoulder):
+        return KEY_TABPREV;
+    case bitIndex(PadButton::RShoulder):
+        return KEY_TABNEXT;
     default:
         return 0;
     }
@@ -111,8 +116,12 @@ void releaseAll()
     for (auto& b : g_buttons) {
         if (b.keyDown > 0)
             postKey(ev_keyup, b.keyDown);
+        if (b.tapUp)
+            postKey(ev_keyup, b.tapUp);
         b.keyDown = 0;
         b.heldTics = 0;
+        b.tapUp = 0;
+        b.waiting = false;
     }
     if (g_stickMenuKey)
         postKey(ev_keyup, g_stickMenuKey);
@@ -153,13 +162,66 @@ bool handleSelect(int i, bool pressed, int key, Context ctx)
     return true;
 }
 
+// KEY BINDINGS' WEAPON SELECT's button held this many polls (tics): not a
+// tap, the weapons to choose from (about a third of a second).
+constexpr int kWeaponSelectHold = 10;
+
+// The key a button sends in play: its own; but L and R choose a weapon while
+// WEAPON SELECT's button is held (not it, if it is L or R).
+int gameKey(int index)
+{
+    const int key = M_Settings().pad_bindings[index];
+    const int holder = M_Settings().weapon_select_button;
+    const bool shoulder =
+        index == bitIndex(PadButton::LShoulder) || index == bitIndex(PadButton::RShoulder);
+    if (!shoulder || index == holder || holder < 0 || holder >= platform::kPadButtonCount ||
+        g_buttons[holder].keyDown != KEY_WEAPSELECT)
+        return key;
+    return index == bitIndex(PadButton::LShoulder) ? KEY_WEAPPICKPREV : KEY_WEAPPICKNEXT;
+}
+
+// WEAPON SELECT's button in play: held past a tap, KEY_WEAPSELECT (until
+// let go); let go before, a tap of its own key (down now, up at the next
+// poll: what reads it held at a tic sees it). True if it handled the button.
+bool handleWeaponSelect(int i, bool pressed, int key, Context ctx)
+{
+    ButtonState& b = g_buttons[i];
+    if (ctx != Context::Game || i != M_Settings().weapon_select_button)
+        return false;
+    if (b.tapUp) {
+        postKey(ev_keyup, b.tapUp);
+        b.tapUp = 0;
+    }
+    if (pressed) {
+        if (!b.keyDown && !b.waiting) {
+            b.waiting = true;
+            b.heldTics = 0;
+        } else if (b.waiting && ++b.heldTics >= kWeaponSelectHold) {
+            b.waiting = false;
+            b.keyDown = KEY_WEAPSELECT;
+            postKey(ev_keydown, KEY_WEAPSELECT);
+        }
+        return true;
+    }
+    if (b.waiting && key) {
+        postKey(ev_keydown, key);
+        b.tapUp = key;
+    } else if (b.keyDown == KEY_WEAPSELECT) {
+        postKey(ev_keyup, KEY_WEAPSELECT);
+    }
+    const int up = b.tapUp;
+    b = ButtonState{};
+    b.tapUp = up;
+    return true;
+}
+
 void handleButtons(const PadState& pad, Context ctx)
 {
     for (int i = 0; i < platform::kPadButtonCount; ++i) {
         const bool pressed = (pad.buttons >> i) & 1u;
         ButtonState& b = g_buttons[i];
-        const int key = ctx == Context::Menu ? menuKey(i) : M_Settings().pad_bindings[i];
-        if (handleSelect(i, pressed, key, ctx))
+        const int key = ctx == Context::Menu ? menuKey(i) : gameKey(i);
+        if (handleSelect(i, pressed, key, ctx) || handleWeaponSelect(i, pressed, key, ctx))
             continue;
         if (b.keyDown < 0) {
             // The quick chat's hold: released at last.
@@ -168,6 +230,12 @@ void handleButtons(const PadState& pad, Context ctx)
             continue;
         }
 
+        // Held on as its key changes (WEAPON SELECT pressed or let go with
+        // it): the old one let go, the new pressed.
+        if (pressed && b.keyDown > 0 && key != b.keyDown) {
+            postKey(ev_keyup, b.keyDown);
+            b = ButtonState{};
+        }
         if (pressed && key) {
             if (!b.keyDown) {
                 b.keyDown = key;

@@ -233,14 +233,15 @@ static int G_AnalogTurn(int axis, int fullspeed, int sensitivity)
 // with the chainsaw after the fist and the super shotgun after the shotgun.
 // Returns the weapon number to encode in BT_CHANGE, or -1.
 //
-static int G_CycleWeapon(player_t* player, int dir)
+// The weapon owned (and with the ammo to fire) after `from` (dir 1) or
+// before it (-1), round; wp_nochange: none.
+static weapontype_t G_WeaponAfter(const player_t* player, weapontype_t from, int dir)
 {
     static const weapontype_t order[] = {wp_fist,    wp_chainsaw,     wp_pistol,
                                          wp_shotgun, wp_supershotgun, wp_chaingun,
                                          wp_missile, wp_plasma,       wp_bfg};
     const int count = sizeof(order) / sizeof(order[0]);
-    const weapontype_t current =
-        player->pendingweapon != wp_nochange ? player->pendingweapon : player->readyweapon;
+    const weapontype_t current = from;
 
     int index = 0;
     for (int i = 0; i < count; i++)
@@ -258,11 +259,71 @@ static int G_CycleWeapon(player_t* player, int dir)
             (w == wp_bfg) ? DEH_Misc().bfgCellsPerShot : (w == wp_supershotgun ? 2 : 1);
         if (ammo != am_noammo && player->ammo[ammo] < needed)
             continue;
-        // The super shotgun has no slot of its own: P_PlayerThink upgrades a
-        // shotgun request to it when owned.
-        return w == wp_supershotgun ? wp_shotgun : w;
+        return w;
     }
-    return -1;
+    return wp_nochange;
+}
+
+static weapontype_t G_CurrentWeapon(const player_t* player)
+{
+    return player->pendingweapon != wp_nochange ? player->pendingweapon : player->readyweapon;
+}
+
+// A weapon as BT_CHANGE carries it. (The super shotgun has no slot of its
+// own: P_PlayerThink upgrades a shotgun request to it when owned.)
+static int G_WeaponSlot(weapontype_t w)
+{
+    return w == wp_supershotgun ? wp_shotgun : w;
+}
+
+static int G_CycleWeapon(player_t* player, int dir)
+{
+    const weapontype_t w = G_WeaponAfter(player, G_CurrentWeapon(player), dir);
+    return w == wp_nochange ? -1 : G_WeaponSlot(w);
+}
+
+// WEAPON SELECT (HOLD): the weapon chosen while it is held (wp_nochange: not
+// held). Only this console's: what reaches the game is the change on release.
+static weapontype_t g_weaponChoice = wp_nochange;
+
+bool G_WeaponChoice(int& chosen, int& before, int& after)
+{
+    if (g_weaponChoice == wp_nochange)
+        return false;
+    const player_t* const player = &players[G_Session().consoleplayer];
+    chosen = g_weaponChoice;
+    before = G_WeaponAfter(player, g_weaponChoice, -1);
+    after = G_WeaponAfter(player, g_weaponChoice, 1);
+    return true;
+}
+
+// While held, L and R (KEY_WEAPPICK*) move the choice; let go, the weapon
+// chosen is asked for.
+static void G_WeaponSelect(ticcmd_t* cmd)
+{
+    static boolean nextHeld, prevHeld;
+    PER_GAME(nextHeld, prevHeld);
+    player_t* const player = &players[G_Session().consoleplayer];
+    const bool held = gamekeydown[KEY_WEAPSELECT] && player->mo && player->health > 0;
+    if (!held) {
+        if (g_weaponChoice != wp_nochange && g_weaponChoice != G_CurrentWeapon(player) &&
+            !(cmd->buttons & BT_CHANGE))
+            cmd->buttons |= BT_CHANGE | (G_WeaponSlot(g_weaponChoice) << BT_WEAPONSHIFT);
+        g_weaponChoice = wp_nochange;
+        return;
+    }
+    if (g_weaponChoice == wp_nochange)
+        g_weaponChoice = G_CurrentWeapon(player);
+    const boolean next = gamekeydown[KEY_WEAPPICKNEXT];
+    const boolean prev = gamekeydown[KEY_WEAPPICKPREV];
+    const int dir = next && !nextHeld ? 1 : prev && !prevHeld ? -1 : 0;
+    nextHeld = next;
+    prevHeld = prev;
+    if (dir) {
+        const weapontype_t w = G_WeaponAfter(player, g_weaponChoice, dir);
+        if (w != wp_nochange)
+            g_weaponChoice = w;
+    }
 }
 
 void G_BuildTiccmd(ticcmd_t* cmd)
@@ -392,6 +453,8 @@ void G_BuildTiccmd(ticcmd_t* cmd)
                 cmd->buttons |= BT_CHANGE | (w << BT_WEAPONSHIFT);
         }
     }
+
+    G_WeaponSelect(cmd);
 
     // mouse
     if (mousebuttons[M_Settings().mousebforward])
@@ -532,6 +595,86 @@ bool G_LevelsCount()
            !G_Session().deathmatch && !(player.cheats & (CF_GODMODE | CF_NOCLIP | CF_INFINITEAMMO));
 }
 
+std::vector<GameLevel> G_Levels()
+{
+    std::vector<GameLevel> levels;
+    char lump[9];
+    if (D_Game().gamemode == commercial) {
+        for (int map = 1; map <= 99; ++map) {
+            std::snprintf(lump, sizeof lump, "MAP%02d", map);
+            if (W_CheckNumForName(lump) >= 0)
+                levels.push_back({1, map});
+        }
+        return levels;
+    }
+    for (int episode = 1; episode <= 9; ++episode)
+        for (int map = 1; map <= 9; ++map) {
+            std::snprintf(lump, sizeof lump, "E%dM%d", episode, map);
+            if (W_CheckNumForName(lump) >= 0)
+                levels.push_back({episode, map});
+        }
+    return levels;
+}
+
+bool G_CanChooseLevel()
+{
+    return !G_Session().netgame && !G_DemoPlayback() && !G_DemoRecording();
+}
+
+void G_StartAtLevel(skill_t skill, const GameLevel& level)
+{
+    if (!G_CanChooseLevel())
+        return;
+    G_NextGameNotCounted();
+    G_DeferedInitNew(skill, level.episode, level.map);
+}
+
+bool G_CheatsAllowed()
+{
+    return G_CanChooseLevel() && G_Session().gamestate == GS_LEVEL &&
+           players[G_Session().consoleplayer].mo != nullptr;
+}
+
+int G_CheatsOn()
+{
+    const int cheats = players[G_Session().consoleplayer].cheats;
+    return (cheats & CF_GODMODE ? kStartGod : 0) | (cheats & CF_NOCLIP ? kStartNoclip : 0) |
+           (cheats & CF_INFINITEAMMO ? kStartAmmo : 0);
+}
+
+// (As the typed ones and the start's.)
+static void G_GiveCheat(player_t& player, int cheat, bool on)
+{
+    const auto flag = [&player, on](int bit) {
+        player.cheats = on ? player.cheats | bit : player.cheats & ~bit;
+    };
+    if (cheat & kStartGod) {
+        flag(CF_GODMODE);
+        if (on)
+            player.health = player.mo->health = DEH_Misc().godModeHealth;
+    }
+    if (cheat & kStartNoclip)
+        flag(CF_NOCLIP);
+    if (cheat & kStartAmmo)
+        flag(CF_INFINITEAMMO);
+    if ((cheat & kStartArsenal) && on) {
+        // As IDKFA.
+        player.armorpoints = DEH_Misc().idkfaArmor;
+        player.armortype = DEH_Misc().idkfaArmorClass;
+        std::fill(std::begin(player.weaponowned), std::end(player.weaponowned), true);
+        std::copy(std::begin(player.maxammo), std::end(player.maxammo), std::begin(player.ammo));
+        std::fill(std::begin(player.cards), std::end(player.cards), true);
+    }
+}
+
+void G_SetCheat(int cheat, bool on)
+{
+    if (!G_CheatsAllowed())
+        return;
+    G_MarkCheated();
+    G_GiveCheat(players[G_Session().consoleplayer], cheat, on);
+}
+
 // The cheats the game was started with (D_Options().startcheats), due as a
 // level or a saved game begins: given on the next tic, when a demo started
 // is known to be one (its level loads before it says so).
@@ -543,24 +686,8 @@ static void G_GiveStartCheats()
     if (!cheats || G_Session().netgame || G_DemoPlayback() || G_DemoRecording())
         return;
     player_t& player = players[G_Session().consoleplayer];
-    if (!player.mo)
-        return;
-    if (cheats & kStartGod) {
-        player.cheats |= CF_GODMODE;
-        player.health = player.mo->health = DEH_Misc().godModeHealth;
-    }
-    if (cheats & kStartNoclip)
-        player.cheats |= CF_NOCLIP;
-    if (cheats & kStartAmmo)
-        player.cheats |= CF_INFINITEAMMO;
-    if (cheats & kStartArsenal) {
-        // As IDKFA.
-        player.armorpoints = DEH_Misc().idkfaArmor;
-        player.armortype = DEH_Misc().idkfaArmorClass;
-        std::fill(std::begin(player.weaponowned), std::end(player.weaponowned), true);
-        std::copy(std::begin(player.maxammo), std::end(player.maxammo), std::begin(player.ammo));
-        std::fill(std::begin(player.cards), std::end(player.cards), true);
-    }
+    if (player.mo)
+        G_GiveCheat(player, cheats, true);
 }
 
 static void G_DoLoadLevel()
@@ -1658,9 +1785,6 @@ static void G_DoLoadGame()
 
     if (R_View().setsizeneeded)
         R_ExecuteSetViewSize();
-
-    // draw the pattern into the back screen
-    R_FillBackScreen();
 }
 
 
@@ -1746,9 +1870,6 @@ static void G_DoSaveGame()
     G_EditSession().gameaction = ga_nothing;
     savedescription[0] = 0;
     players[G_Session().consoleplayer].message = ok ? GGSAVED : "Could not save the game";
-
-    // draw the pattern into the back screen
-    R_FillBackScreen();
 }
 
 
@@ -1868,12 +1989,12 @@ void G_InitNew(skill_t skill, int episode, int map)
 
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(levelstarttic, mousebuttons, joybuttons, statcopy, mousearray, g_visitedMaps,
-         session_internal::g_session, players, joyarray, dclicktime, g_nextFair, secretexit,
-         sideSpeeds, bodyqueslot, consistancy, dclickstate, dclicktime2, gamekeydown, dclickstate2,
-         g_netSaveDue, savegameslot, slotsscanned, forwardSpeeds, savedescription, g_netSavePlayers,
-         g_resetInventory, g_startCheatsDue, slotdescriptions, pars, cpars, d_map, g_fair, mousex,
-         mousey, bodyque, d_skill, dclicks, dclicks2, joyxmove, joyymove, loadslot, sendsave,
-         slotused, turnheld, d_episode, g_netSave, sendpause);
+PER_GAME(g_weaponChoice, levelstarttic, mousebuttons, joybuttons, statcopy, mousearray,
+         g_visitedMaps, session_internal::g_session, players, joyarray, dclicktime, g_nextFair,
+         secretexit, sideSpeeds, bodyqueslot, consistancy, dclickstate, dclicktime2, gamekeydown,
+         dclickstate2, g_netSaveDue, savegameslot, slotsscanned, forwardSpeeds, savedescription,
+         g_netSavePlayers, g_resetInventory, g_startCheatsDue, slotdescriptions, pars, cpars, d_map,
+         g_fair, mousex, mousey, bodyque, d_skill, dclicks, dclicks2, joyxmove, joyymove, loadslot,
+         sendsave, slotused, turnheld, d_episode, g_netSave, sendpause);
 
 } // namespace engine

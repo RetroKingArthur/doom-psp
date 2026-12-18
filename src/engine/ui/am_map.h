@@ -48,6 +48,10 @@ void AM_Drawer();
 // if the level is completed while it is up.
 void AM_Stop();
 
+// MINIMAP (the settings' minimap): the automap in a corner of the view,
+// over it; nothing while it is off.
+void AM_DrawMinimap();
+
 // Whether the automap is up.
 bool AM_Active();
 

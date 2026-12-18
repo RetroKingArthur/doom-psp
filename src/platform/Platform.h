@@ -351,9 +351,10 @@ public:
     virtual void endScene() = 0;
 
     // The indexed frame drawn over this scene darkens it where it holds
-    // `index` (see-through black: the partial-invisibility weapon). For the
-    // next Video::present() only.
-    virtual void setShadeIndex(int /*index*/) {}
+    // `index` (see-through black, `opacity` of 255: the partial-invisibility
+    // weapon, the scene dimmed behind a page). For the next Video::present()
+    // only.
+    virtual void setShadeIndex(int /*index*/, int /*opacity*/) {}
 
     // The engine wrote a texture's pixels; makes them ready for (and visible
     // to) the hardware. Called once per texture, after which the engine

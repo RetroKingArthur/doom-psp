@@ -2,6 +2,7 @@
 #include "launcher/validation/validation.h"
 
 #include "game/m_misc.h"
+#include "game/m_settings.h"
 #include "net/net_connection.h"
 #include "net/net_structs.h"
 #include "sys/i_system.h"
@@ -73,7 +74,14 @@ const std::vector<SettingRule>& settingRules()
         {"joyb_strafe", -1, 3},
         {"joyb_use", -1, 3},
         {"joyb_speed", -1, 3},
-        {"screenblocks", 3, 11},
+        {"screenblocks", kHudStatusBar, kHudFullScreen},
+        {"hud_style", kHudCorners, kHudLine},
+        {"hud_size", kHudSizeLeast, kHudSizeMost},
+        {"hud_face", 0, 1},
+        {"minimap", kMinimapOff, kMinimapRight},
+        {"minimap_size", 0, 2},
+        {"minimap_shape", kMinimapSquare, kMinimapCircle},
+        {"minimap_zoom", 0, 2},
         {"detaillevel", 0, 1},
         {"snd_channels", 1, 16},
         {"snd_music", 0, 1},
@@ -85,6 +93,7 @@ const std::vector<SettingRule>& settingRules()
         {"video_keep_aspect", 0, 2},
         {"video_smooth", 0, 1},
         {"video_crosshair", 0, 5},
+        {"video_crosshair_shape", 0, kCrosshairShapes - 1},
         {"video_interpolate", 0, 1},
         {"video_hardware", 0, 1},
         {"video_show_fps", 0, 1},
@@ -121,6 +130,7 @@ const std::vector<SettingRule>& settingRules()
         {"joy_turn_sensitivity", 50, 200},
         {"joy_move_sensitivity", 50, 200},
         {"always_run", 0, 1},
+        {"weapon_select_button", -1, platform::kPadButtonCount - 1},
         {"joy_stick_mode", 0, 2},
     };
     return rules;

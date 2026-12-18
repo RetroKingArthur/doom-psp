@@ -39,22 +39,30 @@ struct Settings
     int snd_reverb_bright = 6;
 
     // Display
-    int screenblocks = 0; // view size, 3-11
-    int detailLevel = 0;  // 0 high, 1 low (software renderer)
-    int usegamma = 0;     // 0-4
+    int screenblocks = 0;  // HUD: kHudStatusBar or kHudFullScreen (Doom's view size)
+    int hud_style = 0;     // the whole screen's: kHudCorners or kHudLine
+    int hud_size = 100;    // its size, in percent
+    int hud_face = 1;      // the status bar's face there too
+    int minimap = 0;       // MINIMAP: kMinimapOff, at the top left or right
+    int minimap_size = 1;  // its SIZE: kMinimapSizes'
+    int minimap_shape = 0; // its SHAPE: kMinimapSquare or kMinimapCircle
+    int minimap_zoom = 1;  // its ZOOM: kMinimapZooms'
+    int detailLevel = 0;   // 0 high, 1 low (software renderer)
+    int usegamma = 0;      // 0-4
     int showMessages = 0;
     int video_keep_aspect = 0; // SCREEN: 0 FULL (4:3 stretched to the screen), 1 4:3, 2 WIDE
     int video_smooth = 1;
-    int video_crosshair = 0; // CROSSHAIR: 0 off; 1-5 its colour (M_CrosshairNames)
+    int video_crosshair = 0;       // CROSSHAIR: 0 off; 1-5 its colour (M_CrosshairNames)
+    int video_crosshair_shape = 0; // its SHAPE (M_CrosshairShapeName)
     // FRAME RATE: 0 35 (a frame a tic, as Doom draws), 1 60 (frames between
     // the tics too, what moves drawn part way: render/r_interp).
     int video_interpolate = 0;
     int video_hardware = 1; // 3D view on the graphics hardware
     int video_show_fps = 0;
     int video_hw_test = 0; // hardware renderer test modes (r_hw.cpp)
-    // The debug options (FPS COUNTER, HW TEST) in the game's Controls &
-    // Display menu; off, they are hidden and have no effect (the launcher's
-    // SETTINGS). Read through M_ShowFps() and M_HwTest(). Off unless set.
+    // The debug options (the launcher's SETTINGS): HW TEST in the game's
+    // CONTROLS menu (off, hidden and without effect: read it through
+    // M_HwTest()), and where the time goes under SHOW FPS. Off unless set.
     int debug_options = 0;
     // doom.log on the Memory Stick (SETTINGS: LOGGING; PSP/PSPDOOM/DEBUG/):
     // what happened, for finding problems; off (unless set), nothing is
@@ -129,6 +137,9 @@ struct Settings
     int joybspeed = 0;
 
     // Gamepad: the key each button sends in play, and the analog stick.
+    // KEY BINDINGS' WEAPON SELECT: the button (PadButton's bit index) that,
+    // held, has L and R choose a weapon (its tap: its own action); -1: none.
+    int weapon_select_button = -1;
     int pad_bindings[platform::kPadButtonCount] = {
         KEY_UPARROW,    // Up
         KEY_DOWNARROW,  // Down
@@ -169,10 +180,10 @@ inline Settings& M_EditSettings()
     return settings_internal::g_settings;
 }
 
-// The frame rate and timing readout: on, and the debug options allowed.
+// SHOW FPS: the frame rate at the top right (HU_DrawPerf).
 inline bool M_ShowFps()
 {
-    return M_Settings().debug_options && M_Settings().video_show_fps;
+    return M_Settings().video_show_fps != 0;
 }
 
 // STICK's choices (joy_stick_mode): what the analog stick's left and
@@ -186,12 +197,35 @@ inline const char* M_StickName(int mode)
     static const char* const kNames[kStickChoices] = {"MOVE + TURN", "MOVE + STRAFE", "OFF"};
     return kNames[mode >= 0 && mode < kStickChoices ? mode : 0];
 }
-// The same, short (the game's menu, in its big letters: the stick always
-// walks).
-inline const char* M_StickShortName(int mode)
+
+// HUD's choices (screenblocks, Doom's two largest view sizes): the status
+// bar under the view, or the view on the whole screen with the data over it.
+constexpr int kHudStatusBar = 10;
+constexpr int kHudFullScreen = 11;
+// How that data is laid out (hud_style), and its size (hud_size), in percent.
+constexpr int kHudCorners = 0;
+constexpr int kHudLine = 1;
+constexpr int kHudSizeLeast = 75, kHudSizeMost = 150, kHudSizeStep = 25;
+
+// MINIMAP's choices (minimap): off, or the corner it is in; its SIZE
+// (minimap_size), its height and width in the frame's pixels; its SHAPE.
+constexpr int kMinimapOff = 0, kMinimapLeft = 1, kMinimapRight = 2;
+constexpr int kMinimapSizes[] = {64, 88, 112};
+constexpr int kMinimapSquare = 0, kMinimapCircle = 1;
+// Its ZOOM (minimap_zoom): the map units a pixel of it shows (the automap
+// starts at 5).
+constexpr int kMinimapZooms[] = {14, 22, 32};
+
+// SCREEN (video_keep_aspect): 0 FULL, 1 4:3, and the wider frame, WIDE.
+constexpr int kScreenWide = 2;
+
+// CROSSHAIR's SHAPE (video_crosshair_shape).
+constexpr int kCrosshairShapes = 7;
+inline const char* M_CrosshairShapeName(int shape)
 {
-    static const char* const kNames[kStickChoices] = {"TURN", "STRAFE", "OFF"};
-    return kNames[mode >= 0 && mode < kStickChoices ? mode : 0];
+    static const char* const kNames[kCrosshairShapes] = {"CROSS",  "SMALL CROSS", "DOT",  "X",
+                                                         "CIRCLE", "OPEN CROSS",  "ARROW"};
+    return kNames[shape >= 0 && shape < kCrosshairShapes ? shape : 0];
 }
 
 // CROSSHAIR's choices (video_crosshair): OFF, then its colours.

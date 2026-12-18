@@ -74,6 +74,11 @@ void V_DrawPatchDirect(int x, int y, int scrn, patch_t* patch);
 // menus' pictures.
 void V_DrawPatchScaled(int x, int y, int scrn, patch_t* patch, int scale);
 
+// The patch's picture with its top left corner at (left, top) of a screen
+// that, drawn at `percent` of its size, is the frame: what lies side by side
+// there does in the frame too. Cut at the frame's edges.
+void V_DrawPatchPercent(int left, int top, patch_t* patch, int percent);
+
 
 // Draw a linear block of pixels into the view buffer.
 void V_DrawBlock(int x, int y, int scrn, int width, int height, byte* src);

@@ -84,17 +84,13 @@ auto Launcher::drawHelp(const Look& look) -> void
         });
         for (const int b : order)
             lines.emplace_back(button(V_PadButtonGlyph(b)) + "  " +
-                                   actionName(M_Settings().pad_bindings[b]),
+                                   M_PadActionName(M_Settings().pad_bindings[b]),
                                look.grey);
         lines.emplace_back(button(PadGlyph::Up) + button(PadGlyph::Down) + button(PadGlyph::Left) +
                                button(PadGlyph::Right) + "  AS THE STICK (MOVE, TURN)",
                            look.grey);
-        const int preset = presetOf();
         lines.emplace_back("", nullptr);
-        lines.emplace_back(std::string("PRESET: ") +
-                               (preset < 0 ? "CUSTOM (YOUR OWN)"
-                                           : presets()[static_cast<std::size_t>(preset)].name),
-                           look.gold);
+        lines.emplace_back(std::string("PRESET: ") + M_PadPresetName(), look.gold);
     }
     int y = kListTop;
     for (const auto& [text, colour] : lines) {
@@ -103,7 +99,7 @@ auto Launcher::drawHelp(const Look& look) -> void
         y += kRowHeight;
     }
     drawFooter(look, {help_ == kHelpQuickChat  ? "SET IN OPTIONS: MULTIPLAYER: QUICK CHAT"
-                      : help_ == kHelpControls ? "SET IN OPTIONS: KEY BINDINGS"
+                      : help_ == kHelpControls ? "SET IN OPTIONS: SETTINGS: CONTROLS"
                                                : "",
                       Tone::Grey,
                       {{V_ConfirmButton(), help_ == kHelpQuickChat  ? "EDIT MESSAGES"
@@ -133,6 +129,7 @@ auto Launcher::handleHelp(const Input& in) -> const CatalogEntry*
             screen_ = Screen::QuickChat;
         } else if (help_ == kHelpControls) {
             binding_ = 0;
+            bindingsBack_ = Screen::Help;
             screen_ = Screen::Bindings;
         }
     } else if (in.back) {

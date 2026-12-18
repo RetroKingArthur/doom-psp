@@ -80,7 +80,9 @@ struct V_Hint
     // chosen).
     bool off = false;
 };
-constexpr int kHintEdge = 6;
+// (Every screen's margins, left and right: the tabs' L and R too, and the
+// game list.)
+constexpr int kHintEdge = 10;
 // Its two lines' tops on a 200-high screen: the note, the buttons.
 constexpr int kHintNoteY = 174;
 constexpr int kHintLineY = 186;
@@ -97,6 +99,19 @@ struct V_PlacedHint
 std::vector<V_PlacedHint> V_PlaceHints(const std::vector<V_Hint>& hints, const std::string& instead,
                                        int width,
                                        const std::function<int(const std::string&)>& measure);
+
+// The index of the palette's (768 bytes) colour nearest r, g, b.
+int V_NearestColour(const byte* pal, int r, int g, int b);
+
+// The screens' letters in a colour of their own: each of the palette's
+// colours (768 bytes) to its brightness in r, g, b. table: 256 entries.
+void V_TintTable(const byte* playpal, byte* table, int r, int g, int b);
+// The tints every screen uses: what is chosen, headings, and the rest.
+struct V_Tints
+{
+    byte white[256], gold[256], grey[256];
+};
+void V_MakeTints(const byte* playpal, V_Tints& tints);
 
 // The text height buttons are made for (the HUD font's capitals).
 constexpr int kButtonHeight = 7;

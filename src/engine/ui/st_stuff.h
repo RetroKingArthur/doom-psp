@@ -61,6 +61,9 @@ patch_t* ST_FaceBackPatch();
 // Drawn after the view each frame.
 void ST_DrawFullscreenHud();
 
+// WEAPON SELECT (HOLD), while it is held: the weapons to choose from.
+void ST_DrawWeaponChoice();
+
 // Called when the console player is spawned on each level.
 void ST_Start();
 

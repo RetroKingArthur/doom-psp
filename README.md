@@ -12,11 +12,11 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
 
 - **Every release works as copied:** the original and Ultimate DOOM, DOOM II, Final DOOM, the
   Steam and GOG versions, the BFG Edition, the Unity port and the 2024 re-release. The add-ons
-  are listed under their game: No Rest for the Living, the Master Levels, SIGIL and SIGIL II,
-  and Legacy of Rust.
+  are listed under their game: No Rest for the Living, SIGIL and SIGIL II, and Legacy of Rust;
+  the Master Levels are DOOM II's maps, on its MAPS page.
 - **A launcher:** it finds your WADs, works out which game each one is, and lists them with
-  their title pictures. A game's INFO picks the level and skill, shows the levels you have
-  finished, and puts a level pack or gameplay mods on it.
+  their title pictures. A game's INFO shows the levels you have finished, and puts a level
+  pack or gameplay mods on it; the level, skill and cheats are in the game's OPTIONS.
 - **Smooth 3D:** the world is drawn at the PSP's full resolution, with lighting that fades
   smoothly with distance. Choose 4:3, WIDE or FULL, and 35 or 60 frames a second. The original
   1993 renderer is one switch away.
@@ -163,8 +163,12 @@ it on. Without it, some firmware gives the game only a PSP-1000's memory.
 | Sound (♪), a short press | A screenshot | A screenshot |
 
 On PSPs set to confirm with Circle (Japanese consoles), Circle confirms and Cross goes back.
-OPTIONS → KEY BINDINGS changes every button but Start, or picks the SHOOTER preset (R fires,
-L uses).
+SETTINGS → CONTROLS → KEY BINDINGS, in the launcher or in a game, changes every button but
+Start, or picks the SHOOTER preset (R fires, L uses). Its WEAPON SELECT puts a weapon choice on a
+button: tapped it does what it does, held L and R choose a weapon, switched to as it is let go.
+
+In a game, OPTIONS opens the settings in tabs, as the launcher's: GAME (a level to start on and its
+skill, the cheats), GRAPHICS, SOUND, CONTROLS and LAYOUT (the HUD, the minimap).
 
 A short press of the sound button (♪) takes a screenshot, without stopping the game; held, it
 mutes the sound as it always does. OPTIONS → GALLERY shows them (Cross: on the whole screen,
