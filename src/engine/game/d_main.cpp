@@ -525,7 +525,7 @@ static void D_DoomLoop()
         I_StartFrame();
 
         // process one or more tics
-        platform::setPhase(platform::Phase::Tic);
+        platform::setPhase(platform::Phase::Input);
         if (D_Options().singletics) {
             I_StartTic();
             D_ProcessEvents();
@@ -534,8 +534,11 @@ static void D_DoomLoop()
             if (advancedemo)
                 D_DoAdvanceDemo();
             M_Ticker();
+            platform::setPhase(platform::Phase::Interp);
             R_InterpStoreTic();
+            platform::setPhase(platform::Phase::Tic);
             G_Ticker();
+            platform::setPhase(platform::Phase::Input);
             G_EditSession().gametic++;
             D_EditNet().maketic++;
         } else {

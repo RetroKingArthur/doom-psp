@@ -60,10 +60,12 @@ enum class Phase : std::uint8_t
     Weapon,    // the hardware view's frame: its window cleared, the weapon
     StatusBar, // and the full-screen HUD, the weapon choice
     Minimap,
-    Hud,   // messages, crosshair, the FPS counter, menus
-    Net,   // NetUpdate while drawing
-    Sound, // S_UpdateSounds
-    Tic,   // a tic outside P_Ticker (tic commands, the other tickers)
+    Hud,    // messages, crosshair, the FPS counter, menus
+    Net,    // NetUpdate while drawing
+    Sound,  // S_UpdateSounds
+    Tic,    // a tic outside P_Ticker and below (the other tickers, demo)
+    Interp, // R_InterpStoreTic: where things were, for FRAME RATE 60
+    Input,  // events, tic commands, the menu's ticker
     Count
 };
 inline volatile std::uint8_t profilePhase = 0;
