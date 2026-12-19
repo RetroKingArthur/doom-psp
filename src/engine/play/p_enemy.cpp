@@ -169,6 +169,13 @@ static boolean P_CheckMissileRange(mobj_t* actor)
 {
     fixed_t dist;
 
+    // (Not just hit: a friend's target or a wait answer no whatever it sees,
+    // so the sight check, the costly part, is not made then. The same
+    // answer, and the flags untouched, as checking sight first.)
+    if (!(actor->flags & MF_JUSTHIT) &&
+        ((actor->flags & actor->target->flags & MF_FRIEND) || actor->reactiontime))
+        return false;
+
     if (!P_CheckSight(actor, actor->target))
         return false;
 
@@ -501,9 +508,9 @@ boolean P_LookForPlayers(mobj_t* actor, boolean allaround)
         if (player->health <= 0)
             continue; // dead
 
-        if (!P_CheckSight(actor, player->mo))
-            continue; // out of sight
-
+        // (Behind its back first: the same answer either way, and the sight
+        // check, by far the costlier, is not made for a player it would not
+        // take anyway. P_CheckSight changes nothing of the game.)
         if (!allaround) {
             an = R_PointToAngle2(actor->x, actor->y, player->mo->x, player->mo->y) - actor->angle;
 
@@ -514,6 +521,9 @@ boolean P_LookForPlayers(mobj_t* actor, boolean allaround)
                     continue; // behind back
             }
         }
+
+        if (!P_CheckSight(actor, player->mo))
+            continue; // out of sight
 
         actor->target = player->mo;
         return true;
