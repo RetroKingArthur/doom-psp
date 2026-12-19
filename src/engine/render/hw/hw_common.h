@@ -45,19 +45,20 @@ inline int nextPowerOfTwo(int v)
 enum class HwTest
 {
     Off,
-    FineFloors,  // floors and ceilings in 64-unit tiles
-    PlainFloors, // floors and ceilings untextured (no texture coordinates)
-    NoOcclusion, // hidden-surface culling off
-    NoDraw,      // the scene is built but not sent (measures the CPU side)
-    NoSkyMask,   // sky floors and ceilings not drawn (they only write depth)
-    GeAfter,     // the hardware draws only once the scene is recorded
-    Profile,     // the renderer times its stages (perf hw log line)
-    NoVram,      // textures drawn from main memory, none kept in video memory
+    FineFloors,   // floors and ceilings in 64-unit tiles
+    PlainFloors,  // floors and ceilings untextured (no texture coordinates)
+    NoOcclusion,  // hidden-surface culling off
+    NoDraw,       // the scene is built but not sent (measures the CPU side)
+    NoSkyMask,    // sky floors and ceilings not drawn (they only write depth)
+    GeAfter,      // the hardware draws only once the scene is recorded
+    Profile,      // the renderer times its stages (perf hw log line)
+    NoVram,       // textures drawn from main memory, none kept in video memory
+    CoarseFloors, // floors and ceilings in 512-unit tiles (long walls too)
 };
 
 inline HwTest hwTest()
 {
-    return static_cast<HwTest>(std::clamp(M_HwTest(), 0, static_cast<int>(HwTest::NoVram)));
+    return static_cast<HwTest>(std::clamp(M_HwTest(), 0, static_cast<int>(HwTest::CoarseFloors)));
 }
 
 // A digest (FNV-1a) of what it is given.
