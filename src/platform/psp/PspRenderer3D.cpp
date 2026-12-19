@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -196,6 +197,8 @@ void PspRenderer3D::beginScene(const platform::Camera3D& camera, int transparent
     lightCount_ = 0;
     currentLight_ = 0;
     boundLight_ = -1;
+    ++sceneCount_;
+    keptFull_ = false;
     windowCount_ = 0;
     boundsPlanes_ = kAllPlanes;
     boundsOutside_ = false;
@@ -408,6 +411,165 @@ void PspRenderer3D::bindLight(int light)
     sceGuAmbient(0xff000000u | level << 16 | level << 8 | level);
     sceGuLightAtt(0, l.atten0, l.atten1, l.atten2);
     sceGuEnable(GU_LIGHTING);
+}
+
+const Vertex3D* PspRenderer3D::keptVertices(int slot) const
+{
+    return reinterpret_cast<const Vertex3D*>(
+        keptPool_ + static_cast<std::size_t>(keptSlots_[static_cast<std::size_t>(slot)].firstPage) *
+                        kKeptPageBytes);
+}
+
+void PspRenderer3D::dropKept(int slot)
+{
+    KeptSlot& k = keptSlots_[static_cast<std::size_t>(slot)];
+    for (int p = k.firstPage; p < k.firstPage + k.pages; ++p)
+        keptOwner_[static_cast<std::size_t>(p)] = -1;
+    k.serial = 0;
+    keptFree_[static_cast<std::size_t>(keptFreeCount_++)] = static_cast<std::int16_t>(slot);
+}
+
+// The first of `pages` pages for a kept polygon (what held them dropped),
+// or -1: round the pool in order, past polygons drawn this scene.
+int PspRenderer3D::allocateKept(int pages)
+{
+    if (keptFull_ || pages > kKeptPages / 8 || keptFreeCount_ == 0)
+        return -1;
+    for (int walked = 0; walked < kKeptPages + pages;) {
+        if (keptHead_ + pages > kKeptPages) {
+            walked += kKeptPages - keptHead_;
+            keptHead_ = 0;
+            continue;
+        }
+        int busyEnd = -1;
+        for (int p = keptHead_; p < keptHead_ + pages; ++p) {
+            const int slot = keptOwner_[static_cast<std::size_t>(p)];
+            if (slot >= 0 && keptSlots_[static_cast<std::size_t>(slot)].scene == sceneCount_) {
+                const KeptSlot& k = keptSlots_[static_cast<std::size_t>(slot)];
+                busyEnd = k.firstPage + k.pages;
+            }
+        }
+        if (busyEnd < 0) {
+            for (int p = keptHead_; p < keptHead_ + pages; ++p)
+                if (keptOwner_[static_cast<std::size_t>(p)] >= 0)
+                    dropKept(keptOwner_[static_cast<std::size_t>(p)]);
+            const int first = keptHead_;
+            keptHead_ += pages;
+            return first;
+        }
+        walked += busyEnd - keptHead_;
+        keptHead_ = busyEnd;
+    }
+    keptFull_ = true;
+    return -1;
+}
+
+platform::Renderer3D::Kept3D PspRenderer3D::keepPolygon(const Vertex3D* vertices, int count)
+{
+    if (!sceneOpen_ || count < 3 || count > kMaxVertices - 8)
+        return {};
+    if (!keptPool_) {
+        // (From the heap, 64-byte aligned, once.)
+        auto* raw = static_cast<std::uint8_t*>(
+            std::malloc(static_cast<std::size_t>(kKeptPages) * kKeptPageBytes + 64));
+        if (!raw)
+            return {};
+        keptPool_ = reinterpret_cast<std::uint8_t*>((reinterpret_cast<std::uintptr_t>(raw) + 63) &
+                                                    ~static_cast<std::uintptr_t>(63));
+        keptOwner_.fill(-1);
+        for (int i = 0; i < kKeptSlots; ++i)
+            keptFree_[static_cast<std::size_t>(i)] = static_cast<std::int16_t>(kKeptSlots - 1 - i);
+        keptFreeCount_ = kKeptSlots;
+    }
+    const auto bytes = static_cast<int>(sizeof(Vertex3D)) * count;
+    const int pages = (bytes + kKeptPageBytes - 1) / kKeptPageBytes;
+    const int first = allocateKept(pages);
+    if (first < 0)
+        return {};
+    const int slot = keptFree_[static_cast<std::size_t>(--keptFreeCount_)];
+    if (++keptSerial_ >= (1u << 20))
+        keptSerial_ = 1;
+    KeptSlot& k = keptSlots_[static_cast<std::size_t>(slot)];
+    k = {keptSerial_, static_cast<std::uint16_t>(first), static_cast<std::uint16_t>(pages),
+         static_cast<std::uint16_t>(count), 0};
+    for (int p = first; p < first + pages; ++p)
+        keptOwner_[static_cast<std::size_t>(p)] = static_cast<std::int16_t>(slot);
+    // As drawPolygon writes them for the hardware: texture coordinates
+    // shifted by whole repeats (see there).
+    float minU = vertices[0].u;
+    float minV = vertices[0].v;
+    for (int i = 1; i < count; ++i) {
+        minU = std::min(minU, vertices[i].u);
+        minV = std::min(minV, vertices[i].v);
+    }
+    const float shiftU = floorToWhole(minU);
+    const float shiftV = floorToWhole(minV);
+    auto* v =
+        reinterpret_cast<Vertex3D*>(keptPool_ + static_cast<std::size_t>(first) * kKeptPageBytes);
+    for (int i = 0; i < count; ++i) {
+        v[i] = vertices[i];
+        v[i].u -= shiftU;
+        v[i].v -= shiftV;
+    }
+    sceKernelDcacheWritebackRange(v, static_cast<unsigned>(bytes));
+    return {keptSerial_ << 12 | static_cast<std::uint32_t>(slot)};
+}
+
+platform::Renderer3D::KeptDraw
+PspRenderer3D::drawKept(Kept3D kept, const platform::Texture3D& texture, Blend3D blend)
+{
+    const int slot = static_cast<int>(kept.id & 0xfffu);
+    if (!kept.id || !keptPool_ ||
+        keptSlots_[static_cast<std::size_t>(slot)].serial != kept.id >> 12)
+        return KeptDraw::Gone;
+    if (!sceneOpen_ || (blend != Blend3D::DepthOnly && !texture.pixels))
+        return KeptDraw::Drawn; // (as drawPolygon: nothing)
+    const platform::PhaseScope phase(platform::Phase::Test);
+    KeptSlot& k = keptSlots_[static_cast<std::size_t>(slot)];
+    const Vertex3D* vertices = keptVertices(slot);
+    if (boundsOutside_) {
+        ++stats_.polygons;
+        ++stats_.dropped;
+        return KeptDraw::Drawn;
+    }
+    // drawPolygon's test (the same positions): out, or crossing an edge.
+    for (std::size_t p = 0; p < planes_.size(); ++p) {
+        if (!(boundsPlanes_ & (1u << p)))
+            continue;
+        const Plane& pl = planes_[p];
+        int inside = 0;
+        for (int i = 0; i < k.count; ++i)
+            inside +=
+                pl.x * vertices[i].x + pl.y * vertices[i].y + pl.z * vertices[i].z + pl.d >= 0;
+        if (inside == 0) {
+            ++stats_.polygons;
+            ++stats_.dropped;
+            return KeptDraw::Drawn;
+        }
+        if (inside != k.count)
+            return KeptDraw::NeedsVertices;
+    }
+    ++stats_.polygons;
+    platform::setPhase(platform::Phase::Emit);
+    if (windowCount_ == kWindowDraws)
+        flushWindow();
+    const std::uint32_t* clut = blend == Blend3D::DepthOnly ? nullptr
+                                : blend == Blend3D::Fog     ? whiteClut()
+                                                            : clutFor(remap_);
+    window_[windowCount_++] = {texture.pixels,
+                               texture.width,
+                               texture.height,
+                               clut,
+                               static_cast<std::uint8_t>(blend),
+                               blend == Blend3D::DepthOnly ? skyMark_ : std::uint8_t{0},
+                               blend == Blend3D::DepthOnly ? std::uint8_t{0} : currentLight_,
+                               0,
+                               k.count,
+                               vertices};
+    stats_.vertices += k.count;
+    ++stats_.keptDrawn;
+    k.scene = sceneCount_;
+    return KeptDraw::Drawn;
 }
 
 void PspRenderer3D::bindBlend(Blend3D blend)
@@ -668,7 +830,8 @@ Vertex3D* PspRenderer3D::record(const platform::Texture3D& texture, Blend3D blen
                                blend == Blend3D::DepthOnly ? skyMark_ : std::uint8_t{0},
                                blend == Blend3D::DepthOnly ? std::uint8_t{0} : currentLight_,
                                arenaUsed_,
-                               count};
+                               count,
+                               nullptr};
     Vertex3D* v = &g_arena[arenaUsed_];
     arenaUsed_ += count;
     stats_.vertices += count;
@@ -745,8 +908,8 @@ void PspRenderer3D::flushWindow()
     // same order as their fans, so the same pixels. (A polygon on its own:
     // its fan, as it is.)
     auto alike = [](const Draw& x, const Draw& y) {
-        return x.blend == y.blend && x.mark == y.mark && x.pixels == y.pixels && x.clut == y.clut &&
-               x.light == y.light;
+        return !x.kept && !y.kept && x.blend == y.blend && x.mark == y.mark &&
+               x.pixels == y.pixels && x.clut == y.clut && x.light == y.light;
     };
     for (int i = 0; i < windowCount_;) {
         const Draw& d = window_[from[i]];
@@ -769,7 +932,8 @@ void PspRenderer3D::flushWindow()
         if (blend != Blend3D::DepthOnly)
             bindTexture(d.pixels, d.width, d.height, d.clut);
         if (!batch) {
-            sceGuDrawArray(GU_TRIANGLE_FAN, kVertexFormat, d.count, nullptr, &g_arena[d.first]);
+            sceGuDrawArray(GU_TRIANGLE_FAN, kVertexFormat, d.count, nullptr,
+                           d.kept ? d.kept : &g_arena[d.first]);
             i = j;
             continue;
         }

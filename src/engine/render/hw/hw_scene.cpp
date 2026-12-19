@@ -649,6 +649,23 @@ void drawSeg(const seg_t& seg)
     }
 }
 
+// LIGHTING FAST: a floor's or ceiling's pieces kept by the renderer
+// (Renderer3D::keepPolygon), with what they were made for: drawn again from
+// there while the plane has not moved (its height, offsets, turn). One entry
+// a subsector's plane, a table of them its key's place (a newer one takes
+// it).
+constexpr int kKeptPieces = 8;
+constexpr std::size_t kKeptPlanes = 4096;
+struct KeptPlane
+{
+    std::uint32_t key = ~0u; // subsector * 2 + ceiling
+    unsigned builds = 0;     // g_geometryBuilds made for
+    fixed_t height = 0, xoffs = 0, yoffs = 0;
+    angle_t rotation = 0;
+    platform::Renderer3D::Kept3D pieces[kKeptPieces];
+};
+std::vector<KeptPlane> g_keptPlanes;
+
 // A subsector's corners' light falloff (lightFalloff), shared by its floor
 // and ceiling: worked out by the first of them drawn (drawSubsector clears it).
 std::vector<float> g_planeFalloff;
@@ -682,6 +699,12 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
     const angle_t rotation = ceiling ? sector->ceiling_rotation : sector->floor_rotation;
     const float rs = rotation ? toFloat(finesine[rotation >> ANGLETOFINESHIFT]) : 0.0f;
     const float rc = rotation ? toFloat(finecosine[rotation >> ANGLETOFINESHIFT]) : 1.0f;
+    // (Its key and what its pieces are made for, LIGHTING FAST: kept.)
+    const auto planeKey =
+        static_cast<std::uint32_t>(&geometry - g_subsectorGeometry.data()) * 2 + (ceiling ? 1 : 0);
+    const fixed_t rawHeight = ceiling ? sector->ceilingheight : sector->floorheight;
+    const fixed_t rawXoffs = ceiling ? sector->ceiling_xoffs : sector->floor_xoffs;
+    const fixed_t rawYoffs = ceiling ? sector->ceiling_yoffs : sector->floor_yoffs;
 
     platform::setPhase(platform::Phase::FloorBuild);
     Vertex3D vertices[kMaxPolygonVertices];
@@ -718,8 +741,31 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
     const float* falloff = g_planeFalloff.data(); // (not read when fast)
     std::size_t corner = 0;
     const LightBase lightBase = lightBaseOf(lightnum);
+    // LIGHTING FAST: the pieces drawn from the renderer's kept copies, while
+    // this plane has not moved; made (and kept) as below when not.
+    KeptPlane* kept = nullptr;
+    if (fast && geometry.pieceCount <= kKeptPieces) {
+        if (g_keptPlanes.empty())
+            g_keptPlanes.resize(kKeptPlanes);
+        KeptPlane& entry = g_keptPlanes[planeKey % kKeptPlanes];
+        if (entry.key != planeKey || entry.builds != g_geometryBuilds ||
+            entry.height != rawHeight || entry.xoffs != rawXoffs || entry.yoffs != rawYoffs ||
+            entry.rotation != rotation)
+            entry = {planeKey, g_geometryBuilds, rawHeight, rawXoffs, rawYoffs, rotation, {}};
+        kept = &entry;
+    }
     for (int i = 0; i < geometry.pieceCount; ++i) {
         const Piece& piece = g_pieces[geometry.firstPiece + i];
+        bool keep = false;
+        if (kept) {
+            using KeptDraw = platform::Renderer3D::KeptDraw;
+            const KeptDraw drawn = g_frame.renderer->drawKept(kept->pieces[i], texture, blend);
+            if (drawn == KeptDraw::Drawn) {
+                corner += static_cast<std::size_t>(piece.count);
+                continue;
+            }
+            keep = drawn == KeptDraw::Gone;
+        }
         for (int k = 0; k < piece.count; ++k, ++corner) {
             const Point& p = g_points[piece.first + k];
             // Flats: u follows x, v follows -y, 64 units per repeat.
@@ -736,6 +782,8 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
         g_frame.renderer->drawPolygon(texture, blend, vertices, piece.count);
         if (g_frame.fade && blend == Blend3D::Opaque)
             drawFog(g_frame.fade, texture, vertices, piece.count);
+        if (keep)
+            kept->pieces[i] = g_frame.renderer->keepPolygon(vertices, piece.count);
     }
     if (fast)
         g_frame.renderer->setLight(nullptr);
@@ -1234,6 +1282,7 @@ void drawScene(player_t* player)
     frame.emitMicros = drawn.emitMicros;
     frame.sendMicros = drawn.sendMicros;
     frame.batches = drawn.batches;
+    frame.keptDrawn = drawn.keptDrawn;
     frame.vramHits = drawn.vramHits;
     frame.vramCopies = drawn.vramCopies;
     frame.vramMisses = drawn.vramMisses;
@@ -1246,8 +1295,8 @@ void drawScene(player_t* player)
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_reach, g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten,
-         g_planeFalloff, g_solidColumns, g_combinedRemaps, g_subsectorsDrawn, g_vertexAngleFrame,
-         g_planeFalloffReady, g_walk, g_wide, g_frame);
+PER_GAME(g_keptPlanes, g_reach, g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle,
+         g_plainWritten, g_planeFalloff, g_solidColumns, g_combinedRemaps, g_subsectorsDrawn,
+         g_vertexAngleFrame, g_planeFalloffReady, g_walk, g_wide, g_frame);
 
 } // namespace engine::hw

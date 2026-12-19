@@ -456,6 +456,27 @@ public:
     virtual bool lightsByDistance() const { return false; }
     virtual void setLight(const Light3D* /*light*/) {}
 
+    // LIGHTING FAST: polygons the backend keeps from frame to frame (a
+    // floor's, while it does not move; lit by setLight, its vertices white),
+    // drawn again by drawKept without their vertices sent. A kept polygon
+    // may be dropped for room at any time (drawKept then says Gone).
+    struct Kept3D
+    {
+        std::uint32_t id = 0; // 0: none
+    };
+    enum class KeptDraw
+    {
+        Drawn,         // drawn as drawPolygon would (or left out, outside the view)
+        NeedsVertices, // it crosses the view's edge: drawPolygon must clip it
+        Gone,          // no longer kept
+    };
+    // Keeps a polygon as drawPolygon draws it (none: no room).
+    virtual Kept3D keepPolygon(const Vertex3D* /*vertices*/, int /*count*/) { return {}; }
+    virtual KeptDraw drawKept(Kept3D /*kept*/, const Texture3D& /*texture*/, Blend3D /*blend*/)
+    {
+        return KeptDraw::Gone;
+    }
+
     // The engine wrote a texture's pixels; makes them ready for (and visible
     // to) the hardware. Called once per texture, after which the engine
     // leaves the pixels alone (see Texture3D). `inBlocks`: written in the
@@ -482,7 +503,8 @@ public:
         // With Camera3D::profile: sending the recorded polygons to the
         // hardware (sorted, batched; not in emitMicros).
         std::uint32_t sendMicros = 0;
-        int batches = 0; // draws sending several polygons at once
+        int batches = 0;   // draws sending several polygons at once
+        int keptDrawn = 0; // kept polygons drawn (LIGHTING FAST: drawKept)
         // A backend keeping textures in video memory: binds from there,
         // textures copied there (and their bytes), binds from main memory;
         // what it holds.

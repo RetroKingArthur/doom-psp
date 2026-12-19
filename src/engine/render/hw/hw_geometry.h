@@ -72,6 +72,7 @@ using NodeBox = std::array<fixed_t, 4>;
 extern ZoneVector<NodeBox> g_nodeBoxes; // [node * 2 + side]
 
 extern bool g_geometryValid;
+extern unsigned g_geometryBuilds; // counts the builds (what is kept of one is the build's)
 // The level's geometry did not fit in memory (a big map on a 24 MB PSP):
 // the level is drawn in software.
 extern bool g_geometryTooBig;

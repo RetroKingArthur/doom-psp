@@ -45,6 +45,9 @@ public:
     bool textureBlocks() const override { return true; }
     bool lightsByDistance() const override { return true; }
     void setLight(const Light3D* light) override;
+    Kept3D keepPolygon(const platform::Vertex3D* vertices, int count) override;
+    KeptDraw drawKept(Kept3D kept, const platform::Texture3D& texture,
+                      platform::Blend3D blend) override;
     Stats takeStats() override;
 
 private:
@@ -72,6 +75,34 @@ private:
     std::uint8_t currentLight_ = 0;
     int boundLight_ = -1;
     void bindLight(int light);
+
+    // LIGHTING FAST: kept polygons (keepPolygon), their vertices as drawn,
+    // in a pool of pages given out round in order; a polygon drawn this
+    // scene is never written over (the GE reads it later). A kept polygon's
+    // id: its slot, and the slot's serial when it was kept.
+    static constexpr int kKeptPageBytes = 256;
+    static constexpr int kKeptPages = 2048; // 512 KB
+    static constexpr int kKeptSlots = 4096;
+    struct KeptSlot
+    {
+        std::uint32_t serial = 0;
+        std::uint16_t firstPage = 0;
+        std::uint16_t pages = 0;
+        std::uint16_t count = 0;
+        std::uint32_t scene = 0; // the last drawn in
+    };
+    std::uint8_t* keptPool_ = nullptr;
+    std::array<KeptSlot, kKeptSlots> keptSlots_{};
+    std::array<std::int16_t, kKeptPages> keptOwner_{};
+    std::array<std::int16_t, kKeptSlots> keptFree_{};
+    int keptFreeCount_ = 0;
+    int keptHead_ = 0;
+    std::uint32_t keptSerial_ = 0;
+    std::uint32_t sceneCount_ = 0;
+    bool keptFull_ = false; // nothing more fits this scene
+    int allocateKept(int pages);
+    void dropKept(int slot);
+    const platform::Vertex3D* keptVertices(int slot) const;
     bool reserve(std::size_t bytes);
 
     PspVideo& video_;
@@ -128,6 +159,7 @@ private:
         std::uint8_t mark;  // a sky surface's (setSkyMark)
         std::uint8_t light; // lights_[light - 1], or 0 (setLight)
         int first, count;
+        const platform::Vertex3D* kept; // a kept polygon's (drawKept), not the arena's
     };
     // The stencil: a sky mark (0 to 15) or kFogStencil, as last set.
     static constexpr int kFogStencil = -1;

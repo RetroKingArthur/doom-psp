@@ -107,6 +107,7 @@ void PERF_AddHwFrame(const HwFrameStats& frame)
     g_hwTotal.emitMicros += frame.emitMicros;
     g_hwTotal.sendMicros += frame.sendMicros;
     g_hwTotal.batches += frame.batches;
+    g_hwTotal.keptDrawn += frame.keptDrawn;
     for (int i = 0; i < 6; ++i)
         g_hwTotal.walkPartMicros[i] += frame.walkPartMicros[i];
     g_hwTotal.walkSwitches += frame.walkSwitches;
@@ -258,12 +259,12 @@ void PERF_FrameDone()
                 return static_cast<float>(micros) / 1000.0f / n;
             };
             I_Printf("perf hw: setup %.2f, walk %.2f, sprites %.2f, submit %.2f ms/frame | "
-                     "%d subsectors, %d polygons (%d dropped, %d clipped), %d vertices\n",
+                     "%d subsectors, %d polygons (%d dropped, %d clipped, %d kept), %d vertices\n",
                      ms(g_hwTotal.setupMicros), ms(g_hwTotal.walkMicros),
                      ms(g_hwTotal.spritesMicros), ms(g_hwTotal.submitMicros),
                      g_hwTotal.subsectors / g_hwFrames, g_hwTotal.polygons / g_hwFrames,
                      g_hwTotal.dropped / g_hwFrames, g_hwTotal.clipped / g_hwFrames,
-                     g_hwTotal.vertices / g_hwFrames);
+                     g_hwTotal.keptDrawn / g_hwFrames, g_hwTotal.vertices / g_hwFrames);
             if (g_hwTotal.testMicros + g_hwTotal.clipMicros + g_hwTotal.emitMicros +
                     g_hwTotal.sendMicros >
                 0)

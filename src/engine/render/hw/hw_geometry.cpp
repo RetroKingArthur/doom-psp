@@ -27,6 +27,7 @@ ZoneVector<Point> g_segPoints;
 ZoneVector<int> g_segPointFirst;
 ZoneVector<NodeBox> g_nodeBoxes;
 bool g_geometryValid = false;
+unsigned g_geometryBuilds = 0;
 bool g_geometryTooBig = false;
 PrepareTimes g_prepareTimes;
 
@@ -690,6 +691,7 @@ void buildGeometryUnchecked()
         }
     }
     g_geometryValid = true;
+    ++g_geometryBuilds;
     if (M_CheckParm("-geomhash"))
         I_Printf("hw: geometry digest %08x\n", static_cast<unsigned>(geometryDigest()));
 

@@ -75,6 +75,7 @@ struct HwFrameStats
     std::uint32_t emitMicros = 0; // writing them for the hardware
     std::uint32_t sendMicros = 0; // sending them (sorted, batched)
     int batches = 0;              // draws of several polygons
+    int keptDrawn = 0;            // kept polygons drawn (LIGHTING FAST)
     // HW TEST PROFILE: the walk by part, each with the renderer calls it
     // makes (r_hw.cpp's WalkPart), and the clock readings that took.
     std::uint32_t walkPartMicros[6] = {};
