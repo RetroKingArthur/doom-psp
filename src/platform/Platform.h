@@ -66,6 +66,15 @@ enum class Phase : std::uint8_t
     Tic,    // a tic outside P_Ticker and below (the other tickers, demo)
     Interp, // R_InterpStoreTic: where things were, for FRAME RATE 60
     Input,  // events, tic commands, the menu's ticker
+    // The walk's parts in finer parts (inside walls, floors, rooms, tree):
+    WallPrep,   // a seg: its side, points, sectors (R_FakeFlat), light level
+    WallLight,  // its points' light
+    WallBuild,  // its sections' quads (texture coordinates, repeats)
+    FloorLight, // a subsector's corners' light falloff
+    FloorBuild, // its floor's and ceiling's polygons
+    Fog,        // fog passes
+    RoomBounds, // its box against the view (Renderer3D::setBounds)
+    TreeBox,    // a node's box against the view and the occlusion columns
     Count
 };
 inline volatile std::uint8_t profilePhase = 0;
