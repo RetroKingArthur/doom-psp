@@ -31,9 +31,10 @@ static_assert(sizeof(Vertex3D) == 24, "Vertex3D must match the GE vertex layout"
 constexpr int kMaxVertices = 64;
 
 // The scene's polygon vertices, written once as polygons are recorded and
-// read by the GE straight from here. A heavy scene uses ~6000; the arena
-// must outlive the scene until the frame is presented (PspVideo waits for
-// the GE then).
+// read by the GE straight from here; what is in it must stay until the GE
+// has drawn it (PspVideo waits for the GE when the frame is presented). A
+// scene that needs more (Legacy of Rust MAP13's open view: some 20,000)
+// starts it again once the GE has drawn what was sent (record).
 constexpr int kArenaVertices = 16384;
 alignas(64) Vertex3D g_arena[kArenaVertices];
 
@@ -578,6 +579,13 @@ Vertex3D* PspRenderer3D::record(const platform::Texture3D& texture, Blend3D blen
 {
     if (windowCount_ == kWindowDraws || arenaUsed_ + count > kArenaVertices)
         flushWindow();
+    if (arenaUsed_ + count > kArenaVertices && GuContext::instance().drainScene()) {
+        // Full: the GE has drawn all of it now (it keeps well ahead of the
+        // walk), so it is written again from the start. No geometry lost,
+        // no more memory.
+        arenaUsed_ = 0;
+        windowFirst_ = 0;
+    }
     if (arenaUsed_ + count > kArenaVertices) {
         if (!listFull_)
             std::printf("PspRenderer3D: vertex arena full, dropping the rest of the scene\n");

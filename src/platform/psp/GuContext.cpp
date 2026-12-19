@@ -2,6 +2,7 @@
 #include "GuContext.h"
 
 #include <pspdisplay.h>
+#include <pspge.h>
 #include <pspgu.h>
 #include <pspkernel.h>
 
@@ -135,6 +136,18 @@ bool GuContext::ensureSceneSpace(std::size_t bytes)
     ++sceneChunk_;
     sceGuStart(GU_SEND, sceneChunk(sceneChunk_));
     return bytes <= listRemaining();
+}
+
+bool GuContext::drainScene()
+{
+    if (!recordingScene_ || holdScene_ || sceneChunk_ + 1 >= kSceneChunks)
+        return false;
+    submitSceneChunk();
+    // (Only this scene's chunks are queued: the last frame was presented.)
+    sceGeDrawSync(PSP_GE_LIST_DONE);
+    ++sceneChunk_;
+    sceGuStart(GU_SEND, sceneChunk(sceneChunk_));
+    return true;
 }
 
 void GuContext::endSceneList()
