@@ -106,6 +106,7 @@ std::uint32_t fogColor(std::uint32_t fade, std::uint32_t color)
 // fadeColor).
 void drawFog(std::uint32_t fade, const Texture3D& texture, const Vertex3D* vertices, int count)
 {
+    const platform::PhaseScope phase(platform::Phase::Fog);
     Vertex3D fogged[kMaxPolygonVertices];
     for (int i = 0; i < count; ++i) {
         fogged[i] = vertices[i];
@@ -306,6 +307,7 @@ void markColumnsSolid(int x1, int x2)
 // R_CheckBBox: false when the box is hidden or outside the view.
 bool boxUnoccluded(const fixed_t* box)
 {
+    const platform::PhaseScope phase(platform::Phase::TreeBox);
     int boxx;
     if (R_View().view.x <= box[BOXLEFT])
         boxx = 0;
@@ -345,6 +347,7 @@ bool boxUnoccluded(const fixed_t* box)
 
 bool boxVisible(const fixed_t* box)
 {
+    const platform::PhaseScope phase(platform::Phase::TreeBox);
     const float x0 = toFloat(box[BOXLEFT]);
     const float x1 = toFloat(box[BOXRIGHT]);
     const float y0 = toFloat(box[BOXBOTTOM]);
@@ -389,6 +392,7 @@ struct WallPoints
     {
         if (lit)
             return;
+        const platform::PhaseScope phase(platform::Phase::WallLight);
         for (int i = 0; i < count; ++i)
             colors[i] = lightColor(lightnum, depthOf(points[i].x, points[i].y));
         lit = true;
@@ -414,6 +418,7 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
     const auto h = static_cast<float>(image->height);
     const bool repeatsNatively = image->height == image->texture.height;
     wall.light();
+    const platform::PhaseScope phase(platform::Phase::WallBuild);
 
     for (int i = 0; i + 1 < wall.count; ++i) {
         const Point p0 = wall.points[i];
@@ -478,6 +483,7 @@ void drawSkyWall(const WallPoints& wall, float zlow, float zhigh, int mark)
 
 void drawSeg(const seg_t& seg)
 {
+    const platform::PhaseScope phase(platform::Phase::WallPrep);
     const Point a{toFloat(seg.v1->x), toFloat(seg.v1->y)};
     const Point b{toFloat(seg.v2->x), toFloat(seg.v2->y)};
     // Only the front (right) side of a seg is drawn.
@@ -588,6 +594,7 @@ bool g_planeFalloffReady = false;
 
 void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool ceiling, int light)
 {
+    const platform::PhaseScope phase(platform::Phase::FloorBuild);
     const float z = toFloat(ceiling ? sector->ceilingheight : sector->floorheight);
     if (ceiling ? g_frame.ez >= z : g_frame.ez <= z)
         return; // seen from behind
@@ -629,6 +636,7 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
         return;
     }
     if (!g_planeFalloffReady) {
+        const platform::PhaseScope lightPhase(platform::Phase::FloorLight);
         g_planeFalloff.clear();
         for (int i = 0; i < geometry.pieceCount; ++i) {
             const Piece& piece = g_pieces[geometry.firstPiece + i];
@@ -881,7 +889,10 @@ void drawSubsector(int num)
     }
     const platform::Bounds3D bounds{geometry.minX, geometry.minY, minZ - 1,
                                     geometry.maxX, geometry.maxY, maxZ + 1};
-    g_frame.renderer->setBounds(&bounds);
+    {
+        const platform::PhaseScope phase(platform::Phase::RoomBounds);
+        g_frame.renderer->setBounds(&bounds);
+    }
     g_planeFalloffReady = false;
     {
         WalkScope floors(kPartFloors);
