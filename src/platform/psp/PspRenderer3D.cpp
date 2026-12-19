@@ -615,36 +615,110 @@ void PspRenderer3D::flushWindow()
     sceKernelDcacheWritebackRange(
         &g_arena[windowFirst_],
         static_cast<unsigned>((arenaUsed_ - windowFirst_) * static_cast<int>(sizeof(Vertex3D))));
+
+    // The order: by blend (blendRank), then texture, then CLUT, the order
+    // recorded kept among equals (a stable sort: any gives the same order).
+    // Keys worked out once; a merge sort without allocations.
+    struct Key
+    {
+        std::uintptr_t pixels, clut;
+        int rank;
+    };
+    std::array<Key, kWindowDraws> keys;
     std::array<std::uint16_t, kWindowDraws> order;
-    for (int i = 0; i < windowCount_; ++i)
+    std::array<std::uint16_t, kWindowDraws> scratch;
+    for (int i = 0; i < windowCount_; ++i) {
+        const Draw& d = window_[i];
+        keys[i] = {reinterpret_cast<std::uintptr_t>(d.pixels),
+                   reinterpret_cast<std::uintptr_t>(d.clut),
+                   blendRank(static_cast<Blend3D>(d.blend))};
         order[i] = static_cast<std::uint16_t>(i);
-    std::stable_sort(order.begin(), order.begin() + windowCount_, [this](int a, int b) {
-        const Draw& x = window_[a];
-        const Draw& y = window_[b];
-        const int rx = blendRank(static_cast<Blend3D>(x.blend));
-        const int ry = blendRank(static_cast<Blend3D>(y.blend));
-        if (rx != ry)
-            return rx < ry;
+    }
+    auto before = [&keys](int a, int b) {
+        const Key& x = keys[a];
+        const Key& y = keys[b];
+        if (x.rank != y.rank)
+            return x.rank < y.rank;
         if (x.pixels != y.pixels)
             return x.pixels < y.pixels;
         return x.clut < y.clut;
-    });
-    for (int i = 0; i < windowCount_; ++i) {
-        const Draw& d = window_[order[i]];
-        if (!reserve(kDrawBytes))
+    };
+    std::uint16_t* from = order.data();
+    std::uint16_t* to = scratch.data();
+    for (int width = 1; width < windowCount_; width *= 2) {
+        for (int lo = 0; lo < windowCount_; lo += 2 * width) {
+            const int mid = std::min(lo + width, windowCount_);
+            const int hi = std::min(lo + 2 * width, windowCount_);
+            int a = lo, b = mid, out = lo;
+            while (a < mid && b < hi)
+                to[out++] = before(from[b], from[a]) ? from[b++] : from[a++]; // ties: the left
+            while (a < mid)
+                to[out++] = from[a++];
+            while (b < hi)
+                to[out++] = from[b++];
+        }
+        std::swap(from, to);
+    }
+
+    // Polygons drawn alike (blend, stencil, texture, CLUT), next to each
+    // other now, go to the GE as one indexed triangle list: one draw, its
+    // state set once, in place of one per polygon. The same triangles in the
+    // same order as their fans, so the same pixels. (A polygon on its own:
+    // its fan, as it is.)
+    auto alike = [](const Draw& x, const Draw& y) {
+        return x.blend == y.blend && x.mark == y.mark && x.pixels == y.pixels && x.clut == y.clut;
+    };
+    for (int i = 0; i < windowCount_;) {
+        const Draw& d = window_[from[i]];
+        int j = i + 1;
+        int triangles = d.count - 2;
+        while (j < windowCount_ && alike(d, window_[from[j]])) {
+            triangles += window_[from[j]].count - 2;
+            ++j;
+        }
+        const bool batch = j - i > 1;
+        const std::size_t indexBytes =
+            batch ? (static_cast<std::size_t>(3 * triangles) * sizeof(std::uint16_t) + 15) & ~15u
+                  : 0;
+        if (!reserve(kDrawBytes + indexBytes))
             break;
         const auto blend = static_cast<Blend3D>(d.blend);
         bindBlend(blend);
         bindStencil(blend == Blend3D::Fog ? kFogStencil : d.mark);
         if (blend != Blend3D::DepthOnly)
             bindTexture(d.pixels, d.width, d.height, d.clut);
-        sceGuDrawArray(GU_TRIANGLE_FAN, kVertexFormat, d.count, nullptr, &g_arena[d.first]);
+        if (!batch) {
+            sceGuDrawArray(GU_TRIANGLE_FAN, kVertexFormat, d.count, nullptr, &g_arena[d.first]);
+            i = j;
+            continue;
+        }
+        auto* indices = static_cast<std::uint16_t*>(GuContext::instance().allocate(indexBytes));
+        if (!indices)
+            break;
+        // (Vertices from the window's first: a window's fit in 16 bits.)
+        int n = 0;
+        for (int k = i; k < j; ++k) {
+            const Draw& e = window_[from[k]];
+            const int base = e.first - windowFirst_;
+            for (int t = 1; t + 1 < e.count; ++t) {
+                indices[n++] = static_cast<std::uint16_t>(base);
+                indices[n++] = static_cast<std::uint16_t>(base + t);
+                indices[n++] = static_cast<std::uint16_t>(base + t + 1);
+            }
+        }
+        sceGuDrawArray(GU_TRIANGLES, kVertexFormat | GU_INDEX_16BIT, n, indices,
+                       &g_arena[windowFirst_]);
+        ++stats_.batches;
+        i = j;
     }
     windowCount_ = 0;
     windowFirst_ = arenaUsed_;
     if (profile_) {
-        stats_.emitMicros += sceKernelGetSystemTimeLow() - start;
-        ++emitLaps_;
+        const std::uint32_t took = sceKernelGetSystemTimeLow() - start;
+        stats_.sendMicros += took;
+        ++sendLaps_;
+        // (Not in the stage that called this, whose lap is running.)
+        lapStart_ += took;
     }
 }
 
