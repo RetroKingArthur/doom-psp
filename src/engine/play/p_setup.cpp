@@ -166,6 +166,7 @@ static void P_LoadSegs(int lump)
         linedef = static_cast<unsigned short>(SHORT(ml->linedef));
         ldef = &g_level.lines[linedef];
         li->linedef = ldef;
+        li->linenum = linedef;
         side = SHORT(ml->side);
         li->sidedef = &g_level.sides[ldef->sidenum[side]];
         li->frontsector = g_level.sides[ldef->sidenum[side]].sector;
@@ -951,6 +952,7 @@ static void P_LoadExtendedNodes(int lump)
         seg.v2 = &vertexes[v2];
         line_t& l = g_level.lines[linedef];
         seg.linedef = &l;
+        seg.linenum = static_cast<int>(linedef);
         if (l.sidenum[side] < 0)
             I_Error("P_LoadExtendedNodes: seg %u is on a missing side", i);
         seg.sidedef = &g_level.sides[l.sidenum[side]];

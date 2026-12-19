@@ -242,7 +242,7 @@ static boolean P_CrossSubsector(int num)
         // by validcount. Met again it settles nothing new: the same test,
         // the same intercept, the same slopes, as the two sides' sectors
         // count alike. So no mark: fewer reads of memory than it saved.)
-        const SightLine& ends = g_sightLines[line - P_Level().lines.begin()];
+        const SightLine& ends = g_sightLines[seg->linenum];
         s1 = trace.of(ends.x1, ends.y1);
         s2 = trace.of(ends.x2, ends.y2);
 
