@@ -10,6 +10,7 @@
 #include "core/m_bbox.h"
 #include "core/z_zone.h"
 #include "game/d_perf.h"
+#include "play/p_local.h"
 #include "play/p_play.h"
 #include "render/r_boom.h"
 #include "render/r_draw.h"
@@ -354,19 +355,28 @@ bool boxVisible(const fixed_t* box)
     const float y1 = toFloat(box[BOXTOP]);
     if (g_frame.ex >= x0 && g_frame.ex <= x1 && g_frame.ey >= y0 && g_frame.ey <= y1)
         return true;
-    const Point corners[4] = {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
+    // The corners share their x and y: each product worked out once (the
+    // same products and sums as corner by corner), and the corners looked
+    // at only until all three tests have passed.
+    const float dx[2] = {x0 - g_frame.ex, x1 - g_frame.ex};
+    const float dy[2] = {y0 - g_frame.ey, y1 - g_frame.ey};
+    const float depthX[2] = {dx[0] * g_frame.fx, dx[1] * g_frame.fx};
+    const float depthY[2] = {dy[0] * g_frame.fy, dy[1] * g_frame.fy};
+    const float lateralX[2] = {dx[0] * g_frame.rx, dx[1] * g_frame.rx};
+    const float lateralY[2] = {dy[0] * g_frame.ry, dy[1] * g_frame.ry};
+    constexpr int kCorner[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}}; // (x, y) as before
     bool anyRight = false, anyLeft = false, anyAhead = false;
-    for (const Point& c : corners) {
-        const float dx = c.x - g_frame.ex;
-        const float dy = c.y - g_frame.ey;
-        const float depth = dx * g_frame.fx + dy * g_frame.fy;
-        const float lateral = dx * g_frame.rx + dy * g_frame.ry;
+    for (const auto& c : kCorner) {
+        const float depth = depthX[c[0]] + depthY[c[1]];
+        const float lateral = lateralX[c[0]] + lateralY[c[1]];
         const float reach = depth * 1.1f; // 45 degrees each side, with a margin
         anyRight |= reach - lateral >= 0; // inside the right edge
         anyLeft |= reach + lateral >= 0;  // inside the left edge
         anyAhead |= depth >= -1.0f;
+        if (anyRight && anyLeft && anyAhead)
+            return true;
     }
-    return anyRight && anyLeft && anyAhead;
+    return false;
 }
 
 Vertex3D vertex(float u, float v, std::uint32_t color, float x, float y, float z)
@@ -958,21 +968,50 @@ void drawSubsector(int num)
 }
 
 // Front to back; nodes whose bounding box lies outside the view are skipped.
+// R_PointOnSide's arithmetic on a packed node (P_PackedNodes: its
+// partition and children in 24 bytes, read where the 56 of node_t were).
+int pointOnSide(fixed_t x, fixed_t y, const PackedNode& node)
+{
+    if (!node.dx) {
+        if (x <= node.x)
+            return node.dy > 0;
+        return node.dy < 0;
+    }
+    if (!node.dy) {
+        if (y <= node.y)
+            return node.dx < 0;
+        return node.dx > 0;
+    }
+    const fixed_t dx = x - node.x;
+    const fixed_t dy = y - node.y;
+    if ((node.dy ^ node.dx ^ dx ^ dy) & 0x80000000) {
+        if ((node.dy ^ dx) & 0x80000000)
+            return 1;
+        return 0;
+    }
+    const fixed_t left = FixedMul(node.dy >> FRACBITS, dx);
+    const fixed_t right = FixedMul(dy, node.dx >> FRACBITS);
+    if (right < left)
+        return 0;
+    return 1;
+}
+
 void drawNode(int num)
 {
+    const PackedNode* nodes = P_PackedNodes();
     while (!(num & NF_SUBSECTOR)) {
-        node_t* node = &P_Level().nodes[num];
-        const int side = R_PointOnSide(R_View().view.x, R_View().view.y, node);
+        const PackedNode& node = nodes[num];
+        const int side = pointOnSide(R_View().view.x, R_View().view.y, node);
         const bool occlusion = hwTest() != HwTest::NoOcclusion;
         // The near side is always walked (R_RenderBSPNode); only the far side
         // can be hidden behind what the near side drew.
         const NodeBox* boxes = &g_nodeBoxes[static_cast<std::size_t>(num) * 2];
         if (boxVisible(boxes[side].data()))
-            drawNode(node->children[side]);
+            drawNode(static_cast<int>(node.children[side]));
         if (!boxVisible(boxes[side ^ 1].data()) ||
             (occlusion && !boxUnoccluded(boxes[side ^ 1].data())))
             return;
-        num = node->children[side ^ 1];
+        num = static_cast<int>(node.children[side ^ 1]);
     }
     drawSubsector(num == -1 ? 0 : num & ~NF_SUBSECTOR);
 }

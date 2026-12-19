@@ -63,13 +63,15 @@ static SightLine* g_sightLines = nullptr;
 static int* g_segLines = nullptr;
 
 // Each node's partition and children, packed: what the trace reads of it
-// (not its children's boxes), 24 bytes where the node is 56.
-struct SightNode
-{
-    fixed_t x, y, dx, dy;
-    unsigned children[2];
-};
+// (not its children's boxes), 24 bytes where the node is 56. (The 3D
+// view's walk reads them too: P_PackedNodes.)
+using SightNode = PackedNode;
 static SightNode* g_sightNodes = nullptr;
+
+const PackedNode* P_PackedNodes()
+{
+    return g_sightNodes;
+}
 
 const fixed_t* P_LineEnds(int line)
 {

@@ -267,6 +267,10 @@ void PspRenderer3D::beginScene(const platform::Camera3D& camera, int transparent
     planes_[2] = plane(m * c + camera.scaleX * s, m * s - camera.scaleX * c, 0); // left
     planes_[3] = plane(m * c, m * s, -camera.scaleY);                            // top
     planes_[4] = plane(m * c, m * s, camera.scaleY);                             // bottom
+    for (std::size_t p = 0; p < planes_.size(); ++p)
+        planeSigns_[p] =
+            static_cast<std::uint8_t>((planes_[p].x >= 0 ? 1 : 0) | (planes_[p].y >= 0 ? 2 : 0) |
+                                      (planes_[p].z >= 0 ? 4 : 0));
 
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
@@ -550,18 +554,24 @@ void PspRenderer3D::setBounds(const platform::Bounds3D* bounds)
         lapStart_ = sceKernelGetSystemTimeLow();
     // Per plane, the box's nearest and farthest corners: the farthest
     // outside drops everything, the nearest inside means no test needed.
+    // (The plane's signs say which product is the larger, as std::max of
+    // the two said: a product grows with its factor when the other is not
+    // negative. Two zeros, either sign, add up alike.)
     unsigned crossing = 0;
     for (std::size_t p = 0; p < planes_.size(); ++p) {
         const Plane& pl = planes_[p];
+        const unsigned sign = planeSigns_[p];
         const float xs = pl.x * bounds->minX, xl = pl.x * bounds->maxX;
         const float ys = pl.y * bounds->minY, yl = pl.y * bounds->maxY;
         const float zs = pl.z * bounds->minZ, zl = pl.z * bounds->maxZ;
-        const float most = std::max(xs, xl) + std::max(ys, yl) + std::max(zs, zl) + pl.d;
+        const float most =
+            ((sign & 1) ? xl : xs) + ((sign & 2) ? yl : ys) + ((sign & 4) ? zl : zs) + pl.d;
         if (most < 0) {
             boundsOutside_ = true;
             break;
         }
-        const float least = std::min(xs, xl) + std::min(ys, yl) + std::min(zs, zl) + pl.d;
+        const float least =
+            ((sign & 1) ? xs : xl) + ((sign & 2) ? ys : yl) + ((sign & 4) ? zs : zl) + pl.d;
         if (least < 0)
             crossing |= 1u << p;
     }
