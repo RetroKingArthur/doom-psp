@@ -209,6 +209,9 @@ void P_SlideMove(mobj_t* mo);
 boolean P_CheckSight(mobj_t* t1, mobj_t* t2);
 // The level was loaded: the sight checks pack what they read of it.
 void P_InitSight();
+// A line's ends, packed (x1, y1, x2, y2): what a pass over many lines reads
+// instead of the line and its vertices.
+const fixed_t* P_LineEnds(int line);
 void P_UseLines(player_t* player);
 
 boolean P_ChangeSector(sector_t* sector, boolean crunch);

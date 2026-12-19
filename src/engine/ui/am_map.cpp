@@ -1078,16 +1078,23 @@ static bool AM_listNearLines()
 // Determines visible lines, draws them.
 // This is LineDef based, not LineSeg based.
 //
-static void AM_drawWall(const line_t& line)
+static void AM_drawWall(int index)
 {
+    const line_t& line = P_Level().lines[index];
+    // (Its flags first: a line not seen is not drawn, and its ends are read
+    // only for one that is, from the packed copy.)
+    const bool mapped = cheating || (line.flags & ML_MAPPED);
+    if (!mapped && !plr->powers[pw_allmap])
+        return;
+    if ((line.flags & LINE_NEVERSEE) && !cheating)
+        return;
+    const fixed_t* ends = P_LineEnds(index);
     mline_t l;
-    l.a.x = line.v1->x;
-    l.a.y = line.v1->y;
-    l.b.x = line.v2->x;
-    l.b.y = line.v2->y;
-    if (cheating || (line.flags & ML_MAPPED)) {
-        if ((line.flags & LINE_NEVERSEE) && !cheating)
-            return;
+    l.a.x = ends[0];
+    l.a.y = ends[1];
+    l.b.x = ends[2];
+    l.b.y = ends[3];
+    if (mapped) {
         if (!line.backsector) {
             AM_drawMline(&l, WALLCOLORS + lightlev);
         } else {
@@ -1107,9 +1114,8 @@ static void AM_drawWall(const line_t& line)
                 AM_drawMline(&l, TSWALLCOLORS + lightlev);
             }
         }
-    } else if (plr->powers[pw_allmap]) {
-        if (!(line.flags & LINE_NEVERSEE))
-            AM_drawMline(&l, GRAYS + 3);
+    } else {
+        AM_drawMline(&l, GRAYS + 3); // (the computer map)
     }
 }
 
@@ -1118,11 +1124,11 @@ static void AM_drawWalls()
     const auto& lines = P_Level().lines;
     if (AM_listNearLines()) {
         for (const int i : g_nearLines)
-            AM_drawWall(lines[i]);
+            AM_drawWall(i);
         return;
     }
-    for (std::size_t i = 0; i < lines.size(); i++)
-        AM_drawWall(lines[i]);
+    for (int i = 0; i < lines.size(); i++)
+        AM_drawWall(i);
 }
 
 
