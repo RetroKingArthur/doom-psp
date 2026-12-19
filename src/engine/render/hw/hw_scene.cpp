@@ -1067,6 +1067,8 @@ void drawScene(player_t* player)
     frame.testMicros = drawn.testMicros;
     frame.clipMicros = drawn.clipMicros;
     frame.emitMicros = drawn.emitMicros;
+    frame.sendMicros = drawn.sendMicros;
+    frame.batches = drawn.batches;
     frame.vramHits = drawn.vramHits;
     frame.vramCopies = drawn.vramCopies;
     frame.vramMisses = drawn.vramMisses;

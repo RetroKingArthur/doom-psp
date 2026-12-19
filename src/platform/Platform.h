@@ -382,6 +382,10 @@ public:
         std::uint32_t testMicros = 0;
         std::uint32_t clipMicros = 0;
         std::uint32_t emitMicros = 0;
+        // With Camera3D::profile: sending the recorded polygons to the
+        // hardware (sorted, batched; not in emitMicros).
+        std::uint32_t sendMicros = 0;
+        int batches = 0; // draws sending several polygons at once
         // A backend keeping textures in video memory: binds from there,
         // textures copied there (and their bytes), binds from main memory;
         // what it holds.

@@ -73,7 +73,7 @@ private:
     bool profile_ = false;
     std::uint32_t lapStart_ = 0;
     float clockCost_ = 0;
-    int testLaps_ = 0, clipLaps_ = 0, emitLaps_ = 0;
+    int testLaps_ = 0, clipLaps_ = 0, emitLaps_ = 0, sendLaps_ = 0;
     void lap(std::uint32_t& micros, int& laps);
     bool listFull_ = false;
     int key_ = 0;

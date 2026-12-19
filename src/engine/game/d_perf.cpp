@@ -101,6 +101,8 @@ void PERF_AddHwFrame(const HwFrameStats& frame)
     g_hwTotal.testMicros += frame.testMicros;
     g_hwTotal.clipMicros += frame.clipMicros;
     g_hwTotal.emitMicros += frame.emitMicros;
+    g_hwTotal.sendMicros += frame.sendMicros;
+    g_hwTotal.batches += frame.batches;
     for (int i = 0; i < 6; ++i)
         g_hwTotal.walkPartMicros[i] += frame.walkPartMicros[i];
     g_hwTotal.walkSwitches += frame.walkSwitches;
@@ -222,10 +224,14 @@ void PERF_FrameDone()
                      g_hwTotal.subsectors / g_hwFrames, g_hwTotal.polygons / g_hwFrames,
                      g_hwTotal.dropped / g_hwFrames, g_hwTotal.clipped / g_hwFrames,
                      g_hwTotal.vertices / g_hwFrames);
-            if (g_hwTotal.testMicros + g_hwTotal.clipMicros + g_hwTotal.emitMicros > 0)
-                I_Printf("perf hw renderer: test %.2f, clip %.2f, emit %.2f ms/frame\n",
+            if (g_hwTotal.testMicros + g_hwTotal.clipMicros + g_hwTotal.emitMicros +
+                    g_hwTotal.sendMicros >
+                0)
+                I_Printf("perf hw renderer: test %.2f, clip %.2f, emit %.2f, send %.2f ms/frame | "
+                         "%d batched draws/frame\n",
                          ms(g_hwTotal.testMicros), ms(g_hwTotal.clipMicros),
-                         ms(g_hwTotal.emitMicros));
+                         ms(g_hwTotal.emitMicros), ms(g_hwTotal.sendMicros),
+                         g_hwTotal.batches / g_hwFrames);
             if (g_hwTotal.walkSwitches > 0) {
                 const std::uint32_t* p = g_hwTotal.walkPartMicros;
                 I_Printf("perf hw walk: tree %.2f, rooms %.2f, floors %.2f, walls %.2f, things "
