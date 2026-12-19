@@ -148,6 +148,10 @@ float depthOf(float x, float y)
 // there.
 constexpr int kColumns = 320;
 angle_t g_wide = ANG45 + ANG45 / 45; // set for each frame (drawScene)
+// How far sideways (per unit ahead) the view reaches, with a margin: 1.1
+// for Doom's 90 degrees, more for a wider view (WIDE: some 56 degrees each
+// side). Set for each frame (drawScene).
+float g_reach = 1.1f;
 
 // The column of each direction (as viewangletox, over the wider view).
 const std::array<std::int16_t, FINEANGLES / 2>& angleColumns()
@@ -369,9 +373,9 @@ bool boxVisible(const fixed_t* box)
     for (const auto& c : kCorner) {
         const float depth = depthX[c[0]] + depthY[c[1]];
         const float lateral = lateralX[c[0]] + lateralY[c[1]];
-        const float reach = depth * 1.1f; // 45 degrees each side, with a margin
-        anyRight |= reach - lateral >= 0; // inside the right edge
-        anyLeft |= reach + lateral >= 0;  // inside the left edge
+        const float reach = depth * g_reach; // the view's half angle, with a margin
+        anyRight |= reach - lateral >= 0;    // inside the right edge
+        anyLeft |= reach + lateral >= 0;     // inside the left edge
         anyAhead |= depth >= -1.0f;
         if (anyRight && anyLeft && anyAhead)
             return true;
@@ -791,7 +795,7 @@ bool segInView(const seg_t& seg)
         depth[i] = dx * g_frame.fx + dy * g_frame.fy;
         lateral[i] = dx * g_frame.rx + dy * g_frame.ry;
     }
-    constexpr float kReach = 1.1f; // a little beyond 45 degrees each side
+    const float kReach = g_reach; // a little beyond the view's half angle
     if (depth[0] < 1.0f && depth[1] < 1.0f)
         return false; // behind
     if (lateral[0] > kReach * depth[0] && lateral[1] > kReach * depth[1])
@@ -1081,6 +1085,9 @@ void drawScene(player_t* player)
     camera.scaleX = classic / static_cast<float>(R_View().scaledviewwidth);
     camera.scaleY = classic / static_cast<float>(R_View().viewheight);
     g_wide = viewHalfAngle() + ANG45 / 45;
+    // (The half angle's tangent is width / ORIGWIDTH: 1 at Doom's own,
+    // where the margin stays 1.1 as it was.)
+    g_reach = 1.1f * std::max(1.0f, static_cast<float>(R_View().scaledviewwidth) / classic);
     camera.nearZ = 8.0f;
     camera.farZ = 65536.0f;
     camera.windowX = 0;
@@ -1179,8 +1186,8 @@ void drawScene(player_t* player)
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten, g_planeFalloff,
-         g_solidColumns, g_combinedRemaps, g_subsectorsDrawn, g_vertexAngleFrame,
+PER_GAME(g_reach, g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten,
+         g_planeFalloff, g_solidColumns, g_combinedRemaps, g_subsectorsDrawn, g_vertexAngleFrame,
          g_planeFalloffReady, g_walk, g_wide, g_frame);
 
 } // namespace engine::hw
