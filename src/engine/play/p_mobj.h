@@ -228,6 +228,18 @@ struct mobj_t
     fixed_t x;
     fixed_t y;
     fixed_t z;
+    angle_t angle; // orientation
+
+    // (Next to the position: R_InterpStoreTic copies it each tic.)
+    // Drawing only (FRAME RATE 60, render/r_interp): where it was as the
+    // last tic began, for the frames drawn between tics. No part of the
+    // game: never saved, hashed or read by the playsim. drawtic says which
+    // tic they were kept for (0, as spawned: none).
+    fixed_t drawfromx;
+    fixed_t drawfromy;
+    fixed_t drawfromz;
+    angle_t drawfromangle;
+    unsigned drawtic;
 
     // (What P_MobjThinker reads of a thing at rest, every tic, next to
     // each other: one or two cache lines for it, where they were spread
@@ -255,7 +267,6 @@ struct mobj_t
     struct mobj_t* sprev;
 
     //More drawing info: to determine current sprite.
-    angle_t angle;      // orientation
     spritenum_t sprite; // used to find patch_t and flip value
     int frame;          // might be ORed with FF_FULLBRIGHT
 
@@ -309,15 +320,6 @@ struct mobj_t
     // Thing being chased/attacked for tracers.
     struct mobj_t* tracer;
 
-    // Drawing only (FRAME RATE 60, render/r_interp): where it was as the
-    // last tic began, for the frames drawn between tics. No part of the
-    // game: never saved, hashed or read by the playsim. drawtic says which
-    // tic they were kept for (0, as spawned: none).
-    fixed_t drawfromx;
-    fixed_t drawfromy;
-    fixed_t drawfromz;
-    angle_t drawfromangle;
-    unsigned drawtic;
 
     // Drawing only, as those: blood's colour, its bleeder's Blood color
     // (mobjinfo_t::bloodcolor; 0: red, as drawn). Not saved: blood lasts

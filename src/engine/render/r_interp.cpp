@@ -163,12 +163,34 @@ void R_InterpStoreTic()
     if (++g_tic == 0)
         g_tic = 1; // (0: never kept)
 
-    for (mobj_t* mo : P_Mobjs()) {
-        mo->drawfromx = mo->x;
-        mo->drawfromy = mo->y;
-        mo->drawfromz = mo->z;
-        mo->drawfromangle = mo->angle;
-        mo->drawtic = g_tic;
+    // The things where they are, and the scrollers' offsets, in one pass
+    // over the thinkers (it was two: some 2,400 on Legacy of Rust MAP13).
+    g_offsetFrom.clear();
+    auto keep = [](fixed_t& offset) { g_offsetFrom.push_back({&offset, offset}); };
+    for (thinker_t* th : P_Thinkers()) {
+        if (th->thinksAs<mobj_t>()) {
+            auto* mo = reinterpret_cast<mobj_t*>(th);
+            mo->drawfromx = mo->x;
+            mo->drawfromy = mo->y;
+            mo->drawfromz = mo->z;
+            mo->drawfromangle = mo->angle;
+            mo->drawtic = g_tic;
+            continue;
+        }
+        if (!th->thinksAs<scroll_t>())
+            continue;
+        const auto* s = reinterpret_cast<const scroll_t*>(th);
+        if (s->type == sc_side) {
+            side_t& side = P_Level().sides[s->affectee];
+            keep(side.textureoffset);
+            keep(side.rowoffset);
+        } else if (s->type == sc_floor) {
+            keep(P_Level().sectors[s->affectee].floor_xoffs);
+            keep(P_Level().sectors[s->affectee].floor_yoffs);
+        } else if (s->type == sc_ceiling) {
+            keep(P_Level().sectors[s->affectee].ceiling_xoffs);
+            keep(P_Level().sectors[s->affectee].ceiling_yoffs);
+        }
     }
     for (int i = 0; i < MAXPLAYERS; ++i) {
         const player_t& player = players[i];
@@ -189,24 +211,6 @@ void R_InterpStoreTic()
         g_sectorFrom[2 * static_cast<std::size_t>(i) + 1] = sectors[i].ceilingheight;
     }
 
-    g_offsetFrom.clear();
-    auto keep = [](fixed_t& offset) { g_offsetFrom.push_back({&offset, offset}); };
-    for (const thinker_t* th : P_Thinkers()) {
-        if (!th->thinksAs<scroll_t>())
-            continue;
-        const auto* s = reinterpret_cast<const scroll_t*>(th);
-        if (s->type == sc_side) {
-            side_t& side = P_Level().sides[s->affectee];
-            keep(side.textureoffset);
-            keep(side.rowoffset);
-        } else if (s->type == sc_floor) {
-            keep(P_Level().sectors[s->affectee].floor_xoffs);
-            keep(P_Level().sectors[s->affectee].floor_yoffs);
-        } else if (s->type == sc_ceiling) {
-            keep(P_Level().sectors[s->affectee].ceiling_xoffs);
-            keep(P_Level().sectors[s->affectee].ceiling_yoffs);
-        }
-    }
     for (const int side : g_scrolledSides)
         keep(P_Level().sides[side].textureoffset);
     // Once each (several scrollers can move one wall).
