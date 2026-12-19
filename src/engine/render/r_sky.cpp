@@ -138,8 +138,23 @@ void updateFire()
     const int w = g_fire.width;
     const int h = g_fire.height;
     byte* const fire = g_fire.heat.data();
+    byte* const pixels = R_TextureOwnPixels(g_fire.texture);
+    const byte* const palette = g_fire.def->palette.data();
+    const std::size_t last = g_fire.def->palette.size() - 1;
+    // A column's pixels from its heat. The spread from column x writes into
+    // columns x + 1 to x - 2, so a column's heat is final once the column
+    // two past it is done: painted then, still in the cache, not in a pass
+    // of its own after. (The last two, and column 0, which the last column's
+    // wrap writes into, at the end.)
+    auto paint = [=](int x) {
+        const std::size_t at = static_cast<std::size_t>(x) * h;
+        for (int y = 0; y < h; ++y)
+            pixels[at + y] = palette[std::min<std::size_t>(fire[at + y], last)];
+    };
     {
         RandomStream::Run random(M_RandomStream());
+        // Where x - r + 1 lands, as an offset from column x (no multiply).
+        const std::ptrdiff_t step[4] = {h, 0, -h, -2 * static_cast<std::ptrdiff_t>(h)};
         for (int x = 0; x < w; ++x) {
             byte* const column = fire + static_cast<std::size_t>(x) * h;
             for (int y = 1; y < h; ++y) {
@@ -149,26 +164,33 @@ void updateFire()
                     continue;
                 }
                 const int r = random.next() & 3;
-                int tx = x - r + 1;
+                const int tx = x - r + 1;
+                if (tx >= 0 && tx < w) {
+                    column[step[r] + y - 1] = static_cast<byte>(heat - (r & 1));
+                    continue;
+                }
+                // Past a row's end: into the next row, as the original array.
+                int wrapped = tx;
                 int ty = y - 1;
-                if (tx < 0) {
-                    tx += w;
+                if (wrapped < 0) {
+                    wrapped += w;
                     --ty;
-                } else if (tx >= w) {
-                    tx -= w;
+                } else {
+                    wrapped -= w;
                     ++ty;
                 }
                 if (ty >= 0)
-                    fire[static_cast<std::size_t>(tx) * h + ty] = static_cast<byte>(heat - (r & 1));
+                    fire[static_cast<std::size_t>(wrapped) * h + ty] =
+                        static_cast<byte>(heat - (r & 1));
             }
+            if (x >= 3)
+                paint(x - 2);
         }
     }
-    byte* const pixels = R_TextureOwnPixels(g_fire.texture);
-    const byte* const palette = g_fire.def->palette.data();
-    const std::size_t last = g_fire.def->palette.size() - 1;
-    const std::size_t cells = g_fire.heat.size();
-    for (std::size_t i = 0; i < cells; ++i)
-        pixels[i] = palette[std::min<std::size_t>(fire[i], last)];
+    for (int x = std::max(1, w - 2); x < w; ++x)
+        paint(x);
+    if (w > 0)
+        paint(0);
     R_TextureChanged(g_fire.texture);
 }
 
