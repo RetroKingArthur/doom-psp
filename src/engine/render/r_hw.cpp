@@ -278,6 +278,7 @@ void HardwareRenderer::beginFrame(bool draws)
 void HardwareRenderer::drawView(player_t* player)
 {
     drawScene(player);
+    const platform::PhaseScope phase(platform::Phase::Weapon);
 
     // The view window of the indexed frame shows the scene; the weapon is
     // drawn over it in software.

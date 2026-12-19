@@ -55,8 +55,15 @@ enum class Phase : std::uint8_t
     Clip,
     Emit,
     Send,
-    Draw2D, // the frame's 2D: status bar, HUD, menus
+    Draw2D, // the frame's 2D, outside the parts below
     Present,
+    Weapon,    // the hardware view's frame: its window cleared, the weapon
+    StatusBar, // and the full-screen HUD, the weapon choice
+    Minimap,
+    Hud,   // messages, crosshair, the FPS counter, menus
+    Net,   // NetUpdate while drawing
+    Sound, // S_UpdateSounds
+    Tic,   // a tic outside P_Ticker (tic commands, the other tickers)
     Count
 };
 inline volatile std::uint8_t profilePhase = 0;
