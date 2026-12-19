@@ -57,6 +57,11 @@ struct SightLine
 };
 static SightLine* g_sightLines = nullptr;
 
+// Each seg's line's number, in the segs' order: what the trace reads of a
+// seg it meets (4 bytes, in order), the seg itself only for a line it
+// crosses.
+static int* g_segLines = nullptr;
+
 // Each node's partition and children, packed: what the trace reads of it
 // (not its children's boxes), 24 bytes where the node is 56.
 struct SightNode
@@ -76,6 +81,13 @@ void P_InitSight()
     const auto& lines = P_Level().lines;
     g_sightLines = nullptr;
     g_sightNodes = nullptr;
+    g_segLines = nullptr;
+    const auto& segs = P_Level().segs;
+    if (segs.size() > 0) {
+        Z_NewArray<int>(static_cast<std::size_t>(segs.size()), PU_LEVEL, &g_segLines);
+        for (int i = 0; i < segs.size(); ++i)
+            g_segLines[i] = static_cast<int>(segs[i].linedef - P_Level().lines.begin());
+    }
     const auto& nodes = P_Level().nodes;
     if (nodes.size() > 0) {
         Z_NewArray<SightNode>(static_cast<std::size_t>(nodes.size()), PU_LEVEL, &g_sightNodes);
@@ -233,16 +245,15 @@ static boolean P_CrossSubsector(int num)
     // check lines
     count = sub->numlines;
     seg = &P_Level().segs[sub->firstline];
+    const int* lineOf = g_segLines + sub->firstline;
     const TraceSide trace(strace);
 
     for (; count; seg++, count--) {
-        line = seg->linedef;
-
         // (Vanilla skipped a line met before in this trace, its other side,
         // by validcount. Met again it settles nothing new: the same test,
         // the same intercept, the same slopes, as the two sides' sectors
         // count alike. So no mark: fewer reads of memory than it saved.)
-        const SightLine& ends = g_sightLines[seg->linenum];
+        const SightLine& ends = g_sightLines[*lineOf++];
         s1 = trace.of(ends.x1, ends.y1);
         s2 = trace.of(ends.x2, ends.y2);
 
@@ -250,6 +261,7 @@ static boolean P_CrossSubsector(int num)
         if (s1 == s2)
             continue;
 
+        line = seg->linedef; // (the seg read only now: its line is crossed)
         divl.x = ends.x1;
         divl.y = ends.y1;
         divl.dx = ends.x2 - ends.x1;
@@ -424,6 +436,6 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2)
 
 // A game's, gone with it (core/per_game.h).
 PER_GAME(bottomslope, topslope, sightcounts, sightzstart, t2x, t2y, strace, g_sightLines,
-         g_sightNodes);
+         g_sightNodes, g_segLines);
 
 } // namespace engine

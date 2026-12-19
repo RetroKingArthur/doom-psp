@@ -286,7 +286,6 @@ struct seg_t
 
     side_t* sidedef;
     line_t* linedef;
-    int linenum; // linedef's number in the level's lines (no division to find it)
 
     // Sector references.
     // Could be retrieved from linedef, too.
