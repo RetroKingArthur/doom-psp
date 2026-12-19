@@ -423,7 +423,7 @@ const Vertex3D* PspRenderer3D::keptVertices(int slot) const
 void PspRenderer3D::dropKept(int slot)
 {
     KeptSlot& k = keptSlots_[static_cast<std::size_t>(slot)];
-    for (int p = k.firstPage; p < k.firstPage + k.pages; ++p)
+    for (int p = static_cast<int>(k.firstPage); p < static_cast<int>(k.firstPage) + k.pages; ++p)
         keptOwner_[static_cast<std::size_t>(p)] = -1;
     k.serial = 0;
     keptFree_[static_cast<std::size_t>(keptFreeCount_++)] = static_cast<std::int16_t>(slot);
@@ -446,7 +446,7 @@ int PspRenderer3D::allocateKept(int pages)
             const int slot = keptOwner_[static_cast<std::size_t>(p)];
             if (slot >= 0 && keptSlots_[static_cast<std::size_t>(slot)].scene == sceneCount_) {
                 const KeptSlot& k = keptSlots_[static_cast<std::size_t>(slot)];
-                busyEnd = k.firstPage + k.pages;
+                busyEnd = static_cast<int>(k.firstPage) + k.pages;
             }
         }
         if (busyEnd < 0) {
@@ -476,7 +476,8 @@ platform::Renderer3D::Kept3D PspRenderer3D::keepPolygon(const Vertex3D* vertices
             return {};
         keptPool_ = reinterpret_cast<std::uint8_t*>((reinterpret_cast<std::uintptr_t>(raw) + 63) &
                                                     ~static_cast<std::uintptr_t>(63));
-        keptOwner_.fill(-1);
+        keptOwner_.assign(kKeptPages, -1);
+        keptFree_.assign(kKeptSlots, 0);
         for (int i = 0; i < kKeptSlots; ++i)
             keptFree_[static_cast<std::size_t>(i)] = static_cast<std::int16_t>(kKeptSlots - 1 - i);
         keptFreeCount_ = kKeptSlots;
@@ -487,10 +488,10 @@ platform::Renderer3D::Kept3D PspRenderer3D::keepPolygon(const Vertex3D* vertices
     if (first < 0)
         return {};
     const int slot = keptFree_[static_cast<std::size_t>(--keptFreeCount_)];
-    if (++keptSerial_ >= (1u << 20))
+    if (++keptSerial_ >= (1u << 18))
         keptSerial_ = 1;
     KeptSlot& k = keptSlots_[static_cast<std::size_t>(slot)];
-    k = {keptSerial_, static_cast<std::uint16_t>(first), static_cast<std::uint16_t>(pages),
+    k = {keptSerial_, static_cast<std::uint32_t>(first), static_cast<std::uint16_t>(pages),
          static_cast<std::uint16_t>(count), 0};
     for (int p = first; p < first + pages; ++p)
         keptOwner_[static_cast<std::size_t>(p)] = static_cast<std::int16_t>(slot);
@@ -511,16 +512,17 @@ platform::Renderer3D::Kept3D PspRenderer3D::keepPolygon(const Vertex3D* vertices
         v[i].u -= shiftU;
         v[i].v -= shiftV;
     }
-    sceKernelDcacheWritebackRange(v, static_cast<unsigned>(bytes));
-    return {keptSerial_ << 12 | static_cast<std::uint32_t>(slot)};
+    keptDirtyFirst_ = keptDirtyFirst_ < 0 ? first : std::min(keptDirtyFirst_, first);
+    keptDirtyEnd_ = std::max(keptDirtyEnd_, first + pages);
+    return {keptSerial_ << 14 | static_cast<std::uint32_t>(slot)};
 }
 
 platform::Renderer3D::KeptDraw
 PspRenderer3D::drawKept(Kept3D kept, const platform::Texture3D& texture, Blend3D blend)
 {
-    const int slot = static_cast<int>(kept.id & 0xfffu);
+    const int slot = static_cast<int>(kept.id & 0x3fffu);
     if (!kept.id || !keptPool_ ||
-        keptSlots_[static_cast<std::size_t>(slot)].serial != kept.id >> 12)
+        keptSlots_[static_cast<std::size_t>(slot)].serial != kept.id >> 14)
         return KeptDraw::Gone;
     if (!sceneOpen_ || (blend != Blend3D::DepthOnly && !texture.pixels))
         return KeptDraw::Drawn; // (as drawPolygon: nothing)
@@ -973,6 +975,13 @@ void PspRenderer3D::endScene()
         return;
     flushWindow();
     sceneOpen_ = false;
+    // The polygons kept this scene, written back once (drawn from next).
+    if (keptDirtyFirst_ >= 0) {
+        sceKernelDcacheWritebackRange(
+            keptPool_ + static_cast<std::size_t>(keptDirtyFirst_) * kKeptPageBytes,
+            static_cast<unsigned>((keptDirtyEnd_ - keptDirtyFirst_) * kKeptPageBytes));
+        keptDirtyFirst_ = keptDirtyEnd_ = -1;
+    }
     // Back to the 2D state PspVideo expects for the overlay.
     sceGuDisable(GU_LIGHTING);
     sceGuDisable(GU_STENCIL_TEST);

@@ -80,21 +80,26 @@ private:
     // in a pool of pages given out round in order; a polygon drawn this
     // scene is never written over (the GE reads it later). A kept polygon's
     // id: its slot, and the slot's serial when it was kept.
-    static constexpr int kKeptPageBytes = 256;
-    static constexpr int kKeptPages = 2048; // 512 KB
-    static constexpr int kKeptSlots = 4096;
+    // (Pages of 32 bytes: a floor's piece is some 100. 1 MB holds Legacy
+    // of Rust MAP13's open view's floors, some 5,000 pieces.)
+    static constexpr int kKeptPageBytes = 32;
+    static constexpr int kKeptPages = 32768; // 1 MB
+    static constexpr int kKeptSlots = 16384;
     struct KeptSlot
     {
         std::uint32_t serial = 0;
-        std::uint16_t firstPage = 0;
+        std::uint32_t firstPage = 0;
         std::uint16_t pages = 0;
         std::uint16_t count = 0;
         std::uint32_t scene = 0; // the last drawn in
     };
     std::uint8_t* keptPool_ = nullptr;
     std::array<KeptSlot, kKeptSlots> keptSlots_{};
-    std::array<std::int16_t, kKeptPages> keptOwner_{};
-    std::array<std::int16_t, kKeptSlots> keptFree_{};
+    std::vector<std::int16_t> keptOwner_;
+    std::vector<std::int16_t> keptFree_;
+    // Written this scene and not yet written back (one writeback a scene,
+    // at endScene: a polygon kept is first drawn from the pool next scene).
+    int keptDirtyFirst_ = -1, keptDirtyEnd_ = -1;
     int keptFreeCount_ = 0;
     int keptHead_ = 0;
     std::uint32_t keptSerial_ = 0;
