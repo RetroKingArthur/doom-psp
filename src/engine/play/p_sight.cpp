@@ -66,6 +66,11 @@ struct SightNode
 };
 static SightNode* g_sightNodes = nullptr;
 
+const fixed_t* P_LineEnds(int line)
+{
+    return &g_sightLines[line].x1;
+}
+
 void P_InitSight()
 {
     const auto& lines = P_Level().lines;
