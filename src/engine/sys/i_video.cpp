@@ -124,6 +124,7 @@ void I_FinishUpdate()
 {
     {
         PerfScope perf(PerfSection::Present);
+        const platform::PhaseScope phase(platform::Phase::Present);
         platform::video().present(screens[0]);
     }
     PERF_FrameDone();

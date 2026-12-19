@@ -259,6 +259,7 @@ static void D_Display()
     static boolean fullscreen = false;
     static int oldgamestate = -1; // gamestate_t or -1
     PER_GAME(menuactivestate, fullscreen, oldgamestate);
+    const platform::PhaseScope phase(platform::Phase::Draw2D); // (the view: its own)
     int nowtime;
     int tics;
     int wipestart;

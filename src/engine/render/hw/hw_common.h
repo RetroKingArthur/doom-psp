@@ -54,11 +54,12 @@ enum class HwTest
     Profile,      // the renderer times its stages (perf hw log line)
     NoVram,       // textures drawn from main memory, none kept in video memory
     CoarseFloors, // floors and ceilings in 512-unit tiles (long walls too)
+    Sample,       // where the time goes, sampled (perf sample log line)
 };
 
 inline HwTest hwTest()
 {
-    return static_cast<HwTest>(std::clamp(M_HwTest(), 0, static_cast<int>(HwTest::CoarseFloors)));
+    return static_cast<HwTest>(std::clamp(M_HwTest(), 0, static_cast<int>(HwTest::Sample)));
 }
 
 // A digest (FNV-1a) of what it is given.

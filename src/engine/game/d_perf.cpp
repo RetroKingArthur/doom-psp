@@ -10,6 +10,10 @@
 #include "game/m_settings.h"
 #include "wad/w_wad.h"
 
+#include <algorithm>
+#include <cstdio>
+#include <iterator>
+
 
 namespace engine {
 
@@ -114,8 +118,41 @@ void PERF_AddHwFrame(const HwFrameStats& frame)
     ++g_hwFrames;
 }
 
+// HW TEST SAMPLE: each part's share of the time since the last report.
+static void reportSamples()
+{
+    static constexpr const char* kNames[] = {
+        "other", "game", "sight", "monsters", "things", "sectors", "specials",
+        "setup", "tree", "rooms", "floors",   "walls",  "sprites", "sky",
+        "test",  "clip", "emit",  "send",     "2d",     "present"};
+    static_assert(std::size(kNames) == static_cast<std::size_t>(platform::Phase::Count));
+    constexpr int kCount = static_cast<int>(platform::Phase::Count);
+    std::uint32_t counts[kCount];
+    std::uint32_t total = 0;
+    for (int i = 0; i < kCount; ++i) {
+        counts[i] = platform::profileSamples[i];
+        platform::profileSamples[i] = 0;
+        total += counts[i];
+    }
+    if (total == 0)
+        return;
+    int order[kCount];
+    for (int i = 0; i < kCount; ++i)
+        order[i] = i;
+    std::sort(order, order + kCount, [&counts](int a, int b) { return counts[a] > counts[b]; });
+    char line[512];
+    int n = std::snprintf(line, sizeof(line), "perf sample (%u):", static_cast<unsigned>(total));
+    for (int i = 0; i < kCount && counts[order[i]] > 0 && n < static_cast<int>(sizeof(line)) - 24;
+         ++i)
+        n += std::snprintf(line + n, sizeof(line) - static_cast<std::size_t>(n), " %s %.1f%%",
+                           kNames[order[i]], 100.0 * counts[order[i]] / total);
+    I_Printf("%s\n", line);
+}
+
 void PERF_FrameDone()
 {
+    // (HW TEST SAMPLE: 10.)
+    platform::system().sample(M_HwTest() == 10);
     const platform::Video::PresentStats stats = platform::video().lastPresentStats();
     g_gpuMicros += stats.gpuWaitMicros;
     ++g_frames;
@@ -249,6 +286,7 @@ void PERF_FrameDone()
                          static_cast<float>(g_hwTotal.vramCopiedBytes) / 1024.0f, g_hwFrames);
         }
     }
+    reportSamples();
     g_hwTotal = {};
     g_hwFrames = 0;
 }

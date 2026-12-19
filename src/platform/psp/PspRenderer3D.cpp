@@ -446,6 +446,7 @@ void PspRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D blen
         return;
     if (blend != Blend3D::DepthOnly && !texture.pixels)
         return;
+    const platform::PhaseScope phase(platform::Phase::Test);
     ++stats_.polygons;
     if (boundsOutside_) {
         ++stats_.dropped;
@@ -490,6 +491,7 @@ void PspRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D blen
     const float shiftV = floorToWhole(minV);
     lap(stats_.testMicros, testLaps_);
 
+    platform::setPhase(platform::Phase::Emit);
     if (!crossing) {
         // Inside the view (most polygons): as they are.
         if (Vertex3D* v = record(texture, blend, count)) {
@@ -505,6 +507,7 @@ void PspRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D blen
         return;
     }
     ++stats_.clipped;
+    platform::setPhase(platform::Phase::Clip);
 
     // Clip against the planes it crosses, ping-ponging between two buffers.
     Vertex3D bufA[kMaxVertices];
@@ -529,6 +532,7 @@ void PspRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D blen
         out = out == bufA ? bufB : bufA;
     }
     lap(stats_.clipMicros, clipLaps_);
+    platform::setPhase(platform::Phase::Emit);
     if (Vertex3D* v = record(texture, blend, n))
         std::copy(in, in + n, v);
     lap(stats_.emitMicros, emitLaps_);
@@ -618,6 +622,7 @@ void PspRenderer3D::flushWindow()
 {
     if (windowCount_ == 0)
         return;
+    const platform::PhaseScope phase(platform::Phase::Send);
     const std::uint32_t start = profile_ ? sceKernelGetSystemTimeLow() : 0;
     // The GE reads the vertices from memory.
     sceKernelDcacheWritebackRange(

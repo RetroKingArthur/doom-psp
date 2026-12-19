@@ -154,6 +154,15 @@ static void P_Think(thinker_t* th)
 //
 // P_RunThinkers
 //
+// The sampling profiler's part for a thinker (platform::Phase).
+static platform::Phase thinkerPhase(thinker_t* th)
+{
+    if (!th->thinksAs<mobj_t>())
+        return platform::Phase::Sectors;
+    return (reinterpret_cast<mobj_t*>(th)->flags & MF_COUNTKILL) ? platform::Phase::Monsters
+                                                                 : platform::Phase::Things;
+}
+
 static void P_RunThinkers()
 {
     thinker_t* currentthinker;
@@ -167,11 +176,14 @@ static void P_RunThinkers()
             Z_Free(currentthinker);
             P_ThingsChanged();
         } else {
-            if (!currentthinker->isStopped())
+            if (!currentthinker->isStopped()) {
+                platform::setPhase(thinkerPhase(currentthinker)); // (HW TEST SAMPLE)
                 P_Think(currentthinker);
+            }
         }
         currentthinker = currentthinker->next;
     }
+    platform::setPhase(platform::Phase::Game);
 }
 
 // The same, timed by kind for the FPS counter's log: the clock is read
@@ -205,12 +217,14 @@ static void P_RunThinkersMeasured()
                 kind = now;
                 count = 0;
             }
+            platform::setPhase(thinkerPhase(currentthinker));
             P_Think(currentthinker);
             ++count;
         }
         currentthinker = currentthinker->next;
     }
     PERF_AddGamePart(kind, static_cast<std::uint32_t>(clock.microseconds() - since), count);
+    platform::setPhase(platform::Phase::Game);
 }
 
 
@@ -232,6 +246,7 @@ void P_Ticker()
         return;
     }
 
+    const platform::PhaseScope phase(platform::Phase::Game);
     if (PERF_Measuring()) {
         // (Timed by part for the FPS counter's log.)
         auto& clock = platform::system();
@@ -246,6 +261,7 @@ void P_Ticker()
                          static_cast<std::uint32_t>(clock.microseconds() - t), players_);
         P_RunThinkersMeasured();
         t = clock.microseconds();
+        platform::setPhase(platform::Phase::Specials);
         P_UpdateSpecials();
         P_RespawnSpecials();
         PERF_AddGamePart(PerfGamePart::Specials,
@@ -256,6 +272,7 @@ void P_Ticker()
                 P_PlayerThink(&players[i]);
 
         P_RunThinkers();
+        platform::setPhase(platform::Phase::Specials);
         P_UpdateSpecials();
         P_RespawnSpecials();
     }
