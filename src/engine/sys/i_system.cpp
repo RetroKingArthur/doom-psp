@@ -106,6 +106,7 @@ void I_StartTic()
 
 void I_Quit()
 {
+    G_FinishRecording();
     D_QuitNetGame();
     I_ShutdownNetwork();
     I_ShutdownSound();

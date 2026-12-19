@@ -136,6 +136,17 @@ bool G_DemoExactWeapons()
     return demoplayback && kexdemo;
 }
 
+void G_FinishRecording()
+{
+    if (!demorecording)
+        return;
+    *demo_p++ = DEMOMARKER;
+    M_WriteFile(demoname, demobuffer, demo_p - demobuffer);
+    Z_Free(demobuffer);
+    demorecording = false;
+    I_Printf("Demo %s recorded\n", demoname);
+}
+
 bool G_DemoRecording()
 {
     return demorecording;
@@ -345,11 +356,7 @@ boolean G_CheckDemoStatus()
     }
 
     if (demorecording) {
-        *demo_p++ = DEMOMARKER;
-        M_WriteFile(demoname, demobuffer, demo_p - demobuffer);
-        Z_Free(demobuffer);
-        demorecording = false;
-        I_Printf("Demo %s recorded\n", demoname);
+        G_FinishRecording();
         I_Quit();
     }
 
