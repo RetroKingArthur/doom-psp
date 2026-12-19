@@ -440,7 +440,10 @@ void TryRunTics()
             if (advancedemo)
                 D_DoAdvanceDemo();
             M_Ticker();
-            R_InterpStoreTic();
+            {
+                const platform::PhaseScope phase(platform::Phase::Interp);
+                R_InterpStoreTic();
+            }
             G_Ticker();
             G_EditSession().gametic++;
             // A duplicated tic does not repeat a chat character or special.
