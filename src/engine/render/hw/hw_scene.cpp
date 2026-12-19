@@ -980,8 +980,7 @@ void drawScene(player_t* player)
     auto& clock = platform::system();
     const std::uint64_t start = clock.microseconds();
     R_SetupFrame(player);
-    const float grid = hwTest() == HwTest::FineFloors ? kFineGrid : kLightGrid;
-    if (!g_geometryValid || grid != g_grid)
+    if (!g_geometryValid || lightGrid() != g_grid)
         buildGeometry();
     startSceneImages();
 
