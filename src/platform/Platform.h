@@ -75,6 +75,10 @@ enum class Phase : std::uint8_t
     Fog,        // fog passes
     RoomBounds, // its box against the view (Renderer3D::setBounds)
     TreeBox,    // a node's box against the view and the occlusion columns
+    WallAngle,  // the angles to a seg's ends (vertexAngle)
+    WallSpan,   // its columns: span, hidden, marked solid
+    FloorSetup, // a floor's or ceiling's flat, offsets, sky mark
+    RoomZ,      // a subsector's heights, its neighbours' included
     Count
 };
 inline volatile std::uint8_t profilePhase = 0;
