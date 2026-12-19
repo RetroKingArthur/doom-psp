@@ -231,16 +231,36 @@ float lightFalloff(float depth)
     return 1280.0f / std::max(depth, 1.0f);
 }
 
-std::uint32_t lightColorOf(int lightnum, float falloff)
+// lightColorOf's part that depends on the light only: worked out once for
+// all of a plane's corners.
+struct LightBase
+{
+    bool fixed;     // a fixed colormap: full bright
+    float startmap; // the light's first colormap
+};
+
+LightBase lightBaseOf(int lightnum)
 {
     if (g_frame.fixedRemap)
-        return 0xffffffffu;
+        return {true, 0.0f};
     lightnum = std::clamp(lightnum, 0, LIGHTLEVELS - 1);
     const int startmap = (LIGHTLEVELS - 1 - lightnum) * 2 * NUMCOLORMAPS / LIGHTLEVELS;
-    float level = static_cast<float>(startmap) - falloff;
+    return {false, static_cast<float>(startmap)};
+}
+
+std::uint32_t lightColorAt(const LightBase& base, float falloff)
+{
+    if (base.fixed)
+        return 0xffffffffu;
+    float level = base.startmap - falloff;
     level = std::clamp(level, 0.0f, static_cast<float>(NUMCOLORMAPS - 1));
     const auto b = static_cast<std::uint32_t>(255.0f * (NUMCOLORMAPS - level) / NUMCOLORMAPS);
     return 0xff000000u | b << 16 | b << 8 | b;
+}
+
+std::uint32_t lightColorOf(int lightnum, float falloff)
+{
+    return lightColorAt(lightBaseOf(lightnum), falloff);
 }
 
 std::uint32_t lightColor(int lightnum, float depth)
@@ -620,6 +640,7 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
         g_planeFalloffReady = true;
     }
     const float* falloff = g_planeFalloff.data();
+    const LightBase lightBase = lightBaseOf(lightnum);
     for (int i = 0; i < geometry.pieceCount; ++i) {
         const Piece& piece = g_pieces[geometry.firstPiece + i];
         for (int k = 0; k < piece.count; ++k, ++falloff) {
@@ -632,7 +653,7 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
                 u = (p.x * rc - p.y * rs + xoffs) / 64.0f;
                 v = (yoffs - (p.x * rs + p.y * rc)) / 64.0f;
             }
-            vertices[k] = vertex(u, v, lightColorOf(lightnum, *falloff), p.x, p.y, z);
+            vertices[k] = vertex(u, v, lightColorAt(lightBase, *falloff), p.x, p.y, z);
         }
         g_frame.renderer->drawPolygon(texture, blend, vertices, piece.count);
         if (g_frame.fade && blend == Blend3D::Opaque)
