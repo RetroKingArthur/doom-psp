@@ -38,6 +38,21 @@ constexpr int kMaxVertices = 64;
 constexpr int kArenaVertices = 16384;
 alignas(64) Vertex3D g_arena[kArenaVertices];
 
+// The arena as the CPU writes it: through the uncached mirror of memory
+// (0x40000000 above it). The CPU never reads it back and the GE reads
+// memory directly, so caching it only cost a read of each line from memory
+// as it was first written (and the writeback before the GE's): the stores
+// now go straight out. (Its cached lines written back and dropped once,
+// first: a stale one must not be written back over it later.)
+Vertex3D* arenaWrite()
+{
+    static Vertex3D* const uncached = [] {
+        sceKernelDcacheWritebackInvalidateRange(g_arena, sizeof(g_arena));
+        return reinterpret_cast<Vertex3D*>(reinterpret_cast<std::uintptr_t>(g_arena) | 0x40000000u);
+    }();
+    return uncached;
+}
+
 // The order polygons are sent in within a window: sky masks first (they
 // must come before what lies behind them), translucent ones last.
 int blendRank(Blend3D blend)
@@ -607,7 +622,7 @@ Vertex3D* PspRenderer3D::record(const platform::Texture3D& texture, Blend3D blen
                                blend == Blend3D::DepthOnly ? skyMark_ : std::uint8_t{0},
                                arenaUsed_,
                                count};
-    Vertex3D* v = &g_arena[arenaUsed_];
+    Vertex3D* v = &arenaWrite()[arenaUsed_];
     arenaUsed_ += count;
     stats_.vertices += count;
     return v;
@@ -624,10 +639,7 @@ void PspRenderer3D::flushWindow()
         return;
     const platform::PhaseScope phase(platform::Phase::Send);
     const std::uint32_t start = profile_ ? sceKernelGetSystemTimeLow() : 0;
-    // The GE reads the vertices from memory.
-    sceKernelDcacheWritebackRange(
-        &g_arena[windowFirst_],
-        static_cast<unsigned>((arenaUsed_ - windowFirst_) * static_cast<int>(sizeof(Vertex3D))));
+    // (The vertices are in memory already: written uncached, arenaWrite.)
 
     // The order: by blend (blendRank), then texture, then CLUT, the order
     // recorded kept among equals (a stable sort: any gives the same order).

@@ -311,7 +311,9 @@ static void D_Display()
         // what changed: redraw it all while a menu is up and as it closes.
         if (M_MenuActive() || menuactivestate)
             redrawsbar = true;
+        platform::setPhase(platform::Phase::StatusBar);
         ST_Drawer(R_View().viewheight == 200, redrawsbar);
+        platform::setPhase(platform::Phase::Draw2D);
         fullscreen = R_View().viewheight == 200;
         break;
 
@@ -343,6 +345,7 @@ static void D_Display()
     }
 
     // HUD: CORNERS or ONE LINE, the data over the view.
+    platform::setPhase(platform::Phase::StatusBar);
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active() &&
         R_View().viewheight == SCREENHEIGHT)
         ST_DrawFullscreenHud();
@@ -352,9 +355,12 @@ static void D_Display()
 
     // (Not under the settings page: in the way of its rows, as the FPS counter.)
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active() &&
-        !M_SettingsPageShown())
+        !M_SettingsPageShown()) {
+        platform::setPhase(platform::Phase::Minimap);
         AM_DrawMinimap();
+    }
 
+    platform::setPhase(platform::Phase::Hud);
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic)
         HU_Drawer();
 
@@ -379,8 +385,10 @@ static void D_Display()
         HU_DrawPerf(PERF_Report());
 
     // menus go directly to the screen
-    M_Drawer();  // menu is drawn even on top of everything
+    M_Drawer(); // menu is drawn even on top of everything
+    platform::setPhase(platform::Phase::Net);
     NetUpdate(); // send out any new accumulation
+    platform::setPhase(platform::Phase::Draw2D);
 
 
     // A screenshot saved (the console's button): said as Doom's messages are.
@@ -517,6 +525,7 @@ static void D_DoomLoop()
         I_StartFrame();
 
         // process one or more tics
+        platform::setPhase(platform::Phase::Tic);
         if (D_Options().singletics) {
             I_StartTic();
             D_ProcessEvents();
@@ -533,7 +542,9 @@ static void D_DoomLoop()
             TryRunTics(); // will run at least one tic
         }
 
+        platform::setPhase(platform::Phase::Sound);
         S_UpdateSounds(players[G_Session().consoleplayer].mo); // move positional sounds
+        platform::setPhase(platform::Phase::Other);
 
         // Update display, next frame, with current state.
         const std::uint64_t displayStart = platform::system().microseconds();
