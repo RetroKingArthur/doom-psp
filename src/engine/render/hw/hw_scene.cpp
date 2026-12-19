@@ -820,7 +820,7 @@ void walkSwitch(int part)
 class WalkScope
 {
 public:
-    explicit WalkScope(int part)
+    explicit WalkScope(int part) : phase_(phaseOf(part))
     {
         if (!g_walk.on)
             return;
@@ -836,6 +836,14 @@ public:
     WalkScope& operator=(const WalkScope&) = delete;
 
 private:
+    static platform::Phase phaseOf(int part)
+    {
+        constexpr platform::Phase kPhases[kWalkParts] = {
+            platform::Phase::Tree,  platform::Phase::Rooms,   platform::Phase::Floors,
+            platform::Phase::Walls, platform::Phase::Sprites, platform::Phase::Sky};
+        return kPhases[part];
+    }
+    platform::PhaseScope phase_; // (HW TEST SAMPLE)
     int saved_ = -1;
 };
 
@@ -976,6 +984,7 @@ void initScene()
 
 void drawScene(player_t* player)
 {
+    const platform::PhaseScope phase(platform::Phase::Setup);
     platform::Renderer3D* renderer = platform::renderer3d();
     auto& clock = platform::system();
     const std::uint64_t start = clock.microseconds();
@@ -1045,7 +1054,9 @@ void drawScene(player_t* player)
     g_walk.on = hwTest() == HwTest::Profile;
     g_walk.mark = clock.microseconds();
     g_walk.part = kPartSky;
+    platform::setPhase(platform::Phase::Sky);
     drawSky();
+    platform::setPhase(platform::Phase::Tree);
     if (g_walk.on)
         walkSwitch(kPartTree);
     if (P_Level().nodes.size() == 0)
@@ -1057,10 +1068,13 @@ void drawScene(player_t* player)
     // (The sky has the view's colormap again.)
     g_frame.renderer->setRemap(
         g_frame.remap = R_FrameColormap() == R_Data().colormaps ? nullptr : R_FrameColormap());
+    platform::setPhase(platform::Phase::Sky);
     drawOtherSkies();
+    platform::setPhase(platform::Phase::Setup);
     if (g_walk.on)
         walkSwitch(kPartTree);
     const std::uint64_t spritesStart = clock.microseconds();
+    platform::setPhase(platform::Phase::Sprites);
     std::stable_sort(
         g_translucent.begin(), g_translucent.end(),
         [](const DeferredSprite& a, const DeferredSprite& b) { return a.depth > b.depth; });

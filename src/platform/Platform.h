@@ -28,6 +28,62 @@
 namespace platform {
 
 // ---------------------------------------------------------------------------
+// Sampling profiler (HW TEST SAMPLE)
+// ---------------------------------------------------------------------------
+//
+// The part of the frame running now: one byte the code sets as it goes (a
+// store, nearly free), which a sampler (System::sample) counts at a steady
+// rate. The counts give each part's share of the time without the clock
+// readings of HW TEST PROFILE distorting it.
+enum class Phase : std::uint8_t
+{
+    Other, // the main loop, waiting for a tic, sound, input
+    Game,  // the game's tic, outside the parts below
+    Sight,
+    Monsters,
+    Things,
+    Sectors,  // other thinkers: doors, lifts, lights
+    Specials, // P_UpdateSpecials (the fire skies)
+    Setup,    // the 3D view's setup
+    Tree,     // its walk: the BSP and its box tests
+    Rooms,
+    Floors,
+    Walls,
+    Sprites,
+    Sky,
+    Test, // the renderer: polygons against the view
+    Clip,
+    Emit,
+    Send,
+    Draw2D, // the frame's 2D: status bar, HUD, menus
+    Present,
+    Count
+};
+inline volatile std::uint8_t profilePhase = 0;
+inline std::uint32_t profileSamples[static_cast<int>(Phase::Count)] = {};
+
+// Sets the phase while it lives, the one before back after.
+class PhaseScope
+{
+public:
+    explicit PhaseScope(Phase phase) : saved_(profilePhase)
+    {
+        profilePhase = static_cast<std::uint8_t>(phase);
+    }
+    ~PhaseScope() { profilePhase = saved_; }
+    PhaseScope(const PhaseScope&) = delete;
+    PhaseScope& operator=(const PhaseScope&) = delete;
+
+private:
+    std::uint8_t saved_;
+};
+
+inline void setPhase(Phase phase)
+{
+    profilePhase = static_cast<std::uint8_t>(phase);
+}
+
+// ---------------------------------------------------------------------------
 // Files
 // ---------------------------------------------------------------------------
 
@@ -840,6 +896,10 @@ public:
     // As if a button were pressed: the console does not put itself to sleep
     // for want of one (it is at work for somebody else). Again and again.
     virtual void noteActivity() {}
+
+    // HW TEST SAMPLE: counts profilePhase into profileSamples some 5,000
+    // times a second while on (a backend without it: nothing).
+    virtual void sample(bool /*on*/) {}
 
     // Debug log sink. A backend may hold messages in memory (a log file on
     // flash memory is not written line by line during play)...

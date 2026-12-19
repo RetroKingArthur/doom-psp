@@ -97,7 +97,7 @@ const std::vector<SettingRule>& settingRules()
         {"video_interpolate", 0, 1},
         {"video_hardware", 0, 1},
         {"video_show_fps", 0, 1},
-        {"video_hw_test", 0, 9},
+        {"video_hw_test", 0, 10},
         {"debug_options", 0, 1},
         {"debug_logging", 0, 1},
         {"cache_limit_mb", 0, 2048, {64, 128, 256, 512, 1024, 2048, 0}},

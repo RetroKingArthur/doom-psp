@@ -360,6 +360,7 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2);
 // (Timed for the FPS counter's log when it is on.)
 boolean P_CheckSight(mobj_t* t1, mobj_t* t2)
 {
+    const platform::PhaseScope phase(platform::Phase::Sight);
     if (!PERF_Measuring())
         return checkSight(t1, t2);
     const std::uint64_t start = platform::system().microseconds();

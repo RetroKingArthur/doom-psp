@@ -54,6 +54,7 @@ public:
     void stopAnimation() override;
     void keepAwake(bool awake) override;
     void noteActivity() override;
+    void sample(bool on) override;
 
     void log(const char* message) override;
     void flushLog() override;
@@ -100,6 +101,9 @@ private:
     int animationPeriodUs_ = 0;
     std::atomic<bool> animationStop_{false};
     static int animationEntry(SceSize args, void* argp);
+    static int samplerEntry(SceSize args, void* argp);
+    SceUID samplerThread_ = -1;
+    volatile bool samplerStop_ = false;
 };
 
 } // namespace psp
