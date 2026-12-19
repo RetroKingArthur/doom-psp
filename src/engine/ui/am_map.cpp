@@ -1033,8 +1033,9 @@ static void AM_drawGrid(int color)
 // The lines the window may show, by the blockmap: each once, in the
 // order of the map's list (drawn in that order, the same pixels as going
 // through them all). A window over much of the map: all of them.
-static std::vector<std::uint32_t> g_lineSeen; // per line: g_seenStamp when listed
-static std::uint32_t g_seenStamp = 0;
+// (A bit per line marks them, read back in order: no sort of the
+// thousands a large map's blocks list.)
+static std::vector<std::uint32_t> g_lineBits;
 static std::vector<int> g_nearLines;
 
 static bool AM_listNearLines()
@@ -1051,26 +1052,20 @@ static bool AM_listNearLines()
     const int y1 = block(m_y2, P_Level().bmaporgy, bmapheight);
     if ((x1 - x0 + 1) * (y1 - y0 + 1) * 2 > bmapwidth * bmapheight)
         return false;
-    if (g_lineSeen.size() != lines.size()) {
-        g_lineSeen.assign(lines.size(), 0);
-        g_seenStamp = 0;
-    }
-    if (++g_seenStamp == 0) {
-        std::fill(g_lineSeen.begin(), g_lineSeen.end(), 0);
-        g_seenStamp = 1;
-    }
-    g_nearLines.clear();
+    const auto count = static_cast<std::size_t>(lines.size());
+    g_lineBits.assign((count + 31) / 32, 0);
     for (int by = y0; by <= y1; ++by)
         for (int bx = x0; bx <= x1; ++bx)
             for (const int* list = blockmaplump + blockmap[by * bmapwidth + bx]; *list != -1;
                  ++list) {
                 const auto i = static_cast<std::size_t>(*list);
-                if (i < g_lineSeen.size() && g_lineSeen[i] != g_seenStamp) {
-                    g_lineSeen[i] = g_seenStamp;
-                    g_nearLines.push_back(*list);
-                }
+                if (i < count)
+                    g_lineBits[i >> 5] |= 1u << (i & 31);
             }
-    std::sort(g_nearLines.begin(), g_nearLines.end());
+    g_nearLines.clear();
+    for (std::size_t w = 0; w < g_lineBits.size(); ++w)
+        for (std::uint32_t bits = g_lineBits[w]; bits; bits &= bits - 1)
+            g_nearLines.push_back(static_cast<int>(w * 32 + __builtin_ctz(bits)));
     return true;
 }
 
@@ -1356,9 +1351,9 @@ void AM_DrawMinimap()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_lineSeen, g_seenStamp, g_nearLines, g_windowX, g_windowY, g_minimap, g_round,
-         g_arrowScale, leveljuststarted, finit_height, max_w, max_h, min_w, min_h, cheat_amap,
-         markpoints, scale_ftom, scale_mtof, followplayer, ftom_zoommul, markpointnum, mtof_zoommul,
+PER_GAME(g_lineBits, g_nearLines, g_windowX, g_windowY, g_minimap, g_round, g_arrowScale,
+         leveljuststarted, finit_height, max_w, max_h, min_w, min_h, cheat_amap, markpoints,
+         scale_ftom, scale_mtof, followplayer, ftom_zoommul, markpointnum, mtof_zoommul,
          automapactive, cheat_amap_seq, max_scale_mtof, min_scale_mtof, fb, f_h, f_w, f_x, f_y, m_h,
          m_w, m_x, m_y, plr, grid, m_x2, m_y2, max_x, max_y, min_x, min_y, amclock, old_m_h,
          old_m_w, old_m_x, old_m_y, stopped, cheating, f_oldloc, lightlev, m_paninc, marknums);
