@@ -69,6 +69,11 @@ constexpr int kOffsetY = 2048 - GuContext::kScreenHeight / 2;
 
 std::uint32_t lerpColor(std::uint32_t a, std::uint32_t b, float t)
 {
+    // The same at both ends (most edges: a polygon's corners are often lit
+    // alike): each channel would come out as it is, c + 0 * t + 0.5 rounded
+    // down. Four float conversions and blends a new vertex saved.
+    if (a == b)
+        return a;
     std::uint32_t out = 0;
     for (int shift = 0; shift < 32; shift += 8) {
         const float ca = static_cast<float>((a >> shift) & 0xff);
