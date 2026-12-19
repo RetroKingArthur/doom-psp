@@ -89,12 +89,17 @@ Vertex3D lerp(const Vertex3D& a, const Vertex3D& b, float t)
 template <typename Plane>
 int clipPolygon(const Plane& p, const Vertex3D* in, int count, Vertex3D* out)
 {
+    // Each vertex's distance worked out once: an edge's far end is the
+    // next edge's near end (the last edge's, the first vertex's).
+    auto distance = [&p](const Vertex3D& v) { return p.x * v.x + p.y * v.y + p.z * v.z + p.d; };
+    const float first = distance(in[0]);
+    float da = first;
     int n = 0;
     for (int i = 0; i < count; ++i) {
         const Vertex3D& a = in[i];
-        const Vertex3D& b = in[i + 1 < count ? i + 1 : 0];
-        const float da = p.x * a.x + p.y * a.y + p.z * a.z + p.d;
-        const float db = p.x * b.x + p.y * b.y + p.z * b.z + p.d;
+        const bool last = i + 1 == count;
+        const Vertex3D& b = in[last ? 0 : i + 1];
+        const float db = last ? first : distance(b);
         if (da >= 0)
             out[n++] = a;
         if ((da >= 0) != (db >= 0)) {
@@ -104,6 +109,7 @@ int clipPolygon(const Plane& p, const Vertex3D* in, int count, Vertex3D* out)
                 a.x < b.x || (a.x == b.x && (a.y < b.y || (a.y == b.y && a.z < b.z)));
             out[n++] = fromA ? lerp(a, b, da / (da - db)) : lerp(b, a, db / (db - da));
         }
+        da = db;
     }
     return n;
 }
