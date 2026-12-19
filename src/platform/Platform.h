@@ -437,6 +437,25 @@ public:
     // only.
     virtual void setShadeIndex(int /*index*/, int /*opacity*/) {}
 
+    // GRAPHICS: LIGHTING FAST, for a backend whose hardware can light by
+    // distance (lightsByDistance): the polygons that follow, until the next
+    // call, are lit at each vertex d map units from the eye as
+    //   base + 1 / (atten0 + atten1 * d + atten2 * d * d)   (at most full)
+    // times their vertex colours (white, then), close to Doom's falloff;
+    // nullptr: their vertex colours alone again. (Not Doom's exactly: it
+    // falls off by the distance, Doom by the depth along the view.)
+    struct Light3D
+    {
+        float base = 1;
+        float atten0 = 0, atten1 = 0, atten2 = 0;
+        bool operator==(const Light3D& o) const
+        {
+            return base == o.base && atten0 == o.atten0 && atten1 == o.atten1 && atten2 == o.atten2;
+        }
+    };
+    virtual bool lightsByDistance() const { return false; }
+    virtual void setLight(const Light3D* /*light*/) {}
+
     // The engine wrote a texture's pixels; makes them ready for (and visible
     // to) the hardware. Called once per texture, after which the engine
     // leaves the pixels alone (see Texture3D). `inBlocks`: written in the

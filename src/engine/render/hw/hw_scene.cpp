@@ -269,6 +269,46 @@ std::uint32_t lightColorOf(int lightnum, float falloff)
     return lightColorAt(lightBaseOf(lightnum), falloff);
 }
 
+// LIGHTING FAST: Doom's falloff (lightColorOf) as the renderer's light,
+// base + 1 / (atten0 + atten1 * d + atten2 * d * d), for a light level.
+// Doom's brightness is (32 - startmap) / 32 + 40 / depth, between 1/32 and
+// 1: for a light whose base is at least 1/32 the same form (atten1 1/40),
+// d the distance rather than the depth. A darker one's falls to 1/32 at
+// some distance: the base 1/32 then, and a curve through Doom's at full
+// brightness and at a quarter above the base.
+const platform::Renderer3D::Light3D& lightModelOf(int lightnum)
+{
+    static std::array<platform::Renderer3D::Light3D, LIGHTLEVELS> models;
+    static bool made = false;
+    if (!made) {
+        for (int level = 0; level < LIGHTLEVELS; ++level) {
+            const int startmap = (LIGHTLEVELS - 1 - level) * 2 * NUMCOLORMAPS / LIGHTLEVELS;
+            platform::Renderer3D::Light3D& m = models[static_cast<std::size_t>(level)];
+            if (startmap < NUMCOLORMAPS) {
+                m = {static_cast<float>(NUMCOLORMAPS - startmap) / NUMCOLORMAPS, 0.0f, 1.0f / 40.0f,
+                     0.0f};
+                continue;
+            }
+            // Above the base 1/32: 40 / d - c, c = (startmap - 32) / 32 + 1/32.
+            constexpr float kBase = 1.0f / NUMCOLORMAPS;
+            const float c = static_cast<float>(startmap - NUMCOLORMAPS) / NUMCOLORMAPS + kBase;
+            const float full = 1.0f - kBase;
+            const float dA = 40.0f / (full + c);  // where Doom's reaches full brightness
+            const float dB = 40.0f / (0.25f + c); // a quarter above the base
+            const float det = dA * dB * (dB - dA);
+            float a1 = (dB * dB / full - 4.0f * dA * dA) / det;
+            float a2 = (4.0f * dA - dB / full) / det;
+            if (a1 < 0 || a2 < 0) {
+                a1 = 1.0f / (full * dA);
+                a2 = 0;
+            }
+            m = {kBase, 0.0f, a1, a2};
+        }
+        made = true;
+    }
+    return models[static_cast<std::size_t>(std::clamp(lightnum, 0, LIGHTLEVELS - 1))];
+}
+
 std::uint32_t lightColor(int lightnum, float depth)
 {
     return lightColorOf(lightnum, lightFalloff(depth));
@@ -431,7 +471,13 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
     const auto th = static_cast<float>(image->texture.height);
     const auto h = static_cast<float>(image->height);
     const bool repeatsNatively = image->height == image->texture.height;
-    wall.light();
+    // LIGHTING FAST: lit by the renderer, white corners (not translucent
+    // walls, drawn later, nor in fog: its pass needs the corners' light).
+    const bool fast = g_frame.fastLight && !g_frame.fade && blend != Blend3D::Translucent;
+    if (fast)
+        g_frame.renderer->setLight(&lightModelOf(wall.lightnum));
+    else
+        wall.light();
     const platform::PhaseScope phase(platform::Phase::WallBuild);
 
     for (int i = 0; i + 1 < wall.count; ++i) {
@@ -439,8 +485,8 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
         const Point p1 = wall.points[i + 1];
         const float ua = (u0 + wall.along[i]) / tw;
         const float ub = (u0 + wall.along[i + 1]) / tw;
-        const std::uint32_t ca = (wall.colors[i] & 0xffffffu) | alpha;
-        const std::uint32_t cb = (wall.colors[i + 1] & 0xffffffu) | alpha;
+        const std::uint32_t ca = (fast ? 0xffffffu : wall.colors[i] & 0xffffffu) | alpha;
+        const std::uint32_t cb = (fast ? 0xffffffu : wall.colors[i + 1] & 0xffffffu) | alpha;
 
         auto emit = [&](float ztop, float zbottom, float vtop, float vbottom) {
             const Vertex3D quad[4] = {
@@ -475,6 +521,8 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
             z -= dz;
         }
     }
+    if (fast)
+        g_frame.renderer->setLight(nullptr);
 }
 
 // A depth-only wall marked as another sky's (see skyMark).
@@ -650,7 +698,12 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
         g_frame.renderer->setSkyMark(0);
         return;
     }
-    if (!g_planeFalloffReady) {
+    // LIGHTING FAST: lit by the renderer, white corners (not in fog: its
+    // pass needs the corners' light).
+    const bool fast = g_frame.fastLight && !g_frame.fade && !plain;
+    if (fast)
+        g_frame.renderer->setLight(&lightModelOf(lightnum));
+    if (!fast && !g_planeFalloffReady) {
         const platform::PhaseScope lightPhase(platform::Phase::FloorLight);
         g_planeFalloff.clear();
         for (int i = 0; i < geometry.pieceCount; ++i) {
@@ -662,11 +715,12 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
         }
         g_planeFalloffReady = true;
     }
-    const float* falloff = g_planeFalloff.data();
+    const float* falloff = g_planeFalloff.data(); // (not read when fast)
+    std::size_t corner = 0;
     const LightBase lightBase = lightBaseOf(lightnum);
     for (int i = 0; i < geometry.pieceCount; ++i) {
         const Piece& piece = g_pieces[geometry.firstPiece + i];
-        for (int k = 0; k < piece.count; ++k, ++falloff) {
+        for (int k = 0; k < piece.count; ++k, ++corner) {
             const Point& p = g_points[piece.first + k];
             // Flats: u follows x, v follows -y, 64 units per repeat.
             float u = plain ? 0.0f : (p.x + xoffs) / 64.0f;
@@ -676,12 +730,15 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
                 u = (p.x * rc - p.y * rs + xoffs) / 64.0f;
                 v = (yoffs - (p.x * rs + p.y * rc)) / 64.0f;
             }
-            vertices[k] = vertex(u, v, lightColorAt(lightBase, *falloff), p.x, p.y, z);
+            vertices[k] = vertex(
+                u, v, fast ? 0xffffffffu : lightColorAt(lightBase, falloff[corner]), p.x, p.y, z);
         }
         g_frame.renderer->drawPolygon(texture, blend, vertices, piece.count);
         if (g_frame.fade && blend == Blend3D::Opaque)
             drawFog(g_frame.fade, texture, vertices, piece.count);
     }
+    if (fast)
+        g_frame.renderer->setLight(nullptr);
     g_frame.renderer->setSkyMark(0);
 }
 
@@ -1072,6 +1129,9 @@ void drawScene(player_t* player)
     g_frame.ry = -g_frame.fx;
     g_frame.extralight = R_View().view.extralight;
     g_frame.fixedRemap = R_View().view.fixedcolormap;
+    // (Not with a fixed colormap: full bright, the vertex colours white.)
+    g_frame.fastLight =
+        M_Settings().video_lighting && renderer->lightsByDistance() && !g_frame.fixedRemap;
 
 
     platform::Camera3D camera;

@@ -193,6 +193,9 @@ void PspRenderer3D::beginScene(const platform::Camera3D& camera, int transparent
     boundPixels_ = nullptr;
     boundTexture_ = nullptr;
     boundBlend_ = -1;
+    lightCount_ = 0;
+    currentLight_ = 0;
+    boundLight_ = -1;
     windowCount_ = 0;
     boundsPlanes_ = kAllPlanes;
     boundsOutside_ = false;
@@ -271,6 +274,20 @@ void PspRenderer3D::beginScene(const platform::Camera3D& camera, int transparent
         planeSigns_[p] =
             static_cast<std::uint8_t>((planes_[p].x >= 0 ? 1 : 0) | (planes_[p].y >= 0 ? 2 : 0) |
                                       (planes_[p].z >= 0 ? 4 : 0));
+
+    // LIGHTING FAST (setLight): light 0 at the eye, its ambient part only,
+    // fading with the distance (sceGuLightAtt); a polygon's base light is
+    // the global ambient. The vertex colours (white) are the material's.
+    // Lighting is switched on only for the draws that have a light.
+    const ScePspFVector3 eye{camera.x, camera.y, camera.z};
+    sceGuLight(0, GU_POINTLIGHT, GU_AMBIENT_AND_DIFFUSE, &eye);
+    sceGuLightColor(0, GU_AMBIENT, 0xffffffffu);
+    sceGuLightColor(0, GU_DIFFUSE, 0);
+    sceGuLightColor(0, GU_SPECULAR, 0);
+    sceGuLightMode(GU_SINGLE_COLOR);
+    sceGuColorMaterial(GU_AMBIENT);
+    sceGuEnable(GU_LIGHT0);
+    sceGuDisable(GU_LIGHTING);
 
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
@@ -360,6 +377,39 @@ void PspRenderer3D::bindTexture(const std::uint8_t* pixels, int width, int heigh
     }
 }
 
+void PspRenderer3D::setLight(const Light3D* light)
+{
+    if (!light) {
+        currentLight_ = 0;
+        return;
+    }
+    for (int i = 0; i < lightCount_; ++i)
+        if (lights_[static_cast<std::size_t>(i)] == *light) {
+            currentLight_ = static_cast<std::uint8_t>(i + 1);
+            return;
+        }
+    // (Full: the last one's place taken; a scene has a light a light level.)
+    const int i = lightCount_ < static_cast<int>(lights_.size()) ? lightCount_++ : lightCount_ - 1;
+    lights_[static_cast<std::size_t>(i)] = *light;
+    currentLight_ = static_cast<std::uint8_t>(i + 1);
+}
+
+void PspRenderer3D::bindLight(int light)
+{
+    if (light == boundLight_)
+        return;
+    boundLight_ = light;
+    if (light == 0) {
+        sceGuDisable(GU_LIGHTING);
+        return;
+    }
+    const Light3D& l = lights_[static_cast<std::size_t>(light - 1)];
+    const auto level = static_cast<std::uint32_t>(std::clamp(l.base, 0.0f, 1.0f) * 255.0f + 0.5f);
+    sceGuAmbient(0xff000000u | level << 16 | level << 8 | level);
+    sceGuLightAtt(0, l.atten0, l.atten1, l.atten2);
+    sceGuEnable(GU_LIGHTING);
+}
+
 void PspRenderer3D::bindBlend(Blend3D blend)
 {
     const int b = static_cast<int>(blend);
@@ -417,6 +467,7 @@ void PspRenderer3D::drawBackground(const platform::Texture3D& texture, float u0,
     if (!reserve(kDrawBytes))
         return;
     bindBlend(masked ? Blend3D::Masked : Blend3D::Opaque);
+    bindLight(0);
     if (mark > 0) {
         // Only where that sky's surfaces still show; the stencil is kept.
         sceGuStencilFunc(GU_EQUAL, (mark & 15) << 4, 0xff);
@@ -615,6 +666,7 @@ Vertex3D* PspRenderer3D::record(const platform::Texture3D& texture, Blend3D blen
                                clut,
                                static_cast<std::uint8_t>(blend),
                                blend == Blend3D::DepthOnly ? skyMark_ : std::uint8_t{0},
+                               blend == Blend3D::DepthOnly ? std::uint8_t{0} : currentLight_,
                                arenaUsed_,
                                count};
     Vertex3D* v = &g_arena[arenaUsed_];
@@ -647,6 +699,7 @@ void PspRenderer3D::flushWindow()
     {
         std::uintptr_t pixels, clut;
         int rank;
+        int light;
     };
     std::array<Key, kWindowDraws> keys;
     std::array<std::uint16_t, kWindowDraws> order;
@@ -655,7 +708,7 @@ void PspRenderer3D::flushWindow()
         const Draw& d = window_[i];
         keys[i] = {reinterpret_cast<std::uintptr_t>(d.pixels),
                    reinterpret_cast<std::uintptr_t>(d.clut),
-                   blendRank(static_cast<Blend3D>(d.blend))};
+                   blendRank(static_cast<Blend3D>(d.blend)), d.light};
         order[i] = static_cast<std::uint16_t>(i);
     }
     auto before = [&keys](int a, int b) {
@@ -665,7 +718,9 @@ void PspRenderer3D::flushWindow()
             return x.rank < y.rank;
         if (x.pixels != y.pixels)
             return x.pixels < y.pixels;
-        return x.clut < y.clut;
+        if (x.clut != y.clut)
+            return x.clut < y.clut;
+        return x.light < y.light; // (all 0 unless LIGHTING FAST)
     };
     std::uint16_t* from = order.data();
     std::uint16_t* to = scratch.data();
@@ -690,7 +745,8 @@ void PspRenderer3D::flushWindow()
     // same order as their fans, so the same pixels. (A polygon on its own:
     // its fan, as it is.)
     auto alike = [](const Draw& x, const Draw& y) {
-        return x.blend == y.blend && x.mark == y.mark && x.pixels == y.pixels && x.clut == y.clut;
+        return x.blend == y.blend && x.mark == y.mark && x.pixels == y.pixels && x.clut == y.clut &&
+               x.light == y.light;
     };
     for (int i = 0; i < windowCount_;) {
         const Draw& d = window_[from[i]];
@@ -709,6 +765,7 @@ void PspRenderer3D::flushWindow()
         const auto blend = static_cast<Blend3D>(d.blend);
         bindBlend(blend);
         bindStencil(blend == Blend3D::Fog ? kFogStencil : d.mark);
+        bindLight(d.light);
         if (blend != Blend3D::DepthOnly)
             bindTexture(d.pixels, d.width, d.height, d.clut);
         if (!batch) {
@@ -753,6 +810,7 @@ void PspRenderer3D::endScene()
     flushWindow();
     sceneOpen_ = false;
     // Back to the 2D state PspVideo expects for the overlay.
+    sceGuDisable(GU_LIGHTING);
     sceGuDisable(GU_STENCIL_TEST);
     sceGuDisable(GU_DEPTH_TEST);
     sceGuDepthMask(GU_TRUE);

@@ -22,6 +22,9 @@ struct Frame
     const byte* remap = nullptr;          // the subsector being drawn's (see colormapRemap)
     std::uint32_t fade = 0;               // its colormap's fade colour (see fadeColor), 0: black
     const sector_t* realSector = nullptr; // the subsector's own sector (not as seen)
+    // GRAPHICS: LIGHTING FAST, this frame: floors and walls lit by the
+    // renderer (Renderer3D::setLight), not their vertex colours.
+    bool fastLight = false;
 };
 
 extern Frame g_frame;

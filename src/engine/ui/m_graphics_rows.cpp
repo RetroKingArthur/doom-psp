@@ -20,6 +20,7 @@ enum class GraphicsRow
     Detail,    // HIGH or LOW: Doom's own renderer's, there while it draws
     FrameRate, // 35 or 60
     ShowFps,   // the frame rate, on the screen
+    Lighting,  // EXACT or FAST: the graphics hardware's own (where it can)
 };
 
 // (Without the graphics hardware's, as in the host build, it stays at
@@ -36,6 +37,9 @@ std::vector<GraphicsRow> rowsNow()
     if (!hardwareDraws())
         rows.push_back(GraphicsRow::Detail);
     rows.insert(rows.end(), {GraphicsRow::FrameRate, GraphicsRow::ShowFps});
+    // (Last: the rows above keep their places.)
+    if (hardwareDraws() && platform::renderer3d()->lightsByDistance())
+        rows.push_back(GraphicsRow::Lighting);
     return rows;
 }
 
@@ -68,6 +72,10 @@ SettingRow describe(GraphicsRow row)
                 "60: SMOOTHER MOVEMENT, THE SAME SPEED"};
     case GraphicsRow::ShowFps:
         return {"SHOW FPS", set.video_show_fps ? "ON" : "OFF", "THE FRAME RATE, AT THE TOP RIGHT"};
+    case GraphicsRow::Lighting:
+        return {"LIGHTING", set.video_lighting ? "FAST" : "EXACT",
+                set.video_lighting ? "BY THE GRAPHICS CHIP: FASTER, CLOSE TO DOOM'S"
+                                   : "DOOM'S OWN, CORNER BY CORNER"};
     }
     return {};
 }
@@ -111,6 +119,9 @@ void M_ChangeGraphicsRow(int row, int turn)
         break;
     case GraphicsRow::ShowFps:
         set.video_show_fps = !set.video_show_fps;
+        break;
+    case GraphicsRow::Lighting:
+        set.video_lighting = !set.video_lighting;
         break;
     }
     M_SettingsChanged(SettingGroup::Video);

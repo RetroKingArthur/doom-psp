@@ -57,6 +57,9 @@ struct Settings
     // FRAME RATE: 0 35 (a frame a tic, as Doom draws), 1 60 (frames between
     // the tics too, what moves drawn part way: render/r_interp).
     int video_interpolate = 0;
+    // GRAPHICS: LIGHTING: 0 EXACT (Doom's, worked out at every corner),
+    // 1 FAST (the graphics hardware's, close to Doom's; Renderer3D::setLight).
+    int video_lighting = 0;
     int video_hardware = 1; // 3D view on the graphics hardware
     int video_show_fps = 0;
     int video_hw_test = 0; // hardware renderer test modes (r_hw.cpp)

@@ -43,6 +43,8 @@ public:
     void setShadeIndex(int index, int opacity) override;
     void textureWritten(const platform::Texture3D& texture, bool inBlocks) override;
     bool textureBlocks() const override { return true; }
+    bool lightsByDistance() const override { return true; }
+    void setLight(const Light3D* light) override;
     Stats takeStats() override;
 
 private:
@@ -63,6 +65,13 @@ private:
                                int count);
     void flushWindow();
     void bindBlend(platform::Blend3D blend);
+    // GRAPHICS: LIGHTING FAST: this scene's lights (setLight), a draw's by
+    // number (0: its vertex colours, unlit), bound as its state.
+    std::array<Light3D, 32> lights_{};
+    int lightCount_ = 0;
+    std::uint8_t currentLight_ = 0;
+    int boundLight_ = -1;
+    void bindLight(int light);
     bool reserve(std::size_t bytes);
 
     PspVideo& video_;
@@ -116,7 +125,8 @@ private:
         int width, height;
         const std::uint32_t* clut;
         std::uint8_t blend;
-        std::uint8_t mark; // a sky surface's (setSkyMark)
+        std::uint8_t mark;  // a sky surface's (setSkyMark)
+        std::uint8_t light; // lights_[light - 1], or 0 (setLight)
         int first, count;
     };
     // The stencil: a sky mark (0 to 15) or kFogStencil, as last set.
