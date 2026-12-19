@@ -594,7 +594,7 @@ bool g_planeFalloffReady = false;
 
 void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool ceiling, int light)
 {
-    const platform::PhaseScope phase(platform::Phase::FloorBuild);
+    const platform::PhaseScope phase(platform::Phase::FloorSetup);
     const float z = toFloat(ceiling ? sector->ceilingheight : sector->floorheight);
     if (ceiling ? g_frame.ez >= z : g_frame.ez <= z)
         return; // seen from behind
@@ -621,6 +621,7 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
     const float rs = rotation ? toFloat(finesine[rotation >> ANGLETOFINESHIFT]) : 0.0f;
     const float rc = rotation ? toFloat(finecosine[rotation >> ANGLETOFINESHIFT]) : 1.0f;
 
+    platform::setPhase(platform::Phase::FloorBuild);
     Vertex3D vertices[kMaxPolygonVertices];
     if (sky) {
         // Depth only: no texture or light (the hardware draws no colour).
@@ -877,6 +878,7 @@ void drawSubsector(int num)
     g_frame.renderer->setRemap(g_frame.remap);
 
     const SubsectorGeometry& geometry = g_subsectorGeometry[num];
+    platform::setPhase(platform::Phase::RoomZ);
     // Heights: the sector's, and its neighbours' where walls step to them
     // (an upper or lower wall reaches the other side's ceiling or floor).
     float minZ = std::min(toFloat(sector->floorheight), toFloat(real->floorheight));
@@ -893,6 +895,7 @@ void drawSubsector(int num)
         const platform::PhaseScope phase(platform::Phase::RoomBounds);
         g_frame.renderer->setBounds(&bounds);
     }
+    platform::setPhase(platform::Phase::Rooms);
     g_planeFalloffReady = false;
     {
         WalkScope floors(kPartFloors);
@@ -906,7 +909,11 @@ void drawSubsector(int num)
         int x1;
         int x2;
         const bool occlusion = hwTest() != HwTest::NoOcclusion;
-        if (!columnSpanOf(vertexAngle(seg.v1), vertexAngle(seg.v2), x1, x2)) {
+        platform::setPhase(platform::Phase::WallAngle);
+        const angle_t to1 = vertexAngle(seg.v1);
+        const angle_t to2 = vertexAngle(seg.v2);
+        platform::setPhase(platform::Phase::WallSpan);
+        if (!columnSpanOf(to1, to2, x1, x2)) {
             // Doom's angle test puts it outside its view, which is narrower
             // than the hardware's: draw it if it reaches the hardware view,
             // without letting it hide anything.
@@ -918,7 +925,11 @@ void drawSubsector(int num)
             continue;
         // Seen, so the automap shows it: as R_StoreWallRange marks it for
         // the software view, only walls in Doom's view and not hidden.
-        seg.linedef->flags |= ML_MAPPED;
+        // (Written only when not set yet: a line written every frame is
+        // memory to write back every frame.)
+        platform::setPhase(platform::Phase::Walls);
+        if (!(seg.linedef->flags & ML_MAPPED))
+            seg.linedef->flags |= ML_MAPPED;
         drawSeg(seg);
         const sector_t* back = seg.backsector;
         if (back && P_Rules().boom) {
@@ -926,8 +937,11 @@ void drawSubsector(int num)
             back = R_FakeFlat(seg.backsector, &temp, nullptr, nullptr, true);
         }
         if (occlusion && (!back || back->ceilingheight <= sector->floorheight ||
-                          back->floorheight >= sector->ceilingheight))
+                          back->floorheight >= sector->ceilingheight)) {
+            platform::setPhase(platform::Phase::WallSpan);
             markColumnsSolid(x1, x2);
+        }
+        platform::setPhase(platform::Phase::Walls);
     }
     g_frame.renderer->setBounds(nullptr); // things reach beyond the subsector
 

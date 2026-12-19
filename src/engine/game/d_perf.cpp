@@ -127,7 +127,7 @@ static void reportSamples()
         "test",       "clip",     "emit",      "send",      "2d",         "present",    "weapon",
         "statusbar",  "minimap",  "hud",       "net",       "sound",      "tic",        "interp",
         "input",      "wallprep", "walllight", "wallbuild", "floorlight", "floorbuild", "fog",
-        "roombounds", "treebox"};
+        "roombounds", "treebox",  "wallangle", "wallspan",  "floorsetup", "roomz"};
     static_assert(std::size(kNames) == static_cast<std::size_t>(platform::Phase::Count));
     constexpr int kCount = static_cast<int>(platform::Phase::Count);
     std::uint32_t counts[kCount];
