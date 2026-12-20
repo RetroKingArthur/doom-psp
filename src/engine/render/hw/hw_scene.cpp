@@ -500,7 +500,9 @@ void drawSkyWall(const WallPoints& wall, float zlow, float zhigh, int mark)
     g_frame.renderer->setSkyMark(0);
 }
 
-void drawSeg(const seg_t& seg)
+// `front` and `back`: the seg's sectors as the view sees them (R_FakeFlat on
+// Boom maps; back null for a one-sided seg), worked out by the caller.
+void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
 {
     const platform::PhaseScope phase(platform::Phase::WallPrep);
     const Point a{toFloat(seg.v1->x), toFloat(seg.v1->y)};
@@ -532,16 +534,6 @@ void drawSeg(const seg_t& seg)
     platform::setPhase(platform::Phase::WallSectors);
     const line_t* line = seg.linedef;
     const side_t* sidedef = seg.sidedef;
-    const sector_t* front = seg.frontsector;
-    const sector_t* back = seg.backsector;
-    if (P_Rules().boom) {
-        // As the view sees them (deep water: R_FakeFlat).
-        static sector_t frontTemp;
-        static sector_t backTemp;
-        front = R_FakeFlat(seg.frontsector, &frontTemp, nullptr, nullptr, false);
-        if (back)
-            back = R_FakeFlat(seg.backsector, &backTemp, nullptr, nullptr, true);
-    }
 
     int lightnum = (front->lightlevel >> LIGHTSEGSHIFT) + g_frame.extralight;
     if (seg.v1->y == seg.v2->y)
@@ -927,6 +919,19 @@ void drawSubsector(int num)
     WalkScope walls(kPartWalls);
     for (int i = 0; i < sub.numlines; ++i) {
         const seg_t& seg = P_Level().segs[sub.firstline + i];
+        // Its sectors as the view sees them (deep water: R_FakeFlat), each
+        // worked out once: the front is the subsector's own as a rule.
+        platform::setPhase(platform::Phase::WallSectors);
+        const sector_t* front = seg.frontsector;
+        const sector_t* back = seg.backsector;
+        if (P_Rules().boom) {
+            static sector_t frontTemp;
+            static sector_t backTemp;
+            front = front == real ? sector
+                                  : R_FakeFlat(seg.frontsector, &frontTemp, nullptr, nullptr, false);
+            if (back)
+                back = R_FakeFlat(seg.backsector, &backTemp, nullptr, nullptr, true);
+        }
         int x1;
         int x2;
         const bool occlusion = hwTest() != HwTest::NoOcclusion;
@@ -939,7 +944,7 @@ void drawSubsector(int num)
             // than the hardware's: draw it if it reaches the hardware view,
             // without letting it hide anything.
             if (segInView(seg))
-                drawSeg(seg);
+                drawSeg(seg, front, back);
             continue;
         }
         if (occlusion && columnsHidden(x1, x2))
@@ -951,12 +956,7 @@ void drawSubsector(int num)
         platform::setPhase(platform::Phase::Walls);
         if (!(seg.linedef->flags & ML_MAPPED))
             seg.linedef->flags |= ML_MAPPED;
-        drawSeg(seg);
-        const sector_t* back = seg.backsector;
-        if (back && P_Rules().boom) {
-            static sector_t temp;
-            back = R_FakeFlat(seg.backsector, &temp, nullptr, nullptr, true);
-        }
+        drawSeg(seg, front, back);
         if (occlusion && (!back || back->ceilingheight <= sector->floorheight ||
                           back->floorheight >= sector->ceilingheight)) {
             platform::setPhase(platform::Phase::WallSpan);
