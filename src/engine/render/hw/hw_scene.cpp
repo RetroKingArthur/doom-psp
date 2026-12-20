@@ -210,9 +210,14 @@ bool columnSpanOf(angle_t to1, angle_t to2, int& x1, int& x2)
 
 // The angle from the eye to each map vertex (R_PointToAngle, an integer
 // division and a table), worked out once a frame: the segs meeting at a
-// vertex share it.
-std::vector<angle_t> g_vertexAngle;
-std::vector<unsigned> g_vertexAngleFrame;
+// vertex share it. The angle and the frame it is for side by side: one
+// cache line read per vertex, not one from each of two arrays.
+struct VertexAngle
+{
+    angle_t angle;
+    unsigned frame;
+};
+std::vector<VertexAngle> g_vertexAngle;
 unsigned g_angleFrame = 0;
 
 angle_t vertexAngle(const vertex_t* v)
@@ -220,11 +225,10 @@ angle_t vertexAngle(const vertex_t* v)
     const auto i = static_cast<std::size_t>(v - &P_Level().vertexes[0]);
     if (i >= g_vertexAngle.size())
         return R_PointToAngle(v->x, v->y);
-    if (g_vertexAngleFrame[i] != g_angleFrame) {
-        g_vertexAngle[i] = R_PointToAngle(v->x, v->y);
-        g_vertexAngleFrame[i] = g_angleFrame;
-    }
-    return g_vertexAngle[i];
+    VertexAngle& cached = g_vertexAngle[i];
+    if (cached.frame != g_angleFrame)
+        cached = {R_PointToAngle(v->x, v->y), g_angleFrame};
+    return cached.angle;
 }
 
 // Doom's diminishing light: colormap = startmap - 1280 / distance, where
@@ -426,6 +430,7 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
     const std::uint32_t alpha = blend == Blend3D::Translucent ? 0xa8000000u : 0xff000000u;
     if (zhigh <= zlow || tex <= 0)
         return;
+    platform::setPhase(platform::Phase::WallImage);
     const CachedImage* image = wallImage(tex);
     const auto tw = static_cast<float>(image->texture.width);
     const auto th = static_cast<float>(image->texture.height);
@@ -505,6 +510,7 @@ void drawSeg(const seg_t& seg)
     if (side >= 0)
         return;
 
+    platform::setPhase(platform::Phase::WallPoints);
     static std::vector<Point> points;
     PER_GAME(points);
     points.clear();
@@ -523,6 +529,7 @@ void drawSeg(const seg_t& seg)
         along[i] = std::sqrt(dx * dx + dy * dy);
     }
 
+    platform::setPhase(platform::Phase::WallSectors);
     const line_t* line = seg.linedef;
     const side_t* sidedef = seg.sidedef;
     const sector_t* front = seg.frontsector;
@@ -1101,8 +1108,8 @@ void drawScene(player_t* player)
     g_solidColumns.assign(kColumns, 0);
     ++g_angleFrame;
     if (g_vertexAngle.size() != static_cast<std::size_t>(P_Level().vertexes.size())) {
-        g_vertexAngle.assign(static_cast<std::size_t>(P_Level().vertexes.size()), 0);
-        g_vertexAngleFrame.assign(g_vertexAngle.size(), g_angleFrame - 1);
+        g_vertexAngle.assign(static_cast<std::size_t>(P_Level().vertexes.size()),
+                             {0, g_angleFrame - 1});
     }
     renderer->beginScene(camera, g_key);
     if (hwTest() == HwTest::NoDraw)
@@ -1187,7 +1194,7 @@ void drawScene(player_t* player)
 
 // A game's, gone with it (core/per_game.h).
 PER_GAME(g_reach, g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten,
-         g_planeFalloff, g_solidColumns, g_combinedRemaps, g_subsectorsDrawn, g_vertexAngleFrame,
+         g_planeFalloff, g_solidColumns, g_combinedRemaps, g_subsectorsDrawn,
          g_planeFalloffReady, g_walk, g_wide, g_frame);
 
 } // namespace engine::hw

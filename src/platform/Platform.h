@@ -79,6 +79,9 @@ enum class Phase : std::uint8_t
     WallSpan,   // its columns: span, hidden, marked solid
     FloorSetup, // a floor's or ceiling's flat, offsets, sky mark
     RoomZ,      // a subsector's heights, its neighbours' included
+    WallPoints, // a seg's points and their distances along it
+    WallSectors, // its sectors as seen (R_FakeFlat), its light level, heights
+    WallImage,  // its sections' textures: translation, image, height
     Count
 };
 inline volatile std::uint8_t profilePhase = 0;
