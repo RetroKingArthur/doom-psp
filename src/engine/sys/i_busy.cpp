@@ -8,6 +8,7 @@
 #include "platform/Platform.h"
 #include "render/r_renderer.h"
 #include "render/v_video.h"
+#include "sys/i_system.h"
 #include "sys/i_video.h"
 #include "wad/w_wad.h"
 
@@ -32,8 +33,12 @@ constexpr int kSpokes = 12;
 constexpr int kRing = 12;                // the ring's radius, in pixels
 constexpr int kShade = 30;               // the darkened round it reaches this far
 constexpr const char* kText = "LOADING"; // under the wheel
-constexpr int kTextGap = 8;              // between the ring and the text
-constexpr int kMeltTicsPerSecond = 35;   // Doom's melt, at its own pace
+// (Making the cache, a slower first time: I_BusyPreparing.)
+constexpr const char* kPreparing = "PREPARING THE CACHE";
+constexpr const char* kFirstTime = "ONLY THE FIRST TIME";
+constexpr int kLineGap = 10;           // between the two
+constexpr int kTextGap = 8;            // between the ring and the text
+constexpr int kMeltTicsPerSecond = 35; // Doom's melt, at its own pace
 
 int g_depth = 0;              // Begin/End pairs open
 std::uint64_t g_since = 0;    // when the wheel shows (the work began, or later)
@@ -52,8 +57,9 @@ std::vector<byte> g_shades;   // the colour map's rows 0-22 (empty: none)
 // The melt (Doom's screen wipe): the frame under it running down in columns
 // two pixels wide, each its own way behind, the wheel on black behind them.
 bool g_melting = false;
-bool g_hidden = false;    // shown not at all (-precache)
-bool g_wheel = true;      // drawn (MeltAway: not)
+std::atomic<bool> g_preparing{false}; // the cache being made (drawn by the animation thread too)
+bool g_hidden = false;                // shown not at all (-precache)
+bool g_wheel = true;                  // drawn (MeltAway: not)
 bool g_meltShown = false; // the picture on the screen kept (Video::keepShownFrame): melted whole
 std::vector<int> g_meltY; // each column's drop (negative: not started)
 int g_meltTics = 0;       // steps made
@@ -175,12 +181,22 @@ struct Glyph
 };
 constexpr Glyph kFont[] = {
     {'A', {".XXX.", "X...X", "X...X", "XXXXX", "X...X", "X...X", "X...X"}},
+    {'C', {".XXX.", "X...X", "X....", "X....", "X....", "X...X", ".XXX."}},
     {'D', {"XXXX.", "X...X", "X...X", "X...X", "X...X", "X...X", "XXXX."}},
+    {'E', {"XXXXX", "X....", "X....", "XXXX.", "X....", "X....", "XXXXX"}},
+    {'F', {"XXXXX", "X....", "X....", "XXXX.", "X....", "X....", "X...."}},
     {'G', {".XXX.", "X...X", "X....", "X.XXX", "X...X", "X...X", ".XXXX"}},
+    {'H', {"X...X", "X...X", "X...X", "XXXXX", "X...X", "X...X", "X...X"}},
     {'I', {".XXX.", "..X..", "..X..", "..X..", "..X..", "..X..", ".XXX."}},
     {'L', {"X....", "X....", "X....", "X....", "X....", "X....", "XXXXX"}},
+    {'M', {"X...X", "XX.XX", "X.X.X", "X.X.X", "X...X", "X...X", "X...X"}},
     {'N', {"X...X", "X...X", "XX..X", "X.X.X", "X..XX", "X...X", "X...X"}},
     {'O', {".XXX.", "X...X", "X...X", "X...X", "X...X", "X...X", ".XXX."}},
+    {'P', {"XXXX.", "X...X", "X...X", "XXXX.", "X....", "X....", "X...."}},
+    {'R', {"XXXX.", "X...X", "X...X", "XXXX.", "X.X..", "X..X.", "X...X"}},
+    {'S', {".XXXX", "X....", "X....", ".XXX.", "....X", "....X", "XXXX."}},
+    {'T', {"XXXXX", "..X..", "..X..", "..X..", "..X..", "..X..", "..X.."}},
+    {'Y', {"X...X", "X...X", ".X.X.", "..X..", "..X..", "..X..", "..X.."}},
 };
 
 void plot(byte* frame, int x, int y, byte colour)
@@ -201,17 +217,29 @@ void letters(byte* frame, const char* text, int x, int y, byte colour)
                             plot(frame, x + col, y + row, colour);
 }
 
-// The text under the wheel, its middle at x: outlined in black, a shadow,
-// then fire's yellow.
-void drawText(byte* frame, int x, int y)
+// A line of text, its middle at x: outlined in black, a shadow, then
+// `colour`.
+void drawLine(byte* frame, const char* text, int x, int y, byte colour)
 {
-    const int width = static_cast<int>(std::strlen(kText)) * 6 - 1;
+    const int width = static_cast<int>(std::strlen(text)) * 6 - 1;
     x -= width / 2;
     for (int dy = -1; dy <= 1; ++dy)
         for (int dx = -1; dx <= 1; ++dx)
-            letters(frame, kText, x + dx, y + dy, g_black);
-    letters(frame, kText, x + 2, y + 2, g_black);
-    letters(frame, kText, x, y, g_fire[1]);
+            letters(frame, text, x + dx, y + dy, g_black);
+    letters(frame, text, x + 2, y + 2, g_black);
+    letters(frame, text, x, y, colour);
+}
+
+// The text under the wheel, its middle at x: LOADING in fire's yellow; or,
+// the cache being made, PREPARING THE CACHE and, cooler, ONLY THE FIRST TIME.
+void drawText(byte* frame, int x, int y)
+{
+    if (!g_preparing) {
+        drawLine(frame, kText, x, y, g_fire[1]);
+        return;
+    }
+    drawLine(frame, kPreparing, x, y, g_fire[1]);
+    drawLine(frame, kFirstTime, x, y + kLineGap, g_fire[4]);
 }
 
 // A round spot of that radius (in pixels).
@@ -347,6 +375,7 @@ void I_BusyBegin(BusyLook look)
     platform::system().keepAwake(true);
     if (g_depth++ > 0)
         return;
+    g_preparing = false;
     // Making a game's cache (-precache): its own progress screen shows what
     // happens; no wheel coming and going over it.
     g_hidden = M_CheckParm("-precache") != 0;
@@ -427,6 +456,14 @@ bool I_BusyActive()
     return g_depth > 0;
 }
 
+void I_BusyPreparing()
+{
+    if (g_depth > 0 && !g_preparing) {
+        g_preparing = true;
+        I_Printf("I_Busy: preparing the cache\n");
+    }
+}
+
 void I_BusyEnd()
 {
     if (g_depth == 0)
@@ -435,6 +472,7 @@ void I_BusyEnd()
     if (g_depth > 0)
         return;
     if (g_animated) {
+        // (Drawn by the thread till it stops: PREPARING cleared after.)
         // The melt seen through (as Doom's: the screen is not taken from it
         // halfway), then the thread stopped.
         I_BusyWaitMelt();
@@ -448,6 +486,7 @@ void I_BusyEnd()
     g_melting = false;
     g_meltDone = true;
     g_kept = false;
+    g_preparing = false;
     g_drawnAt = 0;
     g_endedAt = now();
 }

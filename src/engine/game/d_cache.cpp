@@ -8,6 +8,7 @@
 #include "game/m_settings.h"
 #include "core/m_argv.h"
 #include "platform/Platform.h"
+#include "sys/i_busy.h"
 #include "sys/i_system.h"
 #include "wad/w_wad.h"
 
@@ -556,6 +557,8 @@ bool CacheReader::open(std::uint64_t key, const char* kind, std::string label)
         file_->size() != static_cast<std::int64_t>(whole)) {
         file_.reset();
         ++g_stats.misses;
+        // (Not kept: worked out now, the slow first time; the wheel says so.)
+        I_BusyPreparing();
         return false;
     }
     left_ = header.size;

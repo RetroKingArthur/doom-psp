@@ -36,6 +36,11 @@ void I_BusyTick();
 void I_BusyEnd();
 // Whether something slow is under way (between Begin and End).
 bool I_BusyActive();
+// The work under way is making the cache (what it keeps was not there: a
+// game's first start, a level's first load): PREPARING THE CACHE, ONLY THE
+// FIRST TIME under the wheel instead of LOADING, till the work ends (the
+// next starts as LOADING again). Called from the cache (DC: a miss).
+void I_BusyPreparing();
 // A melt (BusyLook::Melt) seen through. Drawn by ticks: nothing.
 void I_BusyWaitMelt();
 // The game is being left, whatever was under way: a melt seen through, then
