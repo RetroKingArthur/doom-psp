@@ -295,6 +295,17 @@
 <section id="changelog" class="feature">
   <h2><span class="px px-gold">Changelog</span></h2>
   <div class="copy wide">
+    <h3 class="version"><span class="px px-gold">1.9.0</span></h3>
+    <ul class="rows">
+      <li><b>Updates from the PSP itself:</b> OPTIONS → UPDATE looks for a newer version on GitHub, downloads it, checks it against the release's own SHA-256, puts it in place and asks RESTART NOW TO PLAY IT? (LATER: it starts next time). The version before stays in the PSP's game menu as DOOM (previous), to go back to.</li>
+      <li><b>AUTO CHECK:</b> SETTINGS → LAUNCHER → AUTO CHECK looks once a day as the launcher starts, when the Wi-Fi connects by itself (WI-FI AUTO). A newer version shows in gold next to the version on the game list.</li>
+      <li><b>Other versions:</b> UPDATE → OTHER VERSIONS lists every release from this one on; pick one to go back to an older version, the same way.</li>
+      <li><b>Draw distance:</b> GRAPHICS → DRAW DISTANCE (hardware renderer): FULL as ever, or FAR, MEDIUM or NEAR, the far view fading to black. AUTO draws everything until the frame rate falls below the one you choose (AUTO BELOW), then nearer, only as near as you allow (AUTO DOWN TO). In Legacy of Rust's biggest map: up to 40% faster.</li>
+      <li><b>Faster in big levels:</b> monsters' sight checks, the minimap, fire skies and the 3D view's walk do less for the same game. Legacy of Rust's MAP13: about a sixth faster among its 500 monsters, and its open area faster too.</li>
+      <li><b>Textures in video memory:</b> the hardware renderer keeps its textures in the PSP's spare video memory.</li>
+      <li><b>Fixes:</b> no more holes in very big views (the fire sky through walls in Legacy of Rust), and walls at the edges of WIDE and FULL are drawn.</li>
+      <li><b>INFO → GAME:</b> LEVEL and SKILL are back: START plays that level at once.</li>
+    </ul>
     <h3 class="version"><span class="px px-gold">1.8.0</span></h3>
     <ul class="rows">
       <li><b>My games:</b> OPTIONS → MY GAMES makes games of your own: a game and its edition, a level pack, mods, a name, and the tab it's listed in, one of the games' or a new one of yours. It plays as that game with that pack and those mods, saves and all.</li>
