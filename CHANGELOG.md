@@ -338,3 +338,7 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.8.0
 
 - Release 1.8.0: VERSION, the site's changelog
+
+## INFO: LEVEL and SKILL on GAME again
+
+- INFO: LEVEL and SKILL on GAME again, where PLAY starts the game
