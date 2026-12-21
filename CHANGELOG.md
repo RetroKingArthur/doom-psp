@@ -346,3 +346,39 @@ Each section is a pull request; its lines are its commits.
 ## Graphics: the 3D scene's textures kept in VRAM
 
 - Graphics: the 3D scene's textures kept in VRAM
+
+## Faster Legacy of Rust: sight checks, minimap, the 3D walk, DRAW DISTANCE
+
+- Minimap: only the lines near its window, by the blockmap
+- Sight checks: each line's ends packed, no validcount mark
+- Fire skies: the spread with its sizes and random place in locals
+- Sight checks: the trace's side test with its factors read once
+- Sight checks: the nodes' partitions and children packed
+- -record: the demo written when the player quits or leaves the game
+- 3D: the clip works out each vertex's plane distance once
+- 3D: a clipped edge's colour as it is when both ends are lit alike
+- 3D: polygons drawn alike sent as one indexed triangle list
+- 3D: a floor's or ceiling's light worked out once, not at every corner
+- HW TEST: COARSE FLOORS, the light grid at 512 units
+- 3D: no geometry lost when the vertex arena fills: it starts again
+- HW TEST SAMPLE: where the time goes, sampled
+- Minimap: a line's flags first, its ends from the packed copy
+- HW TEST SAMPLE: interp and input parts of the tic
+- Monsters: the cheap tests before the sight check, where they settle it
+- Sight checks: a seg knows its line's number
+- Sight checks: the segs' line numbers in an array of their own
+- Things: what a thing at rest reads each tic, next to each other in mobj_t
+- HW TEST SAMPLE: walls, floors, rooms and the tree in finer parts
+- FRAME RATE 60: one pass over the thinkers a tic; the stored position by the position
+- Minimap: the lines near it marked a bit each, read in order: no sort
+- 3D: a seen line's automap flag written only when not set; SAMPLE: walls, floors, rooms finer
+- 3D: the walk reads packed nodes; box tests with fewer products and compares
+- 3D: WIDE's edges drawn: the culling margin follows the view's width
+- 3D: a vertex's angle and its frame side by side; SAMPLE: a seg's prep finer
+- sector_t: what the view reads first, in one 64-byte block
+- 3D: a seg's sectors as seen worked out once, the front from its subsector
+- PSP 3D: the vertex arena's new cache lines claimed, not read
+- HW TEST COUNTERS: the CPU's own counters, per frame, at each perf report
+- GRAPHICS: DRAW DISTANCE, how far the hardware view goes (default FULL)
+- GRAPHICS: DRAW DISTANCE AUTO, nearer only while the frame rate is low
+- DRAW DISTANCE AUTO: the step by how far under AUTO BELOW the frame rate is
