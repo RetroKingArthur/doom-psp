@@ -31,7 +31,7 @@ constexpr double kTurnsPerSecond = 1.25;
 constexpr int kSpokes = 12;
 constexpr int kRing = 12;                // the ring's radius, in pixels
 constexpr int kShade = 30;               // the darkened round it reaches this far
-constexpr const char* kText = "LOADING"; // under the wheel
+constexpr const char* kText = "LOADING"; // under the wheel (or I_BusySetText's)
 constexpr int kTextGap = 8;              // between the ring and the text
 constexpr int kMeltTicsPerSecond = 35;   // Doom's melt, at its own pace
 
@@ -175,13 +175,52 @@ struct Glyph
 };
 constexpr Glyph kFont[] = {
     {'A', {".XXX.", "X...X", "X...X", "XXXXX", "X...X", "X...X", "X...X"}},
+    {'C', {".XXX.", "X...X", "X....", "X....", "X....", "X...X", ".XXX."}},
     {'D', {"XXXX.", "X...X", "X...X", "X...X", "X...X", "X...X", "XXXX."}},
+    {'E', {"XXXXX", "X....", "X....", "XXXX.", "X....", "X....", "XXXXX"}},
+    {'F', {"XXXXX", "X....", "X....", "XXXX.", "X....", "X....", "X...."}},
     {'G', {".XXX.", "X...X", "X....", "X.XXX", "X...X", "X...X", ".XXXX"}},
+    {'H', {"X...X", "X...X", "X...X", "XXXXX", "X...X", "X...X", "X...X"}},
     {'I', {".XXX.", "..X..", "..X..", "..X..", "..X..", "..X..", ".XXX."}},
+    {'K', {"X...X", "X..X.", "X.X..", "XX...", "X.X..", "X..X.", "X...X"}},
     {'L', {"X....", "X....", "X....", "X....", "X....", "X....", "XXXXX"}},
+    {'M', {"X...X", "XX.XX", "X.X.X", "X.X.X", "X...X", "X...X", "X...X"}},
     {'N', {"X...X", "X...X", "XX..X", "X.X.X", "X..XX", "X...X", "X...X"}},
     {'O', {".XXX.", "X...X", "X...X", "X...X", "X...X", "X...X", ".XXX."}},
+    {'P', {"XXXX.", "X...X", "X...X", "XXXX.", "X....", "X....", "X...."}},
+    {'R', {"XXXX.", "X...X", "X...X", "XXXX.", "X.X..", "X..X.", "X...X"}},
+    {'S', {".XXXX", "X....", "X....", ".XXX.", "....X", "....X", "XXXX."}},
+    {'T', {"XXXXX", "..X..", "..X..", "..X..", "..X..", "..X..", "..X.."}},
+    {'U', {"X...X", "X...X", "X...X", "X...X", "X...X", "X...X", ".XXX."}},
+    {'W', {"X...X", "X...X", "X...X", "X.X.X", "X.X.X", "XX.XX", "X...X"}},
+    {'Y', {"X...X", "X...X", ".X.X.", "..X..", "..X..", "..X..", "..X.."}},
+    {'0', {".XXX.", "X...X", "X..XX", "X.X.X", "XX..X", "X...X", ".XXX."}},
+    {'1', {"..X..", ".XX..", "..X..", "..X..", "..X..", "..X..", ".XXX."}},
+    {'2', {".XXX.", "X...X", "....X", "...X.", "..X..", ".X...", "XXXXX"}},
+    {'3', {"XXXX.", "....X", "....X", ".XXX.", "....X", "....X", "XXXX."}},
+    {'4', {"...X.", "..XX.", ".X.X.", "X..X.", "XXXXX", "...X.", "...X."}},
+    {'5', {"XXXXX", "X....", "XXXX.", "....X", "....X", "X...X", ".XXX."}},
+    {'6', {"..XX.", ".X...", "X....", "XXXX.", "X...X", "X...X", ".XXX."}},
+    {'7', {"XXXXX", "....X", "...X.", "..X..", ".X...", ".X...", ".X..."}},
+    {'8', {".XXX.", "X...X", "X...X", ".XXX.", "X...X", "X...X", ".XXX."}},
+    {'9', {".XXX.", "X...X", "X...X", ".XXXX", "....X", "...X.", ".XX.."}},
+    {'%', {"XX...", "XX..X", "...X.", "..X..", ".X...", "X..XX", "...XX"}},
 };
+
+// I_BusySetText's: two buffers, the one shown changed at once (the wheel's
+// thread reads it while the work writes the other); -1: LOADING.
+char g_texts[2][41] = {};
+std::atomic<int> g_textShown{-1};
+
+const char* textShown(char (&copy)[41])
+{
+    const int at = g_textShown.load();
+    if (at < 0)
+        return kText;
+    std::memcpy(copy, g_texts[at], sizeof copy);
+    copy[40] = '\0';
+    return copy;
+}
 
 void plot(byte* frame, int x, int y, byte colour)
 {
@@ -205,13 +244,15 @@ void letters(byte* frame, const char* text, int x, int y, byte colour)
 // then fire's yellow.
 void drawText(byte* frame, int x, int y)
 {
-    const int width = static_cast<int>(std::strlen(kText)) * 6 - 1;
+    char copy[41];
+    const char* text = textShown(copy);
+    const int width = static_cast<int>(std::strlen(text)) * 6 - 1;
     x -= width / 2;
     for (int dy = -1; dy <= 1; ++dy)
         for (int dx = -1; dx <= 1; ++dx)
-            letters(frame, kText, x + dx, y + dy, g_black);
-    letters(frame, kText, x + 2, y + 2, g_black);
-    letters(frame, kText, x, y, g_fire[1]);
+            letters(frame, text, x + dx, y + dy, g_black);
+    letters(frame, text, x + 2, y + 2, g_black);
+    letters(frame, text, x, y, g_fire[1]);
 }
 
 // A round spot of that radius (in pixels).
@@ -425,6 +466,18 @@ void I_BusyTick()
 bool I_BusyActive()
 {
     return g_depth > 0;
+}
+
+void I_BusySetText(const char* text)
+{
+    if (!text) {
+        g_textShown.store(-1);
+        return;
+    }
+    const int next = g_textShown.load() == 0 ? 1 : 0;
+    std::strncpy(g_texts[next], text, 40);
+    g_texts[next][40] = '\0';
+    g_textShown.store(next);
 }
 
 void I_BusyEnd()

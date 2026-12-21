@@ -29,9 +29,12 @@ public:
     // A connection to `host` (HTTPS's port; a test's its own).
     using Connect = std::function<std::unique_ptr<platform::StreamSocket>(const std::string& host)>;
 
-    // `release`'s ZIP into `folder` (made if it is not there).
+    // `release`'s ZIP into `folder` (made if it is not there), named
+    // DOOM-for-PSP-<tag>.zip, or `name`.
     ReleaseDownload(const Release& release, const std::string& folder);
     ReleaseDownload(const Release& release, const std::string& folder, Connect connect);
+    ReleaseDownload(const Release& release, const std::string& folder, const std::string& name,
+                    Connect connect);
     ~ReleaseDownload();
     ReleaseDownload(const ReleaseDownload&) = delete;
     ReleaseDownload& operator=(const ReleaseDownload&) = delete;

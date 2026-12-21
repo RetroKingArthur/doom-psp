@@ -16,6 +16,7 @@
 #include "launcher/install/installation.h"
 #include "launcher/arguments.h"
 #include "launcher/launcher.h"
+#include "launcher/freedoom/offer.h"
 #include "launcher/loader.h"
 #include "platform/Platform.h"
 #include "render/v_video.h"
@@ -39,14 +40,23 @@ Launch choose()
     if (DC_PrepareLeft() == 0)
         L_Loader().begin();
     const std::uint64_t began = platform::system().microseconds();
-    const Catalog catalog = D_BuildCatalog([](int /*done*/, int /*total*/) { L_Loader().tick(); });
+    Catalog catalog = D_BuildCatalog([](int /*done*/, int /*total*/) { L_Loader().tick(); });
     const CatalogCacheUse use = D_CatalogCacheUse();
     I_Printf("catalog: %d WADs, %d read, %d unchanged (catalog.cache), in %d ms\n", use.wads,
              use.read, use.wads - use.read,
              static_cast<int>((platform::system().microseconds() - began) / 1000));
     if (!D_CatalogPlayable(catalog)) {
         L_Loader().finish();
-        return launch; // D_IdentifyGame says what is missing
+        // Nothing to play: Freedoom offered (GET FREEDOOM); if it came, the
+        // catalogue made again.
+        if (!launcher::L_OfferFreedoom())
+            return launch; // D_IdentifyGame says what is missing
+        L_Loader().begin();
+        catalog = D_BuildCatalog([](int /*done*/, int /*total*/) { L_Loader().tick(); });
+        if (!D_CatalogPlayable(catalog)) {
+            L_Loader().finish();
+            return launch;
+        }
     }
     std::vector<std::string> netArgs;
     const CatalogEntry entry = D_RunLauncher(catalog, netArgs);
