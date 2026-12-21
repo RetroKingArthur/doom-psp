@@ -43,6 +43,7 @@
 #include "game/d_options.h"
 #include "play/p_rules.h"
 
+#include <algorithm>
 #include <vector>
 
 namespace engine {
@@ -742,44 +743,28 @@ static vissprite_t vsprsortedhead;
 
 static void R_SortVisSprites()
 {
-    int i;
-    int count;
-    vissprite_t* ds;
-    vissprite_t* best;
-    static vissprite_t unsorted; // static: list nodes point at it
-    PER_GAME(unsorted);
-    fixed_t bestscale;
-
-    count = vissprite_p - vissprites;
-
-    unsorted.next = unsorted.prev = &unsorted;
-
-    if (!count)
-        return;
-
-    for (ds = vissprites; ds < vissprite_p; ds++) {
-        ds->next = ds + 1;
-        ds->prev = ds - 1;
-    }
-
-    vissprites[0].prev = &unsorted;
-    unsorted.next = &vissprites[0];
-    (vissprite_p - 1)->next = &unsorted;
-    unsorted.prev = vissprite_p - 1;
-
-    // pull the vissprites out by scale
-    //best = 0;		// shut up the compiler warning
+    // Farthest (smallest scale) first, sprites of one scale in the order
+    // they were found: the order the original's selection sort made (it
+    // took the first smallest each time), sorted in n log n steps, not n
+    // squared (a room of a thousand monsters was half a million a frame).
+    // The place in the list is part of the key, so no two are equal.
+    struct Key
+    {
+        fixed_t scale;
+        int index;
+    };
+    static std::vector<Key> keys;
+    PER_GAME(keys);
+    const int count = static_cast<int>(vissprite_p - vissprites);
     vsprsortedhead.next = vsprsortedhead.prev = &vsprsortedhead;
-    for (i = 0; i < count; i++) {
-        bestscale = MAXINT;
-        for (ds = unsorted.next; ds != &unsorted; ds = ds->next) {
-            if (ds->scale < bestscale) {
-                bestscale = ds->scale;
-                best = ds;
-            }
-        }
-        best->next->prev = best->prev;
-        best->prev->next = best->next;
+    keys.clear();
+    for (int i = 0; i < count; ++i)
+        keys.push_back({vissprites[i].scale, i});
+    std::sort(keys.begin(), keys.end(), [](const Key& a, const Key& b) {
+        return a.scale != b.scale ? a.scale < b.scale : a.index < b.index;
+    });
+    for (const Key& key : keys) {
+        vissprite_t* best = &vissprites[key.index];
         best->next = &vsprsortedhead;
         best->prev = vsprsortedhead.prev;
         vsprsortedhead.prev->next = best;
