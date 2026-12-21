@@ -19,6 +19,7 @@ enum class LayoutRow
     MapSize, // its size and shape, while it shows
     MapShape,
     MapZoom,
+    Messages, // what you pick up, shown at the top (GAME's MESSAGES, here too)
 };
 
 // HUD's choices in turn: the status bar, the corners, the line, none.
@@ -49,6 +50,7 @@ std::vector<LayoutRow> rowsNow()
     rows.push_back(LayoutRow::Minimap);
     if (M_Settings().minimap != kMinimapOff)
         rows.insert(rows.end(), {LayoutRow::MapSize, LayoutRow::MapShape, LayoutRow::MapZoom});
+    rows.push_back(LayoutRow::Messages);
     return rows;
 }
 
@@ -85,6 +87,9 @@ SettingRow describe(LayoutRow row)
         return {"ZOOM", kZooms[std::clamp(M_Settings().minimap_zoom, 0, 2)],
                 "FAR: MORE OF THE LEVEL AROUND YOU", true};
     }
+    case LayoutRow::Messages:
+        return {"MESSAGES", M_Settings().showMessages ? "ON" : "OFF",
+                "WHAT YOU PICK UP, AT THE TOP LEFT"};
     }
     return {};
 }
@@ -133,6 +138,9 @@ void M_ChangeLayoutRow(int row, int turn)
         break;
     case LayoutRow::MapZoom:
         set.minimap_zoom = std::clamp(set.minimap_zoom + (turn > 0 ? 1 : -1), 0, 2);
+        break;
+    case LayoutRow::Messages:
+        set.showMessages = !set.showMessages;
         break;
     }
 }
