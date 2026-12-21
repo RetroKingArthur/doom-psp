@@ -910,6 +910,7 @@ private:
     // UPDATE (screens/update): the newer version looked for and said; the
     // launcher starts it, moves it on each frame, shows what it heard.
     Updater updater_;
+    int updateRow_ = 0; // UPDATE's: 0 CHECK FOR UPDATE, 1 DOWNLOAD (a newer one known)
     // A screen open that uses the Wi-Fi (not taken down under it).
     bool wifiWanted() const;
     std::vector<std::string> netArgs_; // set when MULTIPLAYER starts a game

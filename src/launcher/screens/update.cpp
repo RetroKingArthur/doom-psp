@@ -50,9 +50,23 @@ auto Launcher::drawUpdate(const Look& look) -> void
     if (u.lookedOn())
         line("LOOKED", dateText(u.lookedOn()), look.grey);
     y += kRowHeight / 2;
-    drawText(look, 18, y, ">", look.white);
-    drawText(look, 28, y, "CHECK FOR UPDATE", look.white);
-    y += kRowHeight * 3 / 2;
+    // The rows: CHECK FOR UPDATE; DOWNLOAD (a newer one known).
+    const std::string download = u.downloaded() ? u.latest().tag + " DOWNLOADED"
+                                 : u.newer()    ? "DOWNLOAD " + u.latest().tag
+                                                : "";
+    const std::string rows[] = {"CHECK FOR UPDATE", download};
+    for (int i = 0; i < 2 && !rows[i].empty(); ++i) {
+        const bool chosen = i == updateRow_;
+        if (chosen)
+            drawText(look, 18, y, ">", look.white);
+        drawText(look, 28, y, rows[i], chosen ? look.white : nullptr);
+        if (i == 1 && u.newer()) {
+            const std::string size = megabytes(u.total());
+            drawText(look, right - textWidth(look, size), y, size, look.grey);
+        }
+        y += kRowHeight;
+    }
+    y += kRowHeight / 2;
     // What is new in it: its pull requests, a line each (as many as fit).
     if (u.newer()) {
         drawText(look, 28, y, "NEW IN " + u.latest().tag + ":", look.gold);
@@ -75,21 +89,45 @@ auto Launcher::drawUpdate(const Look& look) -> void
             y += kRowHeight;
         }
     }
-    const std::string note = !u.note().empty() ? u.note() : "FROM THE GAME'S RELEASES ON GITHUB";
-    drawFooter(look, {note,
-                      !u.good()               ? Tone::Warn
-                      : u.busy() || u.newer() ? Tone::Gold
-                                              : Tone::Grey,
-                      {{V_ConfirmButton(), u.busy() ? "" : "CHECK"}, {V_BackButton(), "BACK"}}});
+    std::string note = !u.note().empty() ? u.note() : "FROM THE GAME'S RELEASES ON GITHUB";
+    if (u.downloading())
+        note = "DOWNLOADING " + megabytes(u.got()) + " OF " + megabytes(u.total());
+    const char* action = u.busy()          ? ""
+                         : updateRow_ == 0 ? "CHECK"
+                         : u.downloaded()  ? ""
+                                           : "DOWNLOAD";
+    drawFooter(
+        look, {note,
+               !u.good()               ? Tone::Warn
+               : u.busy() || u.newer() ? Tone::Gold
+                                       : Tone::Grey,
+               {{V_ConfirmButton(), action}, {V_BackButton(), u.downloading() ? "STOP" : "BACK"}}});
 }
 
 // Screen::Update's buttons.
 auto Launcher::handleUpdate(const Input& in) -> const CatalogEntry*
 {
+    // (While downloading: only STOP. The page stays: a game started would
+    // leave the download unattended.)
+    if (updater_.downloading()) {
+        if (in.back) {
+            updater_.stopDownload();
+            sound("DSOOF");
+        }
+        return nullptr;
+    }
+    const int rows = updater_.newer() || updater_.downloaded() ? 2 : 1;
+    updateRow_ = std::clamp(updateRow_ + in.upDown, 0, rows - 1);
+    const platform::PadButton cancel = in.cancel;
+    const auto wifi = [this, cancel]() { return bringUpWifi(cancel); };
     if (in.down(in.confirm) && !updater_.busy()) {
-        sound("DSPISTOL");
-        const platform::PadButton cancel = in.cancel;
-        updater_.start([this, cancel]() { return bringUpWifi(cancel); });
+        if (updateRow_ == 0) {
+            sound("DSPISTOL");
+            updater_.start(wifi);
+        } else if (!updater_.downloaded()) {
+            sound("DSPISTOL");
+            updater_.startDownload(wifi);
+        }
     } else if (in.back) {
         updater_.clearNote();
         screen_ = Screen::Options;

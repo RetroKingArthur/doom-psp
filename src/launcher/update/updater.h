@@ -8,6 +8,7 @@
 //
 #pragma once
 
+#include "launcher/update/download.h"
 #include "launcher/update/release.h"
 
 #include <cstdint>
@@ -31,6 +32,20 @@ public:
     // launcher's, with its dialog and its screen; false: none), then GitHub
     // is asked; note() says how it goes.
     void start(const std::function<bool()>& bringUpWifi);
+    // The newer release's ZIP fetched (`bringUpWifi` as for start), into
+    // PSP/PSPDOOM/UPDATE/, checked against GitHub's SHA-256; stop() ends it.
+    void startDownload(const std::function<bool()>& bringUpWifi);
+    void stopDownload();
+    bool downloading() const { return step_ == Step::Downloading; }
+    bool downloaded() const { return downloaded_; }
+    // Downloading: how much of how much (bytes).
+    std::int64_t got() const { return download_ ? download_->got() : 0; }
+    std::int64_t total() const { return latest_.zipSize; }
+
+    // The version the updater takes for the one running: this build's, or
+    // -updatefrom X.Y.Z's (to try an update with a release already out).
+    static Version current();
+
     // Once a frame: a look under way moved on. `wifiWanted`: a screen open
     // uses the Wi-Fi (not taken down then, though brought up for a quiet
     // look).
@@ -54,14 +69,17 @@ private:
         Idle,
         Wifi,   // the quiet look's Wi-Fi coming up
         Asking, // GitHub asked
+        Downloading,
     };
     void save(const std::string& answer);
     void finish(bool wifiWanted);
 
     Step step_ = Step::Idle;
     std::unique_ptr<ReleaseCheck> check_;
-    bool quiet_ = false;   // the launcher's own look
-    bool ourWifi_ = false; // the Wi-Fi brought up for it alone
+    std::unique_ptr<ReleaseDownload> download_;
+    bool downloaded_ = false; // latest_'s ZIP here, checked (this run)
+    bool quiet_ = false;      // the launcher's own look
+    bool ourWifi_ = false;    // the Wi-Fi brought up for it alone
     bool known_ = false;
     Release latest_;
     int triedOn_ = 0;

@@ -165,6 +165,8 @@ bool HttpGet::head()
             return false;
         }
     } else if (status_ != 200) {
+        if (status_ == 301 || status_ == 302 || status_ == 303 || status_ == 307 || status_ == 308)
+            movedTo_ = headerOf(in_, "Location");
         fail(status_ == 404 ? "NOT THERE ANY MORE"
                             : "THE SERVER SAID NO (" + std::to_string(status_) + ")");
         return false;

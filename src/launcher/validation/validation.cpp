@@ -208,6 +208,7 @@ const std::vector<Validation::Option>& Validation::options()
             {"-maxdemo", Value::Number, 1, 65536},
             {"-precache", Value::None},
             {"-nogeocache", Value::None},
+            {"-updatefrom", Value::Text}, // (UPDATE: taken for that version)
             {"-hardware", Value::None},
             {"-devparm", Value::None},
             {"-singletics", Value::None},

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "launcher/update/updater.h"
 
+#include "core/m_argv.h"
 #include "game/m_settings.h"
 #include "sys/i_net.h"
 #include "sys/i_system.h"
@@ -22,9 +23,10 @@ std::string updatesPath()
 
 constexpr char kLookedLine[] = "looked ";
 
-// How much of a look a frame of the launcher's takes (its loop sleeps some
-// 15 ms a frame besides).
+// How much of a look, of a download, a frame of the launcher's takes (its
+// loop sleeps some 15 ms a frame besides).
 constexpr std::uint32_t kCheckMicros = 3000;
+constexpr std::uint32_t kDownloadMicros = 10000;
 
 std::string readAll(const std::string& path)
 {
@@ -45,9 +47,48 @@ std::string upper(std::string text)
 
 } // namespace
 
+Version Updater::current()
+{
+    Version v = OwnVersion();
+    if (const int p = M_CheckParm("-updatefrom"); p && p < myargc - 1)
+        ParseVersion(myargv[p + 1], v);
+    return v;
+}
+
 bool Updater::newer() const
 {
-    return known_ && CompareVersions(latest_.version, OwnVersion()) > 0;
+    return known_ && CompareVersions(latest_.version, current()) > 0;
+}
+
+void Updater::startDownload(const std::function<bool()>& bringUpWifi)
+{
+    if (!newer() || step_ != Step::Idle)
+        return;
+    platform::NetAddress own;
+    if (!platform::network() || (!platform::network()->localAddress(own) && !bringUpWifi())) {
+        note_ = "NO WI-FI CONNECTION: IS ITS SWITCH ON?";
+        good_ = false;
+        return;
+    }
+    downloaded_ = false;
+    download_ = std::make_unique<ReleaseDownload>(latest_, platform::fileSystem().saveDirectory() +
+                                                               "UPDATE/");
+    step_ = Step::Downloading;
+    quiet_ = false;
+    ourWifi_ = false;
+    note_.clear();
+    good_ = true;
+}
+
+void Updater::stopDownload()
+{
+    if (step_ != Step::Downloading)
+        return;
+    download_->stop();
+    download_.reset();
+    step_ = Step::Idle;
+    note_ = "DOWNLOAD STOPPED";
+    good_ = true;
 }
 
 void Updater::clearNote()
@@ -156,6 +197,24 @@ void Updater::tick(bool wifiWanted)
             I_Printf("update: the Wi-Fi did not connect\n");
             finish(wifiWanted);
         }
+        return;
+    }
+    if (step_ == Step::Downloading) {
+        switch (download_->poll(kDownloadMicros)) {
+        case ReleaseDownload::State::Working:
+            return;
+        case ReleaseDownload::State::Done:
+            downloaded_ = true;
+            note_ = latest_.tag + " DOWNLOADED AND CHECKED";
+            good_ = true;
+            break;
+        case ReleaseDownload::State::Failed:
+            note_ = "DOWNLOAD FAILED: " + upper(download_->error());
+            good_ = false;
+            break;
+        }
+        download_.reset();
+        step_ = Step::Idle;
         return;
     }
     if (step_ != Step::Asking)
