@@ -334,8 +334,8 @@ static boolean P_CrossSubsector(int num)
 //
 static boolean P_CrossBSPNode(int bspnum)
 {
-    // (The ending side's crossing is the last thing done: a loop, not a
-    // call.)
+    // (A side the line stays in, and the ending side's crossing, are the
+    // last thing done: a loop, not a call.)
     for (;;) {
         if (bspnum & NF_SUBSECTOR) {
             if (bspnum == -1)
@@ -352,17 +352,18 @@ static boolean P_CrossBSPNode(int bspnum)
         if (side == 2)
             side = 0; // an "on" should cross both sides
 
-        // cross the starting side
-        if (!P_CrossBSPNode(bsp->children[side]))
-            return false;
-
-        // the partition plane is crossed here
+        // Both ends on one side: the line stays there; down it, no call.
+        // (The same nodes in the same order as crossing that side and then
+        // finding the other untouched.)
         if (side == P_DivlineSide(t2x, t2y, &partition)) {
-            // the line doesn't touch the other side
-            return true;
+            bspnum = bsp->children[side];
+            continue;
         }
 
-        // cross the ending side
+        // Across the partition: the starting side first, then the ending
+        // one.
+        if (!P_CrossBSPNode(bsp->children[side]))
+            return false;
         bspnum = bsp->children[side ^ 1];
     }
 }
