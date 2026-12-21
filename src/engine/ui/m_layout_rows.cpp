@@ -12,20 +12,24 @@ namespace {
 enum class LayoutRow
 {
     Hud,     // the status bar, or the whole screen with its data over the view,
-             // in the corners or in one line
+             // in the corners or in one line, or nothing over it
     HudSize, // that data's, there while it shows
     HudFace, // the status bar's face with it, or not; as the size
     Minimap, // the automap in a corner of the view, or not
     MapSize, // its size and shape, while it shows
     MapShape,
     MapZoom,
+    Messages, // what you pick up, shown at the top (GAME's MESSAGES, here too)
 };
 
-// HUD's choices in turn: the status bar, the corners, the line.
+// HUD's choices in turn: the status bar, the corners, the line, none.
+constexpr int kHudChoices = 4;
 int hudChosen()
 {
     const Settings& set = M_Settings();
-    return set.screenblocks != kHudFullScreen ? 0 : set.hud_style == kHudLine ? 2 : 1;
+    if (set.screenblocks != kHudFullScreen)
+        return 0;
+    return set.hud_style == kHudLine ? 2 : set.hud_style == kHudNone ? 3 : 1;
 }
 
 // (On the classic width a larger line would run into its face, or its halves
@@ -41,11 +45,12 @@ int hudSizeMost()
 std::vector<LayoutRow> rowsNow()
 {
     std::vector<LayoutRow> rows{LayoutRow::Hud};
-    if (M_Settings().screenblocks == kHudFullScreen)
+    if (M_Settings().screenblocks == kHudFullScreen && M_Settings().hud_style != kHudNone)
         rows.insert(rows.end(), {LayoutRow::HudSize, LayoutRow::HudFace});
     rows.push_back(LayoutRow::Minimap);
     if (M_Settings().minimap != kMinimapOff)
         rows.insert(rows.end(), {LayoutRow::MapSize, LayoutRow::MapShape, LayoutRow::MapZoom});
+    rows.push_back(LayoutRow::Messages);
     return rows;
 }
 
@@ -56,7 +61,8 @@ SettingRow describe(LayoutRow row)
         static const SettingRow kHuds[] = {
             {"HUD", "STATUS BAR", "DOOM'S OWN, UNDER THE VIEW"},
             {"HUD", "CORNERS", "THE WHOLE SCREEN, THE NUMBERS OVER IT"},
-            {"HUD", "ONE LINE", "THE WHOLE SCREEN, THE NUMBERS IN A LINE"}};
+            {"HUD", "ONE LINE", "THE WHOLE SCREEN, THE NUMBERS IN A LINE"},
+            {"HUD", "NONE", "THE WHOLE SCREEN, ONLY THE WEAPON"}};
         return kHuds[hudChosen()];
     }
     case LayoutRow::HudSize:
@@ -81,6 +87,9 @@ SettingRow describe(LayoutRow row)
         return {"ZOOM", kZooms[std::clamp(M_Settings().minimap_zoom, 0, 2)],
                 "FAR: MORE OF THE LEVEL AROUND YOU", true};
     }
+    case LayoutRow::Messages:
+        return {"MESSAGES", M_Settings().showMessages ? "ON" : "OFF",
+                "WHAT YOU PICK UP, AT THE TOP LEFT"};
     }
     return {};
 }
@@ -105,10 +114,10 @@ void M_ChangeLayoutRow(int row, int turn)
     Settings& set = M_EditSettings();
     switch (rowsNow()[static_cast<std::size_t>(row)]) {
     case LayoutRow::Hud: {
-        const int next = (hudChosen() + (turn > 0 ? 1 : 2)) % 3;
+        const int next = (hudChosen() + (turn > 0 ? 1 : kHudChoices - 1)) % kHudChoices;
         set.screenblocks = next ? kHudFullScreen : kHudStatusBar;
         if (next)
-            set.hud_style = next == 1 ? kHudCorners : kHudLine;
+            set.hud_style = next == 1 ? kHudCorners : next == 2 ? kHudLine : kHudNone;
         break;
     }
     case LayoutRow::HudSize:
@@ -129,6 +138,9 @@ void M_ChangeLayoutRow(int row, int turn)
         break;
     case LayoutRow::MapZoom:
         set.minimap_zoom = std::clamp(set.minimap_zoom + (turn > 0 ? 1 : -1), 0, 2);
+        break;
+    case LayoutRow::Messages:
+        set.showMessages = !set.showMessages;
         break;
     }
 }
