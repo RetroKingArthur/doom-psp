@@ -140,7 +140,9 @@ void updateFire()
     byte* const fire = g_fire.heat.data();
     {
         RandomStream::Run random(M_RandomStream());
-        for (int x = 0; x < w; ++x) {
+        // A column whose spread can wrap (the first two, the last): the
+        // place worked out in full.
+        const auto edgeColumn = [&](int x) {
             byte* const column = fire + static_cast<std::size_t>(x) * h;
             for (int y = 1; y < h; ++y) {
                 const byte heat = column[y];
@@ -161,14 +163,41 @@ void updateFire()
                 if (ty >= 0)
                     fire[static_cast<std::size_t>(tx) * h + ty] = static_cast<byte>(heat - (r & 1));
             }
+        };
+        // The others never wrap (x - r + 1 stays within 0 to w - 1), nor
+        // leave the top (y - 1 >= 0): the cell spread to is this one's
+        // place plus (1 - r) columns and one row up, no multiply, no test.
+        const std::ptrdiff_t toward[4] = {h - 1, -1, -h - 1,
+                                          -2 * static_cast<std::ptrdiff_t>(h) - 1};
+        const int inner = std::max(w - 3, 0); // columns 2 to w - 2
+        for (int x = 0; x < w; ++x) {
+            if (x < 2 || x >= 2 + inner) {
+                edgeColumn(x);
+                continue;
+            }
+            byte* cell = fire + static_cast<std::size_t>(x) * h + 1;
+            byte* const end = cell + (h - 1);
+            for (; cell < end; ++cell) {
+                const byte heat = *cell;
+                if (heat == 0) {
+                    cell[-1] = 0;
+                    continue;
+                }
+                const int r = random.next() & 3;
+                cell[toward[r]] = static_cast<byte>(heat - (r & 1));
+            }
         }
     }
+    // Heat to colour by a table of every byte (the palette's last colour
+    // past its end, as before), not a clamp at every pixel.
+    byte colorOf[256];
+    const std::vector<byte>& palette = g_fire.def->palette;
+    for (std::size_t v = 0; v < 256; ++v)
+        colorOf[v] = palette[std::min(v, palette.size() - 1)];
     byte* const pixels = R_TextureOwnPixels(g_fire.texture);
-    const byte* const palette = g_fire.def->palette.data();
-    const std::size_t last = g_fire.def->palette.size() - 1;
     const std::size_t cells = g_fire.heat.size();
     for (std::size_t i = 0; i < cells; ++i)
-        pixels[i] = palette[std::min<std::size_t>(fire[i], last)];
+        pixels[i] = colorOf[fire[i]];
     R_TextureChanged(g_fire.texture);
 }
 
