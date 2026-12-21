@@ -159,8 +159,10 @@ std::uint64_t g_autoLast = 0;
 // Where AUTO starts drawing nearer, and past which it draws all again.
 constexpr float kAutoTop = 4096.0f;
 
-// This frame's distance (0: all of it). AUTO: nearer, a little each frame,
-// while the frame rate is below AUTO BELOW's, down to AUTO DOWN TO's; back
+// This frame's distance (0: all of it). AUTO: nearer each frame while the
+// frame rate is below AUTO BELOW's, down to AUTO DOWN TO's: by 1.5% just
+// under it, up to a sixth of the way a frame far under it (9 fps against
+// 25: MEDIUM within half a second, where 3% a frame took three); back
 // out once it is a fifth above (between the two it stays: no swinging),
 // and all of it again past kAutoTop. A frame over a quarter of a second
 // (a pause, a level loading) says nothing about the frame rate.
@@ -186,7 +188,10 @@ constexpr float kAutoTop = 4096.0f;
     const auto target = static_cast<float>(std::clamp(set.video_auto_fps, 15, 30));
     const auto nearest = static_cast<float>(kDrawDistances[std::clamp(set.video_auto_limit, 1, 3)]);
     if (g_autoFps < target) {
-        g_autoDistance = g_autoDistance == 0 ? kAutoTop : std::max(nearest, g_autoDistance * 0.97f);
+        const float under = std::min(1.0f, (target - g_autoFps) / target);
+        const float step = std::min(0.17f, 0.015f + 0.25f * under);
+        g_autoDistance =
+            g_autoDistance == 0 ? kAutoTop : std::max(nearest, g_autoDistance * (1.0f - step));
     } else if (g_autoDistance != 0 && g_autoFps > target * 1.2f) {
         g_autoDistance *= 1.02f;
         if (g_autoDistance >= kAutoTop)
