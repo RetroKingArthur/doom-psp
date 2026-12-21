@@ -25,6 +25,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <unordered_map>
 #include <vector>
 
 #include "core/m_argv.h"
@@ -460,8 +461,10 @@ static bool P_UsesBoomFeatures()
 // nothing (the original games stop with an error). A 64 KB lump that is
 // not a texture is returned as -2 - lump (a translucency table).
 //
-static short P_SideTexture(const char* name, int side)
+// `missing`: neither a texture nor a lump of the name.
+static short P_SideTexture(const char* name, bool& missing)
 {
+    missing = false;
     const int tex = R_CheckTextureNumForName(name);
     if (tex >= 0)
         return static_cast<short>(tex);
@@ -470,8 +473,7 @@ static short P_SideTexture(const char* name, int side)
     const int lump = W_CheckNumForName(text);
     if (lump >= 0 && W_LumpLength(lump) == 256 * 256)
         return static_cast<short>(-2 - lump);
-    if (lump < 0)
-        I_Printf("P_LoadSideDefs: side %d: no texture %s\n", side, text);
+    missing = lump < 0;
     return 0;
 }
 
@@ -491,40 +493,69 @@ static void P_LoadSideDefs(int lump)
     memset(g_level.sides, 0, g_level.sides.size() * sizeof(side_t));
     data = W_CacheLumpNumAs<mapsidedef_t>(lump, PU_STATIC);
 
+    // What a side's name is (a texture, a translucency table, music, a
+    // colormap), worked out once a name: a big map's tens of thousands of
+    // sides (Legacy of Rust's MAP13: 60,000) name a few hundred, and each
+    // side asked eight lookups, one a walk through the colormaps' names.
+    struct NameFacts
+    {
+        short texture;
+        bool missing;
+        int music;
+        short colormap;
+    };
+    std::unordered_map<std::uint64_t, NameFacts> facts;
+    auto factsOf = [&facts](const char* texture) -> const NameFacts& {
+        std::uint64_t key;
+        std::memcpy(&key, texture, 8);
+        const auto found = facts.find(key);
+        if (found != facts.end())
+            return found->second;
+        char name[9] = {};
+        std::memcpy(name, texture, 8);
+        NameFacts f{};
+        f.texture = P_SideTexture(texture, f.missing);
+        // (Names that are music lumps, for the lines naming them.)
+        f.music = name[0] == '\0' || name[0] == '-' || R_CheckTextureNumForName(name) >= 0
+                      ? -1
+                      : W_CheckNumForName(name);
+        // (Names that are colormaps, for the lines naming them: 242,
+        // ID24's tints.)
+        f.colormap = static_cast<short>(R_ColormapNumForName(name));
+        return facts.emplace(key, f).first->second;
+    };
+    auto textureOf = [](const NameFacts& f, const char* texture, int side) {
+        if (f.missing) {
+            char name[9] = {};
+            std::memcpy(name, texture, 8);
+            I_Printf("P_LoadSideDefs: side %d: no texture %s\n", side, name);
+        }
+        return f.texture;
+    };
+
     msd = data;
     sd = g_level.sides;
     for (i = 0; i < g_level.sides.size(); i++, msd++, sd++) {
+        const NameFacts& top = factsOf(msd->toptexture);
+        const NameFacts& bottom = factsOf(msd->bottomtexture);
+        const NameFacts& mid = factsOf(msd->midtexture);
         sd->textureoffset = SHORT(msd->textureoffset) << FRACBITS;
         sd->rowoffset = SHORT(msd->rowoffset) << FRACBITS;
-        sd->toptexture = P_SideTexture(msd->toptexture, i);
-        sd->bottomtexture = P_SideTexture(msd->bottomtexture, i);
+        sd->toptexture = textureOf(top, msd->toptexture, i);
+        sd->bottomtexture = textureOf(bottom, msd->bottomtexture, i);
         sd->tranmaplump = -1;
-        sd->midtexture = P_SideTexture(msd->midtexture, i);
+        sd->midtexture = textureOf(mid, msd->midtexture, i);
         if (sd->midtexture < 0) {
             // A translucency table's name (Boom's 260).
             sd->tranmaplump = -2 - sd->midtexture;
             sd->midtexture = 0;
         }
         sd->sector = &g_level.sectors[SHORT(msd->sector)];
-        // Names that are colormaps, for the lines naming them (242, ID24's
-        // tints).
-        auto colormapOf = [](const char* texture) {
-            char name[9] = {};
-            std::memcpy(name, texture, 8);
-            return static_cast<short>(R_ColormapNumForName(name));
-        };
-        auto musicOf = [](const char* texture) {
-            char name[9] = {};
-            std::memcpy(name, texture, 8);
-            if (name[0] == '\0' || name[0] == '-' || R_CheckTextureNumForName(name) >= 0)
-                return -1;
-            return W_CheckNumForName(name);
-        };
-        sd->topmusic = musicOf(msd->toptexture);
-        sd->bottommusic = musicOf(msd->bottomtexture);
-        sd->topcolormap = colormapOf(msd->toptexture);
-        sd->midcolormap = colormapOf(msd->midtexture);
-        sd->bottomcolormap = colormapOf(msd->bottomtexture);
+        sd->topmusic = top.music;
+        sd->bottommusic = bottom.music;
+        sd->topcolormap = top.colormap;
+        sd->midcolormap = mid.colormap;
+        sd->bottomcolormap = bottom.colormap;
     }
 
     Z_Free(data);
@@ -871,35 +902,56 @@ static bool P_HasExtendedNodes(int lump)
            std::memcmp(magic, "XNOD", 4) == 0;
 }
 
+// floor(sqrt(n)): the same as (int)std::sqrt(double(n)) for the n of a
+// seg's length (under 2^34: the double's root is rounded once, and none
+// falls within that rounding of a whole number), without the double the
+// PSP's FPU has not (worked out in software, a seg at a time): the FPU's
+// single-float root, put right by whole numbers.
+static int P_WholeRoot(std::int64_t n)
+{
+    auto r = static_cast<std::int64_t>(std::sqrt(static_cast<float>(n)));
+    while (r * r > n)
+        --r;
+    while ((r + 1) * (r + 1) <= n)
+        ++r;
+    return static_cast<int>(r);
+}
+
 static void P_LoadExtendedNodes(int lump)
 {
-    // Read 16 KiB at a time, not whole: a big map's lump (Legacy of
+    // Read 64 KiB at a time, not whole: a big map's lump (Legacy of
     // Rust's MAP13: 2 MB) would take the room its nodes are built in (the
-    // PSP-1000's zone, 13 MB).
+    // PSP-1000's zone, 13 MB). (Each read costs most of a millisecond on a
+    // Memory Stick: not many of them.)
     const int length = W_LumpLength(lump);
-    std::vector<byte> data(16 * 1024);
+    std::vector<byte> data(64 * 1024);
     int bufferAt = 0; // where in the lump data[0] is
     int buffered = 0;
     int at = 4;
-    auto u8 = [&]() -> unsigned {
-        if (at >= length)
+    // The next `bytes` of the lump (read again from here when they run
+    // past what is read), and past them.
+    auto take = [&](int bytes) -> const byte* {
+        if (at + bytes > length)
             I_Error("P_LoadExtendedNodes: the NODES lump is cut short");
-        if (at >= bufferAt + buffered) {
+        if (at + bytes > bufferAt + buffered) {
             bufferAt = at;
             buffered =
                 W_ReadLumpPart(lump, at, std::min<int>(data.size(), length - at), data.data());
-            if (buffered <= 0)
+            if (buffered < bytes)
                 I_Error("P_LoadExtendedNodes: the NODES lump could not be read");
         }
-        return data[at++ - bufferAt];
+        const byte* p = &data[static_cast<std::size_t>(at - bufferAt)];
+        at += bytes;
+        return p;
     };
+    auto u8 = [&]() -> unsigned { return *take(1); };
     auto u16 = [&]() -> unsigned {
-        const unsigned lo = u8();
-        return lo | (u8() << 8);
+        const byte* p = take(2);
+        return p[0] | (p[1] << 8);
     };
     auto u32 = [&]() -> unsigned {
-        const unsigned lo = u16();
-        return lo | (u16() << 16);
+        const byte* p = take(4);
+        return p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<unsigned>(p[3]) << 24);
     };
 
     // 1. The vertices: the map's own (up to orgVerts), then the builder's.
@@ -967,9 +1019,9 @@ static void P_LoadExtendedNodes(int lump)
                              : nullptr;
         seg.angle = R_PointToAngle2(seg.v1->x, seg.v1->y, seg.v2->x, seg.v2->y);
         const vertex_t* from = side ? l.v2 : l.v1;
-        const double dx = (seg.v1->x - from->x) >> FRACBITS;
-        const double dy = (seg.v1->y - from->y) >> FRACBITS;
-        seg.offset = static_cast<fixed_t>(std::sqrt(dx * dx + dy * dy)) << FRACBITS;
+        const std::int64_t dx = (seg.v1->x - from->x) >> FRACBITS;
+        const std::int64_t dy = (seg.v1->y - from->y) >> FRACBITS;
+        seg.offset = P_WholeRoot(dx * dx + dy * dy) << FRACBITS;
     }
 
     // 4. Nodes: as the original's, but 32-bit children.
@@ -1060,14 +1112,31 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
 
     P_EditLevelState().leveltime = 0;
 
+    // The map's parts' times, for a second log line: what a big map's
+    // load is made of.
+    std::string steps;
+    std::uint64_t stepAt = platform::system().microseconds();
+    auto step = [&steps, &stepAt](const char* name) {
+        const std::uint64_t now = platform::system().microseconds();
+        char text[40];
+        std::snprintf(text, sizeof text, "%s%s %d", steps.empty() ? "" : ", ", name,
+                      static_cast<int>((now - stepAt) / 1000));
+        steps += text;
+        stepAt = now;
+    };
+
     // note: most of this ordering is important
     P_LoadVertexes(lumpnum + ML_VERTEXES);
+    step("vertexes");
     P_LoadSectors(lumpnum + ML_SECTORS);
+    step("sectors");
     I_BusyTick();
     R_MapSkyFlats(); // (ID24's SKYDEFS: flats drawn as skies)
     P_LoadSideDefs(lumpnum + ML_SIDEDEFS);
+    step("sides");
 
     P_LoadLineDefs(lumpnum + ML_LINEDEFS);
+    step("lines");
     I_BusyTick();
     P_DecideLevelRules(P_UsesBoomFeatures());
     if (P_HasExtendedNodes(lumpnum + ML_NODES)) {
@@ -1077,12 +1146,17 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
         P_LoadNodes(lumpnum + ML_NODES);
         P_LoadSegs(lumpnum + ML_SEGS);
     }
+    step("nodes");
     // (After the lines: a broken blockmap is rebuilt from them.)
     P_LoadBlockMap(lumpnum + ML_BLOCKMAP);
+    step("blockmap");
     I_BusyTick();
     P_LoadReject(lumpnum + ML_REJECT);
+    step("reject");
     P_GroupLines();
+    step("grouping");
     P_InitSight();
+    step("sight tables");
     I_BusyTick();
 
     G_ResetBodyQueue();
@@ -1125,6 +1199,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     I_Printf("P_SetupLevel: %s loaded in %d ms: map %d, things %d, textures %d, geometry %d\n",
              lumpname, static_cast<int>((lap - began) / 1000), mapMs, thingsMs, texturesMs,
              geometryMs);
+    I_Printf("P_SetupLevel: map: %s ms\n", steps.c_str());
 
 
     //I_Printf ("free memory: 0x%x\n", Z_FreeMemory());
