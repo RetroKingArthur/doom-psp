@@ -394,3 +394,7 @@ Each section is a pull request; its lines are its commits.
 - UPDATE: the ZIP closed before it is deleted after an install
 - UPDATE: OTHER VERSIONS, any release for the PSP downloaded, an older one too
 - UPDATE: OTHER VERSIONS offers only those with the updater (1.9.0 on)
+
+## Release 1.9.0
+
+- Release 1.9.0: VERSION, the site's changelog
