@@ -31,6 +31,7 @@ int g_tics = 0;
 std::uint64_t g_sightMicros = 0;
 std::uint32_t g_sightChecks = 0;
 std::uint32_t g_sightTraced = 0;
+std::uint32_t g_sightRemembered = 0; // (settled by a wall remembered: not traced)
 int g_sightTics = 0;
 // The game tic's parts since the last log line.
 constexpr int kGameParts = static_cast<int>(PerfGamePart::Count);
@@ -62,11 +63,12 @@ bool PERF_Measuring()
     return M_ShowFps();
 }
 
-void PERF_AddSight(std::uint32_t micros, bool traced)
+void PERF_AddSight(std::uint32_t micros, bool traced, bool remembered)
 {
     g_sightMicros += micros;
     ++g_sightChecks;
     g_sightTraced += traced ? 1 : 0;
+    g_sightRemembered += remembered ? 1 : 0;
 }
 
 void PERF_AddGamePart(PerfGamePart part, std::uint32_t micros, int count)
@@ -260,10 +262,11 @@ void PERF_FrameDone()
             I_SetAudioIdle(abIdle);
         }
         if (g_sightTics > 0)
-            I_Printf("perf sight: %.1f checks a tic (%.1f traced, the rest settled by REJECT), "
-                     "%.2f ms/tic\n",
+            I_Printf("perf sight: %.1f checks a tic (%.1f traced, %.1f by a wall remembered, the "
+                     "rest settled by REJECT), %.2f ms/tic\n",
                      static_cast<float>(g_sightChecks) / static_cast<float>(g_sightTics),
                      static_cast<float>(g_sightTraced) / static_cast<float>(g_sightTics),
+                     static_cast<float>(g_sightRemembered) / static_cast<float>(g_sightTics),
                      static_cast<float>(g_sightMicros) / 1000.0f / static_cast<float>(g_sightTics));
         if (g_sightTics > 0) {
             const auto t = static_cast<float>(g_sightTics);
@@ -278,7 +281,7 @@ void PERF_FrameDone()
         for (int i = 0; i < kGameParts; ++i)
             g_partMicros[i] = g_partCount[i] = 0;
         g_sightMicros = 0;
-        g_sightChecks = g_sightTraced = 0;
+        g_sightChecks = g_sightTraced = g_sightRemembered = 0;
         g_sightTics = 0;
         if (g_hwFrames > 0) {
             const auto n = static_cast<float>(g_hwFrames);
@@ -330,8 +333,8 @@ const PerfReport& PERF_Report()
 
 // A game's, gone with it (core/per_game.h).
 PER_GAME(g_hwFrames, g_gpuMicros, g_partCount, g_sightTics, g_diskLogged, g_partMicros,
-         g_sightChecks, g_sightMicros, g_sightTraced, g_windowStart, g_displayMicros,
-         g_sectionMicros, g_secondsSinceLog, g_audioBusyAtStart, g_tics, g_frames, g_report,
-         g_hwTotal);
+         g_sightChecks, g_sightMicros, g_sightTraced, g_sightRemembered, g_windowStart,
+         g_displayMicros, g_sectionMicros, g_secondsSinceLog, g_audioBusyAtStart, g_tics, g_frames,
+         g_report, g_hwTotal);
 
 } // namespace engine

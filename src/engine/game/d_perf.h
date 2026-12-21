@@ -93,7 +93,8 @@ void PERF_AddHwFrame(const HwFrameStats& frame);
 // time, and whether the map's REJECT table settled it or a trace through
 // the map was needed. Logged with the frame times.
 bool PERF_Measuring();
-void PERF_AddSight(std::uint32_t micros, bool traced);
+// (remembered: settled by a wall remembered, p_sight's, without a trace.)
+void PERF_AddSight(std::uint32_t micros, bool traced, bool remembered);
 
 // The game tic's parts (P_Ticker), while the FPS counter is on: time and
 // how many were run. Logged with the frame times.
