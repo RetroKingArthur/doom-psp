@@ -87,11 +87,53 @@ struct degenmobj_t
 //
 struct sector_t
 {
+    // What the view reads of each sector it draws, side by side at the
+    // start (64 bytes on the PSP, its data cache's line): spread over the
+    // whole record, each sector the 3D walk met cost it three or four
+    // lines from memory. (Fields are saved by name: their order is free.)
     fixed_t floorheight;
     fixed_t ceilingheight;
     short floorpic;
     short ceilingpic;
     short lightlevel;
+
+    // Boom (242): the colormaps a view in a sector drawn with this one's
+    // heights has below its floor, between, and above its ceiling (0 the
+    // usual; bottommap, midmap and topmap, below). ID24: the colormap
+    // everything in it is drawn with (2075 and its line specials; -1: the
+    // view's).
+    short tint;
+
+    // Boom: the sector whose heights it is drawn with (242), whose light
+    // its floor and its ceiling have (213, 261); -1 for none.
+    int heightsec;
+    int floorlightsec;
+    int ceilinglightsec;
+
+    // if == validcount, already checked
+    int validcount;
+
+    // list of mobjs in sector
+    mobj_t* thinglist;
+
+    // Boom: how far its floor and ceiling textures have scrolled (see
+    // p_scroll.h).
+    fixed_t floor_xoffs;
+    fixed_t floor_yoffs;
+    fixed_t ceiling_xoffs;
+    fixed_t ceiling_yoffs;
+    // ID24 (2051-2056): how far its floor and ceiling textures are turned.
+    angle_t floor_rotation;
+    angle_t ceiling_rotation;
+
+    // ID24's SKYDEFS flatmapping: the sky its floor or ceiling (now the sky
+    // flat) shows, or -1 for the level's.
+    short floorsky;
+    short ceilingsky;
+
+    // Boom: the line giving its sky (271, 272); -1 for none.
+    int skyline;
+
     short special;
     short tag;
 
@@ -107,12 +149,6 @@ struct sector_t
     // origin for any sounds played by the sector
     degenmobj_t soundorg;
 
-    // if == validcount, already checked
-    int validcount;
-
-    // list of mobjs in sector
-    mobj_t* thinglist;
-
     // thinker_t for reversable actions: on Boom maps the floor's (see
     // P_FloorData), the ceiling's being ceilingdata.
     void* specialdata;
@@ -124,39 +160,14 @@ struct sector_t
     int prevsec;
     int nextsec;
 
-    // Boom: how far its floor and ceiling textures have scrolled, and its
-    // floor's friction and step factor (see p_scroll.h).
-    fixed_t floor_xoffs;
-    fixed_t floor_yoffs;
-    fixed_t ceiling_xoffs;
-    fixed_t ceiling_yoffs;
-    // ID24 (2051-2056): how far its floor and ceiling textures are turned.
-    angle_t floor_rotation;
-    angle_t ceiling_rotation;
+    // Boom: its floor's friction and step factor (see p_scroll.h).
     int friction;
     int movefactor;
 
-    // Boom: the sector whose heights it is drawn with (242), whose light
-    // its floor and its ceiling have (213, 261), and the line giving its
-    // sky (271, 272); -1 for none.
-    int heightsec;
-    int floorlightsec;
-    int ceilinglightsec;
-    int skyline;
-
-    // Boom (242): the colormaps a view in a sector drawn with this one's
-    // heights has below its floor, between, and above its ceiling (0 the
-    // usual). ID24: the colormap everything in it is drawn with (2075
-    // and its line specials; -1: the view's).
+    // Boom (242): see tint.
     short bottommap;
     short midmap;
     short topmap;
-    short tint;
-
-    // ID24's SKYDEFS flatmapping: the sky its floor or ceiling (now the sky
-    // flat) shows, or -1 for the level's.
-    short floorsky;
-    short ceilingsky;
 
     int linecount;
     struct line_t** lines; // [linecount] size

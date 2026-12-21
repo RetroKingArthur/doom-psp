@@ -6,6 +6,7 @@
 #include "game/d_cache.h"
 #include "game/d_main.h"
 #include "game/d_net.h"
+#include "game/g_demo.h"
 #include "game/m_misc.h"
 #include "platform/Platform.h"
 #include "sys/i_busy.h"
@@ -60,6 +61,7 @@ void D_PlayGame(const Launch& launch)
 
 void D_LeaveGame()
 {
+    G_FinishRecording();             // (-record: kept, as when quitting)
     I_BusyBegin(BusyLook::MeltAway); // (onto black, while this ends)
     D_QuitNetGame();                 // (the others see this player leave, not fall silent)
     I_ShutdownNetwork();

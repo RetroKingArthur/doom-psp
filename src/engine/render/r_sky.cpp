@@ -129,43 +129,46 @@ FireState g_fire;
 // The classic fire (PSX Doom's): each cell's heat spreads to the row
 // above, a random 0-3 columns aside (the index arithmetic of the original
 // row-by-row array kept: past a row's end it runs into the next row), one
-// less half the time.
-void spreadFire(int x, int y)
-{
-    std::vector<byte>& fire = g_fire.heat;
-    const int w = g_fire.width;
-    const int h = g_fire.height;
-    const byte heat = fire[static_cast<std::size_t>(x) * h + y];
-    if (heat == 0) {
-        fire[static_cast<std::size_t>(x) * h + (y - 1)] = 0;
-        return;
-    }
-    const int r = M_Random() & 3;
-    int tx = x - r + 1;
-    int ty = y - 1;
-    if (tx < 0) {
-        tx += w;
-        --ty;
-    } else if (tx >= w) {
-        tx -= w;
-        ++ty;
-    }
-    if (ty >= 0)
-        fire[static_cast<std::size_t>(tx) * h + ty] = static_cast<byte>(heat - (r & 1));
-}
-
+// less half the time. Column by column, each from its second row down,
+// one random number for each cell with heat, as the original.
+// (Its sizes, the heat and the random place in locals: written through a
+// byte pointer, they would be read again from memory at every cell.)
 void updateFire()
 {
-    // Each column's spread first: it moves heat sideways into others.
-    for (int x = 0; x < g_fire.width; ++x)
-        for (int y = 1; y < g_fire.height; ++y)
-            spreadFire(x, y);
-    byte* pixels = R_TextureOwnPixels(g_fire.texture);
-    const std::vector<byte>& palette = g_fire.def->palette;
-    const std::size_t last = palette.size() - 1;
+    const int w = g_fire.width;
+    const int h = g_fire.height;
+    byte* const fire = g_fire.heat.data();
+    {
+        RandomStream::Run random(M_RandomStream());
+        for (int x = 0; x < w; ++x) {
+            byte* const column = fire + static_cast<std::size_t>(x) * h;
+            for (int y = 1; y < h; ++y) {
+                const byte heat = column[y];
+                if (heat == 0) {
+                    column[y - 1] = 0;
+                    continue;
+                }
+                const int r = random.next() & 3;
+                int tx = x - r + 1;
+                int ty = y - 1;
+                if (tx < 0) {
+                    tx += w;
+                    --ty;
+                } else if (tx >= w) {
+                    tx -= w;
+                    ++ty;
+                }
+                if (ty >= 0)
+                    fire[static_cast<std::size_t>(tx) * h + ty] = static_cast<byte>(heat - (r & 1));
+            }
+        }
+    }
+    byte* const pixels = R_TextureOwnPixels(g_fire.texture);
+    const byte* const palette = g_fire.def->palette.data();
+    const std::size_t last = g_fire.def->palette.size() - 1;
     const std::size_t cells = g_fire.heat.size();
     for (std::size_t i = 0; i < cells; ++i)
-        pixels[i] = palette[std::min<std::size_t>(g_fire.heat[i], last)];
+        pixels[i] = palette[std::min<std::size_t>(fire[i], last)];
     R_TextureChanged(g_fire.texture);
 }
 

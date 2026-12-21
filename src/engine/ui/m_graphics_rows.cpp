@@ -5,6 +5,8 @@
 #include "platform/Platform.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <string>
 #include <iterator>
 
 namespace engine {
@@ -13,14 +15,29 @@ namespace {
 
 enum class GraphicsRow
 {
-    Screen,    // 4:3, WIDE, FULL
-    Smoothing, // the picture's pixels, as it is scaled up
-    Gamma,     // Doom's gamma correction (gammatable): OFF, 1 to 4
-    Renderer,  // the 3D view: the graphics hardware's, or Doom's own
-    Detail,    // HIGH or LOW: Doom's own renderer's, there while it draws
-    FrameRate, // 35 or 60
-    ShowFps,   // the frame rate, on the screen
+    Screen,       // 4:3, WIDE, FULL
+    Smoothing,    // the picture's pixels, as it is scaled up
+    Gamma,        // Doom's gamma correction (gammatable): OFF, 1 to 4
+    Renderer,     // the 3D view: the graphics hardware's, or Doom's own
+    Detail,       // HIGH or LOW: Doom's own renderer's, there while it draws
+    FrameRate,    // 35 or 60
+    ShowFps,      // the frame rate, on the screen
+    DrawDistance, // FULL to NEAR, AUTO: how far the hardware view goes (where it can)
+    AutoBelow,    // AUTO's: the frame rate it keeps
+    AutoDownTo,   // AUTO's: how near it may draw
 };
+
+// AUTO BELOW's frame rates.
+constexpr int kAutoFps[] = {15, 20, 25, 30};
+
+int autoFpsIndex(int fps)
+{
+    int best = 0;
+    for (int i = 0; i < static_cast<int>(std::size(kAutoFps)); ++i)
+        if (std::abs(kAutoFps[i] - fps) < std::abs(kAutoFps[best] - fps))
+            best = i;
+    return best;
+}
 
 // (Without the graphics hardware's, as in the host build, it stays at
 // SOFTWARE.)
@@ -36,6 +53,12 @@ std::vector<GraphicsRow> rowsNow()
     if (!hardwareDraws())
         rows.push_back(GraphicsRow::Detail);
     rows.insert(rows.end(), {GraphicsRow::FrameRate, GraphicsRow::ShowFps});
+    // (Last: the rows above keep their places.)
+    if (hardwareDraws() && platform::renderer3d()->fogsByDistance()) {
+        rows.push_back(GraphicsRow::DrawDistance);
+        if (M_Settings().video_draw_distance == 4)
+            rows.insert(rows.end(), {GraphicsRow::AutoBelow, GraphicsRow::AutoDownTo});
+    }
     return rows;
 }
 
@@ -68,6 +91,23 @@ SettingRow describe(GraphicsRow row)
                 "60: SMOOTHER MOVEMENT, THE SAME SPEED"};
     case GraphicsRow::ShowFps:
         return {"SHOW FPS", set.video_show_fps ? "ON" : "OFF", "THE FRAME RATE, AT THE TOP RIGHT"};
+    case GraphicsRow::DrawDistance: {
+        static const char* const kDistances[] = {"FULL", "FAR", "MEDIUM", "NEAR", "AUTO"};
+        static const char* const kNotes[] = {
+            "ALL OF IT, AS DOOM DRAWS IT", "FASTER IN BIG AREAS, DARK BEYOND",
+            "FASTER IN BIG AREAS, DARK BEYOND", "FASTER IN BIG AREAS, DARK BEYOND",
+            "NEARER ONLY WHILE THE FRAME RATE IS LOW"};
+        const int at = std::clamp(set.video_draw_distance, 0, 4);
+        return {"DRAW DISTANCE", kDistances[at], kNotes[at]};
+    }
+    case GraphicsRow::AutoBelow:
+        return {"AUTO BELOW", std::to_string(kAutoFps[autoFpsIndex(set.video_auto_fps)]) + " FPS",
+                "NEARER WHEN THE FRAME RATE FALLS UNDER IT", true};
+    case GraphicsRow::AutoDownTo: {
+        static const char* const kLimits[] = {"FAR", "MEDIUM", "NEAR"};
+        return {"AUTO DOWN TO", kLimits[std::clamp(set.video_auto_limit, 1, 3) - 1],
+                "THE NEAREST IT MAY GO", true};
+    }
     }
     return {};
 }
@@ -111,6 +151,20 @@ void M_ChangeGraphicsRow(int row, int turn)
         break;
     case GraphicsRow::ShowFps:
         set.video_show_fps = !set.video_show_fps;
+        break;
+    case GraphicsRow::DrawDistance:
+        // (FULL to NEAR, then AUTO; not round: the ends are where it stops.)
+        set.video_draw_distance =
+            std::clamp(std::clamp(set.video_draw_distance, 0, 4) + (turn > 0 ? 1 : -1), 0, 4);
+        break;
+    case GraphicsRow::AutoBelow: {
+        const int at = autoFpsIndex(set.video_auto_fps) + (turn > 0 ? 1 : -1);
+        set.video_auto_fps = kAutoFps[std::clamp(at, 0, static_cast<int>(std::size(kAutoFps)) - 1)];
+        break;
+    }
+    case GraphicsRow::AutoDownTo:
+        set.video_auto_limit =
+            std::clamp(std::clamp(set.video_auto_limit, 1, 3) + (turn > 0 ? 1 : -1), 1, 3);
         break;
     }
     M_SettingsChanged(SettingGroup::Video);

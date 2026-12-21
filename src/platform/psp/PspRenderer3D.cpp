@@ -31,9 +31,10 @@ static_assert(sizeof(Vertex3D) == 24, "Vertex3D must match the GE vertex layout"
 constexpr int kMaxVertices = 64;
 
 // The scene's polygon vertices, written once as polygons are recorded and
-// read by the GE straight from here. A heavy scene uses ~6000; the arena
-// must outlive the scene until the frame is presented (PspVideo waits for
-// the GE then).
+// read by the GE straight from here; what is in it must stay until the GE
+// has drawn it (PspVideo waits for the GE when the frame is presented). A
+// scene that needs more (Legacy of Rust MAP13's open view: some 20,000)
+// starts it again once the GE has drawn what was sent (record).
 constexpr int kArenaVertices = 16384;
 alignas(64) Vertex3D g_arena[kArenaVertices];
 
@@ -69,6 +70,11 @@ constexpr int kOffsetY = 2048 - GuContext::kScreenHeight / 2;
 
 std::uint32_t lerpColor(std::uint32_t a, std::uint32_t b, float t)
 {
+    // The same at both ends (most edges: a polygon's corners are often lit
+    // alike): each channel would come out as it is, c + 0 * t + 0.5 rounded
+    // down. Four float conversions and blends a new vertex saved.
+    if (a == b)
+        return a;
     std::uint32_t out = 0;
     for (int shift = 0; shift < 32; shift += 8) {
         const float ca = static_cast<float>((a >> shift) & 0xff);
@@ -89,12 +95,17 @@ Vertex3D lerp(const Vertex3D& a, const Vertex3D& b, float t)
 template <typename Plane>
 int clipPolygon(const Plane& p, const Vertex3D* in, int count, Vertex3D* out)
 {
+    // Each vertex's distance worked out once: an edge's far end is the
+    // next edge's near end (the last edge's, the first vertex's).
+    auto distance = [&p](const Vertex3D& v) { return p.x * v.x + p.y * v.y + p.z * v.z + p.d; };
+    const float first = distance(in[0]);
+    float da = first;
     int n = 0;
     for (int i = 0; i < count; ++i) {
         const Vertex3D& a = in[i];
-        const Vertex3D& b = in[i + 1 < count ? i + 1 : 0];
-        const float da = p.x * a.x + p.y * a.y + p.z * a.z + p.d;
-        const float db = p.x * b.x + p.y * b.y + p.z * b.z + p.d;
+        const bool last = i + 1 == count;
+        const Vertex3D& b = in[last ? 0 : i + 1];
+        const float db = last ? first : distance(b);
         if (da >= 0)
             out[n++] = a;
         if ((da >= 0) != (db >= 0)) {
@@ -104,6 +115,7 @@ int clipPolygon(const Plane& p, const Vertex3D* in, int count, Vertex3D* out)
                 a.x < b.x || (a.x == b.x && (a.y < b.y || (a.y == b.y && a.z < b.z)));
             out[n++] = fromA ? lerp(a, b, da / (da - db)) : lerp(b, a, db / (db - da));
         }
+        da = db;
     }
     return n;
 }
@@ -141,6 +153,21 @@ float floorToWhole(float x)
 {
     const auto t = static_cast<float>(static_cast<int>(x));
     return t > x ? t - 1.0f : t;
+}
+
+// The data cache's lines of [begin, end) that start inside it, made the
+// cache's without being read from memory first (the Allegrex's cache op 24,
+// "create dirty exclusive"; what a line held is garbage until written).
+// For memory about to be written whole: the vertex arena, written once a
+// frame from start to end, each new line read from memory only to be
+// overwritten. A line that starts before `begin` may hold data: not touched.
+void claimLines(const void* begin, const void* end)
+{
+    constexpr std::uintptr_t kLine = 64;
+    auto line = (reinterpret_cast<std::uintptr_t>(begin) + kLine - 1) & ~(kLine - 1);
+    const auto stop = reinterpret_cast<std::uintptr_t>(end);
+    for (; line < stop; line += kLine)
+        asm volatile("cache 0x18, 0(%0)" : : "r"(line) : "memory");
 }
 
 void setIdentity(ScePspFMatrix4& m)
@@ -255,6 +282,19 @@ void PspRenderer3D::beginScene(const platform::Camera3D& camera, int transparent
     planes_[2] = plane(m * c + camera.scaleX * s, m * s - camera.scaleX * c, 0); // left
     planes_[3] = plane(m * c, m * s, -camera.scaleY);                            // top
     planes_[4] = plane(m * c, m * s, camera.scaleY);                             // bottom
+    for (std::size_t p = 0; p < planes_.size(); ++p)
+        planeSigns_[p] =
+            static_cast<std::uint8_t>((planes_[p].x >= 0 ? 1 : 0) | (planes_[p].y >= 0 ? 2 : 0) |
+                                      (planes_[p].z >= 0 ? 4 : 0));
+
+    // DRAW DISTANCE: the GE's fog, to black (worked out per vertex by the
+    // GE: nothing for the CPU).
+    if (camera.fogFar > 0) {
+        sceGuFog(camera.fogNear, camera.fogFar, 0x000000);
+        sceGuEnable(GU_FOG);
+    } else {
+        sceGuDisable(GU_FOG);
+    }
 
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
@@ -434,6 +474,7 @@ void PspRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D blen
         return;
     if (blend != Blend3D::DepthOnly && !texture.pixels)
         return;
+    const platform::PhaseScope phase(platform::Phase::Test);
     ++stats_.polygons;
     if (boundsOutside_) {
         ++stats_.dropped;
@@ -478,6 +519,7 @@ void PspRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D blen
     const float shiftV = floorToWhole(minV);
     lap(stats_.testMicros, testLaps_);
 
+    platform::setPhase(platform::Phase::Emit);
     if (!crossing) {
         // Inside the view (most polygons): as they are.
         if (Vertex3D* v = record(texture, blend, count)) {
@@ -493,6 +535,7 @@ void PspRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D blen
         return;
     }
     ++stats_.clipped;
+    platform::setPhase(platform::Phase::Clip);
 
     // Clip against the planes it crosses, ping-ponging between two buffers.
     Vertex3D bufA[kMaxVertices];
@@ -517,6 +560,7 @@ void PspRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D blen
         out = out == bufA ? bufB : bufA;
     }
     lap(stats_.clipMicros, clipLaps_);
+    platform::setPhase(platform::Phase::Emit);
     if (Vertex3D* v = record(texture, blend, n))
         std::copy(in, in + n, v);
     lap(stats_.emitMicros, emitLaps_);
@@ -534,18 +578,24 @@ void PspRenderer3D::setBounds(const platform::Bounds3D* bounds)
         lapStart_ = sceKernelGetSystemTimeLow();
     // Per plane, the box's nearest and farthest corners: the farthest
     // outside drops everything, the nearest inside means no test needed.
+    // (The plane's signs say which product is the larger, as std::max of
+    // the two said: a product grows with its factor when the other is not
+    // negative. Two zeros, either sign, add up alike.)
     unsigned crossing = 0;
     for (std::size_t p = 0; p < planes_.size(); ++p) {
         const Plane& pl = planes_[p];
+        const unsigned sign = planeSigns_[p];
         const float xs = pl.x * bounds->minX, xl = pl.x * bounds->maxX;
         const float ys = pl.y * bounds->minY, yl = pl.y * bounds->maxY;
         const float zs = pl.z * bounds->minZ, zl = pl.z * bounds->maxZ;
-        const float most = std::max(xs, xl) + std::max(ys, yl) + std::max(zs, zl) + pl.d;
+        const float most =
+            ((sign & 1) ? xl : xs) + ((sign & 2) ? yl : ys) + ((sign & 4) ? zl : zs) + pl.d;
         if (most < 0) {
             boundsOutside_ = true;
             break;
         }
-        const float least = std::min(xs, xl) + std::min(ys, yl) + std::min(zs, zl) + pl.d;
+        const float least =
+            ((sign & 1) ? xs : xl) + ((sign & 2) ? ys : yl) + ((sign & 4) ? zs : zl) + pl.d;
         if (least < 0)
             crossing |= 1u << p;
     }
@@ -567,6 +617,13 @@ Vertex3D* PspRenderer3D::record(const platform::Texture3D& texture, Blend3D blen
 {
     if (windowCount_ == kWindowDraws || arenaUsed_ + count > kArenaVertices)
         flushWindow();
+    if (arenaUsed_ + count > kArenaVertices && GuContext::instance().drainScene()) {
+        // Full: the GE has drawn all of it now (it keeps well ahead of the
+        // walk), so it is written again from the start. No geometry lost,
+        // no more memory.
+        arenaUsed_ = 0;
+        windowFirst_ = 0;
+    }
     if (arenaUsed_ + count > kArenaVertices) {
         if (!listFull_)
             std::printf("PspRenderer3D: vertex arena full, dropping the rest of the scene\n");
@@ -585,6 +642,9 @@ Vertex3D* PspRenderer3D::record(const platform::Texture3D& texture, Blend3D blen
                                arenaUsed_,
                                count};
     Vertex3D* v = &g_arena[arenaUsed_];
+    // (Nothing after arenaUsed_ is in use: the lines past it are claimed,
+    // not read. The caller writes all `count`.)
+    claimLines(v, v + count);
     arenaUsed_ += count;
     stats_.vertices += count;
     return v;
@@ -599,41 +659,117 @@ void PspRenderer3D::flushWindow()
 {
     if (windowCount_ == 0)
         return;
+    const platform::PhaseScope phase(platform::Phase::Send);
     const std::uint32_t start = profile_ ? sceKernelGetSystemTimeLow() : 0;
-    // The GE reads the vertices from memory.
+    // The GE reads the vertices from memory. (Written through the cache:
+    // the uncached mirror was tried, and on the PSP it was slower.)
     sceKernelDcacheWritebackRange(
         &g_arena[windowFirst_],
         static_cast<unsigned>((arenaUsed_ - windowFirst_) * static_cast<int>(sizeof(Vertex3D))));
+
+    // The order: by blend (blendRank), then texture, then CLUT, the order
+    // recorded kept among equals (a stable sort: any gives the same order).
+    // Keys worked out once; a merge sort without allocations.
+    struct Key
+    {
+        std::uintptr_t pixels, clut;
+        int rank;
+    };
+    std::array<Key, kWindowDraws> keys;
     std::array<std::uint16_t, kWindowDraws> order;
-    for (int i = 0; i < windowCount_; ++i)
+    std::array<std::uint16_t, kWindowDraws> scratch;
+    for (int i = 0; i < windowCount_; ++i) {
+        const Draw& d = window_[i];
+        keys[i] = {reinterpret_cast<std::uintptr_t>(d.pixels),
+                   reinterpret_cast<std::uintptr_t>(d.clut),
+                   blendRank(static_cast<Blend3D>(d.blend))};
         order[i] = static_cast<std::uint16_t>(i);
-    std::stable_sort(order.begin(), order.begin() + windowCount_, [this](int a, int b) {
-        const Draw& x = window_[a];
-        const Draw& y = window_[b];
-        const int rx = blendRank(static_cast<Blend3D>(x.blend));
-        const int ry = blendRank(static_cast<Blend3D>(y.blend));
-        if (rx != ry)
-            return rx < ry;
+    }
+    auto before = [&keys](int a, int b) {
+        const Key& x = keys[a];
+        const Key& y = keys[b];
+        if (x.rank != y.rank)
+            return x.rank < y.rank;
         if (x.pixels != y.pixels)
             return x.pixels < y.pixels;
         return x.clut < y.clut;
-    });
-    for (int i = 0; i < windowCount_; ++i) {
-        const Draw& d = window_[order[i]];
-        if (!reserve(kDrawBytes))
+    };
+    std::uint16_t* from = order.data();
+    std::uint16_t* to = scratch.data();
+    for (int width = 1; width < windowCount_; width *= 2) {
+        for (int lo = 0; lo < windowCount_; lo += 2 * width) {
+            const int mid = std::min(lo + width, windowCount_);
+            const int hi = std::min(lo + 2 * width, windowCount_);
+            int a = lo, b = mid, out = lo;
+            while (a < mid && b < hi)
+                to[out++] = before(from[b], from[a]) ? from[b++] : from[a++]; // ties: the left
+            while (a < mid)
+                to[out++] = from[a++];
+            while (b < hi)
+                to[out++] = from[b++];
+        }
+        std::swap(from, to);
+    }
+
+    // Polygons drawn alike (blend, stencil, texture, CLUT), next to each
+    // other now, go to the GE as one indexed triangle list: one draw, its
+    // state set once, in place of one per polygon. The same triangles in the
+    // same order as their fans, so the same pixels. (A polygon on its own:
+    // its fan, as it is.)
+    auto alike = [](const Draw& x, const Draw& y) {
+        return x.blend == y.blend && x.mark == y.mark && x.pixels == y.pixels && x.clut == y.clut;
+    };
+    for (int i = 0; i < windowCount_;) {
+        const Draw& d = window_[from[i]];
+        int j = i + 1;
+        int triangles = d.count - 2;
+        while (j < windowCount_ && alike(d, window_[from[j]])) {
+            triangles += window_[from[j]].count - 2;
+            ++j;
+        }
+        const bool batch = j - i > 1;
+        const std::size_t indexBytes =
+            batch ? (static_cast<std::size_t>(3 * triangles) * sizeof(std::uint16_t) + 15) & ~15u
+                  : 0;
+        if (!reserve(kDrawBytes + indexBytes))
             break;
         const auto blend = static_cast<Blend3D>(d.blend);
         bindBlend(blend);
         bindStencil(blend == Blend3D::Fog ? kFogStencil : d.mark);
         if (blend != Blend3D::DepthOnly)
             bindTexture(d.pixels, d.width, d.height, d.clut);
-        sceGuDrawArray(GU_TRIANGLE_FAN, kVertexFormat, d.count, nullptr, &g_arena[d.first]);
+        if (!batch) {
+            sceGuDrawArray(GU_TRIANGLE_FAN, kVertexFormat, d.count, nullptr, &g_arena[d.first]);
+            i = j;
+            continue;
+        }
+        auto* indices = static_cast<std::uint16_t*>(GuContext::instance().allocate(indexBytes));
+        if (!indices)
+            break;
+        // (Vertices from the window's first: a window's fit in 16 bits.)
+        int n = 0;
+        for (int k = i; k < j; ++k) {
+            const Draw& e = window_[from[k]];
+            const int base = e.first - windowFirst_;
+            for (int t = 1; t + 1 < e.count; ++t) {
+                indices[n++] = static_cast<std::uint16_t>(base);
+                indices[n++] = static_cast<std::uint16_t>(base + t);
+                indices[n++] = static_cast<std::uint16_t>(base + t + 1);
+            }
+        }
+        sceGuDrawArray(GU_TRIANGLES, kVertexFormat | GU_INDEX_16BIT, n, indices,
+                       &g_arena[windowFirst_]);
+        ++stats_.batches;
+        i = j;
     }
     windowCount_ = 0;
     windowFirst_ = arenaUsed_;
     if (profile_) {
-        stats_.emitMicros += sceKernelGetSystemTimeLow() - start;
-        ++emitLaps_;
+        const std::uint32_t took = sceKernelGetSystemTimeLow() - start;
+        stats_.sendMicros += took;
+        ++sendLaps_;
+        // (Not in the stage that called this, whose lap is running.)
+        lapStart_ += took;
     }
 }
 
@@ -649,6 +785,7 @@ void PspRenderer3D::endScene()
     sceGuDepthMask(GU_TRUE);
     sceGuDisable(GU_ALPHA_TEST);
     sceGuDisable(GU_BLEND);
+    sceGuDisable(GU_FOG);
     sceGuPixelMask(0);
     sceGuShadeModel(GU_FLAT);
     sceGuScissor(0, 0, GuContext::kScreenWidth, GuContext::kScreenHeight); // the HUD's

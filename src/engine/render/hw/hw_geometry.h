@@ -18,8 +18,22 @@ namespace engine::hw {
 // Large polygons are split on this grid (and long walls into pieces this
 // long) so per-vertex lighting can follow Doom's distance falloff.
 constexpr float kLightGrid = 256.0f;
-constexpr float kFineGrid = 64.0f; // HW TEST: fine floors
-extern float g_grid;               // grid the level geometry was built with
+constexpr float kFineGrid = 64.0f;    // HW TEST: fine floors
+constexpr float kCoarseGrid = 512.0f; // HW TEST: coarse floors
+extern float g_grid;                  // grid the level geometry was built with
+
+// The grid HW TEST asks for now.
+inline float lightGrid()
+{
+    switch (hwTest()) {
+    case HwTest::FineFloors:
+        return kFineGrid;
+    case HwTest::CoarseFloors:
+        return kCoarseGrid;
+    default:
+        return kLightGrid;
+    }
+}
 
 constexpr int kMaxPolygonVertices = 48;
 

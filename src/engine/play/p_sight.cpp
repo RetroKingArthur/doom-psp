@@ -22,6 +22,7 @@
 
 #include "core/doomdef.h"
 #include "core/per_game.h"
+#include "core/z_zone.h"
 #include "game/d_perf.h"
 #include "platform/Platform.h"
 
@@ -46,6 +47,65 @@ static fixed_t t2x;
 static fixed_t t2y;
 
 static int sightcounts[2];
+
+// Each line's ends, packed: the trace reads only these of a line it does
+// not cross (most of those it meets), not the line and its two vertices
+// spread through memory. The level's (PU_LEVEL; made by P_InitSight).
+struct SightLine
+{
+    fixed_t x1, y1, x2, y2;
+};
+static SightLine* g_sightLines = nullptr;
+
+// Each seg's line's number, in the segs' order: what the trace reads of a
+// seg it meets (4 bytes, in order), the seg itself only for a line it
+// crosses.
+static int* g_segLines = nullptr;
+
+// Each node's partition and children, packed: what the trace reads of it
+// (not its children's boxes), 24 bytes where the node is 56. (The 3D
+// view's walk reads them too: P_PackedNodes.)
+using SightNode = PackedNode;
+static SightNode* g_sightNodes = nullptr;
+
+const PackedNode* P_PackedNodes()
+{
+    return g_sightNodes;
+}
+
+const fixed_t* P_LineEnds(int line)
+{
+    return &g_sightLines[line].x1;
+}
+
+void P_InitSight()
+{
+    const auto& lines = P_Level().lines;
+    g_sightLines = nullptr;
+    g_sightNodes = nullptr;
+    g_segLines = nullptr;
+    const auto& segs = P_Level().segs;
+    if (segs.size() > 0) {
+        Z_NewArray<int>(static_cast<std::size_t>(segs.size()), PU_LEVEL, &g_segLines);
+        for (int i = 0; i < segs.size(); ++i)
+            g_segLines[i] = static_cast<int>(segs[i].linedef - P_Level().lines.begin());
+    }
+    const auto& nodes = P_Level().nodes;
+    if (nodes.size() > 0) {
+        Z_NewArray<SightNode>(static_cast<std::size_t>(nodes.size()), PU_LEVEL, &g_sightNodes);
+        for (int i = 0; i < nodes.size(); ++i)
+            g_sightNodes[i] = {nodes[i].x,
+                               nodes[i].y,
+                               nodes[i].dx,
+                               nodes[i].dy,
+                               {nodes[i].children[0], nodes[i].children[1]}};
+    }
+    if (lines.size() == 0)
+        return;
+    Z_NewArray<SightLine>(static_cast<std::size_t>(lines.size()), PU_LEVEL, &g_sightLines);
+    for (int i = 0; i < lines.size(); ++i)
+        g_sightLines[i] = {lines[i].v1->x, lines[i].v1->y, lines[i].v2->x, lines[i].v2->y};
+}
 
 
 //
@@ -94,6 +154,44 @@ static int P_DivlineSide(fixed_t x, fixed_t y, divline_t* node)
 }
 
 
+// P_DivlineSide(x, y, &strace), for the many points a check tests against
+// its trace: the trace's parts, its shifted deltas too, read once (into
+// registers) by whoever tests, not at every point.
+struct TraceSide
+{
+    fixed_t x, y, dx, dy;
+    fixed_t dxHigh, dyHigh; // dx, dy >> FRACBITS
+
+    explicit TraceSide(const divline_t& d)
+        : x(d.x), y(d.y), dx(d.dx), dy(d.dy), dxHigh(d.dx >> FRACBITS), dyHigh(d.dy >> FRACBITS)
+    {}
+
+    int of(fixed_t px, fixed_t py) const
+    {
+        if (!dx) {
+            if (px == x)
+                return 2;
+            if (px <= x)
+                return dy > 0;
+            return dy < 0;
+        }
+        if (!dy) {
+            if (px == y) // (vanilla's: x against y)
+                return 2;
+            if (py <= y)
+                return dx < 0;
+            return dx > 0;
+        }
+        const fixed_t left = dyHigh * ((px - x) >> FRACBITS);
+        const fixed_t right = ((py - y) >> FRACBITS) * dxHigh;
+        if (right < left)
+            return 0; // front side
+        if (left == right)
+            return 2;
+        return 1; // back side
+    }
+};
+
 //
 // P_InterceptVector2
 // Returns the fractional intercept point
@@ -126,7 +224,7 @@ static fixed_t P_InterceptVector2(divline_t* v2, divline_t* v1)
 static boolean P_CrossSubsector(int num)
 {
     seg_t* seg;
-    line_t* line;
+    const line_t* line;
     int s1;
     int s2;
     int count;
@@ -136,8 +234,6 @@ static boolean P_CrossSubsector(int num)
     fixed_t opentop;
     fixed_t openbottom;
     divline_t divl;
-    vertex_t* v1;
-    vertex_t* v2;
     fixed_t frac;
     fixed_t slope;
 
@@ -151,29 +247,27 @@ static boolean P_CrossSubsector(int num)
     // check lines
     count = sub->numlines;
     seg = &P_Level().segs[sub->firstline];
+    const int* lineOf = g_segLines + sub->firstline;
+    const TraceSide trace(strace);
 
     for (; count; seg++, count--) {
-        line = seg->linedef;
-
-        // allready checked other side?
-        if (line->validcount == R_ValidCount())
-            continue;
-
-        line->validcount = R_ValidCount();
-
-        v1 = line->v1;
-        v2 = line->v2;
-        s1 = P_DivlineSide(v1->x, v1->y, &strace);
-        s2 = P_DivlineSide(v2->x, v2->y, &strace);
+        // (Vanilla skipped a line met before in this trace, its other side,
+        // by validcount. Met again it settles nothing new: the same test,
+        // the same intercept, the same slopes, as the two sides' sectors
+        // count alike. So no mark: fewer reads of memory than it saved.)
+        const SightLine& ends = g_sightLines[*lineOf++];
+        s1 = trace.of(ends.x1, ends.y1);
+        s2 = trace.of(ends.x2, ends.y2);
 
         // line isn't crossed?
         if (s1 == s2)
             continue;
 
-        divl.x = v1->x;
-        divl.y = v1->y;
-        divl.dx = v2->x - v1->x;
-        divl.dy = v2->y - v1->y;
+        line = seg->linedef; // (the seg read only now: its line is crossed)
+        divl.x = ends.x1;
+        divl.y = ends.y1;
+        divl.dx = ends.x2 - ends.x1;
+        divl.dy = ends.y2 - ends.y1;
         s1 = P_DivlineSide(strace.x, strace.y, &divl);
         s2 = P_DivlineSide(t2x, t2y, &divl);
 
@@ -240,36 +334,37 @@ static boolean P_CrossSubsector(int num)
 //
 static boolean P_CrossBSPNode(int bspnum)
 {
-    node_t* bsp;
-    int side;
+    // (The ending side's crossing is the last thing done: a loop, not a
+    // call.)
+    for (;;) {
+        if (bspnum & NF_SUBSECTOR) {
+            if (bspnum == -1)
+                return P_CrossSubsector(0);
+            else
+                return P_CrossSubsector(bspnum & (~NF_SUBSECTOR));
+        }
 
-    if (bspnum & NF_SUBSECTOR) {
-        if (bspnum == -1)
-            return P_CrossSubsector(0);
-        else
-            return P_CrossSubsector(bspnum & (~NF_SUBSECTOR));
+        const SightNode* bsp = &g_sightNodes[bspnum];
+
+        // decide which side the start point is on
+        divline_t partition{bsp->x, bsp->y, bsp->dx, bsp->dy};
+        int side = P_DivlineSide(strace.x, strace.y, &partition);
+        if (side == 2)
+            side = 0; // an "on" should cross both sides
+
+        // cross the starting side
+        if (!P_CrossBSPNode(bsp->children[side]))
+            return false;
+
+        // the partition plane is crossed here
+        if (side == P_DivlineSide(t2x, t2y, &partition)) {
+            // the line doesn't touch the other side
+            return true;
+        }
+
+        // cross the ending side
+        bspnum = bsp->children[side ^ 1];
     }
-
-    bsp = &P_Level().nodes[bspnum];
-
-    // decide which side the start point is on
-    divline_t partition{bsp->x, bsp->y, bsp->dx, bsp->dy};
-    side = P_DivlineSide(strace.x, strace.y, &partition);
-    if (side == 2)
-        side = 0; // an "on" should cross both sides
-
-    // cross the starting side
-    if (!P_CrossBSPNode(bsp->children[side]))
-        return false;
-
-    // the partition plane is crossed here
-    if (side == P_DivlineSide(t2x, t2y, &partition)) {
-        // the line doesn't touch the other side
-        return true;
-    }
-
-    // cross the ending side
-    return P_CrossBSPNode(bsp->children[side ^ 1]);
 }
 
 
@@ -284,6 +379,7 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2);
 // (Timed for the FPS counter's log when it is on.)
 boolean P_CheckSight(mobj_t* t1, mobj_t* t2)
 {
+    const platform::PhaseScope phase(platform::Phase::Sight);
     if (!PERF_Measuring())
         return checkSight(t1, t2);
     const std::uint64_t start = platform::system().microseconds();
@@ -341,6 +437,7 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2)
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(bottomslope, topslope, sightcounts, sightzstart, t2x, t2y, strace);
+PER_GAME(bottomslope, topslope, sightcounts, sightzstart, t2x, t2y, strace, g_sightLines,
+         g_sightNodes, g_segLines);
 
 } // namespace engine

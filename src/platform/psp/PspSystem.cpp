@@ -288,6 +288,60 @@ void PspSystem::finishWorker()
 constexpr int kAnimationPriority = 0x16;
 constexpr int kAnimationStack = 32 * 1024;
 
+// HW TEST SAMPLE: above every other thread, so its samples fall evenly
+// whatever they do; asleep between them.
+constexpr int kSamplerPriority = 0x0f;
+constexpr SceUInt kSampleUs = 200;
+
+int PspSystem::samplerEntry(SceSize /*args*/, void* argp)
+{
+    PspSystem& self = **static_cast<PspSystem**>(argp);
+    while (!self.samplerStop_) {
+        sceKernelDelayThread(kSampleUs);
+        ++platform::profileSamples[platform::profilePhase %
+                                   static_cast<int>(platform::Phase::Count)];
+    }
+    sceKernelExitThread(0);
+    return 0;
+}
+
+void PspSystem::sample(bool on)
+{
+    if (on == (samplerThread_ >= 0))
+        return;
+    if (!on) {
+        samplerStop_ = true;
+        sceKernelWaitThreadEnd(samplerThread_, nullptr);
+        sceKernelDeleteThread(samplerThread_);
+        samplerThread_ = -1;
+        return;
+    }
+    samplerStop_ = false;
+    samplerThread_ = sceKernelCreateThread("doom_sampler", &PspSystem::samplerEntry,
+                                           kSamplerPriority, 4096, PSP_THREAD_ATTR_USER, nullptr);
+    if (samplerThread_ < 0) {
+        samplerThread_ = -1;
+        return;
+    }
+    PspSystem* self = this;
+    sceKernelStartThread(samplerThread_, sizeof(self), &self);
+}
+
+extern "C" int kcounters(unsigned* out); // KernelCall.c
+
+// The profiler registers (the SDK's PspDebugProfilerRegs), read and cleared
+// in kernel mode: a bridge call, which flushes the CPU's caches, so about
+// once a second (each perf report), never per frame.
+bool PspSystem::counters(CpuCounters& out)
+{
+    unsigned regs[20] = {};
+    if (kcounters(regs) < 0)
+        return false;
+    out = {regs[2],  regs[4],  regs[11], regs[12], regs[9],  regs[10],
+           regs[13], regs[14], regs[15], regs[17], regs[18], regs[8]};
+    return true;
+}
+
 int PspSystem::animationEntry(SceSize /*args*/, void* argp)
 {
     PspSystem& self = **static_cast<PspSystem**>(argp);

@@ -10,6 +10,7 @@
 #include "core/m_bbox.h"
 #include "core/z_zone.h"
 #include "game/d_perf.h"
+#include "play/p_local.h"
 #include "play/p_play.h"
 #include "render/r_boom.h"
 #include "render/r_draw.h"
@@ -106,6 +107,7 @@ std::uint32_t fogColor(std::uint32_t fade, std::uint32_t color)
 // fadeColor).
 void drawFog(std::uint32_t fade, const Texture3D& texture, const Vertex3D* vertices, int count)
 {
+    const platform::PhaseScope phase(platform::Phase::Fog);
     Vertex3D fogged[kMaxPolygonVertices];
     for (int i = 0; i < count; ++i) {
         fogged[i] = vertices[i];
@@ -146,6 +148,62 @@ float depthOf(float x, float y)
 // there.
 constexpr int kColumns = 320;
 angle_t g_wide = ANG45 + ANG45 / 45; // set for each frame (drawScene)
+// GRAPHICS: DRAW DISTANCE's, in map units (FULL: all the way).
+constexpr int kDrawDistances[] = {0, 2048, 1536, 1024};
+
+// DRAW DISTANCE AUTO: the distance now (0: all of it), the frame rate seen
+// (smoothed), when the last frame started.
+float g_autoDistance = 0;
+float g_autoFps = 0;
+std::uint64_t g_autoLast = 0;
+// Where AUTO starts drawing nearer, and past which it draws all again.
+constexpr float kAutoTop = 4096.0f;
+
+// This frame's distance (0: all of it). AUTO: nearer each frame while the
+// frame rate is below AUTO BELOW's, down to AUTO DOWN TO's: by 1.5% just
+// under it, up to a sixth of the way a frame far under it (9 fps against
+// 25: MEDIUM within half a second, where 3% a frame took three); back
+// out once it is a fifth above (between the two it stays: no swinging),
+// and all of it again past kAutoTop. A frame over a quarter of a second
+// (a pause, a level loading) says nothing about the frame rate.
+// (Once a frame: kept with the rarely run code, off the walk's.)
+[[gnu::noinline, gnu::cold]] float drawDistanceNow()
+{
+    const Settings& set = M_Settings();
+    const int mode = std::clamp(set.video_draw_distance, 0, 4);
+    if (mode < 4) {
+        g_autoDistance = 0;
+        g_autoFps = 0;
+        g_autoLast = 0;
+        return static_cast<float>(kDrawDistances[mode]);
+    }
+    const std::uint64_t now = platform::system().microseconds();
+    const std::uint64_t took = now - g_autoLast;
+    const bool first = g_autoLast == 0;
+    g_autoLast = now;
+    if (first || took == 0 || took > 250000)
+        return g_autoDistance;
+    const float fps = 1e6f / static_cast<float>(took);
+    g_autoFps = g_autoFps == 0 ? fps : g_autoFps * 0.9f + fps * 0.1f;
+    const auto target = static_cast<float>(std::clamp(set.video_auto_fps, 15, 30));
+    const auto nearest = static_cast<float>(kDrawDistances[std::clamp(set.video_auto_limit, 1, 3)]);
+    if (g_autoFps < target) {
+        const float under = std::min(1.0f, (target - g_autoFps) / target);
+        const float step = std::min(0.17f, 0.015f + 0.25f * under);
+        g_autoDistance =
+            g_autoDistance == 0 ? kAutoTop : std::max(nearest, g_autoDistance * (1.0f - step));
+    } else if (g_autoDistance != 0 && g_autoFps > target * 1.2f) {
+        g_autoDistance *= 1.02f;
+        if (g_autoDistance >= kAutoTop)
+            g_autoDistance = 0;
+    }
+    return g_autoDistance;
+}
+
+// How far sideways (per unit ahead) the view reaches, with a margin: 1.1
+// for Doom's 90 degrees, more for a wider view (WIDE: some 56 degrees each
+// side). Set for each frame (drawScene).
+float g_reach = 1.1f;
 
 // The column of each direction (as viewangletox, over the wider view).
 const std::array<std::int16_t, FINEANGLES / 2>& angleColumns()
@@ -204,9 +262,14 @@ bool columnSpanOf(angle_t to1, angle_t to2, int& x1, int& x2)
 
 // The angle from the eye to each map vertex (R_PointToAngle, an integer
 // division and a table), worked out once a frame: the segs meeting at a
-// vertex share it.
-std::vector<angle_t> g_vertexAngle;
-std::vector<unsigned> g_vertexAngleFrame;
+// vertex share it. The angle and the frame it is for side by side: one
+// cache line read per vertex, not one from each of two arrays.
+struct VertexAngle
+{
+    angle_t angle;
+    unsigned frame;
+};
+std::vector<VertexAngle> g_vertexAngle;
 unsigned g_angleFrame = 0;
 
 angle_t vertexAngle(const vertex_t* v)
@@ -214,11 +277,10 @@ angle_t vertexAngle(const vertex_t* v)
     const auto i = static_cast<std::size_t>(v - &P_Level().vertexes[0]);
     if (i >= g_vertexAngle.size())
         return R_PointToAngle(v->x, v->y);
-    if (g_vertexAngleFrame[i] != g_angleFrame) {
-        g_vertexAngle[i] = R_PointToAngle(v->x, v->y);
-        g_vertexAngleFrame[i] = g_angleFrame;
-    }
-    return g_vertexAngle[i];
+    VertexAngle& cached = g_vertexAngle[i];
+    if (cached.frame != g_angleFrame)
+        cached = {R_PointToAngle(v->x, v->y), g_angleFrame};
+    return cached.angle;
 }
 
 // Doom's diminishing light: colormap = startmap - 1280 / distance, where
@@ -231,16 +293,36 @@ float lightFalloff(float depth)
     return 1280.0f / std::max(depth, 1.0f);
 }
 
-std::uint32_t lightColorOf(int lightnum, float falloff)
+// lightColorOf's part that depends on the light only: worked out once for
+// all of a plane's corners.
+struct LightBase
+{
+    bool fixed;     // a fixed colormap: full bright
+    float startmap; // the light's first colormap
+};
+
+LightBase lightBaseOf(int lightnum)
 {
     if (g_frame.fixedRemap)
-        return 0xffffffffu;
+        return {true, 0.0f};
     lightnum = std::clamp(lightnum, 0, LIGHTLEVELS - 1);
     const int startmap = (LIGHTLEVELS - 1 - lightnum) * 2 * NUMCOLORMAPS / LIGHTLEVELS;
-    float level = static_cast<float>(startmap) - falloff;
+    return {false, static_cast<float>(startmap)};
+}
+
+std::uint32_t lightColorAt(const LightBase& base, float falloff)
+{
+    if (base.fixed)
+        return 0xffffffffu;
+    float level = base.startmap - falloff;
     level = std::clamp(level, 0.0f, static_cast<float>(NUMCOLORMAPS - 1));
     const auto b = static_cast<std::uint32_t>(255.0f * (NUMCOLORMAPS - level) / NUMCOLORMAPS);
     return 0xff000000u | b << 16 | b << 8 | b;
+}
+
+std::uint32_t lightColorOf(int lightnum, float falloff)
+{
+    return lightColorAt(lightBaseOf(lightnum), falloff);
 }
 
 std::uint32_t lightColor(int lightnum, float depth)
@@ -286,6 +368,7 @@ void markColumnsSolid(int x1, int x2)
 // R_CheckBBox: false when the box is hidden or outside the view.
 bool boxUnoccluded(const fixed_t* box)
 {
+    const platform::PhaseScope phase(platform::Phase::TreeBox);
     int boxx;
     if (R_View().view.x <= box[BOXLEFT])
         boxx = 0;
@@ -325,25 +408,49 @@ bool boxUnoccluded(const fixed_t* box)
 
 bool boxVisible(const fixed_t* box)
 {
+    const platform::PhaseScope phase(platform::Phase::TreeBox);
     const float x0 = toFloat(box[BOXLEFT]);
     const float x1 = toFloat(box[BOXRIGHT]);
     const float y0 = toFloat(box[BOXBOTTOM]);
     const float y1 = toFloat(box[BOXTOP]);
     if (g_frame.ex >= x0 && g_frame.ex <= x1 && g_frame.ey >= y0 && g_frame.ey <= y1)
         return true;
-    const Point corners[4] = {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
+    // The corners share their x and y: each product worked out once (the
+    // same products and sums as corner by corner), and the corners looked
+    // at only until all three tests have passed.
+    const float dx[2] = {x0 - g_frame.ex, x1 - g_frame.ex};
+    const float dy[2] = {y0 - g_frame.ey, y1 - g_frame.ey};
+    const float depthX[2] = {dx[0] * g_frame.fx, dx[1] * g_frame.fx};
+    const float depthY[2] = {dy[0] * g_frame.fy, dy[1] * g_frame.fy};
+    const float lateralX[2] = {dx[0] * g_frame.rx, dx[1] * g_frame.rx};
+    const float lateralY[2] = {dy[0] * g_frame.ry, dy[1] * g_frame.ry};
+    constexpr int kCorner[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}}; // (x, y) as before
     bool anyRight = false, anyLeft = false, anyAhead = false;
-    for (const Point& c : corners) {
-        const float dx = c.x - g_frame.ex;
-        const float dy = c.y - g_frame.ey;
-        const float depth = dx * g_frame.fx + dy * g_frame.fy;
-        const float lateral = dx * g_frame.rx + dy * g_frame.ry;
-        const float reach = depth * 1.1f; // 45 degrees each side, with a margin
-        anyRight |= reach - lateral >= 0; // inside the right edge
-        anyLeft |= reach + lateral >= 0;  // inside the left edge
+    for (const auto& c : kCorner) {
+        const float depth = depthX[c[0]] + depthY[c[1]];
+        const float lateral = lateralX[c[0]] + lateralY[c[1]];
+        const float reach = depth * g_reach; // the view's half angle, with a margin
+        anyRight |= reach - lateral >= 0;    // inside the right edge
+        anyLeft |= reach + lateral >= 0;     // inside the left edge
         anyAhead |= depth >= -1.0f;
+        if (anyRight && anyLeft && anyAhead)
+            return true;
     }
-    return anyRight && anyLeft && anyAhead;
+    return false;
+}
+
+// DRAW DISTANCE: the box lies wholly farther from the eye than the view
+// goes (its nearest point, on the map). Called only with a distance set,
+// and kept with the rarely run code: at FULL the walk's own code is as it
+// was (on the PSP, whose instruction cache the walk overfills, a few bytes
+// more there cost several percent).
+[[gnu::noinline, gnu::cold]] bool beyondDrawDistance(const fixed_t* box)
+{
+    const float dx =
+        std::max({toFloat(box[BOXLEFT]) - g_frame.ex, g_frame.ex - toFloat(box[BOXRIGHT]), 0.0f});
+    const float dy =
+        std::max({toFloat(box[BOXBOTTOM]) - g_frame.ey, g_frame.ey - toFloat(box[BOXTOP]), 0.0f});
+    return dx * dx + dy * dy > g_frame.drawDistance2;
 }
 
 Vertex3D vertex(float u, float v, std::uint32_t color, float x, float y, float z)
@@ -369,6 +476,7 @@ struct WallPoints
     {
         if (lit)
             return;
+        const platform::PhaseScope phase(platform::Phase::WallLight);
         for (int i = 0; i < count; ++i)
             colors[i] = lightColor(lightnum, depthOf(points[i].x, points[i].y));
         lit = true;
@@ -388,12 +496,14 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
     const std::uint32_t alpha = blend == Blend3D::Translucent ? 0xa8000000u : 0xff000000u;
     if (zhigh <= zlow || tex <= 0)
         return;
+    platform::setPhase(platform::Phase::WallImage);
     const CachedImage* image = wallImage(tex);
     const auto tw = static_cast<float>(image->texture.width);
     const auto th = static_cast<float>(image->texture.height);
     const auto h = static_cast<float>(image->height);
     const bool repeatsNatively = image->height == image->texture.height;
     wall.light();
+    const platform::PhaseScope phase(platform::Phase::WallBuild);
 
     for (int i = 0; i + 1 < wall.count; ++i) {
         const Point p0 = wall.points[i];
@@ -456,8 +566,11 @@ void drawSkyWall(const WallPoints& wall, float zlow, float zhigh, int mark)
     g_frame.renderer->setSkyMark(0);
 }
 
-void drawSeg(const seg_t& seg)
+// `front` and `back`: the seg's sectors as the view sees them (R_FakeFlat on
+// Boom maps; back null for a one-sided seg), worked out by the caller.
+void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
 {
+    const platform::PhaseScope phase(platform::Phase::WallPrep);
     const Point a{toFloat(seg.v1->x), toFloat(seg.v1->y)};
     const Point b{toFloat(seg.v2->x), toFloat(seg.v2->y)};
     // Only the front (right) side of a seg is drawn.
@@ -465,6 +578,7 @@ void drawSeg(const seg_t& seg)
     if (side >= 0)
         return;
 
+    platform::setPhase(platform::Phase::WallPoints);
     static std::vector<Point> points;
     PER_GAME(points);
     points.clear();
@@ -483,18 +597,9 @@ void drawSeg(const seg_t& seg)
         along[i] = std::sqrt(dx * dx + dy * dy);
     }
 
+    platform::setPhase(platform::Phase::WallSectors);
     const line_t* line = seg.linedef;
     const side_t* sidedef = seg.sidedef;
-    const sector_t* front = seg.frontsector;
-    const sector_t* back = seg.backsector;
-    if (P_Rules().boom) {
-        // As the view sees them (deep water: R_FakeFlat).
-        static sector_t frontTemp;
-        static sector_t backTemp;
-        front = R_FakeFlat(seg.frontsector, &frontTemp, nullptr, nullptr, false);
-        if (back)
-            back = R_FakeFlat(seg.backsector, &backTemp, nullptr, nullptr, true);
-    }
 
     int lightnum = (front->lightlevel >> LIGHTSEGSHIFT) + g_frame.extralight;
     if (seg.v1->y == seg.v2->y)
@@ -568,6 +673,7 @@ bool g_planeFalloffReady = false;
 
 void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool ceiling, int light)
 {
+    const platform::PhaseScope phase(platform::Phase::FloorSetup);
     const float z = toFloat(ceiling ? sector->ceilingheight : sector->floorheight);
     if (ceiling ? g_frame.ez >= z : g_frame.ez <= z)
         return; // seen from behind
@@ -594,6 +700,7 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
     const float rs = rotation ? toFloat(finesine[rotation >> ANGLETOFINESHIFT]) : 0.0f;
     const float rc = rotation ? toFloat(finecosine[rotation >> ANGLETOFINESHIFT]) : 1.0f;
 
+    platform::setPhase(platform::Phase::FloorBuild);
     Vertex3D vertices[kMaxPolygonVertices];
     if (sky) {
         // Depth only: no texture or light (the hardware draws no colour).
@@ -609,6 +716,7 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
         return;
     }
     if (!g_planeFalloffReady) {
+        const platform::PhaseScope lightPhase(platform::Phase::FloorLight);
         g_planeFalloff.clear();
         for (int i = 0; i < geometry.pieceCount; ++i) {
             const Piece& piece = g_pieces[geometry.firstPiece + i];
@@ -620,6 +728,7 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
         g_planeFalloffReady = true;
     }
     const float* falloff = g_planeFalloff.data();
+    const LightBase lightBase = lightBaseOf(lightnum);
     for (int i = 0; i < geometry.pieceCount; ++i) {
         const Piece& piece = g_pieces[geometry.firstPiece + i];
         for (int k = 0; k < piece.count; ++k, ++falloff) {
@@ -632,7 +741,7 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
                 u = (p.x * rc - p.y * rs + xoffs) / 64.0f;
                 v = (yoffs - (p.x * rs + p.y * rc)) / 64.0f;
             }
-            vertices[k] = vertex(u, v, lightColorOf(lightnum, *falloff), p.x, p.y, z);
+            vertices[k] = vertex(u, v, lightColorAt(lightBase, *falloff), p.x, p.y, z);
         }
         g_frame.renderer->drawPolygon(texture, blend, vertices, piece.count);
         if (g_frame.fade && blend == Blend3D::Opaque)
@@ -751,7 +860,7 @@ bool segInView(const seg_t& seg)
         depth[i] = dx * g_frame.fx + dy * g_frame.fy;
         lateral[i] = dx * g_frame.rx + dy * g_frame.ry;
     }
-    constexpr float kReach = 1.1f; // a little beyond 45 degrees each side
+    const float kReach = g_reach; // a little beyond the view's half angle
     if (depth[0] < 1.0f && depth[1] < 1.0f)
         return false; // behind
     if (lateral[0] > kReach * depth[0] && lateral[1] > kReach * depth[1])
@@ -799,7 +908,7 @@ void walkSwitch(int part)
 class WalkScope
 {
 public:
-    explicit WalkScope(int part)
+    explicit WalkScope(int part) : phase_(phaseOf(part))
     {
         if (!g_walk.on)
             return;
@@ -815,6 +924,14 @@ public:
     WalkScope& operator=(const WalkScope&) = delete;
 
 private:
+    static platform::Phase phaseOf(int part)
+    {
+        constexpr platform::Phase kPhases[kWalkParts] = {
+            platform::Phase::Tree,  platform::Phase::Rooms,   platform::Phase::Floors,
+            platform::Phase::Walls, platform::Phase::Sprites, platform::Phase::Sky};
+        return kPhases[part];
+    }
+    platform::PhaseScope phase_; // (HW TEST SAMPLE)
     int saved_ = -1;
 };
 
@@ -840,6 +957,7 @@ void drawSubsector(int num)
     g_frame.renderer->setRemap(g_frame.remap);
 
     const SubsectorGeometry& geometry = g_subsectorGeometry[num];
+    platform::setPhase(platform::Phase::RoomZ);
     // Heights: the sector's, and its neighbours' where walls step to them
     // (an upper or lower wall reaches the other side's ceiling or floor).
     float minZ = std::min(toFloat(sector->floorheight), toFloat(real->floorheight));
@@ -852,7 +970,11 @@ void drawSubsector(int num)
     }
     const platform::Bounds3D bounds{geometry.minX, geometry.minY, minZ - 1,
                                     geometry.maxX, geometry.maxY, maxZ + 1};
-    g_frame.renderer->setBounds(&bounds);
+    {
+        const platform::PhaseScope phase(platform::Phase::RoomBounds);
+        g_frame.renderer->setBounds(&bounds);
+    }
+    platform::setPhase(platform::Phase::Rooms);
     g_planeFalloffReady = false;
     {
         WalkScope floors(kPartFloors);
@@ -863,31 +985,51 @@ void drawSubsector(int num)
     WalkScope walls(kPartWalls);
     for (int i = 0; i < sub.numlines; ++i) {
         const seg_t& seg = P_Level().segs[sub.firstline + i];
+        // Its sectors as the view sees them (deep water: R_FakeFlat), each
+        // worked out once: the front is the subsector's own as a rule.
+        platform::setPhase(platform::Phase::WallSectors);
+        const sector_t* front = seg.frontsector;
+        const sector_t* back = seg.backsector;
+        if (P_Rules().boom) {
+            static sector_t frontTemp;
+            static sector_t backTemp;
+            front = front == real
+                        ? sector
+                        : R_FakeFlat(seg.frontsector, &frontTemp, nullptr, nullptr, false);
+            if (back)
+                back = R_FakeFlat(seg.backsector, &backTemp, nullptr, nullptr, true);
+        }
         int x1;
         int x2;
         const bool occlusion = hwTest() != HwTest::NoOcclusion;
-        if (!columnSpanOf(vertexAngle(seg.v1), vertexAngle(seg.v2), x1, x2)) {
+        platform::setPhase(platform::Phase::WallAngle);
+        const angle_t to1 = vertexAngle(seg.v1);
+        const angle_t to2 = vertexAngle(seg.v2);
+        platform::setPhase(platform::Phase::WallSpan);
+        if (!columnSpanOf(to1, to2, x1, x2)) {
             // Doom's angle test puts it outside its view, which is narrower
             // than the hardware's: draw it if it reaches the hardware view,
             // without letting it hide anything.
             if (segInView(seg))
-                drawSeg(seg);
+                drawSeg(seg, front, back);
             continue;
         }
         if (occlusion && columnsHidden(x1, x2))
             continue;
         // Seen, so the automap shows it: as R_StoreWallRange marks it for
         // the software view, only walls in Doom's view and not hidden.
-        seg.linedef->flags |= ML_MAPPED;
-        drawSeg(seg);
-        const sector_t* back = seg.backsector;
-        if (back && P_Rules().boom) {
-            static sector_t temp;
-            back = R_FakeFlat(seg.backsector, &temp, nullptr, nullptr, true);
-        }
+        // (Written only when not set yet: a line written every frame is
+        // memory to write back every frame.)
+        platform::setPhase(platform::Phase::Walls);
+        if (!(seg.linedef->flags & ML_MAPPED))
+            seg.linedef->flags |= ML_MAPPED;
+        drawSeg(seg, front, back);
         if (occlusion && (!back || back->ceilingheight <= sector->floorheight ||
-                          back->floorheight >= sector->ceilingheight))
+                          back->floorheight >= sector->ceilingheight)) {
+            platform::setPhase(platform::Phase::WallSpan);
             markColumnsSolid(x1, x2);
+        }
+        platform::setPhase(platform::Phase::Walls);
     }
     g_frame.renderer->setBounds(nullptr); // things reach beyond the subsector
 
@@ -904,21 +1046,53 @@ void drawSubsector(int num)
 }
 
 // Front to back; nodes whose bounding box lies outside the view are skipped.
+// R_PointOnSide's arithmetic on a packed node (P_PackedNodes: its
+// partition and children in 24 bytes, read where the 56 of node_t were).
+int pointOnSide(fixed_t x, fixed_t y, const PackedNode& node)
+{
+    if (!node.dx) {
+        if (x <= node.x)
+            return node.dy > 0;
+        return node.dy < 0;
+    }
+    if (!node.dy) {
+        if (y <= node.y)
+            return node.dx < 0;
+        return node.dx > 0;
+    }
+    const fixed_t dx = x - node.x;
+    const fixed_t dy = y - node.y;
+    if ((node.dy ^ node.dx ^ dx ^ dy) & 0x80000000) {
+        if ((node.dy ^ dx) & 0x80000000)
+            return 1;
+        return 0;
+    }
+    const fixed_t left = FixedMul(node.dy >> FRACBITS, dx);
+    const fixed_t right = FixedMul(dy, node.dx >> FRACBITS);
+    if (right < left)
+        return 0;
+    return 1;
+}
+
 void drawNode(int num)
 {
+    const PackedNode* nodes = P_PackedNodes();
     while (!(num & NF_SUBSECTOR)) {
-        node_t* node = &P_Level().nodes[num];
-        const int side = R_PointOnSide(R_View().view.x, R_View().view.y, node);
+        const PackedNode& node = nodes[num];
+        const int side = pointOnSide(R_View().view.x, R_View().view.y, node);
         const bool occlusion = hwTest() != HwTest::NoOcclusion;
         // The near side is always walked (R_RenderBSPNode); only the far side
         // can be hidden behind what the near side drew.
         const NodeBox* boxes = &g_nodeBoxes[static_cast<std::size_t>(num) * 2];
-        if (boxVisible(boxes[side].data()))
-            drawNode(node->children[side]);
+        // (DRAW DISTANCE: nor what lies beyond it.)
+        const bool cut = g_frame.drawDistance2 != 0;
+        if (boxVisible(boxes[side].data()) && !(cut && beyondDrawDistance(boxes[side].data())))
+            drawNode(static_cast<int>(node.children[side]));
         if (!boxVisible(boxes[side ^ 1].data()) ||
+            (cut && beyondDrawDistance(boxes[side ^ 1].data())) ||
             (occlusion && !boxUnoccluded(boxes[side ^ 1].data())))
             return;
-        num = node->children[side ^ 1];
+        num = static_cast<int>(node.children[side ^ 1]);
     }
     drawSubsector(num == -1 ? 0 : num & ~NF_SUBSECTOR);
 }
@@ -955,12 +1129,12 @@ void initScene()
 
 void drawScene(player_t* player)
 {
+    const platform::PhaseScope phase(platform::Phase::Setup);
     platform::Renderer3D* renderer = platform::renderer3d();
     auto& clock = platform::system();
     const std::uint64_t start = clock.microseconds();
     R_SetupFrame(player);
-    const float grid = hwTest() == HwTest::FineFloors ? kFineGrid : kLightGrid;
-    if (!g_geometryValid || grid != g_grid)
+    if (!g_geometryValid || lightGrid() != g_grid)
         buildGeometry();
     startSceneImages();
 
@@ -988,6 +1162,9 @@ void drawScene(player_t* player)
     camera.scaleX = classic / static_cast<float>(R_View().scaledviewwidth);
     camera.scaleY = classic / static_cast<float>(R_View().viewheight);
     g_wide = viewHalfAngle() + ANG45 / 45;
+    // (The half angle's tangent is width / ORIGWIDTH: 1 at Doom's own,
+    // where the margin stays 1.1 as it was.)
+    g_reach = 1.1f * std::max(1.0f, static_cast<float>(R_View().scaledviewwidth) / classic);
     camera.nearZ = 8.0f;
     camera.farZ = 65536.0f;
     camera.windowX = 0;
@@ -997,12 +1174,18 @@ void drawScene(player_t* player)
     camera.drawAfterRecording = hwTest() == HwTest::GeAfter;
     camera.profile = hwTest() == HwTest::Profile;
     camera.vramTextures = hwTest() != HwTest::NoVram;
+    // GRAPHICS: DRAW DISTANCE (a renderer that fades by the distance): the
+    // walk stops at it, the fog black by it, from half way.
+    const float distance = renderer->fogsByDistance() ? drawDistanceNow() : 0.0f;
+    g_frame.drawDistance2 = distance * distance;
+    camera.fogNear = distance * 0.5f;
+    camera.fogFar = distance;
 
     g_solidColumns.assign(kColumns, 0);
     ++g_angleFrame;
     if (g_vertexAngle.size() != static_cast<std::size_t>(P_Level().vertexes.size())) {
-        g_vertexAngle.assign(static_cast<std::size_t>(P_Level().vertexes.size()), 0);
-        g_vertexAngleFrame.assign(g_vertexAngle.size(), g_angleFrame - 1);
+        g_vertexAngle.assign(static_cast<std::size_t>(P_Level().vertexes.size()),
+                             {0, g_angleFrame - 1});
     }
     renderer->beginScene(camera, g_key);
     if (hwTest() == HwTest::NoDraw)
@@ -1025,7 +1208,9 @@ void drawScene(player_t* player)
     g_walk.on = hwTest() == HwTest::Profile;
     g_walk.mark = clock.microseconds();
     g_walk.part = kPartSky;
+    platform::setPhase(platform::Phase::Sky);
     drawSky();
+    platform::setPhase(platform::Phase::Tree);
     if (g_walk.on)
         walkSwitch(kPartTree);
     if (P_Level().nodes.size() == 0)
@@ -1037,10 +1222,13 @@ void drawScene(player_t* player)
     // (The sky has the view's colormap again.)
     g_frame.renderer->setRemap(
         g_frame.remap = R_FrameColormap() == R_Data().colormaps ? nullptr : R_FrameColormap());
+    platform::setPhase(platform::Phase::Sky);
     drawOtherSkies();
+    platform::setPhase(platform::Phase::Setup);
     if (g_walk.on)
         walkSwitch(kPartTree);
     const std::uint64_t spritesStart = clock.microseconds();
+    platform::setPhase(platform::Phase::Sprites);
     std::stable_sort(
         g_translucent.begin(), g_translucent.end(),
         [](const DeferredSprite& a, const DeferredSprite& b) { return a.depth > b.depth; });
@@ -1067,6 +1255,8 @@ void drawScene(player_t* player)
     frame.testMicros = drawn.testMicros;
     frame.clipMicros = drawn.clipMicros;
     frame.emitMicros = drawn.emitMicros;
+    frame.sendMicros = drawn.sendMicros;
+    frame.batches = drawn.batches;
     frame.vramHits = drawn.vramHits;
     frame.vramCopies = drawn.vramCopies;
     frame.vramMisses = drawn.vramMisses;
@@ -1079,8 +1269,8 @@ void drawScene(player_t* player)
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten, g_planeFalloff,
-         g_solidColumns, g_combinedRemaps, g_subsectorsDrawn, g_vertexAngleFrame,
-         g_planeFalloffReady, g_walk, g_wide, g_frame);
+PER_GAME(g_reach, g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten,
+         g_planeFalloff, g_solidColumns, g_combinedRemaps, g_subsectorsDrawn, g_planeFalloffReady,
+         g_walk, g_wide, g_frame, g_autoDistance, g_autoFps, g_autoLast);
 
 } // namespace engine::hw

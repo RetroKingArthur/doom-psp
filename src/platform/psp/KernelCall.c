@@ -127,6 +127,28 @@ static int setNoteCallback(u32 set, u32 mask, u32 callback, u32 counts)
     return ((SetButtonCallback)set)(NOTE_SLOT, mask, (void*)callback, (void*)counts);
 }
 
+// In kernel mode: the CPU's profiler registers (0xBC400000, the SDK's
+// PspDebugProfilerRegs, 20 words) copied to out, then cleared and counting.
+static int takeCounters(u32 out)
+{
+    volatile u32* const regs = (volatile u32*)0xBC400000;
+    u32* const o = (u32*)out;
+    for (int i = 0; i < 20; ++i)
+        o[i] = regs[i];
+    for (int i = 1; i < 20; ++i)
+        regs[i] = 0;
+    regs[0] = 1;
+    __asm__ volatile("sync");
+    return 0;
+}
+
+int kcounters(unsigned* out)
+{
+    struct KernelCallArg args = {0};
+    args.arg1 = (u32)out;
+    return run((void*)takeCounters, &args);
+}
+
 int knotewatch(volatile unsigned* counts, int on)
 {
     u32 set = sctrlHENFindFunction("sceController_Service", "sceCtrl_driver",

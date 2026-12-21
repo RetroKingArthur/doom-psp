@@ -28,6 +28,87 @@
 namespace platform {
 
 // ---------------------------------------------------------------------------
+// Sampling profiler (HW TEST SAMPLE)
+// ---------------------------------------------------------------------------
+//
+// The part of the frame running now: one byte the code sets as it goes (a
+// store, nearly free), which a sampler (System::sample) counts at a steady
+// rate. The counts give each part's share of the time without the clock
+// readings of HW TEST PROFILE distorting it.
+enum class Phase : std::uint8_t
+{
+    Other, // the main loop, waiting for a tic, sound, input
+    Game,  // the game's tic, outside the parts below
+    Sight,
+    Monsters,
+    Things,
+    Sectors,  // other thinkers: doors, lifts, lights
+    Specials, // P_UpdateSpecials (the fire skies)
+    Setup,    // the 3D view's setup
+    Tree,     // its walk: the BSP and its box tests
+    Rooms,
+    Floors,
+    Walls,
+    Sprites,
+    Sky,
+    Test, // the renderer: polygons against the view
+    Clip,
+    Emit,
+    Send,
+    Draw2D, // the frame's 2D, outside the parts below
+    Present,
+    Weapon,    // the hardware view's frame: its window cleared, the weapon
+    StatusBar, // and the full-screen HUD, the weapon choice
+    Minimap,
+    Hud,    // messages, crosshair, the FPS counter, menus
+    Net,    // NetUpdate while drawing
+    Sound,  // S_UpdateSounds
+    Tic,    // a tic outside P_Ticker and below (the other tickers, demo)
+    Interp, // R_InterpStoreTic: where things were, for FRAME RATE 60
+    Input,  // events, tic commands, the menu's ticker
+    // The walk's parts in finer parts (inside walls, floors, rooms, tree):
+    WallPrep,    // a seg: its side, points, sectors (R_FakeFlat), light level
+    WallLight,   // its points' light
+    WallBuild,   // its sections' quads (texture coordinates, repeats)
+    FloorLight,  // a subsector's corners' light falloff
+    FloorBuild,  // its floor's and ceiling's polygons
+    Fog,         // fog passes
+    RoomBounds,  // its box against the view (Renderer3D::setBounds)
+    TreeBox,     // a node's box against the view and the occlusion columns
+    WallAngle,   // the angles to a seg's ends (vertexAngle)
+    WallSpan,    // its columns: span, hidden, marked solid
+    FloorSetup,  // a floor's or ceiling's flat, offsets, sky mark
+    RoomZ,       // a subsector's heights, its neighbours' included
+    WallPoints,  // a seg's points and their distances along it
+    WallSectors, // its sectors as seen (R_FakeFlat), its light level, heights
+    WallImage,   // its sections' textures: translation, image, height
+    Count
+};
+inline volatile std::uint8_t profilePhase = 0;
+inline std::uint32_t profileSamples[static_cast<int>(Phase::Count)] = {};
+
+// Sets the phase while it lives, the one before back after.
+class PhaseScope
+{
+public:
+    explicit PhaseScope(Phase phase) : saved_(profilePhase)
+    {
+        profilePhase = static_cast<std::uint8_t>(phase);
+    }
+    ~PhaseScope() { profilePhase = saved_; }
+    PhaseScope(const PhaseScope&) = delete;
+    PhaseScope& operator=(const PhaseScope&) = delete;
+
+private:
+    std::uint8_t saved_;
+};
+
+inline void setPhase(Phase phase)
+{
+    profilePhase = static_cast<std::uint8_t>(phase);
+}
+
+// ---------------------------------------------------------------------------
 // Files
 // ---------------------------------------------------------------------------
 
@@ -292,6 +373,9 @@ struct Camera3D
     // Textures may be kept in the graphics hardware's own memory (false: a
     // diagnostic, every one read from main memory).
     bool vramTextures = true;
+    // Distance fog (Renderer3D::fogsByDistance): what is drawn fades to
+    // black from fogNear to fogFar along the view; fogFar 0: none.
+    float fogNear = 0, fogFar = 0;
 };
 
 enum class Blend3D
@@ -341,6 +425,10 @@ public:
     virtual void drawPolygon(const Texture3D& texture, Blend3D blend, const Vertex3D* vertices,
                              int count) = 0;
 
+    // Whether it fades what it draws by the distance (Camera3D::fogNear,
+    // fogFar): GRAPHICS: DRAW DISTANCE needs it.
+    virtual bool fogsByDistance() const { return false; }
+
     // A promise about the following polygons, until the next call: all
     // their vertices lie inside this box (nullptr: no promise). The backend
     // can test the view once for the box instead of for every polygon.
@@ -382,6 +470,10 @@ public:
         std::uint32_t testMicros = 0;
         std::uint32_t clipMicros = 0;
         std::uint32_t emitMicros = 0;
+        // With Camera3D::profile: sending the recorded polygons to the
+        // hardware (sorted, batched; not in emitMicros).
+        std::uint32_t sendMicros = 0;
+        int batches = 0; // draws sending several polygons at once
         // A backend keeping textures in video memory: binds from there,
         // textures copied there (and their bytes), binds from main memory;
         // what it holds.
@@ -836,6 +928,23 @@ public:
     // As if a button were pressed: the console does not put itself to sleep
     // for want of one (it is at work for somebody else). Again and again.
     virtual void noteActivity() {}
+
+    // HW TEST SAMPLE: counts profilePhase into profileSamples some 5,000
+    // times a second while on (a backend without it: nothing).
+    virtual void sample(bool /*on*/) {}
+
+    // HW TEST COUNTERS: the CPU's own counters since the last call, then
+    // cleared (the first call starts them; false: no counters here).
+    struct CpuCounters
+    {
+        std::uint32_t cycles;      // CPU clock cycles
+        std::uint32_t memoryStall; // cycles waiting on memory
+        std::uint32_t cachedLoads, cachedStores, uncachedLoads, uncachedStores;
+        std::uint32_t icacheMisses, dcacheMisses, dcacheWritebacks;
+        std::uint32_t fpu, vfpu; // instructions
+        std::uint32_t busAccesses;
+    };
+    virtual bool counters(CpuCounters& /*out*/) { return false; }
 
     // Debug log sink. A backend may hold messages in memory (a log file on
     // flash memory is not written line by line during play)...

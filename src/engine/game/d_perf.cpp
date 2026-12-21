@@ -10,6 +10,10 @@
 #include "game/m_settings.h"
 #include "wad/w_wad.h"
 
+#include <algorithm>
+#include <cstdio>
+#include <iterator>
+
 
 namespace engine {
 
@@ -101,6 +105,8 @@ void PERF_AddHwFrame(const HwFrameStats& frame)
     g_hwTotal.testMicros += frame.testMicros;
     g_hwTotal.clipMicros += frame.clipMicros;
     g_hwTotal.emitMicros += frame.emitMicros;
+    g_hwTotal.sendMicros += frame.sendMicros;
+    g_hwTotal.batches += frame.batches;
     for (int i = 0; i < 6; ++i)
         g_hwTotal.walkPartMicros[i] += frame.walkPartMicros[i];
     g_hwTotal.walkSwitches += frame.walkSwitches;
@@ -112,8 +118,72 @@ void PERF_AddHwFrame(const HwFrameStats& frame)
     ++g_hwFrames;
 }
 
+// HW TEST SAMPLE: each part's share of the time since the last report.
+static void reportSamples()
+{
+    static constexpr const char* kNames[] = {
+        "other",       "game",      "sight",      "monsters",   "things",  "sectors",
+        "specials",    "setup",     "tree",       "rooms",      "floors",  "walls",
+        "sprites",     "sky",       "test",       "clip",       "emit",    "send",
+        "2d",          "present",   "weapon",     "statusbar",  "minimap", "hud",
+        "net",         "sound",     "tic",        "interp",     "input",   "wallprep",
+        "walllight",   "wallbuild", "floorlight", "floorbuild", "fog",     "roombounds",
+        "treebox",     "wallangle", "wallspan",   "floorsetup", "roomz",   "wallpoints",
+        "wallsectors", "wallimage"};
+    static_assert(std::size(kNames) == static_cast<std::size_t>(platform::Phase::Count));
+    constexpr int kCount = static_cast<int>(platform::Phase::Count);
+    std::uint32_t counts[kCount];
+    std::uint32_t total = 0;
+    for (int i = 0; i < kCount; ++i) {
+        counts[i] = platform::profileSamples[i];
+        platform::profileSamples[i] = 0;
+        total += counts[i];
+    }
+    if (total == 0)
+        return;
+    int order[kCount];
+    for (int i = 0; i < kCount; ++i)
+        order[i] = i;
+    std::sort(order, order + kCount, [&counts](int a, int b) { return counts[a] > counts[b]; });
+    char line[512];
+    int n = std::snprintf(line, sizeof(line), "perf sample (%u):", static_cast<unsigned>(total));
+    for (int i = 0; i < kCount && counts[order[i]] > 0 && n < static_cast<int>(sizeof(line)) - 24;
+         ++i)
+        n += std::snprintf(line + n, sizeof(line) - static_cast<std::size_t>(n), " %s %.1f%%",
+                           kNames[order[i]], 100.0 * counts[order[i]] / total);
+    I_Printf("%s\n", line);
+}
+
+// HW TEST COUNTERS: the CPU's counters since the last report, per frame.
+// (The first report starts them: its numbers are nothing yet.)
+static void reportCounters(int frames)
+{
+    if (M_HwTest() != 11)
+        return;
+    platform::System::CpuCounters c{};
+    static bool started = false;
+    if (!platform::system().counters(c)) {
+        I_Printf("perf counters: none on this system\n");
+        return;
+    }
+    if (!started || frames <= 0 || c.cycles == 0) {
+        started = true;
+        return;
+    }
+    const double f = frames;
+    const double k = 1000.0 * f;
+    I_Printf("perf counters (%d frames): %.2f Mcycles/frame, memory stall %.1f%% | per frame: "
+             "dcache misses %.1fk, writebacks %.1fk, icache misses %.1fk | loads %.0fk, stores "
+             "%.0fk cached, %.1fk, %.1fk uncached | fpu %.0fk, vfpu %.1fk, bus %.0fk\n",
+             frames, c.cycles / f / 1e6, 100.0 * c.memoryStall / c.cycles, c.dcacheMisses / k,
+             c.dcacheWritebacks / k, c.icacheMisses / k, c.cachedLoads / k, c.cachedStores / k,
+             c.uncachedLoads / k, c.uncachedStores / k, c.fpu / k, c.vfpu / k, c.busAccesses / k);
+}
+
 void PERF_FrameDone()
 {
+    // (HW TEST SAMPLE: 10.)
+    platform::system().sample(M_HwTest() == 10);
     const platform::Video::PresentStats stats = platform::video().lastPresentStats();
     g_gpuMicros += stats.gpuWaitMicros;
     ++g_frames;
@@ -222,10 +292,14 @@ void PERF_FrameDone()
                      g_hwTotal.subsectors / g_hwFrames, g_hwTotal.polygons / g_hwFrames,
                      g_hwTotal.dropped / g_hwFrames, g_hwTotal.clipped / g_hwFrames,
                      g_hwTotal.vertices / g_hwFrames);
-            if (g_hwTotal.testMicros + g_hwTotal.clipMicros + g_hwTotal.emitMicros > 0)
-                I_Printf("perf hw renderer: test %.2f, clip %.2f, emit %.2f ms/frame\n",
+            if (g_hwTotal.testMicros + g_hwTotal.clipMicros + g_hwTotal.emitMicros +
+                    g_hwTotal.sendMicros >
+                0)
+                I_Printf("perf hw renderer: test %.2f, clip %.2f, emit %.2f, send %.2f ms/frame | "
+                         "%d batched draws/frame\n",
                          ms(g_hwTotal.testMicros), ms(g_hwTotal.clipMicros),
-                         ms(g_hwTotal.emitMicros));
+                         ms(g_hwTotal.emitMicros), ms(g_hwTotal.sendMicros),
+                         g_hwTotal.batches / g_hwFrames);
             if (g_hwTotal.walkSwitches > 0) {
                 const std::uint32_t* p = g_hwTotal.walkPartMicros;
                 I_Printf("perf hw walk: tree %.2f, rooms %.2f, floors %.2f, walls %.2f, things "
@@ -243,6 +317,8 @@ void PERF_FrameDone()
                          static_cast<float>(g_hwTotal.vramCopiedBytes) / 1024.0f, g_hwFrames);
         }
     }
+    reportSamples();
+    reportCounters(g_hwFrames);
     g_hwTotal = {};
     g_hwFrames = 0;
 }

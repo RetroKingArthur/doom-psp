@@ -30,6 +30,7 @@
 #include "game/g_game.h"
 #include "core/doomdef.h"
 #include "ui/st_stuff.h"
+#include "play/p_local.h"
 #include "play/p_play.h"
 #include "wad/w_wad.h"
 
@@ -52,7 +53,9 @@
 #include "render/r_renderer.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <tuple>
+#include <vector>
 
 namespace engine {
 
@@ -1027,49 +1030,100 @@ static void AM_drawGrid(int color)
     }
 }
 
+// The lines the window may show, by the blockmap: each once, in the
+// order of the map's list (drawn in that order, the same pixels as going
+// through them all). A window over much of the map: all of them.
+// (A bit per line marks them, read back in order: no sort of the
+// thousands a large map's blocks list.)
+static std::vector<std::uint32_t> g_lineBits;
+static std::vector<int> g_nearLines;
+
+static bool AM_listNearLines()
+{
+    const auto& lines = P_Level().lines;
+    if (!blockmap || !blockmaplump || bmapwidth <= 0 || bmapheight <= 0)
+        return false;
+    auto block = [](fixed_t at, fixed_t origin, int count) {
+        return std::clamp((at - origin) >> MAPBLOCKSHIFT, 0, count - 1);
+    };
+    const int x0 = block(m_x, P_Level().bmaporgx, bmapwidth);
+    const int x1 = block(m_x2, P_Level().bmaporgx, bmapwidth);
+    const int y0 = block(m_y, P_Level().bmaporgy, bmapheight);
+    const int y1 = block(m_y2, P_Level().bmaporgy, bmapheight);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) * 2 > bmapwidth * bmapheight)
+        return false;
+    const auto count = static_cast<std::size_t>(lines.size());
+    g_lineBits.assign((count + 31) / 32, 0);
+    for (int by = y0; by <= y1; ++by)
+        for (int bx = x0; bx <= x1; ++bx)
+            for (const int* list = blockmaplump + blockmap[by * bmapwidth + bx]; *list != -1;
+                 ++list) {
+                const auto i = static_cast<std::size_t>(*list);
+                if (i < count)
+                    g_lineBits[i >> 5] |= 1u << (i & 31);
+            }
+    g_nearLines.clear();
+    for (std::size_t w = 0; w < g_lineBits.size(); ++w)
+        for (std::uint32_t bits = g_lineBits[w]; bits; bits &= bits - 1)
+            g_nearLines.push_back(static_cast<int>(w * 32 + __builtin_ctz(bits)));
+    return true;
+}
+
 //
 // Determines visible lines, draws them.
 // This is LineDef based, not LineSeg based.
 //
+static void AM_drawWall(int index)
+{
+    const line_t& line = P_Level().lines[index];
+    // (Its flags first: a line not seen is not drawn, and its ends are read
+    // only for one that is, from the packed copy.)
+    const bool mapped = cheating || (line.flags & ML_MAPPED);
+    if (!mapped && !plr->powers[pw_allmap])
+        return;
+    if ((line.flags & LINE_NEVERSEE) && !cheating)
+        return;
+    const fixed_t* ends = P_LineEnds(index);
+    mline_t l;
+    l.a.x = ends[0];
+    l.a.y = ends[1];
+    l.b.x = ends[2];
+    l.b.y = ends[3];
+    if (mapped) {
+        if (!line.backsector) {
+            AM_drawMline(&l, WALLCOLORS + lightlev);
+        } else {
+            if (line.special == 39) { // teleporters
+                AM_drawMline(&l, WALLCOLORS + WALLRANGE / 2);
+            } else if (line.flags & ML_SECRET) // secret door
+            {
+                if (cheating)
+                    AM_drawMline(&l, SECRETWALLCOLORS + lightlev);
+                else
+                    AM_drawMline(&l, WALLCOLORS + lightlev);
+            } else if (line.backsector->floorheight != line.frontsector->floorheight) {
+                AM_drawMline(&l, FDWALLCOLORS + lightlev); // floor level change
+            } else if (line.backsector->ceilingheight != line.frontsector->ceilingheight) {
+                AM_drawMline(&l, CDWALLCOLORS + lightlev); // ceiling level change
+            } else if (cheating) {
+                AM_drawMline(&l, TSWALLCOLORS + lightlev);
+            }
+        }
+    } else {
+        AM_drawMline(&l, GRAYS + 3); // (the computer map)
+    }
+}
+
 static void AM_drawWalls()
 {
-    int i;
-    static mline_t l;
-
-    for (i = 0; i < P_Level().lines.size(); i++) {
-        l.a.x = P_Level().lines[i].v1->x;
-        l.a.y = P_Level().lines[i].v1->y;
-        l.b.x = P_Level().lines[i].v2->x;
-        l.b.y = P_Level().lines[i].v2->y;
-        if (cheating || (P_Level().lines[i].flags & ML_MAPPED)) {
-            if ((P_Level().lines[i].flags & LINE_NEVERSEE) && !cheating)
-                continue;
-            if (!P_Level().lines[i].backsector) {
-                AM_drawMline(&l, WALLCOLORS + lightlev);
-            } else {
-                if (P_Level().lines[i].special == 39) { // teleporters
-                    AM_drawMline(&l, WALLCOLORS + WALLRANGE / 2);
-                } else if (P_Level().lines[i].flags & ML_SECRET) // secret door
-                {
-                    if (cheating)
-                        AM_drawMline(&l, SECRETWALLCOLORS + lightlev);
-                    else
-                        AM_drawMline(&l, WALLCOLORS + lightlev);
-                } else if (P_Level().lines[i].backsector->floorheight !=
-                           P_Level().lines[i].frontsector->floorheight) {
-                    AM_drawMline(&l, FDWALLCOLORS + lightlev); // floor level change
-                } else if (P_Level().lines[i].backsector->ceilingheight !=
-                           P_Level().lines[i].frontsector->ceilingheight) {
-                    AM_drawMline(&l, CDWALLCOLORS + lightlev); // ceiling level change
-                } else if (cheating) {
-                    AM_drawMline(&l, TSWALLCOLORS + lightlev);
-                }
-            }
-        } else if (plr->powers[pw_allmap]) {
-            if (!(P_Level().lines[i].flags & LINE_NEVERSEE))
-                AM_drawMline(&l, GRAYS + 3);
-        }
+    const auto& lines = P_Level().lines;
+    if (AM_listNearLines()) {
+        for (const int i : g_nearLines)
+            AM_drawWall(i);
+        return;
     }
+    for (int i = 0; i < lines.size(); i++)
+        AM_drawWall(i);
 }
 
 
@@ -1297,11 +1351,11 @@ void AM_DrawMinimap()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_windowX, g_windowY, g_minimap, g_round, g_arrowScale, leveljuststarted, finit_height,
-         max_w, max_h, min_w, min_h, cheat_amap, markpoints, scale_ftom, scale_mtof, followplayer,
-         ftom_zoommul, markpointnum, mtof_zoommul, automapactive, cheat_amap_seq, max_scale_mtof,
-         min_scale_mtof, fb, f_h, f_w, f_x, f_y, m_h, m_w, m_x, m_y, plr, grid, m_x2, m_y2, max_x,
-         max_y, min_x, min_y, amclock, old_m_h, old_m_w, old_m_x, old_m_y, stopped, cheating,
-         f_oldloc, lightlev, m_paninc, marknums);
+PER_GAME(g_lineBits, g_nearLines, g_windowX, g_windowY, g_minimap, g_round, g_arrowScale,
+         leveljuststarted, finit_height, max_w, max_h, min_w, min_h, cheat_amap, markpoints,
+         scale_ftom, scale_mtof, followplayer, ftom_zoommul, markpointnum, mtof_zoommul,
+         automapactive, cheat_amap_seq, max_scale_mtof, min_scale_mtof, fb, f_h, f_w, f_x, f_y, m_h,
+         m_w, m_x, m_y, plr, grid, m_x2, m_y2, max_x, max_y, min_x, min_y, amclock, old_m_h,
+         old_m_w, old_m_x, old_m_y, stopped, cheating, f_oldloc, lightlev, m_paninc, marknums);
 
 } // namespace engine

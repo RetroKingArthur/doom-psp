@@ -43,6 +43,7 @@ public:
     void setShadeIndex(int index, int opacity) override;
     void textureWritten(const platform::Texture3D& texture, bool inBlocks) override;
     bool textureBlocks() const override { return true; }
+    bool fogsByDistance() const override { return true; }
     Stats takeStats() override;
 
 private:
@@ -73,7 +74,7 @@ private:
     bool profile_ = false;
     std::uint32_t lapStart_ = 0;
     float clockCost_ = 0;
-    int testLaps_ = 0, clipLaps_ = 0, emitLaps_ = 0;
+    int testLaps_ = 0, clipLaps_ = 0, emitLaps_ = 0, sendLaps_ = 0;
     void lap(std::uint32_t& micros, int& laps);
     bool listFull_ = false;
     int key_ = 0;
@@ -81,6 +82,9 @@ private:
     // View window on the screen.
     int viewX_ = 0, viewY_ = 0, viewW_ = 0, viewH_ = 0;
     std::array<Plane, 5> planes_{};
+    // Each plane's normal's signs (this scene's): which end of a box along
+    // each axis is the nearer to the plane's side (setBounds).
+    std::array<std::uint8_t, 5> planeSigns_{};
     // From setBounds: the planes the polygons can cross (the rest they are
     // entirely inside), or all of them outside one plane.
     static constexpr unsigned kAllPlanes = (1u << 5) - 1;

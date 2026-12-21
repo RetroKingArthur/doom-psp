@@ -667,7 +667,7 @@ void buildLevelGeometry()
 
 void buildGeometryUnchecked()
 {
-    g_grid = hwTest() == HwTest::FineFloors ? kFineGrid : kLightGrid;
+    g_grid = lightGrid();
     g_points.clear();
     g_pieces.clear();
     g_subsectorGeometry.assign(P_Level().subsectors.size(), {});

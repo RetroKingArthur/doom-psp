@@ -28,6 +28,8 @@ void G_DoPlayDemo();
 // Called after a death or level completion to allow demos to be cleaned
 // up. Returns true if a new demo loop action will take place.
 boolean G_CheckDemoStatus();
+// A demo being recorded is written (the player quits, or leaves the game).
+void G_FinishRecording();
 
 // For each player's command of a tic: replaces it during playback, records
 // it while recording.

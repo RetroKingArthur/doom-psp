@@ -42,6 +42,11 @@ public:
     // Makes room for `bytes` in the scene being recorded (starting a new
     // chunk if needed); false when the scene buffer is full.
     bool ensureSceneSpace(std::size_t bytes);
+    // Sends what the scene has recorded so far and waits for the GE to draw
+    // it, recording on in the next chunk: what it read (vertices) may then
+    // be written again. False (nothing done) when the scene is held, or no
+    // chunk is left.
+    bool drainScene();
 
     // Bytes still free in the list being recorded.
     std::size_t listRemaining() const;

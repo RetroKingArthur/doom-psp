@@ -57,6 +57,14 @@ struct Settings
     // FRAME RATE: 0 35 (a frame a tic, as Doom draws), 1 60 (frames between
     // the tics too, what moves drawn part way: render/r_interp).
     int video_interpolate = 0;
+    // GRAPHICS: DRAW DISTANCE: 0 FULL (all of it, as Doom), 1 FAR, 2 MEDIUM,
+    // 3 NEAR: the hardware view stops there, fading to black before it
+    // (hw_scene: kDrawDistances); 4 AUTO: FULL until the frame rate falls
+    // below video_auto_fps, then nearer as far as video_auto_limit (1 FAR
+    // to 3 NEAR) as long as it stays low. Drawing only.
+    int video_draw_distance = 0;
+    int video_auto_fps = 25;
+    int video_auto_limit = 2;
     int video_hardware = 1; // 3D view on the graphics hardware
     int video_show_fps = 0;
     int video_hw_test = 0; // hardware renderer test modes (r_hw.cpp)
