@@ -40,7 +40,7 @@ struct Settings
 
     // Display
     int screenblocks = 0;  // HUD: kHudStatusBar or kHudFullScreen (Doom's view size)
-    int hud_style = 0;     // the whole screen's: kHudCorners or kHudLine
+    int hud_style = 0;     // the whole screen's: kHudCorners, kHudLine or kHudNone
     int hud_size = 100;    // its size, in percent
     int hud_face = 1;      // the status bar's face there too
     int minimap = 0;       // MINIMAP: kMinimapOff, at the top left or right
@@ -218,6 +218,8 @@ constexpr int kHudFullScreen = 11;
 // How that data is laid out (hud_style), and its size (hud_size), in percent.
 constexpr int kHudCorners = 0;
 constexpr int kHudLine = 1;
+constexpr int kHudNone =
+    2; // nothing over the view: only the weapon (the automap's status bar kept)
 constexpr int kHudSizeLeast = 75, kHudSizeMost = 150, kHudSizeStep = 25;
 
 // MINIMAP's choices (minimap): off, or the corner it is in; its SIZE

@@ -1230,7 +1230,9 @@ void drawHudLine()
 
 void ST_DrawFullscreenHud()
 {
-    if (!plyr || !tallnum[0])
+    // (NONE: only the weapon, as Doom's largest view; the automap shows the
+    // status bar, ST_Drawer.)
+    if (!plyr || !tallnum[0] || M_Settings().hud_style == kHudNone)
         return;
     if (SB_DrawFullscreen(plyr))
         return;
