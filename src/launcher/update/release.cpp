@@ -135,7 +135,8 @@ bool ParseReleases(const char* json, std::size_t size, std::vector<Release>& out
     out.clear();
     for (const JsonValue& one : j.array) {
         Release r;
-        if (releaseOf(one, r, why)) // (not for the PSP: left out)
+        // (Not for the PSP, or without the updater: left out.)
+        if (releaseOf(one, r, why) && CompareVersions(r.version, kFirstWithUpdater) >= 0)
             out.push_back(std::move(r));
     }
     return true;

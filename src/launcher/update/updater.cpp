@@ -294,7 +294,7 @@ void Updater::tick(bool wifiWanted)
             return;
         case ReleaseCheck::State::Done:
             releases_ = list_->releases();
-            note_ = releases_.empty() ? "NO VERSIONS FOR THE PSP THERE" : "";
+            note_ = releases_.empty() ? "NO OTHER VERSIONS WITH THE UPDATER YET" : "";
             good_ = !releases_.empty();
             break;
         case ReleaseCheck::State::Failed:

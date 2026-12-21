@@ -46,9 +46,13 @@ struct Release
 // The releases' API answer (a release, JSON) read; false, with why: not
 // one, a draft or a test build (prerelease), no such version or ZIP.
 bool ParseRelease(const char* json, std::size_t size, Release& out, std::string& error);
+// The first version with the updater: OTHER VERSIONS offers none older (one
+// gone back to could never update itself again).
+inline constexpr Version kFirstWithUpdater{1, 9, 0};
+
 // The releases' list (JSON: an array of them, the newest first): those
-// that are for the PSP (as ParseRelease takes them), in its order; false:
-// not a list.
+// that are for the PSP (as ParseRelease takes them) and have the updater
+// (kFirstWithUpdater on), in its order; false: not a list.
 bool ParseReleases(const char* json, std::size_t size, std::vector<Release>& out,
                    std::string& error);
 
