@@ -151,6 +151,50 @@ angle_t g_wide = ANG45 + ANG45 / 45; // set for each frame (drawScene)
 // GRAPHICS: DRAW DISTANCE's, in map units (FULL: all the way).
 constexpr int kDrawDistances[] = {0, 2048, 1536, 1024};
 
+// DRAW DISTANCE AUTO: the distance now (0: all of it), the frame rate seen
+// (smoothed), when the last frame started.
+float g_autoDistance = 0;
+float g_autoFps = 0;
+std::uint64_t g_autoLast = 0;
+// Where AUTO starts drawing nearer, and past which it draws all again.
+constexpr float kAutoTop = 4096.0f;
+
+// This frame's distance (0: all of it). AUTO: nearer, a little each frame,
+// while the frame rate is below AUTO BELOW's, down to AUTO DOWN TO's; back
+// out once it is a fifth above (between the two it stays: no swinging),
+// and all of it again past kAutoTop. A frame over a quarter of a second
+// (a pause, a level loading) says nothing about the frame rate.
+// (Once a frame: kept with the rarely run code, off the walk's.)
+[[gnu::noinline, gnu::cold]] float drawDistanceNow()
+{
+    const Settings& set = M_Settings();
+    const int mode = std::clamp(set.video_draw_distance, 0, 4);
+    if (mode < 4) {
+        g_autoDistance = 0;
+        g_autoFps = 0;
+        g_autoLast = 0;
+        return static_cast<float>(kDrawDistances[mode]);
+    }
+    const std::uint64_t now = platform::system().microseconds();
+    const std::uint64_t took = now - g_autoLast;
+    const bool first = g_autoLast == 0;
+    g_autoLast = now;
+    if (first || took == 0 || took > 250000)
+        return g_autoDistance;
+    const float fps = 1e6f / static_cast<float>(took);
+    g_autoFps = g_autoFps == 0 ? fps : g_autoFps * 0.9f + fps * 0.1f;
+    const auto target = static_cast<float>(std::clamp(set.video_auto_fps, 15, 30));
+    const auto nearest = static_cast<float>(kDrawDistances[std::clamp(set.video_auto_limit, 1, 3)]);
+    if (g_autoFps < target) {
+        g_autoDistance = g_autoDistance == 0 ? kAutoTop : std::max(nearest, g_autoDistance * 0.97f);
+    } else if (g_autoDistance != 0 && g_autoFps > target * 1.2f) {
+        g_autoDistance *= 1.02f;
+        if (g_autoDistance >= kAutoTop)
+            g_autoDistance = 0;
+    }
+    return g_autoDistance;
+}
+
 // How far sideways (per unit ahead) the view reaches, with a margin: 1.1
 // for Doom's 90 degrees, more for a wider view (WIDE: some 56 degrees each
 // side). Set for each frame (drawScene).
@@ -391,11 +435,12 @@ bool boxVisible(const fixed_t* box)
 }
 
 // DRAW DISTANCE: the box lies wholly farther from the eye than the view
-// goes (its nearest point, on the map).
-bool beyondDrawDistance(const fixed_t* box)
+// goes (its nearest point, on the map). Called only with a distance set,
+// and kept with the rarely run code: at FULL the walk's own code is as it
+// was (on the PSP, whose instruction cache the walk overfills, a few bytes
+// more there cost several percent).
+[[gnu::noinline, gnu::cold]] bool beyondDrawDistance(const fixed_t* box)
 {
-    if (g_frame.drawDistance2 == 0)
-        return false;
     const float dx =
         std::max({toFloat(box[BOXLEFT]) - g_frame.ex, g_frame.ex - toFloat(box[BOXRIGHT]), 0.0f});
     const float dy =
@@ -1035,9 +1080,11 @@ void drawNode(int num)
         // can be hidden behind what the near side drew.
         const NodeBox* boxes = &g_nodeBoxes[static_cast<std::size_t>(num) * 2];
         // (DRAW DISTANCE: nor what lies beyond it.)
-        if (boxVisible(boxes[side].data()) && !beyondDrawDistance(boxes[side].data()))
+        const bool cut = g_frame.drawDistance2 != 0;
+        if (boxVisible(boxes[side].data()) && !(cut && beyondDrawDistance(boxes[side].data())))
             drawNode(static_cast<int>(node.children[side]));
-        if (!boxVisible(boxes[side ^ 1].data()) || beyondDrawDistance(boxes[side ^ 1].data()) ||
+        if (!boxVisible(boxes[side ^ 1].data()) ||
+            (cut && beyondDrawDistance(boxes[side ^ 1].data())) ||
             (occlusion && !boxUnoccluded(boxes[side ^ 1].data())))
             return;
         num = static_cast<int>(node.children[side ^ 1]);
@@ -1124,12 +1171,10 @@ void drawScene(player_t* player)
     camera.vramTextures = hwTest() != HwTest::NoVram;
     // GRAPHICS: DRAW DISTANCE (a renderer that fades by the distance): the
     // walk stops at it, the fog black by it, from half way.
-    const int distance = renderer->fogsByDistance()
-                             ? kDrawDistances[std::clamp(M_Settings().video_draw_distance, 0, 3)]
-                             : 0;
-    g_frame.drawDistance2 = static_cast<float>(distance) * static_cast<float>(distance);
+    const float distance = renderer->fogsByDistance() ? drawDistanceNow() : 0.0f;
+    g_frame.drawDistance2 = distance * distance;
     camera.fogNear = distance * 0.5f;
-    camera.fogFar = static_cast<float>(distance);
+    camera.fogFar = distance;
 
     g_solidColumns.assign(kColumns, 0);
     ++g_angleFrame;
@@ -1221,6 +1266,6 @@ void drawScene(player_t* player)
 // A game's, gone with it (core/per_game.h).
 PER_GAME(g_reach, g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten,
          g_planeFalloff, g_solidColumns, g_combinedRemaps, g_subsectorsDrawn, g_planeFalloffReady,
-         g_walk, g_wide, g_frame);
+         g_walk, g_wide, g_frame, g_autoDistance, g_autoFps, g_autoLast);
 
 } // namespace engine::hw
