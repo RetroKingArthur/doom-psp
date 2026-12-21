@@ -28,6 +28,10 @@ namespace engine::launcher {
 // `error`: nothing changed but EBOOT.NEW gone (the running one in place).
 bool InstallRelease(const std::string& zip, const std::string& folder, const std::string& running,
                     std::string& error);
+// The same for an EBOOT.PBP downloaded alone (`eboot`: the releases before
+// 1.6.0): it, checked, as EBOOT.NEW; then as the ZIP's (steps 2, 3, 5).
+bool InstallProgram(const std::string& eboot, const std::string& folder, const std::string& running,
+                    std::string& error);
 
 // The kept one's folder: `folder` ("ms0:/PSP/GAME/DOOM/") with _PREV
 // ("ms0:/PSP/GAME/DOOM_PREV/").

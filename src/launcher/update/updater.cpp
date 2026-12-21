@@ -235,8 +235,10 @@ void Updater::tick(bool wifiWanted)
 {
     if (step_ == Step::Installing) {
         std::string why;
-        if (InstallRelease(zip_, platform::fileSystem().programDirectory(),
-                           VersionText(OwnVersion()), why)) {
+        const std::string folder = platform::fileSystem().programDirectory();
+        const std::string running = VersionText(OwnVersion());
+        if (target_.bareEboot ? InstallProgram(zip_, folder, running, why)
+                              : InstallRelease(zip_, folder, running, why)) {
             installed_ = target_.tag;
             installedOver_ = VersionText(current());
             installedNow_ = true;
