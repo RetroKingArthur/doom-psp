@@ -21,11 +21,16 @@ ReleaseDownload::ReleaseDownload(const Release& release, const std::string& fold
 {}
 
 ReleaseDownload::ReleaseDownload(const Release& release, const std::string& folder, Connect connect)
+    : ReleaseDownload(release, folder, "DOOM-for-PSP-" + release.tag + ".zip", std::move(connect))
+{}
+
+ReleaseDownload::ReleaseDownload(const Release& release, const std::string& folder,
+                                 const std::string& name, Connect connect)
     : release_(release), connect_(std::move(connect))
 {
     auto& files = platform::fileSystem();
     files.makeDirectory(folder);
-    path_ = folder + "DOOM-for-PSP-" + release_.tag + ".zip";
+    path_ = folder + name;
     part_ = path_ + ".PART";
     files.remove(part_);
     files.remove(path_);

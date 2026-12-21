@@ -20,16 +20,19 @@ void initDialogCommon(pspUtilityDialogCommon& common, std::size_t paramsSize)
     common.soundThread = 0x10;
 }
 
-void showMessageDialog(const char* message)
+namespace {
+
+// The message box shown till it is closed; what was pressed (its buttonPressed).
+int runMessageDialog(const char* message, unsigned options)
 {
     pspUtilityMsgDialogParams params{};
     initDialogCommon(params.base, sizeof(params));
     params.mode = PSP_UTILITY_MSGDIALOG_MODE_TEXT;
-    params.options = PSP_UTILITY_MSGDIALOG_OPTION_TEXT;
+    params.options = options;
     std::strncpy(params.message, message, sizeof(params.message) - 1);
 
     if (sceUtilityMsgDialogInitStart(&params) < 0)
-        return;
+        return -1;
 
     GuContext::instance().runModal([] {
         switch (sceUtilityMsgDialogGetStatus()) {
@@ -46,6 +49,22 @@ void showMessageDialog(const char* message)
         }
         return true;
     });
+    return static_cast<int>(params.buttonPressed);
+}
+
+} // namespace
+
+void showMessageDialog(const char* message)
+{
+    runMessageDialog(message, PSP_UTILITY_MSGDIALOG_OPTION_TEXT);
+}
+
+bool askYesNoDialog(const char* question)
+{
+    return runMessageDialog(question, PSP_UTILITY_MSGDIALOG_OPTION_TEXT |
+                                          PSP_UTILITY_MSGDIALOG_OPTION_YESNO_BUTTONS |
+                                          PSP_UTILITY_MSGDIALOG_OPTION_DEFAULT_NO) ==
+           PSP_UTILITY_MSGDIALOG_RESULT_YES;
 }
 
 } // namespace psp

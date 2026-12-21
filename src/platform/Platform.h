@@ -882,6 +882,16 @@ public:
     // terminates. Never returns.
     [[noreturn]] virtual void fatalError(const char* message) = 0;
 
+    // The system's own dialogs, drawn without the game's graphics (there may
+    // be no WAD yet): a message till it is closed, or a question answered
+    // yes or no. Where there are none, the message logged, the answer no.
+    virtual void showMessage(const char* message) { log(message); }
+    virtual bool askYesNo(const char* question)
+    {
+        log(question);
+        return false;
+    }
+
     // Normal termination. Never returns.
     [[noreturn]] virtual void exit() = 0;
 

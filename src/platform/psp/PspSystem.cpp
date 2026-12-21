@@ -182,6 +182,20 @@ void PspSystem::fatalError(const char* message)
     std::abort();
 }
 
+void PspSystem::showMessage(const char* message)
+{
+    log(message);
+    showMessageDialog(message);
+}
+
+bool PspSystem::askYesNo(const char* question)
+{
+    log(question);
+    const bool yes = askYesNoDialog(question);
+    log(yes ? "(yes)\n" : "(no)\n");
+    return yes;
+}
+
 bool PspSystem::hardwareAddress(std::uint8_t (&address)[6])
 {
     std::uint8_t mac[8] = {}; // (the call may write past six)

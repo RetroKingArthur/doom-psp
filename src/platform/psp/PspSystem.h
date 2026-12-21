@@ -45,6 +45,8 @@ public:
     std::string ownerName() override;
     void setLogging(bool on) override;
     [[noreturn]] void fatalError(const char* message) override;
+    void showMessage(const char* message) override;
+    bool askYesNo(const char* question) override;
     [[noreturn]] void exit() override;
     void startBackground(const std::function<void()>& job) override;
     void finishBackground() override;

@@ -16,5 +16,7 @@ void initDialogCommon(pspUtilityDialogCommon& common, std::size_t paramsSize);
 
 // Shows a modal system message box. Blocks until dismissed.
 void showMessageDialog(const char* message);
+// The same with Yes and No: true for Yes.
+bool askYesNoDialog(const char* question);
 
 } // namespace psp

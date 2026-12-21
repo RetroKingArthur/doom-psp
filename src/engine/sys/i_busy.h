@@ -36,6 +36,10 @@ void I_BusyTick();
 void I_BusyEnd();
 // Whether something slow is under way (between Begin and End).
 bool I_BusyActive();
+// What is said under the wheel in place of LOADING (GET FREEDOOM's "DOWNLOADING
+// FREEDOOM 45%"): capitals, digits, % and spaces, 40 at most; nullptr, LOADING
+// again. Kept till changed.
+void I_BusySetText(const char* text);
 // A melt (BusyLook::Melt) seen through. Drawn by ticks: nothing.
 void I_BusyWaitMelt();
 // The game is being left, whatever was under way: a melt seen through, then
