@@ -1076,7 +1076,7 @@ void drawSubsector(int num)
 
 // Front to back; nodes whose bounding box lies outside the view are skipped.
 // R_PointOnSide's arithmetic on a packed node (P_PackedNodes: its
-// partition and children in 24 bytes, read where the 56 of node_t were).
+// partition and children in 24 bytes, read where the 40 of node_t were).
 int pointOnSide(fixed_t x, fixed_t y, const PackedNode& node)
 {
     if (!node.dx) {

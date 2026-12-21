@@ -289,7 +289,7 @@ static void P_LoadNodes(int lump)
             no->children[j] =
                 child & NF_SUBSECTOR_MAP ? (child & ~NF_SUBSECTOR_MAP) | NF_SUBSECTOR : child;
             for (k = 0; k < 4; k++)
-                no->bbox[j][k] = SHORT(mn->bbox[j][k]) << FRACBITS;
+                no->bbox[j][k] = SHORT(mn->bbox[j][k]);
         }
     }
 
@@ -983,8 +983,8 @@ static void P_LoadExtendedNodes(int lump)
         node.dx = static_cast<short>(u16()) << FRACBITS;
         node.dy = static_cast<short>(u16()) << FRACBITS;
         for (auto& box : node.bbox)
-            for (fixed_t& v : box)
-                v = static_cast<short>(u16()) << FRACBITS;
+            for (short& v : box)
+                v = static_cast<short>(u16());
         for (unsigned& child : node.children) {
             child = u32();
             const unsigned index = child & ~NF_SUBSECTOR;

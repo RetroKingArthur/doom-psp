@@ -594,7 +594,9 @@ NodeBox geometryBox(int child)
     }
     for (int side = 0; side < 2; ++side) {
         NodeBox below = geometryBox(P_Level().nodes[child].children[side]);
-        growBox(below, P_Level().nodes[child].bbox[side]);
+        fixed_t nodeBox[4];
+        P_Level().nodes[child].boxOf(side, nodeBox);
+        growBox(below, nodeBox);
         g_nodeBoxes[static_cast<std::size_t>(child) * 2 + side] = below;
         growBox(box, below.data());
     }

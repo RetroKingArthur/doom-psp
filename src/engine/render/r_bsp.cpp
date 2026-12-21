@@ -580,7 +580,9 @@ void R_RenderBSPNode(int bspnum)
     R_RenderBSPNode(bsp->children[side]);
 
     // Possibly divide back space.
-    if (R_CheckBBox(bsp->bbox[side ^ 1]))
+    fixed_t box[4];
+    bsp->boxOf(side ^ 1, box);
+    if (R_CheckBBox(box))
         R_RenderBSPNode(bsp->children[side ^ 1]);
 }
 
