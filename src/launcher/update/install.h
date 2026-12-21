@@ -33,10 +33,14 @@ bool InstallRelease(const std::string& zip, const std::string& folder, const std
 // ("ms0:/PSP/GAME/DOOM_PREV/").
 std::string PreviousFolder(const std::string& folder);
 
-// A PBP's PARAM.SFO title made `title` (as long as its field allows): in
-// `pbp`, its first bytes (header and PARAM.SFO at least). False: not a
-// PBP, or no title in it.
-bool SetPbpTitle(std::string& pbp, const std::string& title);
+// A PBP (`pbp`: its first bytes at least, header and PARAM.SFO) with its
+// PARAM.SFO's title made `title` (127 characters at most): the PARAM.SFO
+// made again, its title's field as big as the PSP's allow (builds make it
+// only as big as their own title: "DOOM", 8 bytes), the sections after it
+// moved along (by whole 64 bytes: as aligned as they were). `out`: the
+// new header and PARAM.SFO, then what of `pbp` came after its PARAM.SFO.
+// False: not a PBP, or no title in it.
+bool RetitlePbp(const std::string& pbp, const std::string& title, std::string& out);
 // The title a PBP's PARAM.SFO has ("" none).
 std::string PbpTitle(const std::string& pbp);
 

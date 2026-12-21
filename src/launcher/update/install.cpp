@@ -35,36 +35,20 @@ void put32(std::string& s, std::size_t at, std::uint32_t v)
         s[at + static_cast<std::size_t>(i)] = static_cast<char>(v >> (8 * i));
 }
 
-// A PBP's PARAM.SFO's TITLE: where its data is, how long it is now and at
-// most, and where its length is kept; false: none.
-struct TitleField
-{
-    std::size_t data = 0, lengthAt = 0;
-    std::uint32_t length = 0, most = 0;
-};
-
-bool titleField(const std::string& pbp, TitleField& out)
+// A PBP's sections (its header's eight offsets: PARAM.SFO first); false:
+// not a PBP, or its PARAM.SFO not all in `pbp`.
+bool sections(const std::string& pbp, std::uint32_t (&at)[8])
 {
     if (pbp.size() < 40 || pbp.compare(0, 4, std::string("\0PBP", 4)) != 0)
         return false;
-    const std::size_t sfo = le32(pbp, 8), sfoEnd = le32(pbp, 12);
-    if (sfo + 20 > sfoEnd || sfoEnd > pbp.size() || pbp.compare(sfo, 4, std::string("\0PSF", 4)))
-        return false;
-    const std::size_t keys = sfo + le32(pbp, sfo + 8), data = sfo + le32(pbp, sfo + 12);
-    const std::uint32_t count = le32(pbp, sfo + 16);
-    for (std::uint32_t i = 0; i < count && sfo + 20 + (i + 1) * 16 <= sfoEnd; ++i) {
-        const std::size_t entry = sfo + 20 + i * 16;
-        const std::size_t key = keys + le16(pbp, entry);
-        if (key + 6 > sfoEnd || pbp.compare(key, 6, std::string("TITLE\0", 6)) != 0)
-            continue;
-        out.lengthAt = entry + 4;
-        out.length = le32(pbp, entry + 4);
-        out.most = le32(pbp, entry + 8);
-        out.data = data + le32(pbp, entry + 12);
-        return out.data + out.most <= sfoEnd && out.length <= out.most;
-    }
-    return false;
+    for (std::size_t i = 0; i < 8; ++i)
+        at[i] = le32(pbp, 8 + 4 * i);
+    return at[0] + 20 <= at[1] && at[1] <= pbp.size() &&
+           pbp.compare(at[0], 4, std::string("\0PSF", 4)) == 0;
 }
+
+// The PSP's longest title (and its field's size, its NUL included).
+constexpr std::uint32_t kTitleField = 128;
 
 std::string readAll(const std::string& path, std::size_t most)
 {
@@ -89,7 +73,9 @@ bool copyRetitled(const std::string& from, const std::string& to, const std::str
     // Its header and PARAM.SFO first, retitled; the rest as it is.
     std::string head(64 * 1024, '\0');
     head.resize(in->read(head.data(), head.size()));
-    SetPbpTitle(head, title);
+    std::string retitled;
+    if (RetitlePbp(head, title, retitled))
+        head = std::move(retitled);
     bool ok = out->write(head.data(), head.size()) == head.size();
     std::vector<char> block(64 * 1024);
     for (std::size_t n; ok && (n = in->read(block.data(), block.size())) > 0;)
@@ -118,24 +104,70 @@ std::string PreviousFolder(const std::string& folder)
     return f + "_PREV/";
 }
 
-bool SetPbpTitle(std::string& pbp, const std::string& title)
+bool RetitlePbp(const std::string& pbp, const std::string& title, std::string& out)
 {
-    TitleField t;
-    if (!titleField(pbp, t) || t.most == 0)
+    std::uint32_t at[8];
+    if (!sections(pbp, at))
         return false;
-    const std::string text = title.substr(0, t.most - 1); // (with its NUL)
-    std::memset(&pbp[t.data], 0, t.most);
-    std::memcpy(&pbp[t.data], text.data(), text.size());
-    put32(pbp, t.lengthAt, static_cast<std::uint32_t>(text.size() + 1));
+    const std::string sfo = pbp.substr(at[0], at[1] - at[0]);
+    const std::uint32_t keys = le32(sfo, 8), data = le32(sfo, 12), count = le32(sfo, 16);
+    if (keys > data || data > sfo.size() || 20 + static_cast<std::size_t>(count) * 16 > keys)
+        return false;
+    // The PARAM.SFO again: its entries and keys as they were, their data
+    // laid out anew (the title's in a field of kTitleField).
+    std::string entries = sfo.substr(20, static_cast<std::size_t>(count) * 16);
+    std::string values;
+    bool titled = false;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        const std::size_t e = static_cast<std::size_t>(i) * 16;
+        const std::size_t key = keys + le16(entries, e);
+        const std::uint32_t most = le32(entries, e + 8), from = data + le32(entries, e + 12);
+        if (key >= data || from + most > sfo.size())
+            return false;
+        put32(entries, e + 12, static_cast<std::uint32_t>(values.size()));
+        if (sfo.compare(key, 6, std::string("TITLE\0", 6)) == 0) {
+            const std::string text = title.substr(0, kTitleField - 1);
+            const std::uint32_t field = std::max(most, kTitleField);
+            put32(entries, e + 4, static_cast<std::uint32_t>(text.size() + 1));
+            put32(entries, e + 8, field);
+            values += text;
+            values += std::string(field - text.size(), '\0');
+            titled = true;
+        } else {
+            values += sfo.substr(from, most);
+        }
+    }
+    if (!titled)
+        return false;
+    std::string made = sfo.substr(0, 20) + entries + sfo.substr(keys, data - keys) + values;
+    // Grown by whole 64 bytes: the sections after it as aligned as before.
+    const std::size_t old = sfo.size();
+    while (made.size() < old || (made.size() - old) % 64 != 0)
+        made += '\0';
+    const auto grown = static_cast<std::uint32_t>(made.size() - old);
+    std::string head = pbp.substr(0, at[0]);
+    for (std::size_t i = 1; i < 8; ++i)
+        put32(head, 8 + 4 * i, at[i] + grown);
+    out = head + made + pbp.substr(at[1]);
     return true;
 }
 
 std::string PbpTitle(const std::string& pbp)
 {
-    TitleField t;
-    if (!titleField(pbp, t) || t.length == 0)
+    std::uint32_t at[8];
+    if (!sections(pbp, at))
         return {};
-    return {pbp.c_str() + t.data};
+    const std::string sfo = pbp.substr(at[0], at[1] - at[0]);
+    const std::uint32_t keys = le32(sfo, 8), data = le32(sfo, 12), count = le32(sfo, 16);
+    for (std::uint32_t i = 0; i < count && 20 + (i + 1) * 16 <= sfo.size(); ++i) {
+        const std::size_t e = 20 + static_cast<std::size_t>(i) * 16;
+        const std::size_t key = keys + le16(sfo, e);
+        const std::size_t from = data + le32(sfo, e + 12);
+        if (key + 6 <= sfo.size() && sfo.compare(key, 6, std::string("TITLE\0", 6)) == 0 &&
+            from < sfo.size())
+            return {sfo.c_str() + from};
+    }
+    return {};
 }
 
 bool InstallRelease(const std::string& zip, const std::string& folder, const std::string& running,
