@@ -19,6 +19,7 @@
 #include "launcher/rows.h"
 #include "launcher/getmods/archive.h"
 #include "launcher/getmods/tasks.h"
+#include "launcher/update/updater.h"
 #include "launcher/upload/server.h"
 #include "launcher/wad_reader.h"
 #include "core/doomdef.h"
@@ -93,6 +94,7 @@ class Launcher
         MyGames,     // OPTIONS: MY GAMES (the player's own: a game, its pack and mods)
         MyGameEdit,  // OPTIONS: MY GAMES: one made or changed
         MyGamePick,  // OPTIONS: MY GAMES: a list its row is chosen from
+        Update,      // OPTIONS: UPDATE (a newer version: looked for, said)
     };
 
 public:
@@ -578,6 +580,7 @@ private:
 
     // OPTIONS: CACHE.
     void drawCache(const Look& look);
+    void drawUpdate(const Look& look);
 
     // A line typed on the launcher's own keyboard (type_text.cpp), over the
     // screen's lower half; `changed`: told as it is typed. False if left.
@@ -904,6 +907,21 @@ private:
     // CACHE's rows.
     static constexpr int kCacheLimit = 0, kCachePrepareAll = 1, kCacheRows = 2;
     int cacheRow_ = 0;
+    // UPDATE (screens/update): the newer version looked for and said; the
+    // launcher starts it, moves it on each frame, shows what it heard.
+    Updater updater_;
+    int updateRow_ = 0; // UPDATE's: 0 CHECK FOR UPDATE, 1 DOWNLOAD (a newer one known)
+    // UPDATE's question once one is in place: RESTART NOW? (answered: LATER)
+    bool restartAnswered_ = false;
+    // UPDATE: OTHER VERSIONS: shown; the row chosen; the one asked about
+    // (INSTALL X.Y.Z?; -1: none).
+    bool versionsOpen_ = false;
+    int versionRow_ = 0;
+    int versionAsked_ = -1;
+    bool restartAsked() const;
+    void restartForUpdate();
+    // A screen open that uses the Wi-Fi (not taken down under it).
+    bool wifiWanted() const;
     std::vector<std::string> netArgs_; // set when MULTIPLAYER starts a game
     std::vector<NetFound> found_;
     std::string loggedFound_; // (logFound's last)
@@ -1115,6 +1133,7 @@ private:
     const CatalogEntry* handleOptions(const Input& in);
     const CatalogEntry* handleHelp(const Input& in);
     const CatalogEntry* handleCache(const Input& in);
+    const CatalogEntry* handleUpdate(const Input& in);
     const CatalogEntry* handleGetMods(const Input& in);
     void handleLines(const Input& in);
     const CatalogEntry* handleGallery(const Input& in);

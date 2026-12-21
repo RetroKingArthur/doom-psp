@@ -56,6 +56,8 @@ public:
     void noteActivity() override;
     void sample(bool on) override;
     bool counters(CpuCounters& out) override;
+    int today() const override;
+    bool startProgram(const std::string& path) override;
 
     void log(const char* message) override;
     void flushLog() override;

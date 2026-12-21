@@ -17,6 +17,7 @@ auto Launcher::optionRows() -> const std::vector<OptionRow>&
         {"MY GAMES", Screen::MyGames, "YOUR OWN: A GAME, ITS MAPS AND MODS, A NAME, A TAB"},
         {"CACHE", Screen::Cache, ""},
         {"GALLERY", Screen::Gallery, "YOUR SCREENSHOTS (THE SOUND BUTTON)"},
+        {"UPDATE", Screen::Update, "A NEWER VERSION OF THE GAME, FROM GITHUB"},
         {"HELP", Screen::Help, ""}};
     return kRows;
 }

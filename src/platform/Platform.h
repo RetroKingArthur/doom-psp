@@ -933,6 +933,13 @@ public:
     // times a second while on (a backend without it: nothing).
     virtual void sample(bool /*on*/) {}
 
+    // Today's date, as YYYYMMDD (UPDATE's check once a day); 0: unknown.
+    virtual int today() const { return 0; }
+    // The program at `path` started in this one's place (UPDATE: the new
+    // version, when the player says RESTART NOW: the one time the program
+    // starts another). Returns only if it could not: false.
+    virtual bool startProgram(const std::string& /*path*/) { return false; }
+
     // HW TEST COUNTERS: the CPU's own counters since the last call, then
     // cleared (the first call starts them; false: no counters here).
     struct CpuCounters

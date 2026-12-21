@@ -26,6 +26,9 @@ struct V_Footer
     // Said in grey at the note's right when noteRight is not (the game list:
     // the version).
     std::string corner;
+    // In gold at the corner's left, while it is shown (the game list: a
+    // newer version out).
+    std::string cornerNews;
 };
 void V_DrawFooter(const V_Footer& footer, const V_Font& font);
 

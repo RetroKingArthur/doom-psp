@@ -217,6 +217,10 @@ auto Launcher::run() -> const CatalogEntry&
     const auto cancel = crossConfirms ? platform::PadButton::East : platform::PadButton::South;
     std::uint32_t previous = ~0u; // nothing counts as pressed until released once
     int held = 0;
+    // A newer version: what was heard last; looked for again (AUTO CHECK,
+    // once a day) in the background.
+    updater_.load();
+    updater_.startQuiet();
     // A network game has ended: hosted, back to the game's DETAILS;
     // started from ONLINE, back there (on its tab; a game joined,
     // searched for again).
@@ -279,6 +283,9 @@ auto Launcher::run() -> const CatalogEntry&
         case Screen::Cache:
             chosen = handleCache(in);
             break;
+        case Screen::Update:
+            chosen = handleUpdate(in);
+            break;
         case Screen::GetMods:
             chosen = handleGetMods(in);
             break;
@@ -340,6 +347,7 @@ auto Launcher::run() -> const CatalogEntry&
         else if (upDown || sideways)
             sound("DSPSTOP");
 
+        updater_.tick(wifiWanted());
         draw();
         // A screenshot saved (the console's button): said over the bottom
         // line for a moment. (Taken from the frame before: not in it.)
@@ -600,8 +608,12 @@ auto Launcher::draw() -> void
                         {PadGlyph::Start, plays ? "PLAY" : ""}},
                        plays ? "" : D_DescribeNeeds(current.needs),
                        {PadGlyph::Select, markedEntry() ? "PLAY MARKED" : ""},
-                       // (This build's version: the VERSION file's, as it was built.)
-                       "V" DOOM_PSP_VERSION});
+                       // (This build's version: the VERSION file's, as it was built;
+                       // and a newer one heard of, in gold beside it.)
+                       "V" DOOM_PSP_VERSION,
+                       updater_.ready()   ? "RESTART FOR " + updater_.installed()
+                       : updater_.newer() ? "UPDATE " + updater_.latest().tag
+                                          : ""});
 }
 
 } // namespace launcher

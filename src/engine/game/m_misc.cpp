@@ -216,6 +216,7 @@ const IntSetting intSettings[] = {
     {"wifi_ask", &M_EditSettings().wifi_ask, 0},
     {"launcher_sounds", &M_EditSettings().launcher_sounds, 1},
     {"launcher_music", &M_EditSettings().launcher_music, 1},
+    {"launcher_update_check", &M_EditSettings().launcher_update_check, 1},
 
     // Gamepad: key sent by each button while playing.
     {"weapon_select_button", &M_EditSettings().weapon_select_button, -1},

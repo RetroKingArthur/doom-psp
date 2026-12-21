@@ -228,6 +228,10 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawCache(look);
         return;
     }
+    if (screen_ == Screen::Update) {
+        drawUpdate(look);
+        return;
+    }
     if (screen_ == Screen::Options) {
         const std::string heading = "OPTIONS";
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
@@ -332,7 +336,9 @@ auto Launcher::settingsRows() -> std::vector<SettingRow>
                 {"SONG", songName(), "THAT WAD'S SONGS: CHANGING ONE PLAYS IT"},
                 {"SOUNDS", onOff(M_Settings().launcher_sounds),
                  "DOOM'S MENU SOUNDS, HERE IN THE LAUNCHER"},
-                {"FONT", fontName(), "THE LAUNCHER'S LETTERS (EACH FONT ONCE)"}};
+                {"FONT", fontName(), "THE LAUNCHER'S LETTERS (EACH FONT ONCE)"},
+                {"AUTO CHECK", onOff(M_Settings().launcher_update_check),
+                 "A NEW VERSION LOOKED FOR ONCE A DAY (WI-FI AUTO)"}};
     default:
         return {
             {"DEBUG OPTIONS", onOff(M_Settings().debug_options),
@@ -379,8 +385,10 @@ auto Launcher::changeSetting(int index, int turn) -> void
             changeSong(turn);
         else if (index == 3)
             set.launcher_sounds = !set.launcher_sounds;
-        else
+        else if (index == 4)
             changeFont(turn);
+        else
+            set.launcher_update_check = !set.launcher_update_check;
         return;
     default:
         if (index == 0) {

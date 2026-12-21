@@ -49,6 +49,10 @@ public:
     std::int64_t length() const { return length_; } // (-1: not said)
     int status() const { return status_; }          // HTTP's (0: none yet)
     const std::string& error() const { return error_; }
+    // Failed with a redirect (301, 302, 303, 307, 308): where to (its
+    // Location), else empty. (Not followed: another host is another
+    // connection, the caller's.)
+    const std::string& movedTo() const { return movedTo_; }
 
 private:
     State fail(const std::string& why);
@@ -63,6 +67,7 @@ private:
     Range range_;
     State state_ = State::Working;
     std::string error_;
+    std::string movedTo_;
     std::string out_;      // the request, from sent_
     std::size_t sent_ = 0; //
     std::string in_;       // the head so far; chunked: a size line so far

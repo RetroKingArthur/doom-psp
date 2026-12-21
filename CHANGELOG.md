@@ -382,3 +382,15 @@ Each section is a pull request; its lines are its commits.
 - GRAPHICS: DRAW DISTANCE, how far the hardware view goes (default FULL)
 - GRAPHICS: DRAW DISTANCE AUTO, nearer only while the frame rate is low
 - DRAW DISTANCE AUTO: the step by how far under AUTO BELOW the frame rate is
+
+## The updater: UPDATE in OPTIONS, AUTO CHECK, RESTART NOW, OTHER VERSIONS
+
+- UPDATE: the latest release asked for, against the version running
+- UPDATE: OPTIONS' page, AUTO CHECK, and a newer version said by the version
+- Secure connections: GitHub's authorities (UPDATE's API and downloads)
+- UPDATE: the newer release downloaded, checked against GitHub's SHA-256
+- UPDATE: the release put in place, the one before kept, RESTART NOW asked
+- UPDATE: the kept one's title in a PARAM.SFO made again, its field full size
+- UPDATE: the ZIP closed before it is deleted after an install
+- UPDATE: OTHER VERSIONS, any release for the PSP downloaded, an older one too
+- UPDATE: OTHER VERSIONS offers only those with the updater (1.9.0 on)
