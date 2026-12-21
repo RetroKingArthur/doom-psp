@@ -124,7 +124,9 @@ int skyKeyOf(const sector_t* real, const sector_t* seen, bool ceiling)
 
 int skyMark(int key)
 {
-    if (key == mainSkyKey())
+    // (DRAW DISTANCE: the main sky marked as the others are, drawn only
+    // where its surfaces show: past the view's end, black.)
+    if (key == mainSkyKey() && g_frame.drawDistance2 == 0)
         return 0;
     for (int i = 1; i <= g_otherSkyCount; ++i)
         if (g_otherSkies[i] == key)
@@ -137,6 +139,8 @@ int skyMark(int key)
 
 void drawSky()
 {
+    if (g_frame.drawDistance2 != 0)
+        return; // (DRAW DISTANCE: by its mark, with the others: skyMark)
     drawSkyOf(mainSkyKey(), 0);
 }
 

@@ -192,6 +192,7 @@ const IntSetting intSettings[] = {
     {"video_crosshair", &M_EditSettings().video_crosshair, 0},
     {"video_crosshair_shape", &M_EditSettings().video_crosshair_shape, 0},
     {"video_interpolate", &M_EditSettings().video_interpolate, 0},
+    {"video_draw_distance", &M_EditSettings().video_draw_distance, 0},
     {"video_hardware", &M_EditSettings().video_hardware, 1},
     {"video_show_fps", &M_EditSettings().video_show_fps, 0},
     {"video_hw_test", &M_EditSettings().video_hw_test, 0},

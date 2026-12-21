@@ -95,6 +95,7 @@ const std::vector<SettingRule>& settingRules()
         {"video_crosshair", 0, 5},
         {"video_crosshair_shape", 0, kCrosshairShapes - 1},
         {"video_interpolate", 0, 1},
+        {"video_draw_distance", 0, 3},
         {"video_hardware", 0, 1},
         {"video_show_fps", 0, 1},
         {"video_hw_test", 0, 11},

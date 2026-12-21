@@ -373,6 +373,9 @@ struct Camera3D
     // Textures may be kept in the graphics hardware's own memory (false: a
     // diagnostic, every one read from main memory).
     bool vramTextures = true;
+    // Distance fog (Renderer3D::fogsByDistance): what is drawn fades to
+    // black from fogNear to fogFar along the view; fogFar 0: none.
+    float fogNear = 0, fogFar = 0;
 };
 
 enum class Blend3D
@@ -421,6 +424,10 @@ public:
     // extend beyond the view; the backend clips it.
     virtual void drawPolygon(const Texture3D& texture, Blend3D blend, const Vertex3D* vertices,
                              int count) = 0;
+
+    // Whether it fades what it draws by the distance (Camera3D::fogNear,
+    // fogFar): GRAPHICS: DRAW DISTANCE needs it.
+    virtual bool fogsByDistance() const { return false; }
 
     // A promise about the following polygons, until the next call: all
     // their vertices lie inside this box (nullptr: no promise). The backend

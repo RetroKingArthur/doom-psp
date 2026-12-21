@@ -43,6 +43,7 @@ public:
     void setShadeIndex(int index, int opacity) override;
     void textureWritten(const platform::Texture3D& texture, bool inBlocks) override;
     bool textureBlocks() const override { return true; }
+    bool fogsByDistance() const override { return true; }
     Stats takeStats() override;
 
 private:

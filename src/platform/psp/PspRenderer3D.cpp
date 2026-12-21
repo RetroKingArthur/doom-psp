@@ -287,6 +287,15 @@ void PspRenderer3D::beginScene(const platform::Camera3D& camera, int transparent
             static_cast<std::uint8_t>((planes_[p].x >= 0 ? 1 : 0) | (planes_[p].y >= 0 ? 2 : 0) |
                                       (planes_[p].z >= 0 ? 4 : 0));
 
+    // DRAW DISTANCE: the GE's fog, to black (worked out per vertex by the
+    // GE: nothing for the CPU).
+    if (camera.fogFar > 0) {
+        sceGuFog(camera.fogNear, camera.fogFar, 0x000000);
+        sceGuEnable(GU_FOG);
+    } else {
+        sceGuDisable(GU_FOG);
+    }
+
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
     sceGuTexFilter(GU_NEAREST, GU_NEAREST);
@@ -776,6 +785,7 @@ void PspRenderer3D::endScene()
     sceGuDepthMask(GU_TRUE);
     sceGuDisable(GU_ALPHA_TEST);
     sceGuDisable(GU_BLEND);
+    sceGuDisable(GU_FOG);
     sceGuPixelMask(0);
     sceGuShadeModel(GU_FLAT);
     sceGuScissor(0, 0, GuContext::kScreenWidth, GuContext::kScreenHeight); // the HUD's

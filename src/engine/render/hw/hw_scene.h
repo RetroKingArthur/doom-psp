@@ -22,6 +22,9 @@ struct Frame
     const byte* remap = nullptr;          // the subsector being drawn's (see colormapRemap)
     std::uint32_t fade = 0;               // its colormap's fade colour (see fadeColor), 0: black
     const sector_t* realSector = nullptr; // the subsector's own sector (not as seen)
+    // GRAPHICS: DRAW DISTANCE, this frame: how far the walk goes, squared
+    // (0: all the way).
+    float drawDistance2 = 0;
 };
 
 extern Frame g_frame;

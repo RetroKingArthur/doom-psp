@@ -148,6 +148,9 @@ float depthOf(float x, float y)
 // there.
 constexpr int kColumns = 320;
 angle_t g_wide = ANG45 + ANG45 / 45; // set for each frame (drawScene)
+// GRAPHICS: DRAW DISTANCE's, in map units (FULL: all the way).
+constexpr int kDrawDistances[] = {0, 2048, 1536, 1024};
+
 // How far sideways (per unit ahead) the view reaches, with a margin: 1.1
 // for Doom's 90 degrees, more for a wider view (WIDE: some 56 degrees each
 // side). Set for each frame (drawScene).
@@ -385,6 +388,19 @@ bool boxVisible(const fixed_t* box)
             return true;
     }
     return false;
+}
+
+// DRAW DISTANCE: the box lies wholly farther from the eye than the view
+// goes (its nearest point, on the map).
+bool beyondDrawDistance(const fixed_t* box)
+{
+    if (g_frame.drawDistance2 == 0)
+        return false;
+    const float dx =
+        std::max({toFloat(box[BOXLEFT]) - g_frame.ex, g_frame.ex - toFloat(box[BOXRIGHT]), 0.0f});
+    const float dy =
+        std::max({toFloat(box[BOXBOTTOM]) - g_frame.ey, g_frame.ey - toFloat(box[BOXTOP]), 0.0f});
+    return dx * dx + dy * dy > g_frame.drawDistance2;
 }
 
 Vertex3D vertex(float u, float v, std::uint32_t color, float x, float y, float z)
@@ -1018,9 +1034,10 @@ void drawNode(int num)
         // The near side is always walked (R_RenderBSPNode); only the far side
         // can be hidden behind what the near side drew.
         const NodeBox* boxes = &g_nodeBoxes[static_cast<std::size_t>(num) * 2];
-        if (boxVisible(boxes[side].data()))
+        // (DRAW DISTANCE: nor what lies beyond it.)
+        if (boxVisible(boxes[side].data()) && !beyondDrawDistance(boxes[side].data()))
             drawNode(static_cast<int>(node.children[side]));
-        if (!boxVisible(boxes[side ^ 1].data()) ||
+        if (!boxVisible(boxes[side ^ 1].data()) || beyondDrawDistance(boxes[side ^ 1].data()) ||
             (occlusion && !boxUnoccluded(boxes[side ^ 1].data())))
             return;
         num = static_cast<int>(node.children[side ^ 1]);
@@ -1105,6 +1122,14 @@ void drawScene(player_t* player)
     camera.drawAfterRecording = hwTest() == HwTest::GeAfter;
     camera.profile = hwTest() == HwTest::Profile;
     camera.vramTextures = hwTest() != HwTest::NoVram;
+    // GRAPHICS: DRAW DISTANCE (a renderer that fades by the distance): the
+    // walk stops at it, the fog black by it, from half way.
+    const int distance = renderer->fogsByDistance()
+                             ? kDrawDistances[std::clamp(M_Settings().video_draw_distance, 0, 3)]
+                             : 0;
+    g_frame.drawDistance2 = static_cast<float>(distance) * static_cast<float>(distance);
+    camera.fogNear = distance * 0.5f;
+    camera.fogFar = static_cast<float>(distance);
 
     g_solidColumns.assign(kColumns, 0);
     ++g_angleFrame;

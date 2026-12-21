@@ -13,13 +13,14 @@ namespace {
 
 enum class GraphicsRow
 {
-    Screen,    // 4:3, WIDE, FULL
-    Smoothing, // the picture's pixels, as it is scaled up
-    Gamma,     // Doom's gamma correction (gammatable): OFF, 1 to 4
-    Renderer,  // the 3D view: the graphics hardware's, or Doom's own
-    Detail,    // HIGH or LOW: Doom's own renderer's, there while it draws
-    FrameRate, // 35 or 60
-    ShowFps,   // the frame rate, on the screen
+    Screen,       // 4:3, WIDE, FULL
+    Smoothing,    // the picture's pixels, as it is scaled up
+    Gamma,        // Doom's gamma correction (gammatable): OFF, 1 to 4
+    Renderer,     // the 3D view: the graphics hardware's, or Doom's own
+    Detail,       // HIGH or LOW: Doom's own renderer's, there while it draws
+    FrameRate,    // 35 or 60
+    ShowFps,      // the frame rate, on the screen
+    DrawDistance, // FULL to NEAR: how far the hardware view goes (where it can)
 };
 
 // (Without the graphics hardware's, as in the host build, it stays at
@@ -36,6 +37,9 @@ std::vector<GraphicsRow> rowsNow()
     if (!hardwareDraws())
         rows.push_back(GraphicsRow::Detail);
     rows.insert(rows.end(), {GraphicsRow::FrameRate, GraphicsRow::ShowFps});
+    // (Last: the rows above keep their places.)
+    if (hardwareDraws() && platform::renderer3d()->fogsByDistance())
+        rows.push_back(GraphicsRow::DrawDistance);
     return rows;
 }
 
@@ -68,6 +72,12 @@ SettingRow describe(GraphicsRow row)
                 "60: SMOOTHER MOVEMENT, THE SAME SPEED"};
     case GraphicsRow::ShowFps:
         return {"SHOW FPS", set.video_show_fps ? "ON" : "OFF", "THE FRAME RATE, AT THE TOP RIGHT"};
+    case GraphicsRow::DrawDistance: {
+        static const char* const kDistances[] = {"FULL", "FAR", "MEDIUM", "NEAR"};
+        const int at = std::clamp(set.video_draw_distance, 0, 3);
+        return {"DRAW DISTANCE", kDistances[at],
+                at ? "FASTER IN BIG AREAS, DARK BEYOND" : "ALL OF IT, AS DOOM DRAWS IT"};
+    }
     }
     return {};
 }
@@ -111,6 +121,11 @@ void M_ChangeGraphicsRow(int row, int turn)
         break;
     case GraphicsRow::ShowFps:
         set.video_show_fps = !set.video_show_fps;
+        break;
+    case GraphicsRow::DrawDistance:
+        // (FULL to NEAR, not round: the ends are where it stops.)
+        set.video_draw_distance =
+            std::clamp(std::clamp(set.video_draw_distance, 0, 3) + (turn > 0 ? 1 : -1), 0, 3);
         break;
     }
     M_SettingsChanged(SettingGroup::Video);
