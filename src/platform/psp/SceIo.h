@@ -42,18 +42,6 @@ std::int64_t seek(Handle file, std::int64_t offset, From from = From::Start);
 int read(Handle file, void* dst, std::size_t bytes);
 int write(Handle file, const void* src, std::size_t bytes);
 
-// A read in the background (sceIoReadAsync): started (false: it could not
-// be), then asked after until done. One at a time a file; `dst` untouched
-// until then.
-bool readAsync(Handle file, void* dst, std::size_t bytes);
-enum class Poll
-{
-    Busy,
-    Done, // `bytes`: how many were read
-    Failed,
-};
-Poll pollAsync(Handle file, std::int64_t& bytes);
-
 // What the system says of a file or folder (sceIoGetstat, or a listing's).
 struct Stat
 {

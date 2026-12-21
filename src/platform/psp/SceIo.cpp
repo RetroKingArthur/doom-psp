@@ -75,23 +75,6 @@ int write(Handle file, const void* src, std::size_t bytes)
     return sceIoWrite(file, src, static_cast<SceSize>(bytes));
 }
 
-bool readAsync(Handle file, void* dst, std::size_t bytes)
-{
-    return sceIoReadAsync(file, dst, static_cast<SceSize>(bytes)) >= 0;
-}
-
-Poll pollAsync(Handle file, std::int64_t& bytes)
-{
-    SceInt64 result = -1;
-    const int state = sceIoPollAsync(file, &result);
-    if (state == 1)
-        return Poll::Busy;
-    if (state < 0 || result < 0)
-        return Poll::Failed;
-    bytes = result;
-    return Poll::Done;
-}
-
 bool stat(const std::string& path, Stat& out)
 {
     SceIoStat st{};

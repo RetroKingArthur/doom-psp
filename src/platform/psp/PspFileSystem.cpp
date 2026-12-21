@@ -23,7 +23,7 @@ namespace psp {
 
 namespace {
 
-// setReadWait's: called while a long read waits, on its thread only.
+// setReadWait's: called between a long read's pieces, on its thread only.
 void (*g_readWait)() = nullptr;
 SceUID g_readWaitThread = -1;
 
@@ -85,13 +85,18 @@ public:
                 continue;
             }
             if (want >= kMaxBlock) {
-                // Large: straight into the destination (in the background,
-                // the loading screen moving meanwhile).
-                const int n = readAt(pos_, out + done, want, true);
+                // Large: straight into the destination, kLargePiece a read,
+                // the loading screen moved between them. (One read of it
+                // all, in the background with the screen moved while it
+                // waited, ran at a third of the speed: a big map's 1.8 MB
+                // sidedefs 650 ms, in pieces 190.)
+                const int n = readAt(pos_, out + done, std::min(want, kLargePiece));
                 if (n <= 0)
                     break;
                 done += static_cast<std::size_t>(n);
                 pos_ += n;
+                if (done < bytes && g_readWait && sceKernelGetThreadId() == g_readWaitThread)
+                    g_readWait();
                 continue;
             }
             // Reading on (from the block's end or a little past it, skipping
@@ -160,6 +165,8 @@ private:
     // measured costs (~0.6 ms an access, ~10 MB/s).
     static constexpr std::size_t kMinBlock = 2 * 1024;
     static constexpr std::size_t kMaxBlock = 64 * 1024;
+    // A large read's pieces (straight into the destination).
+    static constexpr std::size_t kLargePiece = 256 * 1024;
     // (No more than a larger file's read-ahead block takes.)
     static constexpr std::size_t kWholeFile = 64 * 1024;
 
@@ -180,27 +187,13 @@ private:
     }
 
     // Reads at `at` (the handle's own position is only tracked here).
-    // `waiting`: a long read, on setReadWait's thread, done in the background
-    // with its wait called until it is through.
-    int readAt(std::int64_t at, void* dst, std::size_t bytes, bool waiting = false)
+    int readAt(std::int64_t at, void* dst, std::size_t bytes)
     {
         if (at != osPos_ && sceio::seek(fd_, at) != at) {
             osPos_ = -1;
             return -1;
         }
-        int n = -1;
-        if (waiting && g_readWait && sceKernelGetThreadId() == g_readWaitThread &&
-            sceio::readAsync(fd_, dst, bytes)) {
-            std::int64_t got = -1;
-            sceio::Poll state = sceio::Poll::Busy;
-            while ((state = sceio::pollAsync(fd_, got)) == sceio::Poll::Busy) {
-                g_readWait();
-                sceKernelDelayThread(2000); // (the Memory Stick's thread runs)
-            }
-            n = state == sceio::Poll::Done ? static_cast<int>(got) : -1;
-        } else {
-            n = sceio::read(fd_, dst, bytes);
-        }
+        const int n = sceio::read(fd_, dst, bytes);
         osPos_ = n > 0 ? at + n : -1;
         return n;
     }
