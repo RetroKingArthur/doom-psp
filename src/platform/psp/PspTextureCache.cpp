@@ -124,15 +124,21 @@ void TextureCache::beginScene(bool use)
         vram_ = static_cast<char*>(sceGeEdramGetAddr()) +
                 reinterpret_cast<std::uintptr_t>(GuContext::spareVram());
         low_ = low;
+        keptOverwrote_ = false; // (nothing kept to evict)
         clear();
         return;
     }
-    if (low > low_) {
-        // The kept frame (or nothing) is there now.
-        for (int p = 0; p < low; ++p)
-            if (owner_[p] != kNone)
-                evict(owner_[p]);
-    }
+    // The kept frame (or nothing) is there now: what was cached there is
+    // gone. Also when the melt is already over by this scene (a level
+    // restarted after a death: the loading screen's frames end the melt
+    // before the level's first scene): its frame was copied over them all
+    // the same.
+    int gone = low > low_ ? low : 0;
+    if (keptOverwrote_.exchange(false))
+        gone = std::max(gone, keptPages_);
+    for (int p = 0; p < gone; ++p)
+        if (owner_[p] != kNone)
+            evict(owner_[p]);
     low_ = low;
 }
 

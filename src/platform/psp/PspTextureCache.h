@@ -46,8 +46,15 @@ public:
     void forget(const std::uint8_t* pixels);
 
     // The melt's kept frame takes the start of the area (a melt shows it),
-    // or gives it back. Applied at the next scene.
-    void setKeptFrame(bool kept) { keptFrame_ = kept; }
+    // or gives it back. Applied at the next scene: the textures that were
+    // there evicted then, even if the melt is over by that scene (the
+    // frame was copied over them all the same).
+    void setKeptFrame(bool kept)
+    {
+        if (kept)
+            keptOverwrote_ = true;
+        keptFrame_ = kept;
+    }
 
     struct Stats
     {
@@ -86,7 +93,9 @@ private:
     int low_ = 0;       // the first page in use (past the kept frame while it shows)
     int head_ = 0;      // where the next texture goes
     std::atomic<bool> keptFrame_{false}; // (set where frames are presented)
-    bool full_ = false;                  // nothing more fits this scene
+    // The kept frame copied over the area's start since the last scene.
+    std::atomic<bool> keptOverwrote_{false};
+    bool full_ = false; // nothing more fits this scene
     std::uint32_t scene_ = 0;
     unsigned generation_ = ~0u;
     char* vram_ = nullptr; // the area, as the GE addresses it

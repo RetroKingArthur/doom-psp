@@ -426,3 +426,7 @@ Each section is a pull request; its lines are its commits.
 ## GET FREEDOOM: no games, Freedoom offered and installed
 
 - GET FREEDOOM: no games found, Freedoom offered, fetched, checked and installed
+
+## Fix: textures after a level restarts
+
+- PSP: a level restarted after a death draws its textures again, not the melt's frame
