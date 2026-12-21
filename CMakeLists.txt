@@ -117,6 +117,7 @@ add_executable(doom
     src/platform/psp/BuiltinSoundFont.S
     src/platform/psp/PspMediaEngine.cpp
     src/platform/psp/PspNetwork.cpp
+    src/platform/psp/PolygonTest.S
     src/platform/psp/PspPng.cpp
     src/platform/psp/PspRenderer3D.cpp
     src/platform/psp/PspSaveStorage.cpp

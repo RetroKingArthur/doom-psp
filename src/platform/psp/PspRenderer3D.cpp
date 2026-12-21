@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -146,6 +147,31 @@ int rowsOf(int height)
 // Room in the scene list for one draw's commands: its state, a texture
 // copied into VRAM (PspTextureCache), the draw.
 constexpr std::size_t kDrawBytes = 384;
+
+// drawPolygon's plane test and smallest u and v, and its copy with the
+// shifts, in MIPS (PolygonTest.S): the same answers and bytes as the C++
+// they replace. (Their offsets: the routines'.)
+struct PolygonTestJob
+{
+    const platform::Vertex3D* vertices;
+    int count;
+    const void* planes;
+    unsigned mask;
+    float minU, minV;
+};
+struct CopyShiftedJob
+{
+    platform::Vertex3D* out;
+    const platform::Vertex3D* in;
+    int count;
+    float shiftU, shiftV;
+};
+static_assert(sizeof(platform::Vertex3D) == 24 && offsetof(PolygonTestJob, mask) == 12 &&
+              offsetof(PolygonTestJob, minU) == 16 && offsetof(PolygonTestJob, minV) == 20 &&
+              offsetof(CopyShiftedJob, count) == 8 && offsetof(CopyShiftedJob, shiftU) == 12 &&
+              offsetof(CopyShiftedJob, shiftV) == 16);
+extern "C" int hw_polygon_test(PolygonTestJob* job);
+extern "C" void hw_copy_shifted(const CopyShiftedJob* job);
 
 // floorf without the library call (newlib's works on the bit pattern);
 // texture coordinates are far inside the int range.
@@ -485,36 +511,22 @@ void PspRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D blen
 
     // Which frustum planes the polygon crosses: most polygons lie entirely
     // inside (drawn as they are) or entirely outside one plane (dropped).
-    // Planes the bounds lie entirely inside need no test.
-    unsigned crossing = 0;
-    for (std::size_t p = 0; p < planes_.size(); ++p) {
-        if (!(boundsPlanes_ & (1u << p)))
-            continue;
-        const Plane& pl = planes_[p];
-        int inside = 0;
-        for (int i = 0; i < count; ++i) {
-            const Vertex3D& v = vertices[i];
-            inside += pl.x * v.x + pl.y * v.y + pl.z * v.z + pl.d >= 0;
-        }
-        if (inside == 0) {
-            ++stats_.dropped;
-            lap(stats_.testMicros, testLaps_);
-            return;
-        }
-        if (inside != count)
-            crossing |= 1u << p;
+    // Planes the bounds lie entirely inside need no test. And the smallest
+    // u and v: textures repeat, so shifting by whole repeats is exact, and
+    // keeps texture coordinates small (the GE interpolates them in limited-
+    // precision fixed point, divided by depth: floors far from the map
+    // origin, u = x / 64, overflowed it near the camera, dropping polygons).
+    static_assert(sizeof(Plane) == 16 && sizeof(planes_) == 5 * sizeof(Plane));
+    PolygonTestJob job{vertices, count, planes_.data(), boundsPlanes_, 0.0f, 0.0f};
+    const int tested = hw_polygon_test(&job);
+    if (tested < 0) {
+        ++stats_.dropped;
+        lap(stats_.testMicros, testLaps_);
+        return;
     }
-
-    // Keep texture coordinates small: the GE interpolates them in limited-
-    // precision fixed point (divided by depth), and floors far from the map
-    // origin (u = x / 64) overflowed it near the camera, dropping polygons
-    // on hardware. Textures repeat, so shifting by whole repeats is exact.
-    float minU = vertices[0].u;
-    float minV = vertices[0].v;
-    for (int i = 1; i < count; ++i) {
-        minU = std::min(minU, vertices[i].u);
-        minV = std::min(minV, vertices[i].v);
-    }
+    const unsigned crossing = static_cast<unsigned>(tested);
+    const float minU = job.minU;
+    const float minV = job.minV;
     const float shiftU = floorToWhole(minU);
     const float shiftV = floorToWhole(minV);
     lap(stats_.testMicros, testLaps_);
@@ -523,11 +535,8 @@ void PspRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D blen
     if (!crossing) {
         // Inside the view (most polygons): as they are.
         if (Vertex3D* v = record(texture, blend, count)) {
-            for (int i = 0; i < count; ++i) {
-                v[i] = vertices[i];
-                v[i].u -= shiftU;
-                v[i].v -= shiftV;
-            }
+            const CopyShiftedJob copy{v, vertices, count, shiftU, shiftV};
+            hw_copy_shifted(&copy);
         }
         lap(stats_.emitMicros, emitLaps_);
         if (blend == Blend3D::Translucent)
