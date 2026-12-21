@@ -442,3 +442,7 @@ Each section is a pull request; its lines are its commits.
 ## LAYOUT: SIZE, Doom's smaller views back
 
 - LAYOUT: SIZE, Doom's smaller views in their border, back
+
+## Release 1.10.0
+
+- Release 1.10.0: VERSION, the site's changelog

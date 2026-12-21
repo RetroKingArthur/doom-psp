@@ -295,6 +295,15 @@
 <section id="changelog" class="feature">
   <h2><span class="px px-gold">Changelog</span></h2>
   <div class="copy wide">
+    <h3 class="version"><span class="px px-gold">1.10.0</span></h3>
+    <ul class="rows">
+      <li><b>Faster in big levels:</b> monsters remember the wall that last blocked their view and test it first, the 3D view's busiest loops are written in the PSP's own MIPS assembly, and fire skies and the monsters' lists of who to fight cost less, all for the same game. Legacy of Rust's MAP13: its monster crowd about 13% faster than 1.9.0, its open area about 10%.</li>
+      <li><b>Faster loading:</b> big files are read from the Memory Stick at its full speed (they went at a third of it), and big maps' data is read and built quicker. Legacy of Rust's MAP13 loads in 4.3 seconds the first time instead of 6.9, and every game's loading is quicker.</li>
+      <li><b>Less memory for big maps:</b> about half a megabyte less in Legacy of Rust's MAP13.</li>
+      <li><b>HUD: NONE:</b> SETTINGS → LAYOUT → HUD NONE fills the screen with only the weapon, as Doom's largest view did (the automap still shows the status bar). MESSAGES is on LAYOUT too.</li>
+      <li><b>Get Freedoom:</b> no games on the Memory Stick yet? The game offers to download Freedoom, the free game for this engine, over Wi-Fi from its own release on GitHub, checks it, and puts Freedoom: Phase 1 and Phase 2 in the game list.</li>
+      <li><b>Fixes:</b> after dying and restarting a level, textures no longer turn to noise. The software renderer sorts sprites faster in crowded rooms.</li>
+    </ul>
     <h3 class="version"><span class="px px-gold">1.9.0</span></h3>
     <ul class="rows">
       <li><b>Updates from the PSP itself:</b> OPTIONS → UPDATE looks for a newer version on GitHub, downloads it, checks it against the release's own SHA-256, puts it in place and asks RESTART NOW TO PLAY IT? (LATER: it starts next time). The version before stays in the PSP's game menu as DOOM (previous), to go back to.</li>
