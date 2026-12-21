@@ -1156,16 +1156,20 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     P_EditLevelState().leveltime = 0;
 
     // The map's parts' times, for a second log line: what a big map's
-    // load is made of.
+    // load is made of (and of that, in brackets, reading the WADs).
     std::string steps;
     std::uint64_t stepAt = platform::system().microseconds();
-    auto step = [&steps, &stepAt](const char* name) {
+    std::uint64_t readAt = W_ReadStats().micros;
+    auto step = [&steps, &stepAt, &readAt](const char* name) {
         const std::uint64_t now = platform::system().microseconds();
-        char text[40];
-        std::snprintf(text, sizeof text, "%s%s %d", steps.empty() ? "" : ", ", name,
-                      static_cast<int>((now - stepAt) / 1000));
+        const std::uint64_t read = W_ReadStats().micros;
+        char text[48];
+        std::snprintf(text, sizeof text, "%s%s %d (%d)", steps.empty() ? "" : ", ", name,
+                      static_cast<int>((now - stepAt) / 1000),
+                      static_cast<int>((read - readAt) / 1000));
         steps += text;
         stepAt = now;
+        readAt = read;
     };
 
     // note: most of this ordering is important
@@ -1242,7 +1246,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     I_Printf("P_SetupLevel: %s loaded in %d ms: map %d, things %d, textures %d, geometry %d\n",
              lumpname, static_cast<int>((lap - began) / 1000), mapMs, thingsMs, texturesMs,
              geometryMs);
-    I_Printf("P_SetupLevel: map: %s ms\n", steps.c_str());
+    I_Printf("P_SetupLevel: map: %s ms (of it reading)\n", steps.c_str());
 
 
     //I_Printf ("free memory: 0x%x\n", Z_FreeMemory());
