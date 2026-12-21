@@ -398,3 +398,12 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.9.0
 
 - Release 1.9.0: VERSION, the site's changelog
+
+## Faster sight checks and 3D view: remembered walls, MIPS hot loops
+
+- REJECT: an empty lump leaves no table, not one of zeros
+- Sight checks: a line wholly on one side of a partition goes down it, no call
+- Sight checks: the wall that blocked a ray remembered, tested first next time
+- 3D: floors' and ceilings' corners worked out in MIPS on the PSP
+- 3D: each polygon's plane test and copy in MIPS on the PSP
+- Nodes keep their boxes in whole map units: 40 bytes a node, not 56
