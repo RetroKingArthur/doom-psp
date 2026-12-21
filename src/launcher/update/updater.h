@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// UPDATE's work, apart from its page: a newer version of the game looked
+// for (ReleaseCheck: GitHub's releases), now or (SETTINGS: LAUNCHER: AUTO
+// CHECK) once a day as the launcher starts, quietly; what was last heard
+// kept in UPDATE.TXT (the day looked, GitHub's answer), so a newer one is
+// said by the version till it is the one running.
+//
+#pragma once
+
+#include "launcher/update/release.h"
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+
+namespace engine::launcher {
+
+class Updater
+{
+public:
+    // What was last heard, read again (as the launcher starts).
+    void load();
+
+    // The launcher's own look, as it starts: AUTO CHECK on, not yet today,
+    // and a Wi-Fi that connects by itself (WI-FI AUTO, one remembered: no
+    // dialog); begun in the background, nothing said.
+    void startQuiet();
+    // CHECK FOR UPDATE: `bringUpWifi` brings the Wi-Fi up if it is not (the
+    // launcher's, with its dialog and its screen; false: none), then GitHub
+    // is asked; note() says how it goes.
+    void start(const std::function<bool()>& bringUpWifi);
+    // Once a frame: a look under way moved on. `wifiWanted`: a screen open
+    // uses the Wi-Fi (not taken down then, though brought up for a quiet
+    // look).
+    void tick(bool wifiWanted);
+
+    // A look under way that is said (not the quiet one).
+    bool busy() const { return step_ != Step::Idle && !quiet_; }
+    // A release heard of, newer than the one running.
+    bool newer() const;
+    bool known() const { return known_; }
+    const Release& latest() const { return latest_; }
+    int lookedOn() const { return triedOn_; } // (YYYYMMDD; 0: never)
+    // How the last look went (empty: nothing to say); good false: it failed.
+    const std::string& note() const { return note_; }
+    bool good() const { return good_; }
+    void clearNote();
+
+private:
+    enum class Step
+    {
+        Idle,
+        Wifi,   // the quiet look's Wi-Fi coming up
+        Asking, // GitHub asked
+    };
+    void save(const std::string& answer);
+    void finish(bool wifiWanted);
+
+    Step step_ = Step::Idle;
+    std::unique_ptr<ReleaseCheck> check_;
+    bool quiet_ = false;   // the launcher's own look
+    bool ourWifi_ = false; // the Wi-Fi brought up for it alone
+    bool known_ = false;
+    Release latest_;
+    int triedOn_ = 0;
+    std::string note_;
+    bool good_ = true;
+};
+
+} // namespace engine::launcher

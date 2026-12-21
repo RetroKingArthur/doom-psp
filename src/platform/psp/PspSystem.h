@@ -56,6 +56,7 @@ public:
     void noteActivity() override;
     void sample(bool on) override;
     bool counters(CpuCounters& out) override;
+    int today() const override;
 
     void log(const char* message) override;
     void flushLog() override;

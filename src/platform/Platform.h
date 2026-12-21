@@ -933,6 +933,9 @@ public:
     // times a second while on (a backend without it: nothing).
     virtual void sample(bool /*on*/) {}
 
+    // Today's date, as YYYYMMDD (UPDATE's check once a day); 0: unknown.
+    virtual int today() const { return 0; }
+
     // HW TEST COUNTERS: the CPU's own counters since the last call, then
     // cleared (the first call starts them; false: no counters here).
     struct CpuCounters

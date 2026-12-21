@@ -87,6 +87,10 @@ struct Settings
     const char* launcher_music_wad = "";
     const char* launcher_music_song = "";
     int launcher_sounds = 1;
+    // SETTINGS: LAUNCHER: AUTO CHECK: a newer version looked for once a day
+    // as the launcher starts (where the Wi-Fi connects by itself: WI-FI AUTO
+    // and one remembered), said by the version (launcher/update).
+    int launcher_update_check = 1;
     // Its font: "" the first game's, "*" each game's own, else a WAD's.
     const char* launcher_font_wad = "";
     // SETTINGS: MULTIPLAYER: this player's icon in network games (a PNG

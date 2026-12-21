@@ -29,6 +29,12 @@ void V_DrawFooter(const V_Footer& footer, const V_Font& font)
         const int width = font.width(right);
         font.draw(SCREENWIDTH - kHintEdge - width, kHintNoteY, right, V_Tone::Grey);
         noteRoom -= width + 12;
+        if (footer.noteRight.action.empty() && !footer.cornerNews.empty()) {
+            const int news = font.width(footer.cornerNews);
+            font.draw(SCREENWIDTH - kHintEdge - width - 8 - news, kHintNoteY, footer.cornerNews,
+                      V_Tone::Gold);
+            noteRoom -= news + 8;
+        }
     }
     if (!footer.note.empty())
         font.draw(kHintEdge, kHintNoteY, V_FitText(font, footer.note, noteRoom), footer.tone);

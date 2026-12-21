@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "launcher/update/updater.h"
+
+#include "game/m_settings.h"
+#include "sys/i_net.h"
+#include "sys/i_system.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+
+namespace engine::launcher {
+
+namespace {
+
+// What was last heard: "looked YYYYMMDD", then GitHub's answer (the
+// release, as JSON) when there was one.
+std::string updatesPath()
+{
+    return platform::fileSystem().saveDirectory() + "UPDATE.TXT";
+}
+
+constexpr char kLookedLine[] = "looked ";
+
+// How much of a look a frame of the launcher's takes (its loop sleeps some
+// 15 ms a frame besides).
+constexpr std::uint32_t kCheckMicros = 3000;
+
+std::string readAll(const std::string& path)
+{
+    auto file = platform::fileSystem().open(path, platform::File::Mode::Read);
+    if (!file)
+        return {};
+    std::string text(static_cast<std::size_t>(std::max<std::int64_t>(0, file->size())), '\0');
+    text.resize(file->read(text.data(), text.size()));
+    return text;
+}
+
+std::string upper(std::string text)
+{
+    for (char& c : text)
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return text;
+}
+
+} // namespace
+
+bool Updater::newer() const
+{
+    return known_ && CompareVersions(latest_.version, OwnVersion()) > 0;
+}
+
+void Updater::clearNote()
+{
+    note_.clear();
+    good_ = true;
+}
+
+void Updater::load()
+{
+    const std::string text = readAll(updatesPath());
+    if (text.compare(0, sizeof(kLookedLine) - 1, kLookedLine) == 0)
+        triedOn_ = std::atoi(text.c_str() + sizeof(kLookedLine) - 1);
+    const std::size_t end = text.find('\n');
+    if (end == std::string::npos)
+        return;
+    std::string why;
+    Release r;
+    if (ParseRelease(text.data() + end + 1, text.size() - end - 1, r, why)) {
+        latest_ = r;
+        known_ = true;
+    }
+}
+
+void Updater::save(const std::string& answer)
+{
+    // (No answer this time: the last good one kept.)
+    std::string keep = answer;
+    if (keep.empty()) {
+        const std::string old = readAll(updatesPath());
+        if (const std::size_t end = old.find('\n'); end != std::string::npos)
+            keep = old.substr(end + 1);
+    }
+    const std::string text = kLookedLine + std::to_string(triedOn_) + "\n" + keep;
+    auto& files = platform::fileSystem();
+    auto file = files.open(updatesPath(), platform::File::Mode::Write);
+    if (!file || file->write(text.data(), text.size()) != text.size()) {
+        file.reset();
+        files.remove(updatesPath());
+    }
+}
+
+void Updater::startQuiet()
+{
+    const Settings& set = M_Settings();
+    const int today = platform::system().today();
+    if (!set.launcher_update_check || today == 0 || triedOn_ == today || step_ != Step::Idle ||
+        set.wifi_ask || !*set.wifi_name || !platform::network())
+        return;
+    I_WifiPrepare();
+    if (I_WifiStatus().empty())
+        return; // (it could not begin: the switch off, the connection gone)
+    // (Looked today, whatever comes of it: not again at each return to the
+    // launcher.)
+    triedOn_ = today;
+    save("");
+    step_ = Step::Wifi;
+    quiet_ = true;
+    ourWifi_ = true;
+    I_Printf("update: looking for a newer version (AUTO CHECK)\n");
+}
+
+void Updater::start(const std::function<bool()>& bringUpWifi)
+{
+    quiet_ = false;
+    if (step_ == Step::Asking)
+        return; // (under way: now said)
+    if (step_ == Step::Wifi) {
+        // (The quiet look's Wi-Fi, still coming up: brought up as asked.)
+        I_WifiCancel();
+        step_ = Step::Idle;
+    }
+    ourWifi_ = false;
+    platform::NetAddress own;
+    if (!platform::network() || (!platform::network()->localAddress(own) && !bringUpWifi())) {
+        note_ = "NO WI-FI CONNECTION: IS ITS SWITCH ON?";
+        good_ = false;
+        return;
+    }
+    check_ = std::make_unique<ReleaseCheck>();
+    step_ = Step::Asking;
+    note_ = "LOOKING FOR A NEWER VERSION...";
+    good_ = true;
+}
+
+void Updater::finish(bool wifiWanted)
+{
+    step_ = Step::Idle;
+    check_.reset();
+    if (ourWifi_ && !wifiWanted)
+        I_WifiCancel();
+    ourWifi_ = false;
+}
+
+void Updater::tick(bool wifiWanted)
+{
+    if (step_ == Step::Wifi) {
+        switch (platform::network()->connecting()) {
+        case platform::Network::Connecting::Up:
+            check_ = std::make_unique<ReleaseCheck>();
+            step_ = Step::Asking;
+            break;
+        case platform::Network::Connecting::Yes:
+            break;
+        default: // (it did not connect: nothing said, looked for again tomorrow)
+            I_Printf("update: the Wi-Fi did not connect\n");
+            finish(wifiWanted);
+        }
+        return;
+    }
+    if (step_ != Step::Asking)
+        return;
+    switch (check_->poll(kCheckMicros)) {
+    case ReleaseCheck::State::Working:
+        return;
+    case ReleaseCheck::State::Done:
+        latest_ = check_->release();
+        known_ = true;
+        if (const int today = platform::system().today(); today)
+            triedOn_ = today;
+        save(check_->answer());
+        note_ = newer() ? latest_.tag + " IS OUT" : "THIS IS THE NEWEST";
+        good_ = true;
+        break;
+    case ReleaseCheck::State::Failed:
+        note_ = "COULD NOT ASK GITHUB: " + upper(check_->error());
+        good_ = false;
+        break;
+    }
+    if (quiet_)
+        clearNote(); // (the version line says it, if anything)
+    finish(wifiWanted);
+}
+
+} // namespace engine::launcher

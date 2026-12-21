@@ -327,6 +327,23 @@ void PspSystem::sample(bool on)
     sceKernelStartThread(samplerThread_, sizeof(self), &self);
 }
 
+// The console's clock; but a PSP whose battery ran flat has forgotten the
+// date (it says 2011, or 1970), and a day before this was built cannot be
+// right: the build's then.
+int PspSystem::today() const
+{
+    static const char kMonths[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    const char* built = __DATE__; // "Dec 21 2026"
+    const char month[4] = {built[0], built[1], built[2], 0};
+    const int at = static_cast<int>(std::strstr(kMonths, month) - kMonths) / 3 + 1;
+    const int buildDate = std::atoi(built + 7) * 10000 + at * 100 + std::atoi(built + 4);
+    ScePspDateTime now{};
+    int date = 0;
+    if (sceRtcGetCurrentClock(&now, 0) >= 0)
+        date = now.year * 10000 + now.month * 100 + now.day;
+    return std::max(date, buildDate);
+}
+
 extern "C" int kcounters(unsigned* out); // KernelCall.c
 
 // The profiler registers (the SDK's PspDebugProfilerRegs), read and cleared

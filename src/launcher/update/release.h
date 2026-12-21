@@ -67,6 +67,9 @@ public:
     State poll(std::uint32_t micros);
 
     const Release& release() const { return release_; }
+    // What GitHub answered (Done: the release, as JSON; kept to be read
+    // again later).
+    const std::string& answer() const { return answer_; }
     const std::string& error() const { return error_; }
     // Newer than the one running (Done only).
     bool newer() const { return state_ == State::Done && newerThanOwn(); }
