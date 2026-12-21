@@ -108,6 +108,7 @@ add_executable(doom
     src/platform/psp/PspAudio.cpp
     src/platform/psp/PspCrash.cpp
     src/platform/psp/CrashHandler.S
+    src/platform/psp/FloorCorners.S
     src/platform/psp/PspDialogs.cpp
     src/platform/psp/PspFileSystem.cpp
     src/platform/psp/PspInput.cpp
@@ -116,6 +117,7 @@ add_executable(doom
     src/platform/psp/BuiltinSoundFont.S
     src/platform/psp/PspMediaEngine.cpp
     src/platform/psp/PspNetwork.cpp
+    src/platform/psp/PolygonTest.S
     src/platform/psp/PspPng.cpp
     src/platform/psp/PspRenderer3D.cpp
     src/platform/psp/PspSaveStorage.cpp

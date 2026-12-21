@@ -85,8 +85,18 @@ std::uint64_t geometryKey()
         h.add(sub.numlines);
     }
     h.add(level.nodes.size());
-    for (const node_t& node : level.nodes)
-        h.add(&node, sizeof node);
+    // (Each node as its bytes were when the boxes were fixed point: the
+    // same key, so the caches already made stay good.)
+    for (const node_t& node : level.nodes) {
+        const fixed_t line[4] = {node.x, node.y, node.dx, node.dy};
+        h.add(line, sizeof line);
+        for (int side = 0; side < 2; ++side) {
+            fixed_t box[4];
+            node.boxOf(side, box);
+            h.add(box, sizeof box);
+        }
+        h.add(node.children, sizeof node.children);
+    }
     return h.value();
 }
 

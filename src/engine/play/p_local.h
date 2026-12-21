@@ -212,7 +212,7 @@ void P_InitSight();
 // A line's ends, packed (x1, y1, x2, y2): what a pass over many lines reads
 // instead of the line and its vertices.
 const fixed_t* P_LineEnds(int line);
-// Each node's partition and children, packed (24 bytes where node_t is 56):
+// Each node's partition and children, packed (24 bytes where node_t is 40):
 // what a walk down the tree reads of it. The level's (P_InitSight).
 struct PackedNode
 {
@@ -239,7 +239,7 @@ void P_RadiusAttackFull(mobj_t* spot, mobj_t* source, int damage, int distance);
 //
 // P_SETUP
 //
-extern byte* rejectmatrix; // for fast sight rejection
+extern byte* rejectmatrix; // for fast sight rejection (null: the map has none)
 // (32 bits: big maps' blockmaps are rebuilt past the 16-bit format.)
 extern int* blockmaplump; // offsets in blockmap are from here
 extern int* blockmap;

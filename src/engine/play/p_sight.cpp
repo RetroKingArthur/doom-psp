@@ -21,6 +21,9 @@
 //-----------------------------------------------------------------------------
 
 #include "core/doomdef.h"
+
+#include <algorithm>
+#include <cstdint>
 #include "core/per_game.h"
 #include "core/z_zone.h"
 #include "game/d_perf.h"
@@ -46,7 +49,38 @@ static divline_t strace; // from t1 to t2
 static fixed_t t2x;
 static fixed_t t2y;
 
-static int sightcounts[2];
+static int sightcounts[3]; // settled by REJECT, traced, settled by a wall remembered
+
+// The line a trace last stopped at (P_CrossSubsector's false), for the
+// remembered walls below.
+static int g_sightStopper = -1;
+
+// Walls remembered: a check that ended blocked keeps its ray's two ends and
+// the line that stopped it. The same ray asked again (a looker and a target
+// that have not moved: monsters waiting, a player standing) tests that line
+// first; blocking it on its own, with the whole height the target spans, it
+// blocks inside the trace too (there the heights left can only be fewer),
+// and the answer is the trace's without the trace. Not blocking (a door
+// opened, a lift moved, a looker risen): the trace, as ever. Only blocked
+// answers are taken from it: what is seen is always traced.
+struct RememberedWall
+{
+    fixed_t x1, y1, x2, y2; // the ray (looker, target)
+    int line;               // -1: none
+};
+constexpr int kRememberedBits = 10; // 1,024 rays: 20 KB
+static RememberedWall g_remembered[1 << kRememberedBits];
+
+static RememberedWall& rememberedFor(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2)
+{
+    // (The ends mixed, multiplied by the golden ratio's fraction: rows of
+    // monsters a few units apart spread over the whole table.)
+    std::uint32_t h = static_cast<std::uint32_t>(x1) ^ (static_cast<std::uint32_t>(y1) * 31u) ^
+                      (static_cast<std::uint32_t>(x2) * 131u) ^
+                      (static_cast<std::uint32_t>(y2) * 1031u);
+    h *= 2654435769u;
+    return g_remembered[h >> (32 - kRememberedBits)];
+}
 
 // Each line's ends, packed: the trace reads only these of a line it does
 // not cross (most of those it meets), not the line and its two vertices
@@ -63,8 +97,8 @@ static SightLine* g_sightLines = nullptr;
 static int* g_segLines = nullptr;
 
 // Each node's partition and children, packed: what the trace reads of it
-// (not its children's boxes), 24 bytes where the node is 56. (The 3D
-// view's walk reads them too: P_PackedNodes.)
+// (not its children's boxes), 24 bytes where the node is 40. (The 3D
+// view's walk and R_PointInSubsector read them too: P_PackedNodes.)
 using SightNode = PackedNode;
 static SightNode* g_sightNodes = nullptr;
 
@@ -80,6 +114,9 @@ const fixed_t* P_LineEnds(int line)
 
 void P_InitSight()
 {
+    // (Another level's lines: none of them remembered.)
+    for (RememberedWall& r : g_remembered)
+        r.line = -1;
     const auto& lines = P_Level().lines;
     g_sightLines = nullptr;
     g_sightNodes = nullptr;
@@ -277,8 +314,10 @@ static boolean P_CrossSubsector(int num)
 
         // stop because it is not two sided anyway
         // might do this after updating validcount?
-        if (!(line->flags & ML_TWOSIDED))
+        if (!(line->flags & ML_TWOSIDED)) {
+            g_sightStopper = lineOf[-1];
             return false;
+        }
 
         // crosses a two sided line
         front = seg->frontsector;
@@ -302,8 +341,10 @@ static boolean P_CrossSubsector(int num)
             openbottom = back->floorheight;
 
         // quick test for totally closed doors
-        if (openbottom >= opentop)
+        if (openbottom >= opentop) {
+            g_sightStopper = lineOf[-1];
             return false; // stop
+        }
 
         frac = P_InterceptVector2(&strace, &divl);
 
@@ -319,13 +360,46 @@ static boolean P_CrossSubsector(int num)
                 topslope = slope;
         }
 
-        if (topslope <= bottomslope)
+        if (topslope <= bottomslope) {
+            g_sightStopper = lineOf[-1];
             return false; // stop
+        }
     }
     // passed the subsector ok
     return true;
 }
 
+
+// Whether line `num`, crossed by the trace, blocks it on its own: with the
+// trace's whole height (topslope, bottomslope as the check begins), the
+// tests P_CrossSubsector makes of a line it crosses, in its order. (The
+// opening is the same from either side: the line's sectors for a seg's.)
+static bool blocksAlone(int num)
+{
+    const line_t& line = P_Level().lines[num];
+    if (!(line.flags & ML_TWOSIDED))
+        return true;
+    const sector_t* front = line.frontsector;
+    const sector_t* back = line.backsector;
+    if (!front || !back)
+        return false; // (not to be settled here: the trace)
+    if (front->floorheight == back->floorheight && front->ceilingheight == back->ceilingheight)
+        return false;
+    const fixed_t opentop = std::min(front->ceilingheight, back->ceilingheight);
+    const fixed_t openbottom = std::max(front->floorheight, back->floorheight);
+    if (openbottom >= opentop)
+        return true;
+    const SightLine& ends = g_sightLines[num];
+    divline_t divl{ends.x1, ends.y1, ends.x2 - ends.x1, ends.y2 - ends.y1};
+    const fixed_t frac = P_InterceptVector2(&strace, &divl);
+    fixed_t top = topslope;
+    fixed_t bottom = bottomslope;
+    if (front->floorheight != back->floorheight)
+        bottom = std::max(bottom, FixedDiv(openbottom - sightzstart, frac));
+    if (front->ceilingheight != back->ceilingheight)
+        top = std::min(top, FixedDiv(opentop - sightzstart, frac));
+    return top <= bottom;
+}
 
 //
 // P_CrossBSPNode
@@ -334,8 +408,8 @@ static boolean P_CrossSubsector(int num)
 //
 static boolean P_CrossBSPNode(int bspnum)
 {
-    // (The ending side's crossing is the last thing done: a loop, not a
-    // call.)
+    // (A side the line stays in, and the ending side's crossing, are the
+    // last thing done: a loop, not a call.)
     for (;;) {
         if (bspnum & NF_SUBSECTOR) {
             if (bspnum == -1)
@@ -352,17 +426,18 @@ static boolean P_CrossBSPNode(int bspnum)
         if (side == 2)
             side = 0; // an "on" should cross both sides
 
-        // cross the starting side
-        if (!P_CrossBSPNode(bsp->children[side]))
-            return false;
-
-        // the partition plane is crossed here
+        // Both ends on one side: the line stays there; down it, no call.
+        // (The same nodes in the same order as crossing that side and then
+        // finding the other untouched.)
         if (side == P_DivlineSide(t2x, t2y, &partition)) {
-            // the line doesn't touch the other side
-            return true;
+            bspnum = bsp->children[side];
+            continue;
         }
 
-        // cross the ending side
+        // Across the partition: the starting side first, then the ending
+        // one.
+        if (!P_CrossBSPNode(bsp->children[side]))
+            return false;
         bspnum = bsp->children[side ^ 1];
     }
 }
@@ -383,10 +458,10 @@ boolean P_CheckSight(mobj_t* t1, mobj_t* t2)
     if (!PERF_Measuring())
         return checkSight(t1, t2);
     const std::uint64_t start = platform::system().microseconds();
-    const unsigned tracedBefore = sightcounts[1];
+    const unsigned tracedBefore = sightcounts[1], rememberedBefore = sightcounts[2];
     const boolean seen = checkSight(t1, t2);
     PERF_AddSight(static_cast<std::uint32_t>(platform::system().microseconds() - start),
-                  sightcounts[1] != tracedBefore);
+                  sightcounts[1] != tracedBefore, sightcounts[2] != rememberedBefore);
     return seen;
 }
 
@@ -407,8 +482,8 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2)
     bytenum = pnum >> 3;
     bitnum = 1 << (pnum & 7);
 
-    // Check in REJECT table.
-    if (rejectmatrix[bytenum] & bitnum) {
+    // Check in REJECT table (none: nothing rejected).
+    if (rejectmatrix && (rejectmatrix[bytenum] & bitnum)) {
         sightcounts[0]++;
 
         // can't possibly be connected
@@ -417,8 +492,6 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2)
 
     // An unobstructed LOS is possible.
     // Now look from eyes of t1 to any part of t2.
-    sightcounts[1]++;
-
     R_NewValidCount();
 
     sightzstart = t1->z + t1->height - (t1->height >> 2);
@@ -432,12 +505,28 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2)
     strace.dx = t2->x - t1->x;
     strace.dy = t2->y - t1->y;
 
+    // A wall remembered for this very ray, still blocking on its own: the
+    // trace's answer, blocked, without it.
+    RememberedWall& remembered = rememberedFor(strace.x, strace.y, t2x, t2y);
+    const bool same = remembered.line >= 0 && remembered.x1 == strace.x &&
+                      remembered.y1 == strace.y && remembered.x2 == t2x && remembered.y2 == t2y;
+    if (same && blocksAlone(remembered.line)) {
+        sightcounts[2]++;
+        return false;
+    }
+
     // the head node is the last node output
-    return P_CrossBSPNode(P_Level().nodes.size() - 1);
+    sightcounts[1]++;
+    g_sightStopper = -1;
+    if (P_CrossBSPNode(P_Level().nodes.size() - 1))
+        return true;
+    if (g_sightStopper >= 0)
+        remembered = {strace.x, strace.y, t2x, t2y, g_sightStopper};
+    return false;
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(bottomslope, topslope, sightcounts, sightzstart, t2x, t2y, strace, g_sightLines,
-         g_sightNodes, g_segLines);
+PER_GAME(bottomslope, topslope, sightcounts, g_sightStopper, g_remembered, sightzstart, t2x, t2y,
+         strace, g_sightLines, g_sightNodes, g_segLines);
 
 } // namespace engine

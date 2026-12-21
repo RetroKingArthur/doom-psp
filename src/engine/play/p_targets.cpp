@@ -75,22 +75,24 @@ static bool lookForMonsters(mobj_t* actor, bool allaround)
 
     // The other side's monsters (not players: those are looked for apart),
     // in the things' order. Both sides' lists are made in one pass and kept
-    // until the things change (or the next tic): a monster that sees no
+    // until the things change (P_ThingsGeneration: one added or removed, a
+    // player's body taken, a side or kind changed): a monster that sees no
     // player looks here, and going through every thing each time was most
     // of a big map's tic on a PSP (Legacy of Rust's MAP12: 343 monsters,
-    // 1,250 things).
+    // 1,250 things); made again each tic, it still went through them all.
     static std::vector<mobj_t*> sides[2]; // [0] not friends, [1] friends
     static unsigned madeFor = 0;
-    static int madeAt = -1;
-    PER_GAME(sides, madeFor, madeAt);
-    if (madeFor != P_ThingsGeneration() || madeAt != P_LevelState().leveltime) {
-        sides[0].clear();
-        sides[1].clear();
+    PER_GAME(sides, madeFor);
+    const auto makeSides = [](std::vector<mobj_t*>(&lists)[2]) {
+        lists[0].clear();
+        lists[1].clear();
         for (mobj_t* mo : P_Mobjs())
             if (!mo->player && (mo->flags & MF_COUNTKILL || mo->type == MT_SKULL))
-                sides[(mo->flags & MF_FRIEND) ? 1 : 0].push_back(mo);
+                lists[(mo->flags & MF_FRIEND) ? 1 : 0].push_back(mo);
+    };
+    if (madeFor != P_ThingsGeneration()) {
+        makeSides(sides);
         madeFor = P_ThingsGeneration();
-        madeAt = P_LevelState().leveltime;
     }
     const std::vector<mobj_t*>& others = sides[(actor->flags & MF_FRIEND) ? 0 : 1];
     if (others.empty())

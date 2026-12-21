@@ -20,7 +20,9 @@
 #include "play/p_rules.h"
 
 #include <array>
+#include <cassert>
 #include <climits>
+#include <cstddef>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -498,8 +500,13 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
         return;
     platform::setPhase(platform::Phase::WallImage);
     const CachedImage* image = wallImage(tex);
-    const auto tw = static_cast<float>(image->texture.width);
-    const auto th = static_cast<float>(image->texture.height);
+    // The texture's sizes are powers of two: times one over them is the
+    // same as divided by them (one rounding of the same value), in a
+    // fraction of a divide's time.
+    assert((image->texture.width & (image->texture.width - 1)) == 0 &&
+           (image->texture.height & (image->texture.height - 1)) == 0);
+    const float perU = 1.0f / static_cast<float>(image->texture.width);
+    const float perV = 1.0f / static_cast<float>(image->texture.height);
     const auto h = static_cast<float>(image->height);
     const bool repeatsNatively = image->height == image->texture.height;
     wall.light();
@@ -508,8 +515,8 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
     for (int i = 0; i + 1 < wall.count; ++i) {
         const Point p0 = wall.points[i];
         const Point p1 = wall.points[i + 1];
-        const float ua = (u0 + wall.along[i]) / tw;
-        const float ub = (u0 + wall.along[i + 1]) / tw;
+        const float ua = (u0 + wall.along[i]) * perU;
+        const float ub = (u0 + wall.along[i + 1]) * perU;
         const std::uint32_t ca = (wall.colors[i] & 0xffffffu) | alpha;
         const std::uint32_t cb = (wall.colors[i + 1] & 0xffffffu) | alpha;
 
@@ -533,7 +540,7 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
         };
 
         if (repeatsNatively) {
-            emit(zhigh, zlow, rowAtTop / th, (rowAtTop + zhigh - zlow) / th);
+            emit(zhigh, zlow, rowAtTop * perV, (rowAtTop + zhigh - zlow) * perV);
             continue;
         }
         float row = rowAtTop;
@@ -541,7 +548,7 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
         for (int guard = 0; z > zlow && guard < 64; ++guard) {
             const float local = row - std::floor(row / h) * h;
             const float dz = std::min(h - local, z - zlow);
-            emit(z, z - dz, local / th, (local + dz) / th);
+            emit(z, z - dz, local * perV, (local + dz) * perV);
             row += dz;
             z -= dz;
         }
@@ -671,6 +678,25 @@ void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
 std::vector<float> g_planeFalloff;
 bool g_planeFalloffReady = false;
 
+#ifdef PSP
+// A textured flat's corners, neither turned nor at a fixed light, worked
+// out in MIPS (platform/psp/FloorCorners.S): the same vertices as the loop
+// in drawPlane, in fewer instructions. (Its offsets: the routine's.)
+struct FloorCornersJob
+{
+    Vertex3D* out;
+    const Point* points;
+    const float* falloff;
+    int count;
+    float xoffs, yoffs, z, startmap;
+};
+static_assert(sizeof(Vertex3D) == 24 && sizeof(Point) == 8 && offsetof(FloorCornersJob, out) == 0 &&
+              offsetof(FloorCornersJob, points) == 4 && offsetof(FloorCornersJob, falloff) == 8 &&
+              offsetof(FloorCornersJob, count) == 12 && offsetof(FloorCornersJob, xoffs) == 16 &&
+              offsetof(FloorCornersJob, startmap) == 28);
+extern "C" void hw_floor_corners(const FloorCornersJob* job);
+#endif
+
 void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool ceiling, int light)
 {
     const platform::PhaseScope phase(platform::Phase::FloorSetup);
@@ -731,18 +757,27 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
     const LightBase lightBase = lightBaseOf(lightnum);
     for (int i = 0; i < geometry.pieceCount; ++i) {
         const Piece& piece = g_pieces[geometry.firstPiece + i];
-        for (int k = 0; k < piece.count; ++k, ++falloff) {
-            const Point& p = g_points[piece.first + k];
-            // Flats: u follows x, v follows -y, 64 units per repeat.
-            float u = plain ? 0.0f : (p.x + xoffs) / 64.0f;
-            float v = plain ? 0.0f : (yoffs - p.y) / 64.0f;
-            if (rotation && !plain) {
-                // (As the software renderer turns them.)
-                u = (p.x * rc - p.y * rs + xoffs) / 64.0f;
-                v = (yoffs - (p.x * rs + p.y * rc)) / 64.0f;
+#ifdef PSP
+        if (!plain && !rotation && !lightBase.fixed) {
+            const FloorCornersJob job{
+                vertices, &g_points[piece.first], falloff, piece.count, xoffs, yoffs,
+                z,        lightBase.startmap};
+            hw_floor_corners(&job);
+            falloff += piece.count;
+        } else
+#endif
+            for (int k = 0; k < piece.count; ++k, ++falloff) {
+                const Point& p = g_points[piece.first + k];
+                // Flats: u follows x, v follows -y, 64 units per repeat.
+                float u = plain ? 0.0f : (p.x + xoffs) / 64.0f;
+                float v = plain ? 0.0f : (yoffs - p.y) / 64.0f;
+                if (rotation && !plain) {
+                    // (As the software renderer turns them.)
+                    u = (p.x * rc - p.y * rs + xoffs) / 64.0f;
+                    v = (yoffs - (p.x * rs + p.y * rc)) / 64.0f;
+                }
+                vertices[k] = vertex(u, v, lightColorAt(lightBase, *falloff), p.x, p.y, z);
             }
-            vertices[k] = vertex(u, v, lightColorAt(lightBase, *falloff), p.x, p.y, z);
-        }
         g_frame.renderer->drawPolygon(texture, blend, vertices, piece.count);
         if (g_frame.fade && blend == Blend3D::Opaque)
             drawFog(g_frame.fade, texture, vertices, piece.count);
@@ -1047,7 +1082,7 @@ void drawSubsector(int num)
 
 // Front to back; nodes whose bounding box lies outside the view are skipped.
 // R_PointOnSide's arithmetic on a packed node (P_PackedNodes: its
-// partition and children in 24 bytes, read where the 56 of node_t were).
+// partition and children in 24 bytes, read where the 40 of node_t were).
 int pointOnSide(fixed_t x, fixed_t y, const PackedNode& node)
 {
     if (!node.dx) {

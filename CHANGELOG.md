@@ -398,3 +398,22 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.9.0
 
 - Release 1.9.0: VERSION, the site's changelog
+
+## Faster play and loading: sight, MIPS hot loops, the fire sky, Memory Stick reads
+
+- REJECT: an empty lump leaves no table, not one of zeros
+- Sight checks: a line wholly on one side of a partition goes down it, no call
+- Sight checks: the wall that blocked a ray remembered, tested first next time
+- 3D: floors' and ceilings' corners worked out in MIPS on the PSP
+- 3D: each polygon's plane test and copy in MIPS on the PSP
+- Nodes keep their boxes in whole map units: 40 bytes a node, not 56
+- Fire skies: the spread with no multiply or wrap test inside, colours by a table
+- 3D: walls' texture coordinates times one over the texture's size
+- Monsters' sides kept until the things change, not made again each tic
+- R_PointInSubsector walks the packed nodes, 24 bytes a node, not 40
+- Software renderer: sprites sorted in n log n steps, the same order
+- Loading: the map's parts timed in the log; nodes and sides read faster
+- Loading: a rebuilt blockmap's lines tested in whole numbers
+- Loading: each map step's reading time in brackets in the log
+- PSP: large reads in 256 KiB pieces, not one read in the background
+- PSP: every read through the file's block, from a sector's start

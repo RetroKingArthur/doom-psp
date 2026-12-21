@@ -42,6 +42,7 @@
 #include "render/r_sky.h"
 #include "render/r_internal.h"
 #include "game/m_settings.h"
+#include "play/p_local.h"
 
 namespace engine {
 
@@ -126,7 +127,9 @@ void (*spanfunc)();
 //  check point against partition plane.
 // Returns side 0 (front) or 1 (back).
 //
-int R_PointOnSide(fixed_t x, fixed_t y, node_t* node)
+// (For a node and its packed copy alike: the same partition.)
+template <typename Node>
+static int pointOnSide(fixed_t x, fixed_t y, const Node* node)
 {
     fixed_t dx;
     fixed_t dy;
@@ -167,6 +170,12 @@ int R_PointOnSide(fixed_t x, fixed_t y, node_t* node)
     }
     // back side
     return 1;
+}
+
+
+int R_PointOnSide(fixed_t x, fixed_t y, node_t* node)
+{
+    return pointOnSide(x, y, node);
 }
 
 
@@ -653,6 +662,15 @@ subsector_t* R_PointInSubsector(fixed_t x, fixed_t y)
 
     nodenum = P_Level().nodes.size() - 1;
 
+    // (Each thing's move asks: the packed nodes, 24 bytes where node_t is
+    // 40, once the level has them, P_InitSight.)
+    if (const PackedNode* packed = P_PackedNodes()) {
+        while (!(nodenum & NF_SUBSECTOR)) {
+            const PackedNode* at = &packed[nodenum];
+            nodenum = at->children[pointOnSide(x, y, at)];
+        }
+        return &P_Level().subsectors[nodenum & ~NF_SUBSECTOR];
+    }
     while (!(nodenum & NF_SUBSECTOR)) {
         node = &P_Level().nodes[nodenum];
         side = R_PointOnSide(x, y, node);
