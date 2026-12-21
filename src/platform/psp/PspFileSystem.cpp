@@ -23,7 +23,7 @@ namespace psp {
 
 namespace {
 
-// setReadWait's: called between a long read's pieces, on its thread only.
+// setReadWait's: called between a long read's blocks, on its thread only.
 void (*g_readWait)() = nullptr;
 SceUID g_readWaitThread = -1;
 
@@ -84,21 +84,6 @@ public:
                 pos_ += static_cast<std::int64_t>(n);
                 continue;
             }
-            if (want >= kMaxBlock) {
-                // Large: straight into the destination, kLargePiece a read,
-                // the loading screen moved between them. (One read of it
-                // all, in the background with the screen moved while it
-                // waited, ran at a third of the speed: a big map's 1.8 MB
-                // sidedefs 650 ms, in pieces 190.)
-                const int n = readAt(pos_, out + done, std::min(want, kLargePiece));
-                if (n <= 0)
-                    break;
-                done += static_cast<std::size_t>(n);
-                pos_ += n;
-                if (done < bytes && g_readWait && sceKernelGetThreadId() == g_readWaitThread)
-                    g_readWait();
-                continue;
-            }
             // Reading on (from the block's end or a little past it, skipping
             // lumps not wanted) or jumping elsewhere?
             const std::int64_t end = bufferStart_ + static_cast<std::int64_t>(bufferLength_);
@@ -107,6 +92,13 @@ public:
             block_ = sequential ? std::min(block_ * 2, kMaxBlock) : kMinBlock;
             if (!fill(pos_, std::max(block_, want)))
                 break;
+            // A long read (a big lump: all reads go through the block, from
+            // a sector's start; straight into the destination, from where
+            // a lump starts, they ran at a third of the speed: a big map's
+            // 1.8 MB sidedefs 650 ms, through the block 190), the loading
+            // screen moved between its blocks.
+            if (want > bufferLength_ && g_readWait && sceKernelGetThreadId() == g_readWaitThread)
+                g_readWait();
         }
         return done;
     }
@@ -165,8 +157,8 @@ private:
     // measured costs (~0.6 ms an access, ~10 MB/s).
     static constexpr std::size_t kMinBlock = 2 * 1024;
     static constexpr std::size_t kMaxBlock = 64 * 1024;
-    // A large read's pieces (straight into the destination).
-    static constexpr std::size_t kLargePiece = 256 * 1024;
+    // Blocks are read from a sector's start.
+    static constexpr std::size_t kSector = 2048;
     // (No more than a larger file's read-ahead block takes.)
     static constexpr std::size_t kWholeFile = 64 * 1024;
 
@@ -203,7 +195,7 @@ private:
     {
         if (buffer_.empty())
             buffer_.resize(kMaxBlock + 2048);
-        const std::int64_t start = at & ~std::int64_t{2047};
+        const std::int64_t start = at & ~static_cast<std::int64_t>(kSector - 1);
         bytes = std::min(bytes + static_cast<std::size_t>(at - start), buffer_.size());
         const int n = readAt(start, buffer_.data(), bytes);
         if (n <= 0 || start + n <= at) {
