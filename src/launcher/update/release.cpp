@@ -64,12 +64,14 @@ Version OwnVersion()
     return v;
 }
 
-bool ParseRelease(const char* json, std::size_t size, Release& out, std::string& error)
+namespace {
+
+// A release from its JSON (one of the API's): false, with why, if it is
+// not one for the PSP.
+bool releaseOf(const JsonValue& j, Release& out, std::string& error)
 {
-    JsonValue j;
-    std::string why;
-    if (!M_ParseJson(json, size, j, why) || !j.isObject()) {
-        error = "not a release (" + why + ")";
+    if (!j.isObject()) {
+        error = "not a release";
         return false;
     }
     if (j["draft"].boolean || j["prerelease"].boolean) {
@@ -84,6 +86,11 @@ bool ParseRelease(const char* json, std::size_t size, Release& out, std::string&
     }
     r.name = j.stringOr("name");
     r.notes = j.stringOr("body");
+    // ("2026-12-18T20:01:12Z")
+    const std::string when = j.stringOr("published_at");
+    if (when.size() >= 10 && when[4] == '-' && when[7] == '-')
+        r.date = std::atoi(when.substr(0, 4).c_str()) * 10000 +
+                 std::atoi(when.substr(5, 2).c_str()) * 100 + std::atoi(when.substr(8, 2).c_str());
     // Its ZIP, by the name the release workflow gives it.
     const std::string zip = "DOOM-for-PSP-" + VersionText(r.version) + ".zip";
     for (const JsonValue& asset : j["assets"].array) {
@@ -100,6 +107,37 @@ bool ParseRelease(const char* json, std::size_t size, Release& out, std::string&
         return false;
     }
     out = r;
+    return true;
+}
+
+} // namespace
+
+bool ParseRelease(const char* json, std::size_t size, Release& out, std::string& error)
+{
+    JsonValue j;
+    std::string why;
+    if (!M_ParseJson(json, size, j, why) || !j.isObject()) {
+        error = "not a release (" + why + ")";
+        return false;
+    }
+    return releaseOf(j, out, error);
+}
+
+bool ParseReleases(const char* json, std::size_t size, std::vector<Release>& out,
+                   std::string& error)
+{
+    JsonValue j;
+    std::string why;
+    if (!M_ParseJson(json, size, j, why) || !j.isArray()) {
+        error = "not a list of releases (" + why + ")";
+        return false;
+    }
+    out.clear();
+    for (const JsonValue& one : j.array) {
+        Release r;
+        if (releaseOf(one, r, why)) // (not for the PSP: left out)
+            out.push_back(std::move(r));
+    }
     return true;
 }
 
@@ -143,6 +181,47 @@ ReleaseCheck::State ReleaseCheck::poll(std::uint32_t micros)
         return fail(why);
     I_Printf("update: latest %s (%s), this %s\n", release_.tag.c_str(),
              newerThanOwn() ? "newer" : "not newer", DOOM_PSP_VERSION);
+    return state_ = State::Done;
+}
+
+ReleaseList::ReleaseList() : ReleaseList(platform::network()->connect(kReleaseHost, 443, true)) {}
+
+ReleaseList::ReleaseList(std::unique_ptr<platform::StreamSocket> socket)
+{
+    get_ = std::make_unique<HttpGet>(
+        std::move(socket), kReleaseHost, kReleasesTarget,
+        [this](const char* data, std::size_t size) {
+            answer_.append(data, size);
+            return true;
+        },
+        4 * kAnswerMost);
+}
+
+ReleaseList::State ReleaseList::fail(const std::string& why)
+{
+    error_ = why;
+    I_Printf("update: %s\n", why.c_str());
+    return state_ = State::Failed;
+}
+
+ReleaseList::State ReleaseList::poll(std::uint32_t micros)
+{
+    if (state_ != State::Working)
+        return state_;
+    switch (get_->poll(micros)) {
+    case HttpGet::State::Working:
+        return state_;
+    case HttpGet::State::Failed:
+        return fail(get_->error());
+    case HttpGet::State::Done:
+        break;
+    }
+    if (get_->status() != 200)
+        return fail("the release list said " + std::to_string(get_->status()));
+    std::string why;
+    if (!ParseReleases(answer_.data(), answer_.size(), releases_, why))
+        return fail(why);
+    I_Printf("update: %d releases for the PSP\n", static_cast<int>(releases_.size()));
     return state_ = State::Done;
 }
 

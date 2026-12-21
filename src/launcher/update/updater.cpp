@@ -64,7 +64,31 @@ bool Updater::newer() const
 
 void Updater::startDownload(const std::function<bool()>& bringUpWifi)
 {
-    if (!newer() || ready() || step_ != Step::Idle)
+    if (newer())
+        startDownload(latest_, bringUpWifi);
+}
+
+void Updater::startList(const std::function<bool()>& bringUpWifi)
+{
+    if (step_ != Step::Idle)
+        return;
+    platform::NetAddress own;
+    if (!platform::network() || (!platform::network()->localAddress(own) && !bringUpWifi())) {
+        note_ = "NO WI-FI CONNECTION: IS ITS SWITCH ON?";
+        good_ = false;
+        return;
+    }
+    list_ = std::make_unique<ReleaseList>();
+    step_ = Step::Listing;
+    quiet_ = false;
+    ourWifi_ = false;
+    note_ = "ASKING GITHUB FOR ITS VERSIONS...";
+    good_ = true;
+}
+
+void Updater::startDownload(const Release& release, const std::function<bool()>& bringUpWifi)
+{
+    if (step_ != Step::Idle || release.tag == VersionText(current()))
         return;
     platform::NetAddress own;
     if (!platform::network() || (!platform::network()->localAddress(own) && !bringUpWifi())) {
@@ -73,7 +97,8 @@ void Updater::startDownload(const std::function<bool()>& bringUpWifi)
         return;
     }
     downloaded_ = false;
-    download_ = std::make_unique<ReleaseDownload>(latest_, platform::fileSystem().saveDirectory() +
+    target_ = release;
+    download_ = std::make_unique<ReleaseDownload>(target_, platform::fileSystem().saveDirectory() +
                                                                "UPDATE/");
     step_ = Step::Downloading;
     quiet_ = false;
@@ -111,13 +136,20 @@ void Updater::load()
         const std::string line = text.substr(at, end - at);
         if (line.compare(0, sizeof(kLookedLine) - 1, kLookedLine) == 0)
             triedOn_ = std::atoi(line.c_str() + sizeof(kLookedLine) - 1);
-        if (line.compare(0, sizeof(kInstalledLine) - 1, kInstalledLine) == 0)
-            installed_ = line.substr(sizeof(kInstalledLine) - 1);
+        if (line.compare(0, sizeof(kInstalledLine) - 1, kInstalledLine) == 0) {
+            // ("installed X.Y.Z over A.B.C")
+            const std::string what = line.substr(sizeof(kInstalledLine) - 1);
+            const std::size_t over = what.find(" over ");
+            installed_ = what.substr(0, over);
+            installedOver_ = over == std::string::npos ? "" : what.substr(over + 6);
+        }
         at = end + 1;
     }
-    // (Installed, and now the one running: done with.)
-    if (Version v; ParseVersion(installed_, v) && CompareVersions(v, current()) <= 0)
+    // (Not the one it was put in over running now: started, done with.)
+    if (!ready()) {
         installed_.clear();
+        installedOver_.clear();
+    }
     std::string why;
     Release r;
     if (at < text.size() && ParseRelease(text.data() + at, text.size() - at, r, why)) {
@@ -137,7 +169,7 @@ void Updater::save(const std::string& answer)
     }
     std::string text = kLookedLine + std::to_string(triedOn_) + "\n";
     if (!installed_.empty())
-        text += kInstalledLine + installed_ + "\n";
+        text += kInstalledLine + installed_ + " over " + installedOver_ + "\n";
     text += keep;
     auto& files = platform::fileSystem();
     auto file = files.open(updatesPath(), platform::File::Mode::Write);
@@ -205,7 +237,8 @@ void Updater::tick(bool wifiWanted)
         std::string why;
         if (InstallRelease(zip_, platform::fileSystem().programDirectory(),
                            VersionText(OwnVersion()), why)) {
-            installed_ = latest_.tag;
+            installed_ = target_.tag;
+            installedOver_ = VersionText(current());
             installedNow_ = true;
             save("");
             note_.clear();
@@ -243,7 +276,7 @@ void Updater::tick(bool wifiWanted)
             zip_ = download_->path();
             download_.reset();
             step_ = Step::Installing;
-            note_ = "PUTTING " + latest_.tag + " IN PLACE...";
+            note_ = "PUTTING " + target_.tag + " IN PLACE...";
             good_ = true;
             return;
         case ReleaseDownload::State::Failed:
@@ -252,6 +285,24 @@ void Updater::tick(bool wifiWanted)
             break;
         }
         download_.reset();
+        step_ = Step::Idle;
+        return;
+    }
+    if (step_ == Step::Listing) {
+        switch (list_->poll(kCheckMicros)) {
+        case ReleaseCheck::State::Working:
+            return;
+        case ReleaseCheck::State::Done:
+            releases_ = list_->releases();
+            note_ = releases_.empty() ? "NO VERSIONS FOR THE PSP THERE" : "";
+            good_ = !releases_.empty();
+            break;
+        case ReleaseCheck::State::Failed:
+            note_ = "COULD NOT ASK GITHUB: " + upper(list_->error());
+            good_ = false;
+            break;
+        }
+        list_.reset();
         step_ = Step::Idle;
         return;
     }

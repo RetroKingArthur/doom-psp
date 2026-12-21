@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace engine::launcher {
 
@@ -32,20 +33,33 @@ public:
     // launcher's, with its dialog and its screen; false: none), then GitHub
     // is asked; note() says how it goes.
     void start(const std::function<bool()>& bringUpWifi);
-    // The newer release's ZIP fetched (`bringUpWifi` as for start), into
-    // PSP/PSPDOOM/UPDATE/, checked against GitHub's SHA-256; stop() ends it.
+    // A release's ZIP fetched (`bringUpWifi` as for start), into
+    // PSP/PSPDOOM/UPDATE/, checked against GitHub's SHA-256, then put in
+    // place: the newer one, or `release` (OTHER VERSIONS': an older one
+    // too); stopDownload() ends it.
     void startDownload(const std::function<bool()>& bringUpWifi);
+    void startDownload(const Release& release, const std::function<bool()>& bringUpWifi);
     void stopDownload();
+    // OTHER VERSIONS: every release for the PSP asked for (`bringUpWifi` as
+    // for start); listing() while it is asked, releases() after (the
+    // newest first; empty: none heard of yet).
+    void startList(const std::function<bool()>& bringUpWifi);
+    bool listing() const { return step_ == Step::Listing; }
+    const std::vector<Release>& releases() const { return releases_; }
+    // The one downloaded or put in place (the newer, or one chosen).
+    const Release& target() const { return target_; }
     bool downloading() const { return step_ == Step::Downloading; }
     bool downloaded() const { return downloaded_; }
     // Downloaded, then put in place of the one running (launcher/update/
     // install; the one before kept as another game): it runs from the next
     // start. ready(): this run's, or an earlier's (not yet restarted).
     bool installing() const { return step_ == Step::Installing; }
-    bool ready() const { return !installed_.empty() && installed_ == latest_.tag; }
+    // ("Installed X over Y" in UPDATE.TXT: waiting while Y still runs.)
+    bool ready() const { return !installed_.empty() && installedOver_ == VersionText(current()); }
+    const std::string& installed() const { return installed_; }
     // Downloading: how much of how much (bytes).
     std::int64_t got() const { return download_ ? download_->got() : 0; }
-    std::int64_t total() const { return latest_.zipSize; }
+    std::int64_t total() const { return target_.zipSize; }
 
     // The version the updater takes for the one running: this build's, or
     // -updatefrom X.Y.Z's (to try an update with a release already out).
@@ -79,8 +93,9 @@ private:
     enum class Step
     {
         Idle,
-        Wifi,   // the quiet look's Wi-Fi coming up
-        Asking, // GitHub asked
+        Wifi,    // the quiet look's Wi-Fi coming up
+        Asking,  // GitHub asked
+        Listing, // OTHER VERSIONS asked for
         Downloading,
         Installing, // (said for a frame, then done at once: some seconds)
     };
@@ -90,9 +105,13 @@ private:
     Step step_ = Step::Idle;
     std::unique_ptr<ReleaseCheck> check_;
     std::unique_ptr<ReleaseDownload> download_;
-    bool downloaded_ = false; // latest_'s ZIP here, checked (this run)
-    std::string zip_;         // that ZIP
-    std::string installed_;   // the version put in place (UPDATE.TXT's)
+    std::unique_ptr<ReleaseList> list_;
+    std::vector<Release> releases_;
+    Release target_;
+    bool downloaded_ = false;   // latest_'s ZIP here, checked (this run)
+    std::string zip_;           // that ZIP
+    std::string installed_;     // the version put in place (UPDATE.TXT's)
+    std::string installedOver_; // the one running then
     bool installedNow_ = false;
     bool quiet_ = false;   // the launcher's own look
     bool ourWifi_ = false; // the Wi-Fi brought up for it alone

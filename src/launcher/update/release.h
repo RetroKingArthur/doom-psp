@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace engine::launcher {
 
@@ -34,6 +35,7 @@ struct Release
     std::string tag;   // "1.9.0"
     std::string name;  // "DOOM for PSP 1.9.0"
     std::string notes; // its pull requests, a line each
+    int date = 0;      // when it came out (YYYYMMDD; 0: not said)
     // Its ZIP (DOOM-for-PSP-<tag>.zip): where, how big, its SHA-256 (64
     // hex digits; empty: GitHub said none).
     std::string zipUrl;
@@ -44,10 +46,16 @@ struct Release
 // The releases' API answer (a release, JSON) read; false, with why: not
 // one, a draft or a test build (prerelease), no such version or ZIP.
 bool ParseRelease(const char* json, std::size_t size, Release& out, std::string& error);
+// The releases' list (JSON: an array of them, the newest first): those
+// that are for the PSP (as ParseRelease takes them), in its order; false:
+// not a list.
+bool ParseReleases(const char* json, std::size_t size, std::vector<Release>& out,
+                   std::string& error);
 
 // Where it is asked.
 inline constexpr char kReleaseHost[] = "api.github.com";
 inline constexpr char kReleaseTarget[] = "/repos/RetroKingArthur/doom-psp/releases/latest";
+inline constexpr char kReleasesTarget[] = "/repos/RetroKingArthur/doom-psp/releases?per_page=40";
 
 // Asks for the latest release, a little at a time (poll, from the
 // launcher's loop or a worker).
@@ -82,6 +90,30 @@ private:
     std::string answer_;
     State state_ = State::Working;
     Release release_;
+    std::string error_;
+};
+
+// UPDATE: OTHER VERSIONS: every release there is for the PSP, asked for as
+// ReleaseCheck asks for the latest.
+class ReleaseList
+{
+public:
+    using State = ReleaseCheck::State;
+
+    ReleaseList();
+    explicit ReleaseList(std::unique_ptr<platform::StreamSocket> socket);
+    State poll(std::uint32_t micros);
+
+    const std::vector<Release>& releases() const { return releases_; }
+    const std::string& error() const { return error_; }
+
+private:
+    State fail(const std::string& why);
+
+    std::unique_ptr<HttpGet> get_;
+    std::string answer_;
+    State state_ = State::Working;
+    std::vector<Release> releases_;
     std::string error_;
 };
 

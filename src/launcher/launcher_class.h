@@ -913,6 +913,11 @@ private:
     int updateRow_ = 0; // UPDATE's: 0 CHECK FOR UPDATE, 1 DOWNLOAD (a newer one known)
     // UPDATE's question once one is in place: RESTART NOW? (answered: LATER)
     bool restartAnswered_ = false;
+    // UPDATE: OTHER VERSIONS: shown; the row chosen; the one asked about
+    // (INSTALL X.Y.Z?; -1: none).
+    bool versionsOpen_ = false;
+    int versionRow_ = 0;
+    int versionAsked_ = -1;
     bool restartAsked() const;
     void restartForUpdate();
     // A screen open that uses the Wi-Fi (not taken down under it).
