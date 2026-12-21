@@ -153,6 +153,33 @@ static void reportSamples()
     I_Printf("%s\n", line);
 }
 
+// HW TEST COUNTERS: the CPU's counters since the last report, per frame.
+// (The first report starts them: its numbers are nothing yet.)
+static void reportCounters(int frames)
+{
+    if (M_HwTest() != 11)
+        return;
+    platform::System::CpuCounters c{};
+    static bool started = false;
+    if (!platform::system().counters(c)) {
+        I_Printf("perf counters: none on this system\n");
+        return;
+    }
+    if (!started || frames <= 0 || c.cycles == 0) {
+        started = true;
+        return;
+    }
+    const double f = frames;
+    const double k = 1000.0 * f;
+    I_Printf("perf counters (%d frames): %.2f Mcycles/frame, memory stall %.1f%% | per frame: "
+             "dcache misses %.1fk, writebacks %.1fk, icache misses %.1fk | loads %.0fk, stores "
+             "%.0fk cached, %.1fk, %.1fk uncached | fpu %.0fk, vfpu %.1fk, bus %.0fk\n",
+             frames, c.cycles / f / 1e6, 100.0 * c.memoryStall / c.cycles, c.dcacheMisses / k,
+             c.dcacheWritebacks / k, c.icacheMisses / k, c.cachedLoads / k, c.cachedStores / k,
+             c.uncachedLoads / k, c.uncachedStores / k, c.fpu / k, c.vfpu / k,
+             c.busAccesses / k);
+}
+
 void PERF_FrameDone()
 {
     // (HW TEST SAMPLE: 10.)
@@ -291,6 +318,7 @@ void PERF_FrameDone()
         }
     }
     reportSamples();
+    reportCounters(g_hwFrames);
     g_hwTotal = {};
     g_hwFrames = 0;
 }

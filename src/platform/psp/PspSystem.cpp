@@ -327,6 +327,21 @@ void PspSystem::sample(bool on)
     sceKernelStartThread(samplerThread_, sizeof(self), &self);
 }
 
+extern "C" int kcounters(unsigned* out); // KernelCall.c
+
+// The profiler registers (the SDK's PspDebugProfilerRegs), read and cleared
+// in kernel mode: a bridge call, which flushes the CPU's caches, so about
+// once a second (each perf report), never per frame.
+bool PspSystem::counters(CpuCounters& out)
+{
+    unsigned regs[20] = {};
+    if (kcounters(regs) < 0)
+        return false;
+    out = {regs[2],  regs[4],  regs[11], regs[12], regs[9],  regs[10],
+           regs[13], regs[14], regs[15], regs[17], regs[18], regs[8]};
+    return true;
+}
+
 int PspSystem::animationEntry(SceSize /*args*/, void* argp)
 {
     PspSystem& self = **static_cast<PspSystem**>(argp);

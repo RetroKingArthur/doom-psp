@@ -55,6 +55,7 @@ public:
     void keepAwake(bool awake) override;
     void noteActivity() override;
     void sample(bool on) override;
+    bool counters(CpuCounters& out) override;
 
     void log(const char* message) override;
     void flushLog() override;

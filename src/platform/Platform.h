@@ -926,6 +926,19 @@ public:
     // times a second while on (a backend without it: nothing).
     virtual void sample(bool /*on*/) {}
 
+    // HW TEST COUNTERS: the CPU's own counters since the last call, then
+    // cleared (the first call starts them; false: no counters here).
+    struct CpuCounters
+    {
+        std::uint32_t cycles;       // CPU clock cycles
+        std::uint32_t memoryStall;  // cycles waiting on memory
+        std::uint32_t cachedLoads, cachedStores, uncachedLoads, uncachedStores;
+        std::uint32_t icacheMisses, dcacheMisses, dcacheWritebacks;
+        std::uint32_t fpu, vfpu;    // instructions
+        std::uint32_t busAccesses;
+    };
+    virtual bool counters(CpuCounters& /*out*/) { return false; }
+
     // Debug log sink. A backend may hold messages in memory (a log file on
     // flash memory is not written line by line during play)...
     virtual void log(const char* message) = 0;

@@ -55,11 +55,12 @@ enum class HwTest
     NoVram,       // textures drawn from main memory, none kept in video memory
     CoarseFloors, // floors and ceilings in 512-unit tiles (long walls too)
     Sample,       // where the time goes, sampled (perf sample log line)
+    Counters,     // the CPU's counters: cycles, memory stalls, cache misses
 };
 
 inline HwTest hwTest()
 {
-    return static_cast<HwTest>(std::clamp(M_HwTest(), 0, static_cast<int>(HwTest::Sample)));
+    return static_cast<HwTest>(std::clamp(M_HwTest(), 0, static_cast<int>(HwTest::Counters)));
 }
 
 // A digest (FNV-1a) of what it is given.
