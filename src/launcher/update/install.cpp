@@ -95,56 +95,6 @@ void makeFolders(const std::string& root, const std::string& path)
         platform::fileSystem().makeDirectory(root + path.substr(0, slash));
 }
 
-// Steps 2 and 3: folder's EBOOT.NEW (checked) put in place of its
-// EBOOT.PBP, that one kept (PreviousFolder) under another title; false,
-// with `error`: EBOOT.NEW gone, EBOOT.PBP as it was.
-bool putInPlace(const std::string& folder, const std::string& running, std::string& error)
-{
-    auto& files = platform::fileSystem();
-    const std::string current = folder + "EBOOT.PBP", next = folder + "EBOOT.NEW",
-                      old = folder + "EBOOT.OLD";
-    // 2. The running one kept, under another title.
-    const std::string previous = PreviousFolder(folder);
-    files.makeDirectory(previous);
-    const std::string title = PbpTitle(readAll(current, 64 * 1024));
-    if (files.exists(current) && !copyRetitled(current, previous + "EBOOT.PBP",
-                                               (title.empty() ? std::string("DOOM") : title) +
-                                                   " (" + running + ", PREVIOUS)")) {
-        files.remove(next);
-        error = "THE OLD ONE COULD NOT BE KEPT";
-        return false;
-    }
-    // 3. In its place.
-    files.remove(old);
-    if (files.exists(current) && !files.rename(current, old)) {
-        files.remove(next);
-        error = "THE MEMORY STICK WOULD NOT CHANGE IT";
-        return false;
-    }
-    if (!files.rename(next, current)) {
-        files.rename(old, current);
-        files.remove(next);
-        error = "THE MEMORY STICK WOULD NOT CHANGE IT";
-        return false;
-    }
-    files.remove(old);
-    return true;
-}
-
-// Room for a program of `size` and the kept one (and a little more).
-bool roomFor(const std::string& folder, std::int64_t size, std::string& error)
-{
-    auto& files = platform::fileSystem();
-    const std::int64_t room = files.freeBytes(folder);
-    const std::int64_t need =
-        size + std::max<std::int64_t>(files.fileSize(folder + "EBOOT.PBP"), 0) + (1 << 20);
-    if (room >= 0 && room < need) {
-        error = "NOT ENOUGH ROOM ON THE MEMORY STICK (" + std::to_string(need >> 20) + " MB)";
-        return false;
-    }
-    return true;
-}
-
 } // namespace
 
 std::string PreviousFolder(const std::string& folder)
@@ -240,9 +190,16 @@ bool InstallRelease(const std::string& zip, const std::string& folder, const std
         error = "NO PROGRAM IN THE ZIP";
         return false;
     }
-    const std::string next = folder + "EBOOT.NEW";
-    if (!roomFor(folder, static_cast<std::int64_t>(program->size), error))
+    const std::string current = folder + "EBOOT.PBP", next = folder + "EBOOT.NEW",
+                      old = folder + "EBOOT.OLD";
+    // Room for the new one and the kept one (and a little more).
+    const std::int64_t room = files.freeBytes(folder);
+    const std::int64_t need = static_cast<std::int64_t>(program->size) +
+                              std::max<std::int64_t>(files.fileSize(current), 0) + (1 << 20);
+    if (room >= 0 && room < need) {
+        error = "NOT ENOUGH ROOM ON THE MEMORY STICK (" + std::to_string(need >> 20) + " MB)";
         return false;
+    }
     // 1. Unpacked beside it, and a PSP program.
     files.remove(next);
     if (!reader->extract(*program, next)) {
@@ -254,8 +211,31 @@ bool InstallRelease(const std::string& zip, const std::string& folder, const std
         error = "THE NEW ONE IS NOT A PSP PROGRAM";
         return false;
     }
-    if (!putInPlace(folder, running, error))
+    // 2. The running one kept, under another title.
+    const std::string previous = PreviousFolder(folder);
+    files.makeDirectory(previous);
+    const std::string title = PbpTitle(readAll(current, 64 * 1024));
+    if (files.exists(current) && !copyRetitled(current, previous + "EBOOT.PBP",
+                                               (title.empty() ? std::string("DOOM") : title) +
+                                                   " (" + running + ", PREVIOUS)")) {
+        files.remove(next);
+        error = "THE OLD ONE COULD NOT BE KEPT";
         return false;
+    }
+    // 3. In its place.
+    files.remove(old);
+    if (files.exists(current) && !files.rename(current, old)) {
+        files.remove(next);
+        error = "THE MEMORY STICK WOULD NOT CHANGE IT";
+        return false;
+    }
+    if (!files.rename(next, current)) {
+        files.rename(old, current);
+        files.remove(next);
+        error = "THE MEMORY STICK WOULD NOT CHANGE IT";
+        return false;
+    }
+    files.remove(old);
     // 4. Its other files, where there are none yet.
     for (const ZipEntry& e : reader->entries()) {
         if (&e == program || e.path.empty() || e.path.back() == '/' ||
@@ -272,33 +252,7 @@ bool InstallRelease(const std::string& zip, const std::string& folder, const std
     reader.reset();
     files.remove(zip);
     I_Printf("update: installed into %s, the one before kept in %s\n", folder.c_str(),
-             PreviousFolder(folder).c_str());
-    return true;
-}
-
-bool InstallProgram(const std::string& eboot, const std::string& folder, const std::string& running,
-                    std::string& error)
-{
-    auto& files = platform::fileSystem();
-    if (readAll(eboot, 4) != std::string("\0PBP", 4)) {
-        files.remove(eboot);
-        error = "THE NEW ONE IS NOT A PSP PROGRAM";
-        return false;
-    }
-    if (!roomFor(folder, files.fileSize(eboot), error))
-        return false;
-    // 1. Beside the running one (moved there: the same Memory Stick).
-    const std::string next = folder + "EBOOT.NEW";
-    files.remove(next);
-    if (!files.rename(eboot, next)) {
-        files.remove(eboot);
-        error = "THE MEMORY STICK WOULD NOT MOVE IT";
-        return false;
-    }
-    if (!putInPlace(folder, running, error))
-        return false;
-    I_Printf("update: installed into %s, the one before kept in %s\n", folder.c_str(),
-             PreviousFolder(folder).c_str());
+             previous.c_str());
     return true;
 }
 

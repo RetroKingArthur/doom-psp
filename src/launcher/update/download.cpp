@@ -25,8 +25,7 @@ ReleaseDownload::ReleaseDownload(const Release& release, const std::string& fold
 {
     auto& files = platform::fileSystem();
     files.makeDirectory(folder);
-    path_ = folder + (release_.bareEboot ? "EBOOT-" + release_.tag + ".PBP"
-                                         : "DOOM-for-PSP-" + release_.tag + ".zip");
+    path_ = folder + "DOOM-for-PSP-" + release_.tag + ".zip";
     part_ = path_ + ".PART";
     files.remove(part_);
     files.remove(path_);

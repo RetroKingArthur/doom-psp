@@ -102,17 +102,6 @@ bool releaseOf(const JsonValue& j, Release& out, std::string& error)
         if (digest.rfind("sha256:", 0) == 0 && digest.size() == 7 + 64)
             r.zipSha256 = digest.substr(7);
     }
-    // (Before 1.6.0, the EBOOT.PBP alone.)
-    for (const JsonValue& asset : j["assets"].array) {
-        if (!r.zipUrl.empty() || asset.stringOr("name") != "EBOOT.PBP")
-            continue;
-        r.bareEboot = true;
-        r.zipUrl = asset.stringOr("browser_download_url");
-        r.zipSize = static_cast<std::int64_t>(asset.numberOr("size", 0));
-        const std::string digest = asset.stringOr("digest");
-        if (digest.rfind("sha256:", 0) == 0 && digest.size() == 7 + 64)
-            r.zipSha256 = digest.substr(7);
-    }
     if (r.zipUrl.empty() || r.zipSize <= 0) {
         error = "no " + zip + " in it";
         return false;

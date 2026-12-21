@@ -41,9 +41,6 @@ struct Release
     std::string zipUrl;
     std::int64_t zipSize = 0;
     std::string zipSha256;
-    // No ZIP, its EBOOT.PBP alone (the releases before 1.6.0): zipUrl and
-    // the rest are that file's.
-    bool bareEboot = false;
 };
 
 // The releases' API answer (a release, JSON) read; false, with why: not
