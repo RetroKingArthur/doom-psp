@@ -155,6 +155,21 @@ float floorToWhole(float x)
     return t > x ? t - 1.0f : t;
 }
 
+// The data cache's lines of [begin, end) that start inside it, made the
+// cache's without being read from memory first (the Allegrex's cache op 24,
+// "create dirty exclusive"; what a line held is garbage until written).
+// For memory about to be written whole: the vertex arena, written once a
+// frame from start to end, each new line read from memory only to be
+// overwritten. A line that starts before `begin` may hold data: not touched.
+void claimLines(const void* begin, const void* end)
+{
+    constexpr std::uintptr_t kLine = 64;
+    auto line = (reinterpret_cast<std::uintptr_t>(begin) + kLine - 1) & ~(kLine - 1);
+    const auto stop = reinterpret_cast<std::uintptr_t>(end);
+    for (; line < stop; line += kLine)
+        asm volatile("cache 0x18, 0(%0)" : : "r"(line) : "memory");
+}
+
 void setIdentity(ScePspFMatrix4& m)
 {
     m = {};
@@ -618,6 +633,9 @@ Vertex3D* PspRenderer3D::record(const platform::Texture3D& texture, Blend3D blen
                                arenaUsed_,
                                count};
     Vertex3D* v = &g_arena[arenaUsed_];
+    // (Nothing after arenaUsed_ is in use: the lines past it are claimed,
+    // not read. The caller writes all `count`.)
+    claimLines(v, v + count);
     arenaUsed_ += count;
     stats_.vertices += count;
     return v;
