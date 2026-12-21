@@ -418,6 +418,7 @@ Each section is a pull request; its lines are its commits.
 - PSP: large reads in 256 KiB pieces, not one read in the background
 - PSP: every read through the file's block, from a sector's start
 
-## LAYOUT: HUD NONE, only the weapon
+## LAYOUT: HUD NONE, only the weapon; MESSAGES
 
 - LAYOUT: HUD NONE, only the weapon over the view
+- LAYOUT: MESSAGES, as on GAME (what you pick up, shown)
