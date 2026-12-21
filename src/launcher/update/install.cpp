@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
 #include <strings.h>
 #include <vector>
 
@@ -174,13 +175,15 @@ bool InstallRelease(const std::string& zip, const std::string& folder, const std
                     std::string& error)
 {
     auto& files = platform::fileSystem();
-    ZipReader reader(zip);
-    if (!reader.ok()) {
-        error = reader.error();
+    // (Held in a pointer: closed before the ZIP is deleted, which the PSP
+    // does not do to an open file.)
+    auto reader = std::make_unique<ZipReader>(zip);
+    if (!reader->ok()) {
+        error = reader->error();
         return false;
     }
     const ZipEntry* program = nullptr;
-    for (const ZipEntry& e : reader.entries())
+    for (const ZipEntry& e : reader->entries())
         if (strcasecmp(e.path.c_str(), (std::string(kProgramIn) + "EBOOT.PBP").c_str()) == 0)
             program = &e;
     if (!program) {
@@ -199,8 +202,8 @@ bool InstallRelease(const std::string& zip, const std::string& folder, const std
     }
     // 1. Unpacked beside it, and a PSP program.
     files.remove(next);
-    if (!reader.extract(*program, next)) {
-        error = reader.error();
+    if (!reader->extract(*program, next)) {
+        error = reader->error();
         return false;
     }
     if (readAll(next, 4) != std::string("\0PBP", 4)) {
@@ -234,7 +237,7 @@ bool InstallRelease(const std::string& zip, const std::string& folder, const std
     }
     files.remove(old);
     // 4. Its other files, where there are none yet.
-    for (const ZipEntry& e : reader.entries()) {
+    for (const ZipEntry& e : reader->entries()) {
         if (&e == program || e.path.empty() || e.path.back() == '/' ||
             strncasecmp(e.path.c_str(), kProgramIn, sizeof(kProgramIn) - 1) != 0)
             continue;
@@ -242,10 +245,11 @@ bool InstallRelease(const std::string& zip, const std::string& folder, const std
         if (relative.find("..") != std::string::npos || files.exists(folder + relative))
             continue;
         makeFolders(folder, relative);
-        if (!reader.extract(e, folder + relative))
-            I_Printf("update: %s not put in: %s\n", relative.c_str(), reader.error().c_str());
+        if (!reader->extract(e, folder + relative))
+            I_Printf("update: %s not put in: %s\n", relative.c_str(), reader->error().c_str());
     }
     // 5. Done with.
+    reader.reset();
     files.remove(zip);
     I_Printf("update: installed into %s, the one before kept in %s\n", folder.c_str(),
              previous.c_str());
