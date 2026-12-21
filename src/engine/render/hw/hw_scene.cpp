@@ -20,6 +20,7 @@
 #include "play/p_rules.h"
 
 #include <array>
+#include <cassert>
 #include <climits>
 #include <cstddef>
 #include <cmath>
@@ -499,8 +500,13 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
         return;
     platform::setPhase(platform::Phase::WallImage);
     const CachedImage* image = wallImage(tex);
-    const auto tw = static_cast<float>(image->texture.width);
-    const auto th = static_cast<float>(image->texture.height);
+    // The texture's sizes are powers of two: times one over them is the
+    // same as divided by them (one rounding of the same value), in a
+    // fraction of a divide's time.
+    assert((image->texture.width & (image->texture.width - 1)) == 0 &&
+           (image->texture.height & (image->texture.height - 1)) == 0);
+    const float perU = 1.0f / static_cast<float>(image->texture.width);
+    const float perV = 1.0f / static_cast<float>(image->texture.height);
     const auto h = static_cast<float>(image->height);
     const bool repeatsNatively = image->height == image->texture.height;
     wall.light();
@@ -509,8 +515,8 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
     for (int i = 0; i + 1 < wall.count; ++i) {
         const Point p0 = wall.points[i];
         const Point p1 = wall.points[i + 1];
-        const float ua = (u0 + wall.along[i]) / tw;
-        const float ub = (u0 + wall.along[i + 1]) / tw;
+        const float ua = (u0 + wall.along[i]) * perU;
+        const float ub = (u0 + wall.along[i + 1]) * perU;
         const std::uint32_t ca = (wall.colors[i] & 0xffffffu) | alpha;
         const std::uint32_t cb = (wall.colors[i + 1] & 0xffffffu) | alpha;
 
@@ -534,7 +540,7 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
         };
 
         if (repeatsNatively) {
-            emit(zhigh, zlow, rowAtTop / th, (rowAtTop + zhigh - zlow) / th);
+            emit(zhigh, zlow, rowAtTop * perV, (rowAtTop + zhigh - zlow) * perV);
             continue;
         }
         float row = rowAtTop;
@@ -542,7 +548,7 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
         for (int guard = 0; z > zlow && guard < 64; ++guard) {
             const float local = row - std::floor(row / h) * h;
             const float dz = std::min(h - local, z - zlow);
-            emit(z, z - dz, local / th, (local + dz) / th);
+            emit(z, z - dz, local * perV, (local + dz) * perV);
             row += dz;
             z -= dz;
         }
