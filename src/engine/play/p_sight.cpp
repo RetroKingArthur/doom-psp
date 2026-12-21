@@ -407,8 +407,8 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2)
     bytenum = pnum >> 3;
     bitnum = 1 << (pnum & 7);
 
-    // Check in REJECT table.
-    if (rejectmatrix[bytenum] & bitnum) {
+    // Check in REJECT table (none: nothing rejected).
+    if (rejectmatrix && (rejectmatrix[bytenum] & bitnum)) {
         sightcounts[0]++;
 
         // can't possibly be connected

@@ -838,6 +838,13 @@ static void P_LoadReject(int lump)
     const int sectors = g_level.sectors.size();
     const int needed = (sectors * sectors + 7) / 8;
     const int length = W_LumpLength(lump);
+    // None (an empty lump, as node builders leave for big maps: Legacy of
+    // Rust's MAP13, 950 sectors): no table at all, rather than one of
+    // zeros (113 KB there) that rejects nothing either.
+    if (length == 0) {
+        rejectmatrix = nullptr;
+        return;
+    }
     if (length >= needed) {
         rejectmatrix = W_CacheLumpNumAs<byte>(lump, PU_LEVEL);
         return;

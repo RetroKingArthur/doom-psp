@@ -239,7 +239,7 @@ void P_RadiusAttackFull(mobj_t* spot, mobj_t* source, int damage, int distance);
 //
 // P_SETUP
 //
-extern byte* rejectmatrix; // for fast sight rejection
+extern byte* rejectmatrix; // for fast sight rejection (null: the map has none)
 // (32 bits: big maps' blockmaps are rebuilt past the 16-bit format.)
 extern int* blockmaplump; // offsets in blockmap are from here
 extern int* blockmap;
