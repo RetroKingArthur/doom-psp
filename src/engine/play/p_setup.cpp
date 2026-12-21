@@ -594,13 +594,16 @@ static bool P_BlockMapValid(const int* bmap, int count)
 // original lists start with. Its length in ints.
 static std::size_t P_BuildBlockMap()
 {
-    double minx = 0;
-    double miny = 0;
-    double maxx = 0;
-    double maxy = 0;
+    // The vertices' extent, in fixed point: whole units below by a shift
+    // (as floor() of the double was), and the extent past the origin the
+    // same whole number as the double's (the origin is whole).
+    fixed_t minx = 0;
+    fixed_t miny = 0;
+    fixed_t maxx = 0;
+    fixed_t maxy = 0;
     for (int i = 0; i < g_level.vertexes.size(); ++i) {
-        const double x = g_level.vertexes[i].x / double(FRACUNIT);
-        const double y = g_level.vertexes[i].y / double(FRACUNIT);
+        const fixed_t x = g_level.vertexes[i].x;
+        const fixed_t y = g_level.vertexes[i].y;
         if (i == 0 || x < minx)
             minx = x;
         if (i == 0 || x > maxx)
@@ -610,13 +613,53 @@ static std::size_t P_BuildBlockMap()
         if (i == 0 || y > maxy)
             maxy = y;
     }
-    const int xorg = static_cast<int>(std::floor(minx)) - 8;
-    const int yorg = static_cast<int>(std::floor(miny)) - 8;
-    const int width = static_cast<int>(maxx - xorg) / MAPBLOCKUNITS + 1;
-    const int height = static_cast<int>(maxy - yorg) / MAPBLOCKUNITS + 1;
+    const int xorg = (minx >> FRACBITS) - 8;
+    const int yorg = (miny >> FRACBITS) - 8;
+    const int width = ((maxx >> FRACBITS) - xorg) / MAPBLOCKUNITS + 1;
+    const int height = ((maxy >> FRACBITS) - yorg) / MAPBLOCKUNITS + 1;
     std::vector<std::vector<int>> lists(static_cast<std::size_t>(width) * height);
+    // A line between whole map units (every line of a binary map: its
+    // vertices are whole) tested in whole numbers: the same answers as the
+    // doubles below (every product under 2^35, so theirs are exact too),
+    // without the double the PSP's FPU has not (done in software, four
+    // corners a block).
+    auto whole = [](fixed_t v) { return (v & (FRACUNIT - 1)) == 0; };
     for (int i = 0; i < g_level.lines.size(); ++i) {
         const line_t& l = g_level.lines[i];
+        if (whole(l.v1->x) && whole(l.v1->y) && whole(l.v2->x) && whole(l.v2->y)) {
+            const std::int64_t x1 = (l.v1->x >> FRACBITS) - xorg;
+            const std::int64_t y1 = (l.v1->y >> FRACBITS) - yorg;
+            const std::int64_t x2 = (l.v2->x >> FRACBITS) - xorg;
+            const std::int64_t y2 = (l.v2->y >> FRACBITS) - yorg;
+            const int bx1 =
+                std::clamp(static_cast<int>(std::min(x1, x2)) / MAPBLOCKUNITS, 0, width - 1);
+            const int bx2 =
+                std::clamp(static_cast<int>(std::max(x1, x2)) / MAPBLOCKUNITS, 0, width - 1);
+            const int by1 =
+                std::clamp(static_cast<int>(std::min(y1, y2)) / MAPBLOCKUNITS, 0, height - 1);
+            const int by2 =
+                std::clamp(static_cast<int>(std::max(y1, y2)) / MAPBLOCKUNITS, 0, height - 1);
+            const std::int64_t dx = x2 - x1;
+            const std::int64_t dy = y2 - y1;
+            for (int by = by1; by <= by2; ++by)
+                for (int bx = bx1; bx <= bx2; ++bx) {
+                    const std::int64_t left = static_cast<std::int64_t>(bx) * MAPBLOCKUNITS - 1;
+                    const std::int64_t bottom = static_cast<std::int64_t>(by) * MAPBLOCKUNITS - 1;
+                    const std::int64_t right = left + MAPBLOCKUNITS + 2;
+                    const std::int64_t top = bottom + MAPBLOCKUNITS + 2;
+                    int front = 0;
+                    int back = 0;
+                    for (const std::int64_t cx : {left, right})
+                        for (const std::int64_t cy : {bottom, top}) {
+                            const std::int64_t side = dx * (cy - y1) - dy * (cx - x1);
+                            front += side >= 0;
+                            back += side <= 0;
+                        }
+                    if (front && back)
+                        lists[static_cast<std::size_t>(by) * width + bx].push_back(i);
+                }
+            continue;
+        }
         const double x1 = l.v1->x / double(FRACUNIT) - xorg;
         const double y1 = l.v1->y / double(FRACUNIT) - yorg;
         const double x2 = l.v2->x / double(FRACUNIT) - xorg;
