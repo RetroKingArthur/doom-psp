@@ -38,6 +38,11 @@ public:
     void stopDownload();
     bool downloading() const { return step_ == Step::Downloading; }
     bool downloaded() const { return downloaded_; }
+    // Downloaded, then put in place of the one running (launcher/update/
+    // install; the one before kept as another game): it runs from the next
+    // start. ready(): this run's, or an earlier's (not yet restarted).
+    bool installing() const { return step_ == Step::Installing; }
+    bool ready() const { return !installed_.empty() && installed_ == latest_.tag; }
     // Downloading: how much of how much (bytes).
     std::int64_t got() const { return download_ ? download_->got() : 0; }
     std::int64_t total() const { return latest_.zipSize; }
@@ -62,6 +67,13 @@ public:
     const std::string& note() const { return note_; }
     bool good() const { return good_; }
     void clearNote();
+    void setNote(const std::string& note, bool good)
+    {
+        note_ = note;
+        good_ = good;
+    }
+    // Put in place in this run (not one an earlier run left waiting).
+    bool downloadedThisRun() const { return installedNow_; }
 
 private:
     enum class Step
@@ -70,6 +82,7 @@ private:
         Wifi,   // the quiet look's Wi-Fi coming up
         Asking, // GitHub asked
         Downloading,
+        Installing, // (said for a frame, then done at once: some seconds)
     };
     void save(const std::string& answer);
     void finish(bool wifiWanted);
@@ -78,8 +91,11 @@ private:
     std::unique_ptr<ReleaseCheck> check_;
     std::unique_ptr<ReleaseDownload> download_;
     bool downloaded_ = false; // latest_'s ZIP here, checked (this run)
-    bool quiet_ = false;      // the launcher's own look
-    bool ourWifi_ = false;    // the Wi-Fi brought up for it alone
+    std::string zip_;         // that ZIP
+    std::string installed_;   // the version put in place (UPDATE.TXT's)
+    bool installedNow_ = false;
+    bool quiet_ = false;   // the launcher's own look
+    bool ourWifi_ = false; // the Wi-Fi brought up for it alone
     bool known_ = false;
     Release latest_;
     int triedOn_ = 0;

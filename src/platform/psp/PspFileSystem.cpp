@@ -267,6 +267,17 @@ PspFileSystem::PspFileSystem(const char* executablePath)
     // The WADs (and mods, in any folders) in WADS/ there, for the player to
     // fill. (The installation makes each folder: this only names them.)
     dataDir_ = programDir_ + "WADS/";
+    // The version an update kept (UPDATE: PSP/GAME/DOOM_PREV/, started from
+    // the PSP's menu to go back): the main folder's WADs, the player's.
+    constexpr char kKept[] = "_PREV/";
+    const std::size_t kept = programDir_.size() >= sizeof(kKept) - 1
+                                 ? programDir_.size() - (sizeof(kKept) - 1)
+                                 : std::string::npos;
+    if (kept != std::string::npos && programDir_.compare(kept, std::string::npos, kKept) == 0) {
+        const std::string mainWads = programDir_.substr(0, kept) + "/WADS/";
+        if (exists(mainWads))
+            dataDir_ = mainWads;
+    }
 
     // The program's own files (settings, lists, players' icons, cache) in a
     // folder of their own, PSP/PSPDOOM/ on the storage it runs from (the

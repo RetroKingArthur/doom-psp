@@ -911,6 +911,10 @@ private:
     // launcher starts it, moves it on each frame, shows what it heard.
     Updater updater_;
     int updateRow_ = 0; // UPDATE's: 0 CHECK FOR UPDATE, 1 DOWNLOAD (a newer one known)
+    // UPDATE's question once one is in place: RESTART NOW? (answered: LATER)
+    bool restartAnswered_ = false;
+    bool restartAsked() const;
+    void restartForUpdate();
     // A screen open that uses the Wi-Fi (not taken down under it).
     bool wifiWanted() const;
     std::vector<std::string> netArgs_; // set when MULTIPLAYER starts a game

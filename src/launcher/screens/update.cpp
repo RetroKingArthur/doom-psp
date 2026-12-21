@@ -29,10 +29,42 @@ auto Launcher::wifiWanted() const -> bool
            screen_ == Screen::Found || screen_ == Screen::Servers || screen_ == Screen::Wifi;
 }
 
+// Put in place this run, not yet answered: the page asks.
+auto Launcher::restartAsked() const -> bool
+{
+    return updater_.ready() && updater_.downloadedThisRun() && !restartAnswered_;
+}
+
+// The new one started in this one's place (the one time the program
+// starts another: the player said so).
+auto Launcher::restartForUpdate() -> void
+{
+    sound("DSPISTOL");
+    M_SaveDefaults();
+    draw();
+    platform::video().present(screens[0]);
+    platform::system().startProgram(platform::fileSystem().programDirectory() + "EBOOT.PBP");
+    // (Returned: it could not.)
+    updater_.setNote("COULD NOT RESTART: QUIT AND START DOOM AGAIN", false);
+}
+
 auto Launcher::drawUpdate(const Look& look) -> void
 {
     const std::string heading = "UPDATE";
     drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    if (restartAsked()) {
+        const std::string ready = updater_.latest().tag + " IS READY";
+        const std::string ask = "RESTART NOW TO PLAY IT?";
+        const int y = kListTop + 3 * kRowHeight;
+        drawText(look, (SCREENWIDTH - textWidth(look, ready)) / 2, y, ready, look.gold);
+        drawText(look, (SCREENWIDTH - textWidth(look, ask)) / 2, y + 2 * kRowHeight, ask,
+                 look.white);
+        drawFooter(look, {"LATER: IT STARTS NEXT TIME (" + std::string(DOOM_PSP_VERSION) +
+                              " KEPT AS DOOM, PREVIOUS)",
+                          Tone::Grey,
+                          {{V_ConfirmButton(), "RESTART NOW"}, {V_BackButton(), "LATER"}}});
+        return;
+    }
     const int right = SCREENWIDTH - 12;
     int y = kListTop;
     const auto line = [&](const std::string& name, const std::string& value,
@@ -50,17 +82,19 @@ auto Launcher::drawUpdate(const Look& look) -> void
     if (u.lookedOn())
         line("LOOKED", dateText(u.lookedOn()), look.grey);
     y += kRowHeight / 2;
-    // The rows: CHECK FOR UPDATE; DOWNLOAD (a newer one known).
-    const std::string download = u.downloaded() ? u.latest().tag + " DOWNLOADED"
-                                 : u.newer()    ? "DOWNLOAD " + u.latest().tag
-                                                : "";
+    // The rows: CHECK FOR UPDATE; DOWNLOAD (a newer one known), RESTART
+    // FOR it (put in place).
+    const std::string download = u.ready()        ? "RESTART FOR " + u.latest().tag
+                                 : u.installing() ? "PUTTING " + u.latest().tag + " IN PLACE"
+                                 : u.newer()      ? "DOWNLOAD " + u.latest().tag
+                                                  : "";
     const std::string rows[] = {"CHECK FOR UPDATE", download};
     for (int i = 0; i < 2 && !rows[i].empty(); ++i) {
         const bool chosen = i == updateRow_;
         if (chosen)
             drawText(look, 18, y, ">", look.white);
         drawText(look, 28, y, rows[i], chosen ? look.white : nullptr);
-        if (i == 1 && u.newer()) {
+        if (i == 1 && u.newer() && !u.ready()) {
             const std::string size = megabytes(u.total());
             drawText(look, right - textWidth(look, size), y, size, look.grey);
         }
@@ -94,7 +128,7 @@ auto Launcher::drawUpdate(const Look& look) -> void
         note = "DOWNLOADING " + megabytes(u.got()) + " OF " + megabytes(u.total());
     const char* action = u.busy()          ? ""
                          : updateRow_ == 0 ? "CHECK"
-                         : u.downloaded()  ? ""
+                         : u.ready()       ? "RESTART"
                                            : "DOWNLOAD";
     drawFooter(
         look, {note,
@@ -116,7 +150,18 @@ auto Launcher::handleUpdate(const Input& in) -> const CatalogEntry*
         }
         return nullptr;
     }
-    const int rows = updater_.newer() || updater_.downloaded() ? 2 : 1;
+    // The question, once it is in place: RESTART NOW, or LATER.
+    if (restartAsked()) {
+        if (in.down(in.confirm)) {
+            restartForUpdate();
+            restartAnswered_ = true;
+        } else if (in.back) {
+            restartAnswered_ = true;
+            updater_.setNote(updater_.latest().tag + " STARTS NEXT TIME", true);
+        }
+        return nullptr;
+    }
+    const int rows = updater_.newer() || updater_.ready() ? 2 : 1;
     updateRow_ = std::clamp(updateRow_ + in.upDown, 0, rows - 1);
     const platform::PadButton cancel = in.cancel;
     const auto wifi = [this, cancel]() { return bringUpWifi(cancel); };
@@ -124,7 +169,9 @@ auto Launcher::handleUpdate(const Input& in) -> const CatalogEntry*
         if (updateRow_ == 0) {
             sound("DSPISTOL");
             updater_.start(wifi);
-        } else if (!updater_.downloaded()) {
+        } else if (updater_.ready()) {
+            restartForUpdate();
+        } else {
             sound("DSPISTOL");
             updater_.startDownload(wifi);
         }

@@ -10,6 +10,7 @@
 #include <malloc.h>
 #include <pspkernel.h>
 #include <psploadexec.h>
+#include <psploadexec_kernel.h> // (SceKernelLoadExecVSHParam: startProgram)
 #include <psppower.h>
 #include <psprtc.h>
 #include <psputility.h>
@@ -342,6 +343,42 @@ int PspSystem::today() const
     if (sceRtcGetCurrentClock(&now, 0) >= 0)
         date = now.year * 10000 + now.month * 100 + now.day;
     return std::max(date, buildDate);
+}
+
+extern "C" int sctrlKernelLoadExecVSHWithApitype(int apitype, const char* file,
+                                                 SceKernelLoadExecVSHParam* param);
+
+// (As the program started itself again before 1.3.0's one program: custom
+// firmware's loader first, a user-mode program may not start one from the
+// Memory Stick itself; the system's own if it returned, as an emulator's.)
+bool PspSystem::startProgram(const std::string& path)
+{
+    finishBackground(); // (a file half written: finished first)
+    stopAnimation();
+    log(("update: starting " + path + "\n").c_str());
+    flushLog(); // (left open: should it not start, that is said after)
+    SceKernelLoadExecParam param{};
+    param.size = sizeof(param);
+    param.args = static_cast<SceSize>(path.size() + 1);
+    param.argp = const_cast<char*>(path.c_str());
+    // As ARK's own menu does: apitype 0x141 (a homebrew on the Memory
+    // Stick; 0x152 on a PSP Go's own storage), key "game".
+    SceKernelLoadExecVSHParam vsh{};
+    vsh.size = sizeof(vsh);
+    vsh.args = static_cast<SceSize>(path.size() + 1);
+    vsh.argp = const_cast<char*>(path.c_str());
+    vsh.key = "game";
+    const int apitype = path.rfind("ef0:", 0) == 0 ? 0x152 : 0x141;
+    const int viaFirmware = sctrlKernelLoadExecVSHWithApitype(apitype, path.c_str(), &vsh);
+    const int viaSystem = sceKernelLoadExec(path.c_str(), &param);
+    // Returned: both failed. Said in the log (closed: appended to).
+    char line[96];
+    std::snprintf(line, sizeof(line),
+                  "update: could not start it: custom firmware's loader %08x, the system's %08x\n",
+                  static_cast<unsigned>(viaFirmware), static_cast<unsigned>(viaSystem));
+    log(line);
+    flushLog();
+    return false;
 }
 
 extern "C" int kcounters(unsigned* out); // KernelCall.c

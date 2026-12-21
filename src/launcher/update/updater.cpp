@@ -2,6 +2,7 @@
 #include "launcher/update/updater.h"
 
 #include "core/m_argv.h"
+#include "launcher/update/install.h"
 #include "game/m_settings.h"
 #include "sys/i_net.h"
 #include "sys/i_system.h"
@@ -22,6 +23,7 @@ std::string updatesPath()
 }
 
 constexpr char kLookedLine[] = "looked ";
+constexpr char kInstalledLine[] = "installed ";
 
 // How much of a look, of a download, a frame of the launcher's takes (its
 // loop sleeps some 15 ms a frame besides).
@@ -62,7 +64,7 @@ bool Updater::newer() const
 
 void Updater::startDownload(const std::function<bool()>& bringUpWifi)
 {
-    if (!newer() || step_ != Step::Idle)
+    if (!newer() || ready() || step_ != Step::Idle)
         return;
     platform::NetAddress own;
     if (!platform::network() || (!platform::network()->localAddress(own) && !bringUpWifi())) {
@@ -99,15 +101,26 @@ void Updater::clearNote()
 
 void Updater::load()
 {
+    // Its lines ("looked YYYYMMDD", "installed X.Y.Z"), then the answer.
     const std::string text = readAll(updatesPath());
-    if (text.compare(0, sizeof(kLookedLine) - 1, kLookedLine) == 0)
-        triedOn_ = std::atoi(text.c_str() + sizeof(kLookedLine) - 1);
-    const std::size_t end = text.find('\n');
-    if (end == std::string::npos)
-        return;
+    std::size_t at = 0;
+    while (at < text.size() && text[at] != '{') {
+        std::size_t end = text.find('\n', at);
+        if (end == std::string::npos)
+            end = text.size();
+        const std::string line = text.substr(at, end - at);
+        if (line.compare(0, sizeof(kLookedLine) - 1, kLookedLine) == 0)
+            triedOn_ = std::atoi(line.c_str() + sizeof(kLookedLine) - 1);
+        if (line.compare(0, sizeof(kInstalledLine) - 1, kInstalledLine) == 0)
+            installed_ = line.substr(sizeof(kInstalledLine) - 1);
+        at = end + 1;
+    }
+    // (Installed, and now the one running: done with.)
+    if (Version v; ParseVersion(installed_, v) && CompareVersions(v, current()) <= 0)
+        installed_.clear();
     std::string why;
     Release r;
-    if (ParseRelease(text.data() + end + 1, text.size() - end - 1, r, why)) {
+    if (at < text.size() && ParseRelease(text.data() + at, text.size() - at, r, why)) {
         latest_ = r;
         known_ = true;
     }
@@ -119,10 +132,13 @@ void Updater::save(const std::string& answer)
     std::string keep = answer;
     if (keep.empty()) {
         const std::string old = readAll(updatesPath());
-        if (const std::size_t end = old.find('\n'); end != std::string::npos)
-            keep = old.substr(end + 1);
+        if (const std::size_t json = old.find('{'); json != std::string::npos)
+            keep = old.substr(json);
     }
-    const std::string text = kLookedLine + std::to_string(triedOn_) + "\n" + keep;
+    std::string text = kLookedLine + std::to_string(triedOn_) + "\n";
+    if (!installed_.empty())
+        text += kInstalledLine + installed_ + "\n";
+    text += keep;
     auto& files = platform::fileSystem();
     auto file = files.open(updatesPath(), platform::File::Mode::Write);
     if (!file || file->write(text.data(), text.size()) != text.size()) {
@@ -185,6 +201,24 @@ void Updater::finish(bool wifiWanted)
 
 void Updater::tick(bool wifiWanted)
 {
+    if (step_ == Step::Installing) {
+        std::string why;
+        if (InstallRelease(zip_, platform::fileSystem().programDirectory(),
+                           VersionText(OwnVersion()), why)) {
+            installed_ = latest_.tag;
+            installedNow_ = true;
+            save("");
+            note_.clear();
+            good_ = true;
+        } else {
+            note_ = "COULD NOT PUT IT IN PLACE: " + why;
+            good_ = false;
+            platform::fileSystem().remove(zip_);
+        }
+        downloaded_ = false;
+        step_ = Step::Idle;
+        return;
+    }
     if (step_ == Step::Wifi) {
         switch (platform::network()->connecting()) {
         case platform::Network::Connecting::Up:
@@ -204,10 +238,14 @@ void Updater::tick(bool wifiWanted)
         case ReleaseDownload::State::Working:
             return;
         case ReleaseDownload::State::Done:
+            // (Put in place next frame: this one says so first.)
             downloaded_ = true;
-            note_ = latest_.tag + " DOWNLOADED AND CHECKED";
+            zip_ = download_->path();
+            download_.reset();
+            step_ = Step::Installing;
+            note_ = "PUTTING " + latest_.tag + " IN PLACE...";
             good_ = true;
-            break;
+            return;
         case ReleaseDownload::State::Failed:
             note_ = "DOWNLOAD FAILED: " + upper(download_->error());
             good_ = false;

@@ -611,7 +611,9 @@ auto Launcher::draw() -> void
                        // (This build's version: the VERSION file's, as it was built;
                        // and a newer one heard of, in gold beside it.)
                        "V" DOOM_PSP_VERSION,
-                       updater_.newer() ? "UPDATE " + updater_.latest().tag : ""});
+                       updater_.ready()   ? "RESTART FOR " + updater_.latest().tag
+                       : updater_.newer() ? "UPDATE " + updater_.latest().tag
+                                          : ""});
 }
 
 } // namespace launcher
