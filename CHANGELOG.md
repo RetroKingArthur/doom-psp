@@ -422,3 +422,7 @@ Each section is a pull request; its lines are its commits.
 
 - LAYOUT: HUD NONE, only the weapon over the view
 - LAYOUT: MESSAGES, as on GAME (what you pick up, shown)
+
+## GET FREEDOOM: no games, Freedoom offered and installed
+
+- GET FREEDOOM: no games found, Freedoom offered, fetched, checked and installed
