@@ -108,6 +108,7 @@ add_executable(doom
     src/platform/psp/PspAudio.cpp
     src/platform/psp/PspCrash.cpp
     src/platform/psp/CrashHandler.S
+    src/platform/psp/FloorCorners.S
     src/platform/psp/PspDialogs.cpp
     src/platform/psp/PspFileSystem.cpp
     src/platform/psp/PspInput.cpp

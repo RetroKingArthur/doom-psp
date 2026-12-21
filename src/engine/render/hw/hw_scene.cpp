@@ -21,6 +21,7 @@
 
 #include <array>
 #include <climits>
+#include <cstddef>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -671,6 +672,25 @@ void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
 std::vector<float> g_planeFalloff;
 bool g_planeFalloffReady = false;
 
+#ifdef PSP
+// A textured flat's corners, neither turned nor at a fixed light, worked
+// out in MIPS (platform/psp/FloorCorners.S): the same vertices as the loop
+// in drawPlane, in fewer instructions. (Its offsets: the routine's.)
+struct FloorCornersJob
+{
+    Vertex3D* out;
+    const Point* points;
+    const float* falloff;
+    int count;
+    float xoffs, yoffs, z, startmap;
+};
+static_assert(sizeof(Vertex3D) == 24 && sizeof(Point) == 8 && offsetof(FloorCornersJob, out) == 0 &&
+              offsetof(FloorCornersJob, points) == 4 && offsetof(FloorCornersJob, falloff) == 8 &&
+              offsetof(FloorCornersJob, count) == 12 && offsetof(FloorCornersJob, xoffs) == 16 &&
+              offsetof(FloorCornersJob, startmap) == 28);
+extern "C" void hw_floor_corners(const FloorCornersJob* job);
+#endif
+
 void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool ceiling, int light)
 {
     const platform::PhaseScope phase(platform::Phase::FloorSetup);
@@ -731,18 +751,27 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
     const LightBase lightBase = lightBaseOf(lightnum);
     for (int i = 0; i < geometry.pieceCount; ++i) {
         const Piece& piece = g_pieces[geometry.firstPiece + i];
-        for (int k = 0; k < piece.count; ++k, ++falloff) {
-            const Point& p = g_points[piece.first + k];
-            // Flats: u follows x, v follows -y, 64 units per repeat.
-            float u = plain ? 0.0f : (p.x + xoffs) / 64.0f;
-            float v = plain ? 0.0f : (yoffs - p.y) / 64.0f;
-            if (rotation && !plain) {
-                // (As the software renderer turns them.)
-                u = (p.x * rc - p.y * rs + xoffs) / 64.0f;
-                v = (yoffs - (p.x * rs + p.y * rc)) / 64.0f;
+#ifdef PSP
+        if (!plain && !rotation && !lightBase.fixed) {
+            const FloorCornersJob job{
+                vertices, &g_points[piece.first], falloff, piece.count, xoffs, yoffs,
+                z,        lightBase.startmap};
+            hw_floor_corners(&job);
+            falloff += piece.count;
+        } else
+#endif
+            for (int k = 0; k < piece.count; ++k, ++falloff) {
+                const Point& p = g_points[piece.first + k];
+                // Flats: u follows x, v follows -y, 64 units per repeat.
+                float u = plain ? 0.0f : (p.x + xoffs) / 64.0f;
+                float v = plain ? 0.0f : (yoffs - p.y) / 64.0f;
+                if (rotation && !plain) {
+                    // (As the software renderer turns them.)
+                    u = (p.x * rc - p.y * rs + xoffs) / 64.0f;
+                    v = (yoffs - (p.x * rs + p.y * rc)) / 64.0f;
+                }
+                vertices[k] = vertex(u, v, lightColorAt(lightBase, *falloff), p.x, p.y, z);
             }
-            vertices[k] = vertex(u, v, lightColorAt(lightBase, *falloff), p.x, p.y, z);
-        }
         g_frame.renderer->drawPolygon(texture, blend, vertices, piece.count);
         if (g_frame.fade && blend == Blend3D::Opaque)
             drawFog(g_frame.fade, texture, vertices, piece.count);
