@@ -64,7 +64,7 @@ void applyViewSize()
 // the launcher's DEBUG OPTIONS, the hardware renderer's test mode.
 constexpr const char* kHwTests[] = {"OFF",     "FINE FLOORS",   "PLAIN FLOORS", "NO OCCLUSION",
                                     "NO DRAW", "NO SKY MASK",   "GE AFTER",     "PROFILE",
-                                    "NO VRAM", "COARSE FLOORS", "SAMPLE",  "COUNTERS"};
+                                    "NO VRAM", "COARSE FLOORS", "SAMPLE",       "COUNTERS"};
 constexpr int kHwTestCount = static_cast<int>(std::size(kHwTests));
 
 std::vector<SettingRow> graphicsRows()

@@ -122,13 +122,14 @@ void PERF_AddHwFrame(const HwFrameStats& frame)
 static void reportSamples()
 {
     static constexpr const char* kNames[] = {
-        "other",      "game",     "sight",     "monsters",  "things",     "sectors",    "specials",
-        "setup",      "tree",     "rooms",     "floors",    "walls",      "sprites",    "sky",
-        "test",       "clip",     "emit",      "send",      "2d",         "present",    "weapon",
-        "statusbar",  "minimap",  "hud",       "net",       "sound",      "tic",        "interp",
-        "input",      "wallprep", "walllight", "wallbuild", "floorlight", "floorbuild", "fog",
-        "roombounds", "treebox",  "wallangle", "wallspan",  "floorsetup", "roomz",
-        "wallpoints", "wallsectors", "wallimage"};
+        "other",       "game",      "sight",      "monsters",   "things",  "sectors",
+        "specials",    "setup",     "tree",       "rooms",      "floors",  "walls",
+        "sprites",     "sky",       "test",       "clip",       "emit",    "send",
+        "2d",          "present",   "weapon",     "statusbar",  "minimap", "hud",
+        "net",         "sound",     "tic",        "interp",     "input",   "wallprep",
+        "walllight",   "wallbuild", "floorlight", "floorbuild", "fog",     "roombounds",
+        "treebox",     "wallangle", "wallspan",   "floorsetup", "roomz",   "wallpoints",
+        "wallsectors", "wallimage"};
     static_assert(std::size(kNames) == static_cast<std::size_t>(platform::Phase::Count));
     constexpr int kCount = static_cast<int>(platform::Phase::Count);
     std::uint32_t counts[kCount];
@@ -176,8 +177,7 @@ static void reportCounters(int frames)
              "%.0fk cached, %.1fk, %.1fk uncached | fpu %.0fk, vfpu %.1fk, bus %.0fk\n",
              frames, c.cycles / f / 1e6, 100.0 * c.memoryStall / c.cycles, c.dcacheMisses / k,
              c.dcacheWritebacks / k, c.icacheMisses / k, c.cachedLoads / k, c.cachedStores / k,
-             c.uncachedLoads / k, c.uncachedStores / k, c.fpu / k, c.vfpu / k,
-             c.busAccesses / k);
+             c.uncachedLoads / k, c.uncachedStores / k, c.fpu / k, c.vfpu / k, c.busAccesses / k);
 }
 
 void PERF_FrameDone()

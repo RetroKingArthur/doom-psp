@@ -67,21 +67,21 @@ enum class Phase : std::uint8_t
     Interp, // R_InterpStoreTic: where things were, for FRAME RATE 60
     Input,  // events, tic commands, the menu's ticker
     // The walk's parts in finer parts (inside walls, floors, rooms, tree):
-    WallPrep,   // a seg: its side, points, sectors (R_FakeFlat), light level
-    WallLight,  // its points' light
-    WallBuild,  // its sections' quads (texture coordinates, repeats)
-    FloorLight, // a subsector's corners' light falloff
-    FloorBuild, // its floor's and ceiling's polygons
-    Fog,        // fog passes
-    RoomBounds, // its box against the view (Renderer3D::setBounds)
-    TreeBox,    // a node's box against the view and the occlusion columns
-    WallAngle,  // the angles to a seg's ends (vertexAngle)
-    WallSpan,   // its columns: span, hidden, marked solid
-    FloorSetup, // a floor's or ceiling's flat, offsets, sky mark
-    RoomZ,      // a subsector's heights, its neighbours' included
-    WallPoints, // a seg's points and their distances along it
+    WallPrep,    // a seg: its side, points, sectors (R_FakeFlat), light level
+    WallLight,   // its points' light
+    WallBuild,   // its sections' quads (texture coordinates, repeats)
+    FloorLight,  // a subsector's corners' light falloff
+    FloorBuild,  // its floor's and ceiling's polygons
+    Fog,         // fog passes
+    RoomBounds,  // its box against the view (Renderer3D::setBounds)
+    TreeBox,     // a node's box against the view and the occlusion columns
+    WallAngle,   // the angles to a seg's ends (vertexAngle)
+    WallSpan,    // its columns: span, hidden, marked solid
+    FloorSetup,  // a floor's or ceiling's flat, offsets, sky mark
+    RoomZ,       // a subsector's heights, its neighbours' included
+    WallPoints,  // a seg's points and their distances along it
     WallSectors, // its sectors as seen (R_FakeFlat), its light level, heights
-    WallImage,  // its sections' textures: translation, image, height
+    WallImage,   // its sections' textures: translation, image, height
     Count
 };
 inline volatile std::uint8_t profilePhase = 0;
@@ -930,11 +930,11 @@ public:
     // cleared (the first call starts them; false: no counters here).
     struct CpuCounters
     {
-        std::uint32_t cycles;       // CPU clock cycles
-        std::uint32_t memoryStall;  // cycles waiting on memory
+        std::uint32_t cycles;      // CPU clock cycles
+        std::uint32_t memoryStall; // cycles waiting on memory
         std::uint32_t cachedLoads, cachedStores, uncachedLoads, uncachedStores;
         std::uint32_t icacheMisses, dcacheMisses, dcacheWritebacks;
-        std::uint32_t fpu, vfpu;    // instructions
+        std::uint32_t fpu, vfpu; // instructions
         std::uint32_t busAccesses;
     };
     virtual bool counters(CpuCounters& /*out*/) { return false; }

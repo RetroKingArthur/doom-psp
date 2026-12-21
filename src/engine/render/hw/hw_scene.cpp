@@ -927,8 +927,9 @@ void drawSubsector(int num)
         if (P_Rules().boom) {
             static sector_t frontTemp;
             static sector_t backTemp;
-            front = front == real ? sector
-                                  : R_FakeFlat(seg.frontsector, &frontTemp, nullptr, nullptr, false);
+            front = front == real
+                        ? sector
+                        : R_FakeFlat(seg.frontsector, &frontTemp, nullptr, nullptr, false);
             if (back)
                 back = R_FakeFlat(seg.backsector, &backTemp, nullptr, nullptr, true);
         }
@@ -1194,7 +1195,7 @@ void drawScene(player_t* player)
 
 // A game's, gone with it (core/per_game.h).
 PER_GAME(g_reach, g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten,
-         g_planeFalloff, g_solidColumns, g_combinedRemaps, g_subsectorsDrawn,
-         g_planeFalloffReady, g_walk, g_wide, g_frame);
+         g_planeFalloff, g_solidColumns, g_combinedRemaps, g_subsectorsDrawn, g_planeFalloffReady,
+         g_walk, g_wide, g_frame);
 
 } // namespace engine::hw
