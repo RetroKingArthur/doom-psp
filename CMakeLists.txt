@@ -120,6 +120,7 @@ add_executable(doom
     src/platform/psp/PspRenderer3D.cpp
     src/platform/psp/PspSaveStorage.cpp
     src/platform/psp/PspShots.cpp
+    src/platform/psp/PspTextureCache.cpp
     src/platform/psp/PspSystem.cpp
     src/platform/psp/PspTls.cpp
     src/platform/psp/PspVideo.cpp

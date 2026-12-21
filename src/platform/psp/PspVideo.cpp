@@ -4,6 +4,7 @@
 #include "PspShots.h"
 
 #include "GuContext.h"
+#include "PspTextureCache.h"
 #include "SceIo.h"
 
 #include <pspdisplay.h>
@@ -164,6 +165,8 @@ bool PspVideo::keepShownFrame()
                    GuContext::kBufferWidth, vramAddress(GuContext::keptBuffer()));
     sceGuTexSync();
     gu.endFrame();
+    // Textures kept there are gone; none goes there while the melt runs.
+    TextureCache::instance().setKeptFrame(true);
     return true;
 }
 
@@ -199,6 +202,10 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
 {
     const PresentLock lock;
     auto& gu = GuContext::instance();
+    // Not melting (any more): the kept frame's VRAM can hold textures
+    // again, from the next scene (this frame's lists finish here).
+    if (!drops)
+        TextureCache::instance().setKeptFrame(false);
 
     // The CPU wrote the frame through the data cache; the GE reads memory
     // directly, so push the dirty lines out first.

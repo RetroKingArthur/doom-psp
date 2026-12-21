@@ -342,3 +342,7 @@ Each section is a pull request; its lines are its commits.
 ## INFO: LEVEL and SKILL on GAME again
 
 - INFO: LEVEL and SKILL on GAME again, where PLAY starts the game
+
+## Graphics: the 3D scene's textures kept in VRAM
+
+- Graphics: the 3D scene's textures kept in VRAM
