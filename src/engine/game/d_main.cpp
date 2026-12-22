@@ -1045,7 +1045,9 @@ void D_DoomMain(const Launch& launch)
     }
 
     I_Printf("Z_Init: Init zone memory allocation daemon. \n");
+    I_SetSoundFontAside(true);
     Z_Init();
+    I_SetSoundFontAside(false);
 
     // -reserve KiB (tests): that much of the heap taken for good. A real PSP
     // has some 5 MB less free than the emulator (10.9 MB in one piece after

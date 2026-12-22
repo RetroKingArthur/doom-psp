@@ -91,6 +91,11 @@ void I_SetAudioIdle(bool idle);
 // and the reverb (snd_reverb...), at once: a SoundFont no longer chosen is
 // freed now, the one chosen read (a second or so for a large one).
 void I_ApplyMusicSynth();
+// A game's memory made (the zone): the SoundFont let go of first (aside),
+// so the zone has the free memory in one piece (a font read in the
+// launcher sits in the middle of it: 2 MB less on a PSP-1000's 32 MB),
+// then read again where there is room for it left (else the OPL plays).
+void I_SetSoundFontAside(bool aside);
 // A game's: the OPL's instruments (GENMIDI) as snd_opl chooses them, once it
 // has changed; a song playing goes on with them.
 void I_ApplyMusicBank();
