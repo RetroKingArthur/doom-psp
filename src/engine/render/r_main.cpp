@@ -23,6 +23,7 @@
 //-----------------------------------------------------------------------------
 
 
+#include "platform/Platform.h"
 #include "sys/i_system.h"
 #include "core/per_game.h"
 #include <cstdlib>
@@ -759,17 +760,23 @@ void R_RenderPlayerView(player_t* player)
     // check for new console commands.
     R_NetUpdate();
 
+    // (HW TEST SAMPLE's parts: the walk and its walls, the planes, the
+    // things; R_RenderSegLoop's columns are "walls".)
+    const platform::PhaseScope phase(platform::Phase::Tree);
+
     // The head node is the last node output.
     R_RenderBSPNode(P_Level().nodes.size() - 1);
 
     // Check for new console commands.
     R_NetUpdate();
 
+    platform::setPhase(platform::Phase::Floors);
     R_DrawPlanes();
 
     // Check for new console commands.
     R_NetUpdate();
 
+    platform::setPhase(platform::Phase::Sprites);
     R_DrawMasked();
 
     // Check for new console commands.
