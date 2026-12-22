@@ -125,14 +125,14 @@ void PERF_AddHwFrame(const HwFrameStats& frame)
 static void reportSamples()
 {
     static constexpr const char* kNames[] = {
-        "other",       "game",      "sight",      "monsters",   "things",  "sectors",
-        "specials",    "setup",     "tree",       "rooms",      "floors",  "walls",
-        "sprites",     "sky",       "test",       "clip",       "emit",    "send",
-        "2d",          "present",   "weapon",     "statusbar",  "minimap", "hud",
-        "net",         "sound",     "tic",        "interp",     "input",   "wallprep",
-        "walllight",   "wallbuild", "floorlight", "floorbuild", "fog",     "roombounds",
-        "treebox",     "wallangle", "wallspan",   "floorsetup", "roomz",   "wallpoints",
-        "wallsectors", "wallimage", "mapnear",    "maplines",  "mapdim",     "spriteclip",
+        "other",       "game",       "sight",      "monsters",   "things",  "sectors",
+        "specials",    "setup",      "tree",       "rooms",      "floors",  "walls",
+        "sprites",     "sky",        "test",       "clip",       "emit",    "send",
+        "2d",          "present",    "weapon",     "statusbar",  "minimap", "hud",
+        "net",         "sound",      "tic",        "interp",     "input",   "wallprep",
+        "walllight",   "wallbuild",  "floorlight", "floorbuild", "fog",     "roombounds",
+        "treebox",     "wallangle",  "wallspan",   "floorsetup", "roomz",   "wallpoints",
+        "wallsectors", "wallimage",  "mapnear",    "maplines",   "mapdim",  "spriteclip",
         "spritedraw",  "maskedwalls"};
     static_assert(std::size(kNames) == static_cast<std::size_t>(platform::Phase::Count));
     constexpr int kCount = static_cast<int>(platform::Phase::Count);

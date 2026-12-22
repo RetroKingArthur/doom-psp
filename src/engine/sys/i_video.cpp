@@ -97,6 +97,12 @@ void I_ShowClassicPart(bool classic)
         platform::video().showPart(0, 0, 0, 0);
 }
 
+void I_FitGameFrame()
+{
+    if (M_Settings().video_keep_aspect == kScreenNative)
+        V_FitScreensFor(NATIVEWIDTH, NATIVEHEIGHT);
+}
+
 void I_SetGameFrame(bool game)
 {
     I_ShowClassicPart(false);

@@ -77,6 +77,10 @@ void V_Init();
 // Screens 0-3 made as big as the frame now needs (when NATIVE is first
 // shown: what was drawn in them is gone), and the bytes each holds.
 void V_FitScreens();
+// The same for a frame of width x height to come: grown now (a game's,
+// before its zone: else they are made in what the zone leaves, and split it
+// when the game ends).
+void V_FitScreensFor(int width, int height);
 std::size_t V_ScreenBytes();
 
 

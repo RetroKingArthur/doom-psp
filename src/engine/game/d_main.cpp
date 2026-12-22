@@ -1050,6 +1050,9 @@ void D_DoomMain(const Launch& launch)
         I_Printf("Z_Init: %zu KiB held, as a real PSP-1000\n", held.size() / 1024);
     }
 
+    // (NATIVE's screens first: made after the zone, they would split the
+    // memory it leaves when the game ends, the next game's zone smaller.)
+    I_FitGameFrame();
     I_Printf("Z_Init: Init zone memory allocation daemon. \n");
     I_SetSoundFontAside(true);
     Z_Init();

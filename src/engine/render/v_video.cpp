@@ -532,9 +532,14 @@ void V_DrawBlock(int x, int y, int scrn, int width, int height, byte* src)
 //
 void V_FitScreens()
 {
+    V_FitScreensFor(SCREENWIDTH, SCREENHEIGHT);
+}
+
+void V_FitScreensFor(int width, int height)
+{
     // (WIDE's at the least: the frames before NATIVE take what they did.)
     const std::size_t bytes = std::max<std::size_t>(
-        static_cast<std::size_t>(SCREENPITCH) * SCREENHEIGHT,
+        static_cast<std::size_t>(ScreenPitchFor(width)) * height,
         static_cast<std::size_t>(ScreenPitchFor(WIDESCREENWIDTH)) * ORIGHEIGHT);
     if (bytes <= g_screenBytes)
         return;
