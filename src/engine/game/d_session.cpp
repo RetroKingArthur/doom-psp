@@ -50,13 +50,32 @@ void D_UnloadGame()
 
 } // namespace
 
+// A game is being played (D_DoomMain running), and not leaving already.
+static bool g_playing = false;
+
 void D_PlayGame(const Launch& launch)
 {
+    g_playing = true;
     try {
         D_DoomMain(launch);
     } catch (const GameLeft&) {
+        g_playing = false;
         D_UnloadGame();
     }
+    g_playing = false;
+}
+
+void D_OutOfMemory(int bytes)
+{
+    if (!g_playing)
+        return;
+    g_playing = false; // (once: what leaving allocates, if anything, ends it)
+    I_Printf("D_OutOfMemory: %d bytes wanted, none left: the game is left\n", bytes);
+    I_BusyStop(); // (the loading wheel's frames: the dialog has the screen)
+    platform::system().showMessage(
+        "Not enough memory for this map.\n\nThe game goes back to the launcher. On a "
+        "PSP-1000, or with the extra memory switched off, the largest maps may not fit.");
+    D_LeaveGame();
 }
 
 void D_LeaveGame()

@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <cstring>
 #include "core/z_zone.h"
+#include "game/d_session.h"
 #include "platform/Platform.h"
 #include "sys/i_system.h"
 #include "core/doomdef.h"
@@ -270,6 +271,9 @@ void* Z_Malloc(int size, int tag, void* user)
         if (rover == start) {
             // scanned all the way around the list
             Z_Report(size);
+            // (In a game: it is left, back to the launcher, saying why;
+            // else the end.)
+            D_OutOfMemory(size);
             I_Error("Z_Malloc: failed on allocation of %i bytes", size);
         }
 
