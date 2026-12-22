@@ -72,6 +72,8 @@ void Z_FreeTags(int lowtag, int hightag);
 
 void Z_CheckHeap();
 void Z_ChangeTag2(void* ptr, int tag);
+// A block's tag (PU_STATIC... PU_CACHE).
+int Z_Tag(const void* ptr);
 
 
 // Aligned so the header size, and therefore every block's data, keeps the

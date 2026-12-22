@@ -131,13 +131,38 @@ static std::size_t largestAllocatable(std::size_t upTo)
     return lo;
 }
 
+// The heap's free memory in all, in its pieces (the largest first; those
+// of 64 KiB and more, up to `upTo` in all), and (pieces) their sizes for the
+// log.
+static std::size_t freeInAll(std::size_t upTo, std::string* pieces = nullptr)
+{
+    std::vector<void*> held;
+    std::size_t total = 0;
+    while (total < upTo && held.size() < 16) {
+        const std::size_t piece = largestAllocatable(upTo - total);
+        void* block = piece ? std::malloc(piece) : nullptr;
+        if (!block)
+            break;
+        held.push_back(block);
+        total += piece;
+        if (pieces)
+            *pieces += (pieces->empty() ? "" : ", ") + std::to_string(piece / 1024);
+    }
+    for (void* block : held)
+        std::free(block);
+    return total;
+}
+
 void* PspSystem::allocateZone(std::size_t& size)
 {
     // Size the zone from what is really free, so it adapts to the 24 MB
     // (PSP-1000) and 52 MB (PSP-2000 and later) models, keeping headroom
     // for everything that lives outside the zone: beside it, where the free
     // memory is in two pieces (after another game: the last zone's and the
-    // rest), else out of it.
+    // rest), else out of it. The headroom counts the free memory in all its
+    // pieces (the launcher's own, freed among what it keeps: 2 MB on a
+    // PSP-1000's 32 MB, in pieces of 640 KB at most), the zone made smaller
+    // only by what is still missing.
     const auto rounded = [](std::size_t bytes) { return bytes & ~(kZoneStep / 16 - 1); };
     const std::size_t available = largestAllocatable(kZoneMax + kRoomyHeadroom);
     const bool roomy = available >= kRoomy;
@@ -147,13 +172,20 @@ void* PspSystem::allocateZone(std::size_t& size)
     std::size_t want = rounded(std::min(available, kZoneMax));
     void* block = want >= kZoneMin ? std::malloc(want) : nullptr;
     const std::size_t beside = block ? largestAllocatable(headroom) : 0;
-    if (beside < (roomy ? kRoomyHeadroomLeast : kHeapHeadroomLeast)) {
+    std::string pieces;
+    const std::size_t outside = block ? freeInAll(headroom, &pieces) : 0;
+    if (beside < (roomy ? kRoomyHeadroomLeast : kHeapHeadroomLeast) && outside < headroom) {
         std::free(block);
-        const std::size_t missing = headroom - beside;
+        const std::size_t missing = headroom - outside;
         want = available > missing ? rounded(std::min(available - missing, kZoneMax)) : 0;
         block = want >= kZoneMin ? std::malloc(want) : nullptr;
     }
     size = block ? want : 0;
+    log(("zone: the free memory beside the largest block, in pieces: " +
+         (pieces.empty() ? std::string("none") : pieces + " KiB") + " (" +
+         std::to_string(outside / 1024) + " KiB in all, " + std::to_string(headroom / 1024) +
+         " kept outside the zone)\n")
+            .c_str());
     return block;
 }
 

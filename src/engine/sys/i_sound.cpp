@@ -364,13 +364,14 @@ namespace {
 // and its name (not read again for nothing: a second or so each time).
 std::string g_soundFontProblem;
 std::string g_soundFontTried;
+bool g_soundFontAside = false; // (I_SetSoundFontAside)
 
 // The SoundFont the settings choose: a file's name, "*" the one built in,
 // "" none (the OPL plays).
 std::string chosenSoundFont()
 {
     const Settings& set = M_Settings();
-    if (set.snd_music != 1)
+    if (set.snd_music != 1 || g_soundFontAside)
         return "";
     std::string chosen = set.snd_soundfont;
     if (!chosen.empty() && !I_IsBuiltinSoundFont(chosen))
@@ -388,7 +389,8 @@ void loadSoundFont(const std::string& name)
     if (name == "*") {
         const platform::Audio::Data builtIn = platform::audio().builtinSoundFont();
         if (!font->loadInPlace(builtIn.data, builtIn.bytes, g_outputRate)) {
-            g_soundFontProblem = "THE ONE BUILT IN DID NOT LOAD";
+            g_soundFontProblem = font->outOfMemory() ? "NO MEMORY LEFT FOR IT IN THIS GAME"
+                                                     : "THE ONE BUILT IN DID NOT LOAD";
             font.reset();
         }
     } else {
@@ -456,6 +458,12 @@ void I_ApplyMusicSynth()
             loadSoundFont(name);
     }
     applySynth();
+}
+
+void I_SetSoundFontAside(bool aside)
+{
+    g_soundFontAside = aside;
+    I_ApplyMusicSynth();
 }
 
 bool I_MusicPlaying()

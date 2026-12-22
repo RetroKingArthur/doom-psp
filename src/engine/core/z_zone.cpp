@@ -428,6 +428,11 @@ void Z_CheckHeap()
 //
 // Z_ChangeTag
 //
+int Z_Tag(const void* ptr)
+{
+    return blockOf(const_cast<void*>(ptr))->tag;
+}
+
 void Z_ChangeTag2(void* ptr, int tag)
 {
     memblock_t* block;

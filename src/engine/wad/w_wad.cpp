@@ -384,7 +384,12 @@ void* W_CacheLumpNum(int lump, int tag)
     if (!lumpcache[lump]) {
         Z_Malloc(W_LumpLength(lump), tag, static_cast<void*>(&lumpcache[lump]));
         W_ReadLump(lump, lumpcache[lump]);
-    } else {
+    } else if (tag < Z_Tag(lumpcache[lump])) {
+        // Only ever held longer (a lower tag): one that holds it already
+        // (PU_STATIC: the ID24 status bar's graphics) keeps it, whoever asks
+        // for it after for less (the renderer's and the HUD's PU_CACHE: a
+        // key's sprite in view). Lowered, it was purged under its holder on
+        // a full zone (a PSP-1000's 32 MB: a crash drawing the status bar).
         Z_ChangeTag(lumpcache[lump], tag);
     }
     return lumpcache[lump];
