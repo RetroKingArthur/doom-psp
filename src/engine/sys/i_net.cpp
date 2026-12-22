@@ -357,10 +357,10 @@ void drawBottom(const std::string& note, const std::vector<V_Hint>& hints)
 {
     const int width = SCREENWIDTH - 2 * WIDESCREENDELTA;
     if (!note.empty())
-        drawText(kHintEdge, kHintNoteY, fitted(note, width - 2 * kHintEdge).c_str());
+        drawText(kHintEdge, V_HintNoteY(), fitted(note, width - 2 * kHintEdge).c_str());
     for (const V_PlacedHint& p :
          V_PlaceHints(hints, "", width, [](const std::string& t) { return textWidth(t.c_str()); }))
-        drawText(p.x, kHintLineY, fitted(p.text, p.room).c_str());
+        drawText(p.x, V_HintLineY(), fitted(p.text, p.room).c_str());
 }
 
 // The lines, and the bottom.
