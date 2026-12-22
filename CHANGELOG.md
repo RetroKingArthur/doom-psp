@@ -494,3 +494,7 @@ Each section is a pull request; its lines are its commits.
 
 - KEY BINDINGS: WEAPON SELECT's PREVIOUS and NEXT, the buttons that choose while it is held (L and R as before)
 - WEAPON SELECT's choice shows the buttons that choose
+
+## Support
+
+- README: a Support section (Buy Me a Coffee); the repository's Sponsor button (.github/FUNDING.yml)
