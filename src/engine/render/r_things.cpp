@@ -26,6 +26,7 @@
 #include <cstring>
 
 
+#include "platform/Platform.h"
 #include "core/doomdef.h"
 #include "core/per_game.h"
 #include "core/m_swap.h"
@@ -373,6 +374,7 @@ void R_DrawMaskedColumn(column_t* column)
 //
 static void R_DrawVisSprite(vissprite_t* vis, int x1, int x2)
 {
+    const platform::PhaseScope phase(platform::Phase::SpriteDraw); // (HW TEST SAMPLE's)
     column_t* column;
     int texturecolumn;
     fixed_t frac;
@@ -778,6 +780,7 @@ static void R_SortVisSprites()
 //
 static void R_DrawSprite(vissprite_t* spr)
 {
+    const platform::PhaseScope phase(platform::Phase::SpriteClip); // (HW TEST SAMPLE's)
     drawseg_t* ds;
     short clipbot[MAXSCREENWIDTH];
     short cliptop[MAXSCREENWIDTH];
@@ -887,9 +890,11 @@ void R_DrawMasked()
     }
 
     // render any remaining masked mid textures
+    platform::setPhase(platform::Phase::MaskedWalls); // (HW TEST SAMPLE's)
     for (ds = ds_p - 1; ds >= drawsegs; ds--)
         if (ds->maskedtexturecol)
             R_RenderMaskedSegRange(ds, ds->x1, ds->x2);
+    platform::setPhase(platform::Phase::Sprites);
 
     // draw the psprites on top of everything
     //  but does not draw on side views

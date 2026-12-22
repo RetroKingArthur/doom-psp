@@ -82,6 +82,13 @@ enum class Phase : std::uint8_t
     WallPoints,  // a seg's points and their distances along it
     WallSectors, // its sectors as seen (R_FakeFlat), its light level, heights
     WallImage,   // its sections' textures: translation, image, height
+    // The software view's and the 2D's in finer parts:
+    MapNear,     // the minimap's lines near the player (the blockmap)
+    MapLines,    // drawing them (clipped, a pixel at a time)
+    MapDim,      // its dimmed square or circle, and its edge
+    SpriteClip,  // a sprite's clip against the walls in front of it
+    SpriteDraw,  // drawing its columns
+    MaskedWalls, // see-through middle textures
     Count
 };
 inline volatile std::uint8_t profilePhase = 0;

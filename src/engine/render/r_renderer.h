@@ -74,8 +74,9 @@ int R_SeeThroughIndex();
 // wipe, whose screens are dimmed already (only a view behind them is left).
 void R_DimFrame(bool melting);
 // The same in a square of the frame (`size` across, its top left at x, y),
-// or the circle in it: for what is drawn over the view there.
-void R_DimArea(int x, int y, int size, bool circle);
+// or, with lo and hi (`size` each), its rows' columns [lo, hi) only (the
+// circle in it): for what is drawn over the view there.
+void R_DimRows(int x, int y, int size, const int* lo, const int* hi);
 
 // Preparing the cache (-precache): from now on a level loaded only has its
 // geometry built and kept for the hardware, whatever the setting; nothing

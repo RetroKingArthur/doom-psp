@@ -24,6 +24,7 @@
 #include <cstdio>
 
 
+#include "platform/Platform.h"
 #include "core/z_zone.h"
 #include "core/per_game.h"
 #include "game/g_demo.h"
@@ -289,6 +290,49 @@ static boolean stopped = true;
 static int g_windowX = 0, g_windowY = 0;
 static bool g_minimap = false;
 static bool g_round = false;
+
+// The round minimap's rows: of each row of a window `size` square, the
+// columns [inLo, inHi) inside its circle (a pixel's centre (dx, dy) from
+// the window's, in half pixels: dx * dx + dy * dy <= size * size), and
+// [ringLo, ringHi) inside the circle 4 pixels in (its edge: inside the
+// one, not the other). Worked out pixel by pixel, once a size: drawing
+// then tests a pixel against its row's ends.
+struct MinimapRows
+{
+    int size = -1;
+    std::vector<int> inLo, inHi, ringLo, ringHi;
+};
+static MinimapRows g_rows;
+
+static const MinimapRows& AM_minimapRows(int size)
+{
+    if (g_rows.size == size)
+        return g_rows;
+    g_rows.size = size;
+    for (auto* v : {&g_rows.inLo, &g_rows.inHi, &g_rows.ringLo, &g_rows.ringHi})
+        v->assign(static_cast<std::size_t>(size), 0);
+    const int inner = (size - 4) * (size - 4);
+    for (int j = 0; j < size; ++j) {
+        int inLo = size, inHi = 0, ringLo = size, ringHi = 0;
+        for (int i = 0; i < size; ++i) {
+            const int dx = 2 * i + 1 - size, dy = 2 * j + 1 - size, d = dx * dx + dy * dy;
+            if (d <= size * size) {
+                inLo = std::min(inLo, i);
+                inHi = i + 1;
+            }
+            if (d <= inner) {
+                ringLo = std::min(ringLo, i);
+                ringHi = i + 1;
+            }
+        }
+        const auto row = static_cast<std::size_t>(j);
+        g_rows.inLo[row] = inLo;
+        g_rows.inHi[row] = std::max(inLo, inHi);
+        g_rows.ringLo[row] = ringLo;
+        g_rows.ringHi[row] = std::max(ringLo, ringHi);
+    }
+    return g_rows;
+}
 // Its arrow's scale: as large on it whatever its zoom.
 static fixed_t g_arrowScale = FRACUNIT;
 
@@ -924,15 +968,18 @@ static void AM_drawFline(fline_t* fl, int color)
         return;
     }
 
-    auto putdot = [](int x, int y, int c) {
-        if (g_round) {
-            const int dx = 2 * x + 1 - f_w, dy = 2 * y + 1 - f_h;
-            if (dx * dx + dy * dy > f_w * f_w)
+    // (Through what patches are drawn through: the hardware's view behind
+    // keeps its index out of them. Once a line.)
+    const byte shade = V_PatchRemap()[static_cast<byte>(color)];
+    // (The round minimap: a pixel inside its circle, by its row's ends.)
+    const MinimapRows* const round = g_round ? &AM_minimapRows(f_w) : nullptr;
+    auto putdot = [shade, round](int x, int y, int) {
+        if (round) {
+            const auto row = static_cast<std::size_t>(y);
+            if (x < round->inLo[row] || x >= round->inHi[row])
                 return;
         }
-        // (Through what patches are drawn through: the hardware's view behind
-        // keeps its index out of them.)
-        fb[(g_windowY + y) * SCREENPITCH + g_windowX + x] = V_PatchRemap()[static_cast<byte>(c)];
+        fb[(g_windowY + y) * SCREENPITCH + g_windowX + x] = shade;
     };
 
     dx = fl->b.x - fl->a.x;
@@ -1117,9 +1164,13 @@ static void AM_drawWall(int index)
 static void AM_drawWalls()
 {
     const auto& lines = P_Level().lines;
-    if (AM_listNearLines()) {
+    platform::setPhase(platform::Phase::MapNear); // (HW TEST SAMPLE's parts)
+    const bool near = AM_listNearLines();
+    platform::setPhase(platform::Phase::MapLines);
+    if (near) {
         for (const int i : g_nearLines)
             AM_drawWall(i);
+        platform::setPhase(platform::Phase::Minimap);
         return;
     }
     for (int i = 0; i < lines.size(); i++)
@@ -1307,7 +1358,12 @@ void AM_DrawMinimap()
     const int size = kMinimapSizes[std::clamp(set.minimap_size, 0, 2)];
     const bool circle = set.minimap_shape == kMinimapCircle;
     const int left = set.minimap == kMinimapLeft ? kMargin : SCREENWIDTH - kMargin - size;
-    R_DimArea(left, kTop, size, circle);
+    platform::setPhase(platform::Phase::MapDim); // (HW TEST SAMPLE's parts)
+    // Dimmed under it: the square, or the circle's rows.
+    const MinimapRows* const rows = circle ? &AM_minimapRows(size) : nullptr;
+    R_DimRows(left, kTop, size, rows ? rows->inLo.data() : nullptr,
+              rows ? rows->inHi.data() : nullptr);
+    platform::setPhase(platform::Phase::Minimap);
 
     // The automap's window, kept: the minimap's in its place for the while.
     const auto kept = std::make_tuple(f_x, f_y, f_w, f_h, m_x, m_y, m_x2, m_y2, m_w, m_h,
@@ -1336,15 +1392,26 @@ void AM_DrawMinimap()
     if (cheating == 2)
         AM_drawThings(THINGCOLORS, THINGRANGE);
     // The edge: a frame, or a ring.
-    const int edge = V_PatchRemap()[GRAYS + 8];
-    for (int i = 0; i < size; ++i)
-        for (int j = 0; j < size; ++j) {
-            const int dx = 2 * i + 1 - size, dy = 2 * j + 1 - size, d = dx * dx + dy * dy;
-            const bool onEdge = circle ? d <= size * size && d > (size - 4) * (size - 4)
-                                       : i == 0 || j == 0 || i == size - 1 || j == size - 1;
-            if (onEdge)
-                screens[0][(kTop + j) * SCREENPITCH + left + i] = static_cast<byte>(edge);
+    platform::setPhase(platform::Phase::MapDim);
+    const auto edge = static_cast<byte>(V_PatchRemap()[GRAYS + 8]);
+    for (int j = 0; j < size; ++j) {
+        byte* const line = screens[0] + (kTop + j) * SCREENPITCH + left;
+        if (!circle) {
+            // A frame: the first and last rows whole, the sides between.
+            if (j == 0 || j == size - 1) {
+                std::fill_n(line, size, edge);
+            } else {
+                line[0] = edge;
+                line[size - 1] = edge;
+            }
+            continue;
         }
+        // A ring: inside the circle, not the one 4 pixels in.
+        const auto row = static_cast<std::size_t>(j);
+        for (int i = rows->inLo[row]; i < rows->inHi[row]; ++i)
+            if (i < rows->ringLo[row] || i >= rows->ringHi[row])
+                line[i] = edge;
+    }
     V_MarkRect(left, kTop, size, size);
 
     g_windowX = g_windowY = 0;
@@ -1354,7 +1421,7 @@ void AM_DrawMinimap()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_lineBits, g_nearLines, g_windowX, g_windowY, g_minimap, g_round, g_arrowScale,
+PER_GAME(g_lineBits, g_nearLines, g_windowX, g_windowY, g_minimap, g_round, g_rows, g_arrowScale,
          leveljuststarted, finit_height, max_w, max_h, min_w, min_h, cheat_amap, markpoints,
          scale_ftom, scale_mtof, followplayer, ftom_zoommul, markpointnum, mtof_zoommul,
          automapactive, cheat_amap_seq, max_scale_mtof, min_scale_mtof, fb, f_h, f_w, f_x, f_y, m_h,
