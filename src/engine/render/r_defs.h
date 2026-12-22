@@ -20,6 +20,8 @@
 
 
 #pragma once
+
+#include <cstdint>
 // Screenwidth.
 #include "core/doomdef.h"
 
@@ -233,7 +235,7 @@ struct SideNamesAt
 //
 // Move clipping aid for LineDefs.
 //
-enum slopetype_t
+enum slopetype_t : std::uint8_t // (a byte: line_t's room after its tag)
 {
     ST_HORIZONTAL,
     ST_VERTICAL,
@@ -257,6 +259,13 @@ struct line_t
     short special;
     short tag;
 
+    // To aid move clipping. (Here, and translucent: the two bytes after the
+    // tag, not 8 of their own: a big map has tens of thousands of lines.)
+    slopetype_t slopetype;
+
+    // Boom: its middle texture is translucent (260); the table: tranlump.
+    bool translucent;
+
     // Visual appearance: SideDefs.
     //  sidenum[1] will be -1 if one sided
     int sidenum[2];
@@ -264,9 +273,6 @@ struct line_t
     // Neat. Another bounding box, for the extent
     //  of the LineDef.
     fixed_t bbox[4];
-
-    // To aid move clipping.
-    slopetype_t slopetype;
 
     // Front and back sector.
     // Note: redundant? Can be retrieved from SideDefs.
@@ -282,7 +288,6 @@ struct line_t
     // Boom: its middle texture is translucent (260): -1 no, else the
     // table's lump (R_TranMap).
     int tranlump;
-    bool translucent;
 };
 
 
