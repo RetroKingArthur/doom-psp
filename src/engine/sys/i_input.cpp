@@ -171,13 +171,16 @@ constexpr int kWeaponSelectHold = 10;
 int gameKey(int index)
 {
     const int key = M_Settings().pad_bindings[index];
+    // WEAPON SELECT held: its PREVIOUS and NEXT buttons (L and R unless
+    // changed) choose, their own keys not sent.
     const int holder = M_Settings().weapon_select_button;
-    const bool shoulder =
-        index == bitIndex(PadButton::LShoulder) || index == bitIndex(PadButton::RShoulder);
-    if (!shoulder || index == holder || holder < 0 || holder >= platform::kPadButtonCount ||
+    const int prev = M_Settings().weapon_select_prev;
+    const int next = M_Settings().weapon_select_next;
+    const bool picker = index == prev || index == next;
+    if (!picker || index == holder || holder < 0 || holder >= platform::kPadButtonCount ||
         g_buttons[holder].keyDown != KEY_WEAPSELECT)
         return key;
-    return index == bitIndex(PadButton::LShoulder) ? KEY_WEAPPICKPREV : KEY_WEAPPICKNEXT;
+    return index == prev ? KEY_WEAPPICKPREV : KEY_WEAPPICKNEXT;
 }
 
 // WEAPON SELECT's button in play: held past a tap, KEY_WEAPSELECT (until

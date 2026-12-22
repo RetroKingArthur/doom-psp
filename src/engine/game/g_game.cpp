@@ -298,7 +298,7 @@ bool G_WeaponChoice(int& chosen, int& before, int& after)
     return true;
 }
 
-// While held, L and R (KEY_WEAPPICK*) move the choice; let go, the weapon
+// While held, its two buttons (KEY_WEAPPICK*) move the choice; let go, the weapon
 // chosen is asked for.
 static void G_WeaponSelect(ticcmd_t* cmd)
 {

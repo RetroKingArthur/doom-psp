@@ -220,6 +220,8 @@ const IntSetting intSettings[] = {
 
     // Gamepad: key sent by each button while playing.
     {"weapon_select_button", &M_EditSettings().weapon_select_button, -1},
+    {"weapon_select_prev", &M_EditSettings().weapon_select_prev, 8},
+    {"weapon_select_next", &M_EditSettings().weapon_select_next, 9},
     {"pad_up", &M_EditSettings().pad_bindings[0], KEY_UPARROW},
     {"pad_down", &M_EditSettings().pad_bindings[1], KEY_DOWNARROW},
     {"pad_left", &M_EditSettings().pad_bindings[2], KEY_LEFTARROW},

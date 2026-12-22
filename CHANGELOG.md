@@ -490,3 +490,7 @@ Each section is a pull request; its lines are its commits.
 - Lines: their slope type and translucency in the two bytes after the tag (76 -> 68 bytes)
 - Sight: the packed lines kept only where the zone has room (2 MB to spare after)
 - Textures of one patch over their whole width: no column lookups, the patch's own offsets read
+## WEAPON SELECT: its buttons chosen
+
+- KEY BINDINGS: WEAPON SELECT's PREVIOUS and NEXT, the buttons that choose while it is held (L and R as before)
+- WEAPON SELECT's choice shows the buttons that choose

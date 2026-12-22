@@ -304,8 +304,9 @@ constexpr auto KEY_TABNEXT = 0xe4;
 // page's own.
 constexpr auto KEY_MENUNORTH = 0xe5;
 // KEY BINDINGS' WEAPON SELECT: its button held (sys/i_input: past a tap),
-// KEY_WEAPSELECT is held, and L and R send KEY_WEAPPICKPREV and
-// KEY_WEAPPICKNEXT (their own keys not), to choose; on release, the weapon
+// KEY_WEAPSELECT is held, and its PREVIOUS and NEXT buttons (L and R unless
+// changed) send KEY_WEAPPICKPREV and KEY_WEAPPICKNEXT (their own keys not),
+// to choose; on release, the weapon
 // chosen (g_game).
 constexpr auto KEY_WEAPSELECT = 0xe6;
 constexpr auto KEY_WEAPPICKPREV = 0xe7;
