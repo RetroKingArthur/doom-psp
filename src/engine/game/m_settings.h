@@ -151,8 +151,11 @@ struct Settings
 
     // Gamepad: the key each button sends in play, and the analog stick.
     // KEY BINDINGS' WEAPON SELECT: the button (PadButton's bit index) that,
-    // held, has L and R choose a weapon (its tap: its own action); -1: none.
+    // held, has two others choose a weapon (its tap: its own action); -1:
+    // none. Those two: the previous and the next weapon (L and R).
     int weapon_select_button = -1;
+    int weapon_select_prev = 8; // L
+    int weapon_select_next = 9; // R
     int pad_bindings[platform::kPadButtonCount] = {
         KEY_UPARROW,    // Up
         KEY_DOWNARROW,  // Down

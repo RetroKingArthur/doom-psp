@@ -1246,7 +1246,8 @@ void ST_DrawFullscreenHud()
 
 //
 // WEAPON SELECT (HOLD), held: the weapon chosen with those before and after
-// it (dimmed), as their pickups look, its name under them; L and R beside.
+// it (dimmed), as their pickups look, its name under them; the buttons
+// that choose beside.
 //
 void ST_DrawWeaponChoice()
 {
@@ -1291,8 +1292,10 @@ void ST_DrawWeaponChoice()
     draw(chosen, kMiddle, false);
     const std::string name = kNames[chosen];
     M_WriteText(kMiddle - M_StringWidth(name.c_str()) / 2, kNameY, name.c_str());
-    const char l = V_ButtonChar(PadGlyph::L), r = V_ButtonChar(PadGlyph::R);
-    const std::string left(1, l), right(1, r);
+    // The buttons that choose (KEY BINDINGS' PREVIOUS and NEXT: L and R
+    // unless changed).
+    const std::string left(1, V_ButtonChar(V_PadButtonGlyph(M_Settings().weapon_select_prev)));
+    const std::string right(1, V_ButtonChar(V_PadButtonGlyph(M_Settings().weapon_select_next)));
     M_WriteText(kMiddle - kStep - 40, kNameY, left.c_str());
     M_WriteText(kMiddle + kStep + 40 - M_StringWidth(right.c_str()), kNameY, right.c_str());
 }

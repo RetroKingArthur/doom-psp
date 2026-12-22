@@ -172,10 +172,21 @@ std::vector<SettingRow> M_DescribeBindingRows()
     // WEAPON SELECT: on a button, besides what it does (sys/i_input).
     const int holder = M_Settings().weapon_select_button;
     const bool on = holder >= 0 && holder < platform::kPadButtonCount;
+    auto glyph = [](int button) { return std::string(1, V_ButtonChar(V_PadButtonGlyph(button))); };
+    const int prev = M_Settings().weapon_select_prev, next = M_Settings().weapon_select_next;
     rows.push_back(
-        {"WEAPON SELECT",
-         on ? std::string(1, V_ButtonChar(V_PadButtonGlyph(holder))) + " HELD" : std::string("OFF"),
-         "THAT BUTTON HELD: L AND R CHOOSE A WEAPON"});
+        {"WEAPON SELECT", on ? glyph(holder) + " HELD" : std::string("OFF"),
+         "THAT BUTTON HELD: " + glyph(prev) + " AND " + glyph(next) + " CHOOSE A WEAPON"});
+    // Its two buttons, while it is on (any but START, the held one and each
+    // other).
+    if (on) {
+        SettingRow previous{"PREVIOUS", glyph(prev), "WITH WEAPON SELECT HELD: THE WEAPON BEFORE"};
+        previous.sub = true;
+        SettingRow following{"NEXT", glyph(next), "WITH WEAPON SELECT HELD: THE WEAPON AFTER"};
+        following.sub = true;
+        rows.push_back(previous);
+        rows.push_back(following);
+    }
     return rows;
 }
 
@@ -188,14 +199,27 @@ void M_ChangeBindingRow(int row, int turn)
         stick = (stick + turn + kStickChoices) % kStickChoices;
     else if (row < kWeaponSelectRow)
         turnBinding(row - kFirstButtonRow, turn);
-    else {
+    else if (row > kWeaponSelectRow) {
+        // WEAPON SELECT's PREVIOUS or NEXT: each button round but START, the
+        // held one and the other of the two.
+        Settings& set = M_EditSettings();
+        int& picker = row == kWeaponSelectRow + 1 ? set.weapon_select_prev : set.weapon_select_next;
+        const int other =
+            row == kWeaponSelectRow + 1 ? set.weapon_select_next : set.weapon_select_prev;
+        do
+            picker = (picker + turn + platform::kPadButtonCount) % platform::kPadButtonCount;
+        while (picker == kFixedButton || picker == set.weapon_select_button || picker == other);
+    } else {
         // OFF, then each button but START (the menu's), round.
         int& holder = M_EditSettings().weapon_select_button;
+        // (Not one of its two choosing buttons either.)
+        const Settings& set = M_Settings();
         do
             holder = (holder + 1 + turn + platform::kPadButtonCount + 1) %
                          (platform::kPadButtonCount + 1) -
                      1;
-        while (holder == kFixedButton);
+        while (holder == kFixedButton || holder == set.weapon_select_prev ||
+               holder == set.weapon_select_next);
     }
 }
 

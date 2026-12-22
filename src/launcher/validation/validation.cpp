@@ -136,6 +136,8 @@ const std::vector<SettingRule>& settingRules()
         {"joy_move_sensitivity", 50, 200},
         {"always_run", 0, 1},
         {"weapon_select_button", -1, platform::kPadButtonCount - 1},
+        {"weapon_select_prev", 0, platform::kPadButtonCount - 1},
+        {"weapon_select_next", 0, platform::kPadButtonCount - 1},
         {"joy_stick_mode", 0, 2},
     };
     return rules;
