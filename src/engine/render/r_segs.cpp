@@ -203,7 +203,9 @@ constexpr auto HEIGHTUNIT = (1 << HEIGHTBITS);
 
 static void R_RenderSegLoop()
 {
-    const platform::PhaseScope phase(platform::Phase::Walls); // (HW TEST SAMPLE's part)
+    // (HW TEST SAMPLE's parts: walls, the columns' work; wallimage, finding
+    // a column's texture; wallspan, drawing it.)
+    const platform::PhaseScope phase(platform::Phase::Walls);
     angle_t angle;
     unsigned index;
     int yl;
@@ -330,8 +332,11 @@ static void R_RenderSegLoop()
                 dc.yh = yh;
                 dc.texturemid = rw_midtexturemid;
                 dc.texheight = R_Data().textureheight[midtexture] >> FRACBITS;
+                platform::setPhase(platform::Phase::WallImage);
                 dc.source = R_GetColumn(midtexture, texturecolumn);
+                platform::setPhase(platform::Phase::WallSpan);
                 colfunc();
+                platform::setPhase(platform::Phase::Walls);
             }
             ceilingclip[rw_x] = R_View().viewheight;
             floorclip[rw_x] = -1;
@@ -341,16 +346,22 @@ static void R_RenderSegLoop()
                 dc.yh = topMid;
                 dc.texturemid = rw_toptexturemid;
                 dc.texheight = R_Data().textureheight[toptexture] >> FRACBITS;
+                platform::setPhase(platform::Phase::WallImage);
                 dc.source = R_GetColumn(toptexture, texturecolumn);
+                platform::setPhase(platform::Phase::WallSpan);
                 colfunc();
+                platform::setPhase(platform::Phase::Walls);
             }
             if (drawBottom) {
                 dc.yl = bottomMid;
                 dc.yh = yh;
                 dc.texturemid = rw_bottomtexturemid;
                 dc.texheight = R_Data().textureheight[bottomtexture] >> FRACBITS;
+                platform::setPhase(platform::Phase::WallImage);
                 dc.source = R_GetColumn(bottomtexture, texturecolumn);
+                platform::setPhase(platform::Phase::WallSpan);
                 colfunc();
+                platform::setPhase(platform::Phase::Walls);
             }
 
             if (maskedtexture) {

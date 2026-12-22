@@ -770,7 +770,9 @@ void R_RenderPlayerView(player_t* player)
     // Check for new console commands.
     R_NetUpdate();
 
-    platform::setPhase(platform::Phase::Floors);
+    // (floorsetup: the planes' rows' distances, steps and light; floors:
+    // drawing them.)
+    platform::setPhase(platform::Phase::FloorSetup);
     R_DrawPlanes();
 
     // Check for new console commands.

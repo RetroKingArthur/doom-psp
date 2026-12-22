@@ -25,6 +25,7 @@
 
 #include <cstdlib>
 
+#include "platform/Platform.h"
 #include "sys/i_system.h"
 #include "core/per_game.h"
 #include "core/z_zone.h"
@@ -226,7 +227,9 @@ static void R_MapPlane(int y, int x1, int x2)
     span.x2 = x2;
 
     // high or low detail
+    platform::setPhase(platform::Phase::Floors); // (HW TEST SAMPLE's: drawing it)
     spanfunc();
+    platform::setPhase(platform::Phase::FloorSetup);
 }
 
 

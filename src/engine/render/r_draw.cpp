@@ -118,6 +118,33 @@ void R_DrawColumn()
     //  e.g. a DDA-lile scaling.
     // This is as fast as it gets.
     const byte* const colormap = dc.colormap; // (read once: see R_DrawColumnRows)
+    const int height = dc.texheight;
+    if (height <= 0 || height >= 128 || (height & (height - 1)) == 0) {
+        // (R_DrawColumnRows' wrapping, four pixels a step: their four
+        // colours first, then the four stores, so the loads need not wait
+        // on the stores before them; the same pixels.)
+        const byte* const source = dc.source;
+        const int mask = (height > 0 && height < 128) ? height - 1 : 127;
+        int left = count + 1;
+        for (; left >= 4; left -= 4) {
+            const byte c0 = colormap[source[(frac >> FRACBITS) & mask]];
+            const byte c1 = colormap[source[((frac + fracstep) >> FRACBITS) & mask]];
+            const byte c2 = colormap[source[((frac + 2 * fracstep) >> FRACBITS) & mask]];
+            const byte c3 = colormap[source[((frac + 3 * fracstep) >> FRACBITS) & mask]];
+            frac += 4 * fracstep;
+            dest[0] = c0;
+            dest[pitch] = c1;
+            dest[2 * pitch] = c2;
+            dest[3 * pitch] = c3;
+            dest += 4 * pitch;
+        }
+        for (; left > 0; --left) {
+            *dest = colormap[source[(frac >> FRACBITS) & mask]];
+            frac += fracstep;
+            dest += pitch;
+        }
+        return;
+    }
     R_DrawColumnRows(frac, fracstep, count, [pitch, colormap, &dest](byte texel) {
         // Re-map color indices from the texture column
         //  using a lighting/special effects LUT.
@@ -600,19 +627,33 @@ void R_DrawSpan()
     const byte* const source = span.source;
     const fixed_t xstep = span.xstep;
     const fixed_t ystep = span.ystep;
-    do {
+    auto pixel = [&]() {
         // Current texture index in u,v.
         spot = ((yfrac >> (16 - 6)) & (63 * 64)) + ((xfrac >> 16) & 63);
-
-        // Lookup pixel from flat texture tile,
-        //  re-index using light/colormap.
-        *dest++ = colormap[source[spot]];
-
         // Next step in u,v.
         xfrac += xstep;
         yfrac += ystep;
-
-    } while (count--);
+        // Lookup pixel from flat texture tile,
+        //  re-index using light/colormap.
+        return colormap[source[spot]];
+    };
+    int left = count + 1;
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    // Four pixels a store once dest is on a word: the same bytes, a quarter
+    // of the stores (the first byte the lowest address's).
+    for (; left > 0 && (reinterpret_cast<std::uintptr_t>(dest) & 3) != 0; --left)
+        *dest++ = pixel();
+    for (; left >= 4; left -= 4) {
+        const std::uint32_t c0 = pixel();
+        const std::uint32_t c1 = pixel();
+        const std::uint32_t c2 = pixel();
+        const std::uint32_t c3 = pixel();
+        *reinterpret_cast<std::uint32_t*>(dest) = c0 | (c1 << 8) | (c2 << 16) | (c3 << 24);
+        dest += 4;
+    }
+#endif
+    for (; left > 0; --left)
+        *dest++ = pixel();
 }
 
 
