@@ -57,10 +57,13 @@ template <typename Plot>
 inline void R_DrawColumnRows(fixed_t frac, fixed_t fracstep, int count, Plot plot)
 {
     const int height = dc.texheight;
+    // (Read once: a byte written to the frame may be anything to the
+    // compiler, dc's fields too, and they were read again each pixel.)
+    const byte* const source = dc.source;
     if (height <= 0 || height >= 128 || (height & (height - 1)) == 0) {
         const int mask = (height > 0 && height < 128) ? height - 1 : 127;
         do {
-            plot(dc.source[(frac >> FRACBITS) & mask]);
+            plot(source[(frac >> FRACBITS) & mask]);
             frac += fracstep;
         } while (count--);
         return;
@@ -71,7 +74,7 @@ inline void R_DrawColumnRows(fixed_t frac, fixed_t fracstep, int count, Plot plo
     if (frac < 0)
         frac += wrap;
     do {
-        plot(dc.source[frac >> FRACBITS]);
+        plot(source[frac >> FRACBITS]);
         frac += fracstep;
         while (frac >= wrap)
             frac -= wrap;

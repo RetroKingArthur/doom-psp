@@ -117,10 +117,38 @@ void R_DrawColumn()
     // Inner loop that does the actual texture mapping,
     //  e.g. a DDA-lile scaling.
     // This is as fast as it gets.
-    R_DrawColumnRows(frac, fracstep, count, [pitch, &dest](byte texel) {
+    const byte* const colormap = dc.colormap; // (read once: see R_DrawColumnRows)
+    const int height = dc.texheight;
+    if (height <= 0 || height >= 128 || (height & (height - 1)) == 0) {
+        // (R_DrawColumnRows' wrapping, four pixels a step: their four
+        // colours first, then the four stores, so the loads need not wait
+        // on the stores before them; the same pixels.)
+        const byte* const source = dc.source;
+        const int mask = (height > 0 && height < 128) ? height - 1 : 127;
+        int left = count + 1;
+        for (; left >= 4; left -= 4) {
+            const byte c0 = colormap[source[(frac >> FRACBITS) & mask]];
+            const byte c1 = colormap[source[((frac + fracstep) >> FRACBITS) & mask]];
+            const byte c2 = colormap[source[((frac + 2 * fracstep) >> FRACBITS) & mask]];
+            const byte c3 = colormap[source[((frac + 3 * fracstep) >> FRACBITS) & mask]];
+            frac += 4 * fracstep;
+            dest[0] = c0;
+            dest[pitch] = c1;
+            dest[2 * pitch] = c2;
+            dest[3 * pitch] = c3;
+            dest += 4 * pitch;
+        }
+        for (; left > 0; --left) {
+            *dest = colormap[source[(frac >> FRACBITS) & mask]];
+            frac += fracstep;
+            dest += pitch;
+        }
+        return;
+    }
+    R_DrawColumnRows(frac, fracstep, count, [pitch, colormap, &dest](byte texel) {
         // Re-map color indices from the texture column
         //  using a lighting/special effects LUT.
-        *dest = dc.colormap[texel];
+        *dest = colormap[texel];
         dest += pitch;
     });
 }
@@ -135,8 +163,10 @@ void R_DrawTLColumn()
     byte* dest = ylookup[dc.yl] + columnofs[dc.x];
     const fixed_t fracstep = dc.iscale;
     const fixed_t frac = dc.texturemid + (dc.yl - centery) * fracstep;
-    R_DrawColumnRows(frac, fracstep, count, [pitch, &dest](byte texel) {
-        *dest = dc.tranmap[(*dest << 8) + dc.colormap[texel]];
+    const byte* const colormap = dc.colormap;
+    const byte* const tranmap = dc.tranmap;
+    R_DrawColumnRows(frac, fracstep, count, [pitch, colormap, tranmap, &dest](byte texel) {
+        *dest = tranmap[(*dest << 8) + colormap[texel]];
         dest += pitch;
     });
 }
@@ -152,10 +182,12 @@ void R_DrawTLColumnLow()
     byte* dest2 = ylookup[dc.yl] + columnofs[x + 1];
     const fixed_t fracstep = dc.iscale;
     const fixed_t frac = dc.texturemid + (dc.yl - centery) * fracstep;
-    R_DrawColumnRows(frac, fracstep, count, [pitch, &dest, &dest2](byte texel) {
-        const byte c = dc.colormap[texel];
-        *dest = dc.tranmap[(*dest << 8) + c];
-        *dest2 = dc.tranmap[(*dest2 << 8) + c];
+    const byte* const colormap = dc.colormap;
+    const byte* const tranmap = dc.tranmap;
+    R_DrawColumnRows(frac, fracstep, count, [pitch, colormap, tranmap, &dest, &dest2](byte texel) {
+        const byte c = colormap[texel];
+        *dest = tranmap[(*dest << 8) + c];
+        *dest2 = tranmap[(*dest2 << 8) + c];
         dest += pitch;
         dest2 += pitch;
     });
@@ -199,8 +231,9 @@ void R_DrawColumnLow()
     fracstep = dc.iscale;
     frac = dc.texturemid + (dc.yl - centery) * fracstep;
 
-    R_DrawColumnRows(frac, fracstep, count, [pitch, &dest, &dest2](byte texel) {
-        *dest2 = *dest = dc.colormap[texel];
+    const byte* const colormap = dc.colormap;
+    R_DrawColumnRows(frac, fracstep, count, [pitch, colormap, &dest, &dest2](byte texel) {
+        *dest2 = *dest = colormap[texel];
         dest += pitch;
         dest2 += pitch;
     });
@@ -298,21 +331,26 @@ void R_DrawFuzzColumn()
     // Looks like an attempt at dithering,
     //  using the colormap #6 (of 0-31, a bit
     //  brighter than average).
+    // (The table and the position read once, the position put back after:
+    // see R_DrawColumnRows.)
+    const byte* const fuzzmap = R_Data().colormaps + 6 * 256;
+    int pos = fuzzpos;
     do {
         // Lookup framebuffer, and retrieve
         //  a pixel that is either one column
         //  left or right of the current one.
         // Add index from colormap to index.
-        *dest = R_Data().colormaps[6 * 256 + dest[fuzzoffset[fuzzpos] * pitch]];
+        *dest = fuzzmap[dest[fuzzoffset[pos] * pitch]];
 
         // Clamp table lookup index.
-        if (++fuzzpos == FUZZTABLE)
-            fuzzpos = 0;
+        if (++pos == FUZZTABLE)
+            pos = 0;
 
         dest += pitch;
 
         frac += fracstep;
     } while (count--);
+    fuzzpos = pos;
 }
 
 // Low detail: both of the column's pixels.
@@ -403,13 +441,17 @@ void R_DrawTranslatedColumn()
     frac = dc.texturemid + (dc.yl - centery) * fracstep;
 
     // Here we do an additional index re-mapping.
+    // (The tables read once: see R_DrawColumnRows.)
+    const byte* const colormap = dc.colormap;
+    const byte* const translation = dc.translation;
+    const byte* const source = dc.source;
     do {
         // Translation tables are used
         //  to map certain colorramps to other ones,
         //  used with PLAY sprites.
         // Thus the "green" ramp of the player 0 sprite
         //  is mapped to gray, red, black/indigo.
-        *dest = dc.colormap[dc.translation[dc.source[frac >> FRACBITS]]];
+        *dest = colormap[translation[source[frac >> FRACBITS]]];
         dest += pitch;
 
         frac += fracstep;
@@ -579,19 +621,39 @@ void R_DrawSpan()
     // We do not check for zero spans here?
     count = span.x2 - span.x1;
 
-    do {
+    // (Read once: a byte written to the frame may be anything to the
+    // compiler, span's fields too, and they were read again each pixel.)
+    const byte* const colormap = span.colormap;
+    const byte* const source = span.source;
+    const fixed_t xstep = span.xstep;
+    const fixed_t ystep = span.ystep;
+    auto pixel = [&]() {
         // Current texture index in u,v.
         spot = ((yfrac >> (16 - 6)) & (63 * 64)) + ((xfrac >> 16) & 63);
-
+        // Next step in u,v.
+        xfrac += xstep;
+        yfrac += ystep;
         // Lookup pixel from flat texture tile,
         //  re-index using light/colormap.
-        *dest++ = span.colormap[span.source[spot]];
-
-        // Next step in u,v.
-        xfrac += span.xstep;
-        yfrac += span.ystep;
-
-    } while (count--);
+        return colormap[source[spot]];
+    };
+    int left = count + 1;
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    // Four pixels a store once dest is on a word: the same bytes, a quarter
+    // of the stores (the first byte the lowest address's).
+    for (; left > 0 && (reinterpret_cast<std::uintptr_t>(dest) & 3) != 0; --left)
+        *dest++ = pixel();
+    for (; left >= 4; left -= 4) {
+        const std::uint32_t c0 = pixel();
+        const std::uint32_t c1 = pixel();
+        const std::uint32_t c2 = pixel();
+        const std::uint32_t c3 = pixel();
+        *reinterpret_cast<std::uint32_t*>(dest) = c0 | (c1 << 8) | (c2 << 16) | (c3 << 24);
+        dest += 4;
+    }
+#endif
+    for (; left > 0; --left)
+        *dest++ = pixel();
 }
 
 
@@ -627,15 +689,20 @@ void R_DrawSpanLow()
     dest = ylookup[span.y] + columnofs[span.x1 << 1];
 
     count = span.x2 - span.x1;
+    const byte* const colormap = span.colormap; // (read once: see R_DrawSpan)
+    const byte* const source = span.source;
+    const fixed_t xstep = span.xstep;
+    const fixed_t ystep = span.ystep;
     do {
         spot = ((yfrac >> (16 - 6)) & (63 * 64)) + ((xfrac >> 16) & 63);
         // Lowres/blocky mode does it twice,
         //  while scale is adjusted appropriately.
-        *dest++ = span.colormap[span.source[spot]];
-        *dest++ = span.colormap[span.source[spot]];
+        const byte c = colormap[source[spot]];
+        *dest++ = c;
+        *dest++ = c;
 
-        xfrac += span.xstep;
-        yfrac += span.ystep;
+        xfrac += xstep;
+        yfrac += ystep;
 
     } while (count--);
 }

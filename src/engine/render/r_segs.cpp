@@ -23,6 +23,7 @@
 
 #include <cstdlib>
 
+#include "platform/Platform.h"
 #include "sys/i_system.h"
 #include "core/per_game.h"
 
@@ -202,6 +203,9 @@ constexpr auto HEIGHTUNIT = (1 << HEIGHTBITS);
 
 static void R_RenderSegLoop()
 {
+    // (HW TEST SAMPLE's parts: walls, the columns' work; wallimage, finding
+    // a column's texture; wallspan, drawing it.)
+    const platform::PhaseScope phase(platform::Phase::Walls);
     angle_t angle;
     unsigned index;
     int yl;
@@ -250,41 +254,16 @@ static void R_RenderSegLoop()
             }
         }
 
-        // texturecolumn and lighting are independent of wall tiers
-        if (segtextured) {
-            // calculate texture offset
-            angle = (rw_centerangle + xtoviewangle[rw_x]) >> ANGLETOFINESHIFT;
-            // Looking almost along a wall, the angle can pass the tangent
-            // table's end; in id's tables finesine came next in memory, and
-            // that is what DOS Doom read there.
-            const fixed_t tangent =
-                angle < FINEANGLES / 2 ? finetangent[angle] : finesine[angle - FINEANGLES / 2];
-            texturecolumn = rw_offset - FixedMul(tangent, rw_distance);
-            texturecolumn >>= FRACBITS;
-            // calculate lighting
-            index = rw_scale >> LIGHTSCALESHIFT;
-
-            if (index >= MAXLIGHTSCALE)
-                index = MAXLIGHTSCALE - 1;
-
-            dc.colormap = R_Rebase(walllights[index], wallColormap, R_Data().colormaps);
-            dc.x = rw_x;
-            dc.iscale = 0xffffffffu / (unsigned)rw_scale;
-        }
-
-        // draw the wall tiers
+        // The tiers' rows first, the clips as they leave them (the bottom
+        // tier's against the ceiling clip the top tier set): the texture
+        // column, light and scale only for a column that draws something,
+        // or keeps its column for a masked texture. (A distant two-sided
+        // line often covers no rows of its tiers.)
+        int topMid = 0, bottomMid = 0;
+        bool drawMid = false, drawTop = false, drawBottom = false;
         if (midtexture) {
-            // single sided line
-            dc.yl = yl;
-            dc.yh = yh;
-            dc.texturemid = rw_midtexturemid;
-            dc.texheight = R_Data().textureheight[midtexture] >> FRACBITS;
-            dc.source = R_GetColumn(midtexture, texturecolumn);
-            colfunc();
-            ceilingclip[rw_x] = R_View().viewheight;
-            floorclip[rw_x] = -1;
+            drawMid = yl <= yh;
         } else {
-            // two sided line
             if (toptexture) {
                 // top wall
                 mid = pixhigh >> HEIGHTBITS;
@@ -293,16 +272,9 @@ static void R_RenderSegLoop()
                 if (mid >= floorclip[rw_x])
                     mid = floorclip[rw_x] - 1;
 
-                if (mid >= yl) {
-                    dc.yl = yl;
-                    dc.yh = mid;
-                    dc.texturemid = rw_toptexturemid;
-                    dc.texheight = R_Data().textureheight[toptexture] >> FRACBITS;
-                    dc.source = R_GetColumn(toptexture, texturecolumn);
-                    colfunc();
-                    ceilingclip[rw_x] = mid;
-                } else
-                    ceilingclip[rw_x] = yl - 1;
+                drawTop = mid >= yl;
+                topMid = mid;
+                ceilingclip[rw_x] = drawTop ? mid : yl - 1;
             } else {
                 // no top wall
                 if (markceiling)
@@ -318,20 +290,78 @@ static void R_RenderSegLoop()
                 if (mid <= ceilingclip[rw_x])
                     mid = ceilingclip[rw_x] + 1;
 
-                if (mid <= yh) {
-                    dc.yl = mid;
-                    dc.yh = yh;
-                    dc.texturemid = rw_bottomtexturemid;
-                    dc.texheight = R_Data().textureheight[bottomtexture] >> FRACBITS;
-                    dc.source = R_GetColumn(bottomtexture, texturecolumn);
-                    colfunc();
-                    floorclip[rw_x] = mid;
-                } else
-                    floorclip[rw_x] = yh + 1;
+                drawBottom = mid <= yh;
+                bottomMid = mid;
+                floorclip[rw_x] = drawBottom ? mid : yh + 1;
             } else {
                 // no bottom wall
                 if (markfloor)
                     floorclip[rw_x] = yh + 1;
+            }
+        }
+
+        // texturecolumn and lighting are independent of wall tiers
+        if (segtextured && (drawMid || drawTop || drawBottom || maskedtexture)) {
+            // calculate texture offset
+            angle = (rw_centerangle + xtoviewangle[rw_x]) >> ANGLETOFINESHIFT;
+            // Looking almost along a wall, the angle can pass the tangent
+            // table's end; in id's tables finesine came next in memory, and
+            // that is what DOS Doom read there.
+            const fixed_t tangent =
+                angle < FINEANGLES / 2 ? finetangent[angle] : finesine[angle - FINEANGLES / 2];
+            texturecolumn = rw_offset - FixedMul(tangent, rw_distance);
+            texturecolumn >>= FRACBITS;
+            if (drawMid || drawTop || drawBottom) {
+                // calculate lighting
+                index = rw_scale >> LIGHTSCALESHIFT;
+
+                if (index >= MAXLIGHTSCALE)
+                    index = MAXLIGHTSCALE - 1;
+
+                dc.colormap = R_Rebase(walllights[index], wallColormap, R_Data().colormaps);
+                dc.x = rw_x;
+                dc.iscale = 0xffffffffu / (unsigned)rw_scale;
+            }
+        }
+
+        // draw the wall tiers
+        if (midtexture) {
+            // single sided line
+            if (drawMid) {
+                dc.yl = yl;
+                dc.yh = yh;
+                dc.texturemid = rw_midtexturemid;
+                dc.texheight = R_Data().textureheight[midtexture] >> FRACBITS;
+                platform::setPhase(platform::Phase::WallImage);
+                dc.source = R_GetColumn(midtexture, texturecolumn);
+                platform::setPhase(platform::Phase::WallSpan);
+                colfunc();
+                platform::setPhase(platform::Phase::Walls);
+            }
+            ceilingclip[rw_x] = R_View().viewheight;
+            floorclip[rw_x] = -1;
+        } else {
+            if (drawTop) {
+                dc.yl = yl;
+                dc.yh = topMid;
+                dc.texturemid = rw_toptexturemid;
+                dc.texheight = R_Data().textureheight[toptexture] >> FRACBITS;
+                platform::setPhase(platform::Phase::WallImage);
+                dc.source = R_GetColumn(toptexture, texturecolumn);
+                platform::setPhase(platform::Phase::WallSpan);
+                colfunc();
+                platform::setPhase(platform::Phase::Walls);
+            }
+            if (drawBottom) {
+                dc.yl = bottomMid;
+                dc.yh = yh;
+                dc.texturemid = rw_bottomtexturemid;
+                dc.texheight = R_Data().textureheight[bottomtexture] >> FRACBITS;
+                platform::setPhase(platform::Phase::WallImage);
+                dc.source = R_GetColumn(bottomtexture, texturecolumn);
+                platform::setPhase(platform::Phase::WallSpan);
+                colfunc();
+                platform::setPhase(platform::Phase::Walls);
             }
 
             if (maskedtexture) {

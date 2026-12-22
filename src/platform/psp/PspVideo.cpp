@@ -238,6 +238,17 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
     // Only clear when there are borders to blank (a scene clears itself).
     const bool needsClear =
         !overlay && (dstW_ != GuContext::kScreenWidth || dstH_ != GuContext::kScreenHeight);
+    // A frame with no scene under it (the software renderer's, the
+    // launcher's, and so on) is copied into VRAM first and drawn from there:
+    // a block transfer is the GE's quickest read of main memory, a texture
+    // read from it, in its cache's small pieces, its slowest. (16 bytes
+    // aligned, as the transfer wants; else as before.)
+    // (A row more than the frame: smoothing blends its last row with the
+    // next in memory, as it did read from there.)
+    const std::size_t frameBytes = static_cast<std::size_t>(srcPitch_) * (srcHeight_ + 1);
+    const bool viaVram = !overlay && !behind.pixels &&
+                         (reinterpret_cast<std::uintptr_t>(pixels) & 15) == 0 &&
+                         srcPitch_ % 2 == 0 && frameBytes <= GuContext::kFrameCopyBytes;
     gu.beginFrame(needsClear);
     // A screenshot: the frame shown now (the one before this), copied by the
     // GE into memory first.
@@ -280,7 +291,16 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
 
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexMode(GU_PSM_T8, 0, 0, GU_FALSE);
-    sceGuTexImage(0, texWidth_, texHeight_, srcPitch_, pixels);
+    const void* texels = pixels;
+    if (viaVram) {
+        // (Its bytes as 16-bit pixels: half as many, the same bytes.)
+        void* const copy = vramAddress(GuContext::frameCopyBuffer());
+        sceGuCopyImage(GU_PSM_4444, 0, 0, srcPitch_ / 2, srcHeight_ + 1, srcPitch_ / 2,
+                       const_cast<std::uint8_t*>(pixels), 0, 0, srcPitch_ / 2, copy);
+        sceGuTexSync();
+        texels = copy;
+    }
+    sceGuTexImage(0, texWidth_, texHeight_, srcPitch_, texels);
     if (overlay) {
         sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
         sceGuAlphaFunc(GU_GREATER, 0, 0xff);

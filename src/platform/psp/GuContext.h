@@ -60,6 +60,11 @@ public:
     // buffer for a copy of it (keepShownFrame), both 512 x 272, 32-bit.
     void* shownBuffer() const;
     static void* keptBuffer();
+    // A frame with no 3D scene drawn under it (PspVideo::presentFrame) is
+    // copied here, the depth buffer (only a scene uses it, and clears it
+    // first): VRAM offset, kFrameCopyBytes of it.
+    static void* frameCopyBuffer();
+    static constexpr std::size_t kFrameCopyBytes = kBufferWidth * kScreenHeight * 2;
     // VRAM from the kept frame to the end (VRAM offsets): the kept frame
     // while a melt shows it, the rest free. PspTextureCache keeps textures
     // there.

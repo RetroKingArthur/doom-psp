@@ -455,3 +455,11 @@ Each section is a pull request; its lines are its commits.
 
 - WIDE: the software view drawn in rows the data cache keeps (448), copied into the frame
 - WIDE: the whole frame in rows of 448 (SCREENPITCH), the view drawn in place: no copies
+
+## Software view faster: walls, floors, the minimap, the frame shown
+
+- Software view: wall columns' texture, light and scale only where they draw
+- Software drawers: their tables and steps read once, not each pixel
+- Software drawers: walls four pixels a step, floors four pixels a store
+- PSP: a frame with no 3D scene under it copied into VRAM, then drawn from there
+- Minimap: its circle's rows worked out once a size; a line's colour once

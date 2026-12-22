@@ -21,6 +21,7 @@
 //-----------------------------------------------------------------------------
 
 
+#include "platform/Platform.h"
 #include "core/doomdef.h"
 #include "core/per_game.h"
 
@@ -251,6 +252,7 @@ void R_ClearClipSegs()
 //
 static void R_AddLine(seg_t* line)
 {
+    const platform::PhaseScope phase(platform::Phase::WallAngle); // (HW TEST SAMPLE's)
     int x1;
     int x2;
     angle_t angle1;
@@ -376,6 +378,7 @@ static int checkcoord[12][4] = {{3, 0, 2, 1}, {3, 0, 2, 0}, {3, 1, 2, 0}, {0},
 
 static boolean R_CheckBBox(fixed_t* bspcoord)
 {
+    const platform::PhaseScope phase(platform::Phase::TreeBox); // (HW TEST SAMPLE's)
     int boxx;
     int boxy;
     int boxpos;
