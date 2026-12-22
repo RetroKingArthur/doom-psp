@@ -130,7 +130,7 @@ void HUlib_eraseTextLine(hu_textline_t* l)
 
     if (!AM_Active() && R_View().viewwindowx && l->needsupdate) {
         lh = SHORT(l->f[0]->height) + 1;
-        for (y = l->y, yoffset = y * SCREENWIDTH; y < l->y + lh; y++, yoffset += SCREENWIDTH) {
+        for (y = l->y, yoffset = y * SCREENPITCH; y < l->y + lh; y++, yoffset += SCREENPITCH) {
             if (y < R_View().viewwindowy || y >= R_View().viewwindowy + R_View().viewheight)
                 R_VideoErase(yoffset, SCREENWIDTH); // erase entire line
             else {

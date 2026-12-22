@@ -360,7 +360,7 @@ auto Launcher::run() -> const CatalogEntry&
         }
         if (nowMs() < shotUntil_ && shown_ && !platform::video().screenshotWanted()) {
             for (int y = kFooterTop; y < kFooterTop + 11; ++y)
-                std::memset(screens[0] + y * SCREENWIDTH, 0, static_cast<std::size_t>(SCREENWIDTH));
+                std::memset(screens[0] + y * SCREENPITCH, 0, static_cast<std::size_t>(SCREENWIDTH));
             drawText(*shown_, kFooterEdge, kFooterTop + 2, shotNote_, shown_->gold);
         }
         platform::video().present(screens[0]);
@@ -516,7 +516,7 @@ auto Launcher::drawPencil(const Look& look, int x, int y) -> int
             const int c = colour(line[static_cast<std::size_t>(col)]);
             const int px = x + col, py = y + row - 1;
             if (c >= 0 && px >= 0 && px < SCREENWIDTH && py >= 0 && py < SCREENHEIGHT)
-                screens[0][py * SCREENWIDTH + px] = static_cast<std::uint8_t>(c);
+                screens[0][py * SCREENPITCH + px] = static_cast<std::uint8_t>(c);
         }
     }
     return width;

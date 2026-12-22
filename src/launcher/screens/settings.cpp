@@ -203,7 +203,7 @@ auto Launcher::drawSettings(const Look& look) -> void
 {
     // Darker behind the text than the list's background.
     const std::uint8_t* dark = &look.colormap[20 * 256];
-    for (int i = 0; i < SCREENWIDTH * SCREENHEIGHT; ++i)
+    for (int i = 0; i < SCREENPITCH * SCREENHEIGHT; ++i)
         screens[0][i] = dark[screens[0][i]];
     const std::string ok = button(V_ConfirmButton());
     const std::string backKey = button(V_BackButton());

@@ -520,7 +520,7 @@ static void D_DrawCrosshair()
         kShapes[std::clamp(M_Settings().video_crosshair_shape, 0, kCrosshairShapes - 1)];
     auto plot = [](int x, int y, int colour) {
         if (x >= 0 && x < SCREENWIDTH && y >= 0 && y < SCREENHEIGHT)
-            screens[0][y * SCREENWIDTH + x] = static_cast<byte>(colour);
+            screens[0][y * SCREENPITCH + x] = static_cast<byte>(colour);
     };
     // The outline: each pixel's neighbours in black, so that it shows on any
     // wall; then the mark.

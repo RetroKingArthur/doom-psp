@@ -367,7 +367,7 @@ void drawBottom(const std::string& note, const std::vector<V_Hint>& hints)
 void drawLines(const std::vector<std::string>& lines, const std::string& note = {},
                const std::vector<V_Hint>& hints = {})
 {
-    std::memset(screens[0], 0, SCREENWIDTH * SCREENHEIGHT);
+    std::memset(screens[0], 0, SCREENPITCH * SCREENHEIGHT);
     // (A long line starts further left, to fit.)
     const int width = SCREENWIDTH - 2 * WIDESCREENDELTA;
     const int right = width - 8;
@@ -399,7 +399,7 @@ void drawFrame(int x, int y, int width, int height, int colour)
 {
     const auto c = static_cast<std::uint8_t>(colour);
     auto at = [](int px, int py) -> std::uint8_t& {
-        return screens[0][py * SCREENWIDTH + px + WIDESCREENDELTA];
+        return screens[0][py * SCREENPITCH + px + WIDESCREENDELTA];
     };
     for (int i = x; i < x + width; ++i) {
         at(i, y) = c;
@@ -463,7 +463,7 @@ void drawWaitingRoom(const std::vector<std::string>& top, const NetWaitData& wai
                      const std::vector<std::string>& status, const std::string& note,
                      const std::vector<V_Hint>& hints)
 {
-    std::memset(screens[0], 0, SCREENWIDTH * SCREENHEIGHT);
+    std::memset(screens[0], 0, SCREENPITCH * SCREENHEIGHT);
     const int width = SCREENWIDTH - 2 * WIDESCREENDELTA;
     int y = 6;
     for (const std::string& line : top) {

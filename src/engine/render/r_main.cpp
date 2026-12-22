@@ -748,8 +748,6 @@ static void R_NetUpdate()
 //
 void R_RenderPlayerView(player_t* player)
 {
-    // (Under the hardware renderer, the wipe's frame: drawn into the frame.)
-    const bool ownRows = R_ViewBuffer(!R_HardwareDraws());
     R_SetupFrame(player);
 
     // Clear buffers.
@@ -773,8 +771,6 @@ void R_RenderPlayerView(player_t* player)
     R_NetUpdate();
 
     R_DrawMasked();
-    if (ownRows)
-        R_CopyViewBuffer();
 
     // Check for new console commands.
     R_NetUpdate();

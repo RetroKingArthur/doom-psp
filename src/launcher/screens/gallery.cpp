@@ -135,12 +135,12 @@ auto Launcher::drawGallery(const Look& look) -> void
         const int key = galleryKey(look);
         const int bar = nearest(look.playpal, 0, 0, 0) == key ? nearest(look.playpal, 8, 8, 8)
                                                               : nearest(look.playpal, 0, 0, 0);
-        std::memset(screens[0], key, static_cast<std::size_t>(SCREENWIDTH) * SCREENHEIGHT);
-        std::memset(screens[0] + (kFooterTop - 2) * SCREENWIDTH, bar,
-                    static_cast<std::size_t>(SCREENWIDTH) * (SCREENHEIGHT - kFooterTop + 2));
+        std::memset(screens[0], key, static_cast<std::size_t>(SCREENPITCH) * SCREENHEIGHT);
+        std::memset(screens[0] + (kFooterTop - 2) * SCREENPITCH, bar,
+                    static_cast<std::size_t>(SCREENPITCH) * (SCREENHEIGHT - kFooterTop + 2));
         if (!g.shownOk || !platform::video().drawBehind(g.shown.data(), kShownWidth, kShownHeight,
                                                         kShownStride, key)) {
-            std::memset(screens[0], bar, static_cast<std::size_t>(SCREENWIDTH) * (kFooterTop - 2));
+            std::memset(screens[0], bar, static_cast<std::size_t>(SCREENPITCH) * (kFooterTop - 2));
             const std::string why = g.shownOk ? "NOT SHOWN HERE" : "IT CANNOT BE READ";
             drawText(look, (SCREENWIDTH - textWidth(look, why)) / 2, 90, why, look.grey);
         }
@@ -171,7 +171,7 @@ auto Launcher::drawGallery(const Look& look) -> void
                 const bool border = row < 0 || col < 0 || row >= kThumbHeight || col >= kThumbWidth;
                 if (border &&
                     (chosen || row == -1 || col == -1 || row == kThumbHeight || col == kThumbWidth))
-                    screens[0][(y + row) * SCREENWIDTH + x + col] = edge;
+                    screens[0][(y + row) * SCREENPITCH + x + col] = edge;
             }
         const auto thumb = g.thumbs.find(g.files[static_cast<std::size_t>(i)]);
         if (thumb == g.thumbs.end() || thumb->second.empty()) {
@@ -181,7 +181,7 @@ auto Launcher::drawGallery(const Look& look) -> void
             continue;
         }
         for (int row = 0; row < kThumbHeight; ++row)
-            std::memcpy(screens[0] + (y + row) * SCREENWIDTH + x,
+            std::memcpy(screens[0] + (y + row) * SCREENPITCH + x,
                         &thumb->second[static_cast<std::size_t>(row * kThumbWidth)], kThumbWidth);
     }
     const int pages = (static_cast<int>(g.files.size()) + perPage - 1) / perPage;

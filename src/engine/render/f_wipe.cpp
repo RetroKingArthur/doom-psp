@@ -52,7 +52,9 @@ static short* pixelPairs(byte* screen)
     return reinterpret_cast<short*>(screen);
 }
 
-static void wipe_shittyColMajorXform(short* array, int width, int height)
+// (The screens' rows are SCREENPITCH bytes apart, `width` of them shown:
+// in pairs, pitch apart; the columns made are packed, height each.)
+static void wipe_shittyColMajorXform(short* array, int width, int height, int pitch)
 {
     int x;
     int y;
@@ -62,7 +64,7 @@ static void wipe_shittyColMajorXform(short* array, int width, int height)
 
     for (y = 0; y < height; y++)
         for (x = 0; x < width; x++)
-            dest[x * height + y] = array[y * width + x];
+            dest[x * height + y] = array[y * pitch + x];
 
     memcpy(array, dest, width * height * 2);
 
@@ -71,7 +73,7 @@ static void wipe_shittyColMajorXform(short* array, int width, int height)
 
 static int wipe_initColorXForm(int width, int height, int ticks)
 {
-    memcpy(wipe_scr, wipe_scr_start, width * height);
+    memcpy(wipe_scr, wipe_scr_start, SCREENPITCH * height);
     return 0;
 }
 
@@ -83,29 +85,31 @@ static int wipe_doColorXForm(int width, int height, int ticks)
     int newval;
 
     changed = false;
-    w = wipe_scr;
-    e = wipe_scr_end;
-
-    while (w != wipe_scr + width * height) {
-        if (*w != *e) {
-            if (*w > *e) {
-                newval = *w - ticks;
-                if (newval < *e)
-                    *w = *e;
-                else
-                    *w = newval;
-                changed = true;
-            } else if (*w < *e) {
-                newval = *w + ticks;
-                if (newval > *e)
-                    *w = *e;
-                else
-                    *w = newval;
-                changed = true;
+    // (What is shown only: a row's `width`, not the rest of its pitch.)
+    for (int row = 0; row < height; ++row) {
+        w = wipe_scr + row * SCREENPITCH;
+        e = wipe_scr_end + row * SCREENPITCH;
+        while (w != wipe_scr + row * SCREENPITCH + width) {
+            if (*w != *e) {
+                if (*w > *e) {
+                    newval = *w - ticks;
+                    if (newval < *e)
+                        *w = *e;
+                    else
+                        *w = newval;
+                    changed = true;
+                } else if (*w < *e) {
+                    newval = *w + ticks;
+                    if (newval > *e)
+                        *w = *e;
+                    else
+                        *w = newval;
+                    changed = true;
+                }
             }
+            w++;
+            e++;
         }
-        w++;
-        e++;
     }
 
     return !changed;
@@ -124,12 +128,12 @@ static int wipe_initMelt(int width, int height, int ticks)
     int i, r;
 
     // copy start screen to main screen
-    memcpy(wipe_scr, wipe_scr_start, width * height);
+    memcpy(wipe_scr, wipe_scr_start, SCREENPITCH * height);
 
     // makes this wipe faster (in theory)
     // to have stuff in column-major format
-    wipe_shittyColMajorXform(pixelPairs(wipe_scr_start), width / 2, height);
-    wipe_shittyColMajorXform(pixelPairs(wipe_scr_end), width / 2, height);
+    wipe_shittyColMajorXform(pixelPairs(wipe_scr_start), width / 2, height, SCREENPITCH / 2);
+    wipe_shittyColMajorXform(pixelPairs(wipe_scr_end), width / 2, height, SCREENPITCH / 2);
 
     // setup initial column positions
     // (y<0 => not ready to scroll yet)
@@ -159,6 +163,7 @@ static int wipe_doMelt(int width, int height, int ticks)
     boolean done = true;
 
     width /= 2;
+    const int pitch = SCREENPITCH / 2; // (wipe_scr's rows, in pairs)
 
     while (ticks--) {
         for (i = 0; i < width; i++) {
@@ -170,19 +175,19 @@ static int wipe_doMelt(int width, int height, int ticks)
                 if (y[i] + dy >= height)
                     dy = height - y[i];
                 s = &pixelPairs(wipe_scr_end)[i * height + y[i]];
-                d = &pixelPairs(wipe_scr)[y[i] * width + i];
+                d = &pixelPairs(wipe_scr)[y[i] * pitch + i];
                 idx = 0;
                 for (j = dy; j; j--) {
                     d[idx] = *(s++);
-                    idx += width;
+                    idx += pitch;
                 }
                 y[i] += dy;
                 s = &pixelPairs(wipe_scr_start)[i * height];
-                d = &pixelPairs(wipe_scr)[y[i] * width + i];
+                d = &pixelPairs(wipe_scr)[y[i] * pitch + i];
                 idx = 0;
                 for (j = height - y[i]; j; j--) {
                     d[idx] = *(s++);
-                    idx += width;
+                    idx += pitch;
                 }
                 done = false;
             }
@@ -200,7 +205,7 @@ static int wipe_exitMelt(int width, int height, int ticks)
 
 void wipe_RemapStartScreen(const byte* remap)
 {
-    for (int i = 0; i < SCREENWIDTH * SCREENHEIGHT; ++i)
+    for (int i = 0; i < SCREENPITCH * SCREENHEIGHT; ++i)
         wipe_scr_start[i] = remap[wipe_scr_start[i]];
 }
 
@@ -215,7 +220,11 @@ int wipe_EndScreen(int x, int y, int width, int height)
 {
     wipe_scr_end = screens[3];
     I_ReadScreen(wipe_scr_end);
-    V_DrawBlock(x, y, 0, width, height, wipe_scr_start); // restore start scr.
+    // restore start scr. (rows SCREENPITCH apart, as the frame's)
+    for (int row = y; row < y + height; ++row)
+        memcpy(screens[0] + row * SCREENPITCH + x, wipe_scr_start + row * SCREENPITCH + x,
+               static_cast<std::size_t>(width));
+    V_MarkRect(x, y, width, height);
     return 0;
 }
 

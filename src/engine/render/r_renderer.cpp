@@ -94,7 +94,7 @@ void R_DimFrame(bool melting)
     if (melting)
         return;
     byte* const frame = screens[0];
-    for (int i = 0; i < SCREENWIDTH * SCREENHEIGHT; ++i)
+    for (int i = 0; i < SCREENPITCH * SCREENHEIGHT; ++i)
         frame[i] = dim[frame[i]];
 }
 
@@ -104,7 +104,7 @@ void R_DimArea(int x, int y, int size, bool circle)
     makeDim(dim);
     const int r2 = size * size / 4;
     for (int row = std::max(0, y); row < std::min(SCREENHEIGHT, y + size); ++row) {
-        byte* const line = screens[0] + row * SCREENWIDTH;
+        byte* const line = screens[0] + row * SCREENPITCH;
         const int dy = 2 * (row - y) + 1 - size;
         for (int col = std::max(0, x); col < std::min(SCREENWIDTH, x + size); ++col) {
             const int dx = 2 * (col - x) + 1 - size;

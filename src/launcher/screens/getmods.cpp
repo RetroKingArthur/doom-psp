@@ -770,7 +770,7 @@ auto Launcher::drawPicture(const Look& look, const std::string& key, bool possib
     const auto frame = static_cast<std::uint8_t>(nearest(look.playpal, 90, 75, 65));
     for (int row = -1; row <= height; ++row)
         for (int col = -1; col <= width; ++col)
-            screens[0][(y + row) * SCREENWIDTH + x + col] =
+            screens[0][(y + row) * SCREENPITCH + x + col] =
                 row < 0 || col < 0 || row == height || col == width ? frame : 0;
     if (!known || found->second.picture.empty()) {
         const bool connecting = platform::network() && platform::network()->connecting() ==
@@ -815,7 +815,7 @@ auto Launcher::drawPicture(const Look& look, const std::string& key, bool possib
         g.drawnWidth = width;
     }
     for (int row = 0; row < height; ++row)
-        std::memcpy(screens[0] + (y + row) * SCREENWIDTH + x,
+        std::memcpy(screens[0] + (y + row) * SCREENPITCH + x,
                     &g.drawn[static_cast<std::size_t>(row * width)],
                     static_cast<std::size_t>(width));
 }
@@ -858,7 +858,7 @@ auto Launcher::drawStars(const Look& look, int x, int y, double rating) -> int
         for (int row = 0; row < kWide; ++row)
             for (int col = 0; col < kWide; ++col)
                 if (kStar[row][col] == '#')
-                    screens[0][(y + row) * SCREENWIDTH + x + star * kStep + col] =
+                    screens[0][(y + row) * SCREENPITCH + x + star * kStep + col] =
                         col < upTo ? lit : unlit;
     }
     return 5 * kStep;
@@ -1021,7 +1021,7 @@ auto Launcher::drawGetPage(const Look& look, const ArchiveMod& m) -> void
     y = std::max(y, pictureEnd) + 4;
     const auto rule = static_cast<std::uint8_t>(nearest(look.playpal, 90, 75, 65));
     for (int x = kLeft; x < SCREENWIDTH - kLeft; ++x)
-        screens[0][y * SCREENWIDTH + x] = rule;
+        screens[0][y * SCREENPITCH + x] = rule;
     y += 5;
     // (What does not fit is on README: the author's whole text.)
     const int bottom = kFooterTop - 3; // (a download's bar)
@@ -1132,7 +1132,7 @@ auto Launcher::drawLines(const Look& look) -> void
     const auto bar = static_cast<std::uint8_t>(nearest(look.playpal, 150, 150, 150));
     for (int y = from; y < from + size && y < height; ++y)
         for (int x = SCREENWIDTH - 6; x < SCREENWIDTH - 4; ++x)
-            screens[0][(kListTop + y) * SCREENWIDTH + x] = bar;
+            screens[0][(kListTop + y) * SCREENPITCH + x] = bar;
 }
 
 auto Launcher::handleLines(const Input& in) -> void
@@ -1267,7 +1267,7 @@ auto Launcher::getModsNote(const Look& look, Footer& footer) -> void
         const int full = (SCREENWIDTH - 2 * kFooterEdge) * percent / 100;
         for (int y = kFooterTop - 4; y < kFooterTop - 1; ++y)
             for (int x = 0; x < SCREENWIDTH - 2 * kFooterEdge; ++x)
-                screens[0][y * SCREENWIDTH + kFooterEdge + x] =
+                screens[0][y * SCREENPITCH + kFooterEdge + x] =
                     static_cast<std::uint8_t>(x < full ? lit : unlit);
     }
     if (!status_.empty()) {

@@ -24,7 +24,7 @@ void V_DrawPopup(const V_Popup& popup, const V_Font& font)
     const byte edge = remap[static_cast<byte>(V_NearestColour(font.playpal, 110, 110, 110))];
     for (int y = top; y < bottom; ++y)
         for (int x = left; x < right; ++x)
-            screens[0][y * SCREENWIDTH + x] =
+            screens[0][y * SCREENPITCH + x] =
                 y == top || y == bottom - 1 || x == left || x == right - 1 ? edge : fill;
 
     int y = top + kPad;

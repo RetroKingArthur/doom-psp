@@ -59,7 +59,7 @@ void Loader::begin()
     byte palette[256 * 3] = {};
     firePalette(palette);
     I_SetPalette(palette);
-    std::memset(screens[0], 0, static_cast<std::size_t>(SCREENWIDTH) * SCREENHEIGHT);
+    std::memset(screens[0], 0, static_cast<std::size_t>(SCREENPITCH) * SCREENHEIGHT);
     platform::video().present(screens[0]);
     I_BusyBegin(BusyLook::AtOnce);
     I_BusyTick();

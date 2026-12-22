@@ -76,7 +76,7 @@ const Colours& coloursFor(const byte* pal)
 void plot(int x, int y, byte colour)
 {
     if (x >= 0 && x < SCREENWIDTH && y >= 0 && y < SCREENHEIGHT)
-        screens[0][y * SCREENWIDTH + x] = V_PatchRemap()[colour];
+        screens[0][y * SCREENPITCH + x] = V_PatchRemap()[colour];
 }
 
 // A 7x7 picture: 'X' in `colour`, with a shadow a pixel down and right.

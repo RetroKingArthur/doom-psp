@@ -91,12 +91,6 @@ void R_DrawSpanLow();
 
 
 void R_InitBuffer(int width, int height);
-// Where the view is drawn: the frame, or (a software view, the frame's rows
-// a pitch the data cache serves badly) rows of its own, starting as the
-// frame's view window: true, and R_CopyViewBuffer puts it in the frame
-// once drawn. The same pixels either way.
-bool R_ViewBuffer(bool software);
-void R_CopyViewBuffer();
 
 
 // Initialize color translation tables,

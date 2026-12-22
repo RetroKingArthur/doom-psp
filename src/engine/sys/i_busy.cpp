@@ -135,7 +135,7 @@ void takeColours()
 // melting, black (the frame runs down off it).
 void keepFrame()
 {
-    const std::size_t size = static_cast<std::size_t>(SCREENWIDTH) * SCREENHEIGHT;
+    const std::size_t size = static_cast<std::size_t>(SCREENPITCH) * SCREENHEIGHT;
     g_under.assign(screens[0], screens[0] + size);
     if (const int key = R_SeeThroughIndex(); key >= 0) {
         for (byte& pixel : g_under)
@@ -161,7 +161,7 @@ void keepFrame()
                 // Colour map rows: 0 full light, 31 darkest; 22 at the middle.
                 const double fall = 1.0 - d / kShade;
                 const int row = static_cast<int>(std::lround(22.0 * fall * fall * (3 - 2 * fall)));
-                byte& pixel = g_backdrop[static_cast<std::size_t>(y) * SCREENWIDTH + x];
+                byte& pixel = g_backdrop[static_cast<std::size_t>(y) * SCREENPITCH + x];
                 pixel = g_shades[static_cast<std::size_t>(row) * 256 + pixel];
             }
     }
@@ -225,7 +225,7 @@ const char* textShown(char (&copy)[41])
 void plot(byte* frame, int x, int y, byte colour)
 {
     if (x >= 0 && x < SCREENWIDTH && y >= 0 && y < SCREENHEIGHT)
-        frame[y * SCREENWIDTH + x] = colour;
+        frame[y * SCREENPITCH + x] = colour;
 }
 
 // The text's pixels, one colour, from (x, y).
@@ -349,8 +349,8 @@ void compose(std::uint64_t t)
         const int drop = std::max(0, g_meltY[static_cast<std::size_t>(column)]);
         for (int y = drop; y < SCREENHEIGHT; ++y)
             for (int x = column * 2; x < column * 2 + 2; ++x)
-                g_frame[static_cast<std::size_t>(y) * SCREENWIDTH + x] =
-                    g_under[static_cast<std::size_t>(y - drop) * SCREENWIDTH + x];
+                g_frame[static_cast<std::size_t>(y) * SCREENPITCH + x] =
+                    g_under[static_cast<std::size_t>(y - drop) * SCREENPITCH + x];
     }
 }
 

@@ -50,23 +50,24 @@ void PspVideo::configure(const platform::VideoOptions& options)
         computeLayout();
 }
 
-bool PspVideo::init(int width, int height)
+bool PspVideo::init(int width, int height, int pitch)
 {
-    if (!resize(width, height))
+    if (!resize(width, height, pitch))
         return false;
     GuContext::instance().init();
     return true;
 }
 
-bool PspVideo::resize(int width, int height)
+bool PspVideo::resize(int width, int height, int pitch)
 {
     // T8 textures need a buffer width that is a multiple of 16 texels.
-    if (width % 16 != 0)
+    if (pitch % 16 != 0 || pitch < width)
         return false;
 
     srcWidth_ = width;
+    srcPitch_ = pitch;
     srcHeight_ = height;
-    texWidth_ = nextPowerOfTwo(width);
+    texWidth_ = nextPowerOfTwo(pitch);
     texHeight_ = nextPowerOfTwo(height);
     computeLayout();
     return true;
@@ -209,7 +210,7 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
 
     // The CPU wrote the frame through the data cache; the GE reads memory
     // directly, so push the dirty lines out first.
-    sceKernelDcacheWritebackRange(pixels, static_cast<unsigned>(srcWidth_ * srcHeight_));
+    sceKernelDcacheWritebackRange(pixels, static_cast<unsigned>(srcPitch_ * srcHeight_));
     if (paletteDirty_)
         sceKernelDcacheWritebackRange(clut_, sizeof(clut_));
 
@@ -279,7 +280,7 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
 
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexMode(GU_PSM_T8, 0, 0, GU_FALSE);
-    sceGuTexImage(0, texWidth_, texHeight_, srcWidth_, pixels);
+    sceGuTexImage(0, texWidth_, texHeight_, srcPitch_, pixels);
     if (overlay) {
         sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
         sceGuAlphaFunc(GU_GREATER, 0, 0xff);

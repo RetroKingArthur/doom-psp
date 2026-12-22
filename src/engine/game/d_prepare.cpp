@@ -73,7 +73,7 @@ void centered(int y, const std::string& text)
 // the games waiting after it, how to stop.
 void show(const std::string& level, int done, int count, int gamesLeft)
 {
-    std::memset(screens[0], 0, static_cast<std::size_t>(SCREENWIDTH) * SCREENHEIGHT);
+    std::memset(screens[0], 0, static_cast<std::size_t>(SCREENPITCH) * SCREENHEIGHT);
     centered(56, "PREPARING THE CACHE");
     centered(76, upper(D_GameTitle()));
     char line[64];

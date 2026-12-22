@@ -1503,7 +1503,7 @@ void ST_Init()
     veryfirsttime = 0;
     ST_loadData();
     SB_Load();
-    V_SetScreen(ST_BG, Z_NewArray<byte>(MAXSCREENWIDTH * ST_HEIGHT, PU_STATIC));
+    V_SetScreen(ST_BG, Z_NewArray<byte>(MAXSCREENPITCH * ST_HEIGHT, PU_STATIC));
 }
 
 // A game's, gone with it (core/per_game.h).

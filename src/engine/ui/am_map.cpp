@@ -769,7 +769,7 @@ void AM_Ticker()
 //
 static void AM_clearFB(int color)
 {
-    memset(fb, color, f_w * f_h);
+    memset(fb, color, SCREENPITCH * f_h); // (the full map's: f_w is the frame's)
 }
 
 
@@ -932,7 +932,7 @@ static void AM_drawFline(fline_t* fl, int color)
         }
         // (Through what patches are drawn through: the hardware's view behind
         // keeps its index out of them.)
-        fb[(g_windowY + y) * SCREENWIDTH + g_windowX + x] = V_PatchRemap()[static_cast<byte>(c)];
+        fb[(g_windowY + y) * SCREENPITCH + g_windowX + x] = V_PatchRemap()[static_cast<byte>(c)];
     };
 
     dx = fl->b.x - fl->a.x;
@@ -1261,7 +1261,10 @@ static void AM_drawMarks()
 
 static void AM_drawCrosshair(int color)
 {
-    fb[(f_w * (f_h + 1)) / 2] = color; // single point for now
+    // (Doom's pixel f_w * (f_h + 1) / 2 of rows f_w long: in rows SCREENPITCH
+    // apart.)
+    const int at = (f_w * (f_h + 1)) / 2;
+    fb[at / f_w * SCREENPITCH + at % f_w] = color; // single point for now
 }
 
 void AM_Drawer()
@@ -1340,7 +1343,7 @@ void AM_DrawMinimap()
             const bool onEdge = circle ? d <= size * size && d > (size - 4) * (size - 4)
                                        : i == 0 || j == 0 || i == size - 1 || j == size - 1;
             if (onEdge)
-                screens[0][(kTop + j) * SCREENWIDTH + left + i] = static_cast<byte>(edge);
+                screens[0][(kTop + j) * SCREENPITCH + left + i] = static_cast<byte>(edge);
         }
     V_MarkRect(left, kTop, size, size);
 

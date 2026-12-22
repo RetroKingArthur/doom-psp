@@ -239,16 +239,17 @@ public:
     virtual void configure(const VideoOptions& options) = 0;
 
     // Creates a presentation surface for an 8-bit indexed framebuffer of the
-    // given size. The backend decides how to scale it to the physical display.
-    virtual bool init(int width, int height) = 0;
+    // given size, its rows `pitch` bytes apart (width of them shown). The
+    // backend decides how to scale it to the physical display.
+    virtual bool init(int width, int height, int pitch) = 0;
     // A new size for the framebuffer after init (widescreen switched).
-    virtual bool resize(int width, int height) = 0;
+    virtual bool resize(int width, int height, int pitch) = 0;
     virtual void shutdown() = 0;
 
     // 256 entries. Takes effect from the next present().
     virtual void setPalette(const Rgb* colors) = 0;
 
-    // Displays an indexed frame (width*height bytes, row-major, no padding).
+    // Displays an indexed frame (height rows, pitch bytes apart: init).
     virtual void present(const std::uint8_t* pixels) = 0;
 
     // The screen's melt (Doom's wipe) over the picture as it is shown, a 3D

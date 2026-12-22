@@ -384,7 +384,7 @@ auto Launcher::drawPanel(const Look& look, int top) -> void
     const auto line = static_cast<std::uint8_t>(nearest(look.playpal, 64, 64, 64));
     for (int r = 1; r < rows; ++r)
         for (int x = kPanelLeft; x <= panelRight(); ++x)
-            screens[0][(y0 + r * kOnlineRow) * SCREENWIDTH + x] = line;
+            screens[0][(y0 + r * kOnlineRow) * SCREENPITCH + x] = line;
 }
 
 auto Launcher::colPlayersEnd() -> int
