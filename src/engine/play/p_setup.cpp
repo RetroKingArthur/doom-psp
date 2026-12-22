@@ -536,6 +536,7 @@ static void P_LoadSideDefs(int lump)
 
     msd = data;
     sd = g_level.sides;
+    std::vector<SideNamesAt> named; // (the sides whose names are more)
     for (i = 0; i < g_level.sides.size(); i++, msd++, sd++) {
         const NameFacts& top = factsOf(msd->toptexture);
         const NameFacts& bottom = factsOf(msd->bottomtexture);
@@ -544,20 +545,26 @@ static void P_LoadSideDefs(int lump)
         sd->rowoffset = SHORT(msd->rowoffset) << FRACBITS;
         sd->toptexture = textureOf(top, msd->toptexture, i);
         sd->bottomtexture = textureOf(bottom, msd->bottomtexture, i);
-        sd->tranmaplump = -1;
+        SideNames names;
         sd->midtexture = textureOf(mid, msd->midtexture, i);
         if (sd->midtexture < 0) {
             // A translucency table's name (Boom's 260).
-            sd->tranmaplump = -2 - sd->midtexture;
+            names.tranmaplump = -2 - sd->midtexture;
             sd->midtexture = 0;
         }
         sd->sector = &g_level.sectors[SHORT(msd->sector)];
-        sd->topmusic = top.music;
-        sd->bottommusic = bottom.music;
-        sd->topcolormap = top.colormap;
-        sd->midcolormap = mid.colormap;
-        sd->bottomcolormap = bottom.colormap;
+        names.topmusic = top.music;
+        names.bottommusic = bottom.music;
+        names.topcolormap = top.colormap;
+        names.midcolormap = mid.colormap;
+        names.bottomcolormap = bottom.colormap;
+        if (names.any())
+            named.push_back({i, names});
     }
+    const int namedCount = static_cast<int>(named.size());
+    g_level.sideNames = {namedCount ? Z_NewArray<SideNamesAt>(namedCount, PU_LEVEL) : nullptr,
+                         namedCount};
+    std::copy(named.begin(), named.end(), g_level.sideNames.begin());
 
     Z_Free(data);
 }

@@ -192,23 +192,41 @@ struct side_t
     short bottomtexture;
     short midtexture;
 
-    // The colormaps its texture names are, or -1 (Boom's 242 and ID24's
-    // tint lines name colormaps there).
-    short topcolormap;
-    short bottomcolormap;
-    short midcolormap;
-
-    // The lumps its upper and lower texture names are when they are no
-    // texture, or -1 (ID24's music changers name music there).
-    int topmusic;
-    int bottommusic;
-
     // Sector the SideDef is facing.
     sector_t* sector;
 
-    // Boom: a translucency table named for its middle texture (260), or
-    // -1.
-    int tranmaplump;
+    // (What else its texture names are, for the few lines that read them:
+    // SideNames, P_SideNames. A big map has tens of thousands of sides.)
+};
+
+// What a side's texture names are besides textures, read by the specials of
+// its line (at setup, or as they act): kept for the sides that have any
+// (Level::sideNames), -1 each otherwise.
+struct SideNames
+{
+    // The colormaps its texture names are (Boom's 242 and ID24's tint lines
+    // name colormaps there).
+    short topcolormap = -1;
+    short bottomcolormap = -1;
+    short midcolormap = -1;
+    // The lumps its upper and lower texture names are when they are no
+    // texture (ID24's music changers name music there).
+    int topmusic = -1;
+    int bottommusic = -1;
+    // Boom: a translucency table named for its middle texture (260).
+    int tranmaplump = -1;
+
+    bool any() const
+    {
+        return topcolormap >= 0 || bottomcolormap >= 0 || midcolormap >= 0 || topmusic >= 0 ||
+               bottommusic >= 0 || tranmaplump >= 0;
+    }
+};
+
+struct SideNamesAt
+{
+    int side;
+    SideNames names;
 };
 
 
