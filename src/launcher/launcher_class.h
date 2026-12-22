@@ -882,12 +882,14 @@ private:
     std::string detailsOf_;       // the game GAME DETAILS was last opened for (key)
     // GAME's LEVEL and SKILL: where PLAY starts it (for the game they were
     // chosen for; not kept). LEVEL 0: the title screen; else MAPnn, or
-    // (episode-1)*9+map. SKILL only with a level (NEW GAME asks).
-    static constexpr int kStartLevel = 0, kStartSkill = 1;
+    // (episode-1)*9+map. SKILL and HARDCORE only with a level (NEW GAME
+    // asks; HARDCORE: a run begun there, g_hardcore.h).
+    static constexpr int kStartLevel = 0, kStartSkill = 1, kStartHardcore = 2;
     int startLevel_ = 0;
     int startSkill_ = 2; // HURT ME PLENTY
+    bool startHardcore_ = false;
     int startRow_ = 0;
-    int startRows() const { return startLevel_ == 0 ? 1 : 2; }
+    int startRows() const { return startLevel_ == 0 ? 1 : 3; }
     // The levels LEVEL goes through after TITLE SCREEN: as HOST A GAME's.
     int startLevels(const CatalogEntry& e) const;
     void changeStart(int row, int turn);

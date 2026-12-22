@@ -4,7 +4,8 @@
 // made as each next level starts and when the player leaves (QUIT GAME, END
 // GAME, another game or save chosen), deleted the moment the player dies,
 // the run over then. No saving by hand, no cheats. Chosen with the level
-// (OPTIONS: GAME: LEVEL's HARDCORE); played on from LOAD GAME's own row.
+// (OPTIONS: GAME: LEVEL's HARDCORE, or the launcher's INFO: HARDCORE, which
+// starts the game with -hardcore); played on from LOAD GAME's own row.
 //
 #pragma once
 
