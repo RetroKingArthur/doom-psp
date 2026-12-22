@@ -178,8 +178,12 @@ void I_InitSound()
 
     startDevice();
     I_InitMusic();
-    // Every sound now, rather than from disk the first time each plays.
-    if (g_audioRunning)
+    // Every sound now, rather than from disk the first time each plays,
+    // where there is memory for them: kept in the zone for good, all of a
+    // game's (Legacy of Rust's, a megabyte and more). A zone of a PSP-1000's
+    // 32 MB keeps only those played, each read the first time.
+    constexpr int kPreloadZone = 20 * 1024 * 1024;
+    if (g_audioRunning && Z_ZoneSize() >= kPreloadZone)
         for (int id = 1; id < numsfx; ++id)
             sampleFor(id);
     I_Printf(g_audioRunning ? "I_InitSound: audio started at %d Hz\n"
