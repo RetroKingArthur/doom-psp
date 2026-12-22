@@ -295,6 +295,13 @@
 <section id="changelog" class="feature">
   <h2><span class="px px-gold">Changelog</span></h2>
   <div class="copy wide">
+    <h3 class="version"><span class="px px-gold">1.10.1</span></h3>
+    <ul class="rows">
+      <li><b>Widescreen twice as fast in software:</b> with RENDERER SOFTWARE and SCREEN WIDE, the 3D view drew in 2.5 times the time of 4:3: WIDE's rows of 432 bytes made each wall column push its own pixels out of the PSP's memory cache. The frame's rows are now 448 bytes apart in memory (432 shown), which the cache keeps. The picture is exactly the same.</li>
+      <li><b>The software renderer faster still:</b> wall columns skip the work of a column that draws nothing, the drawing loops no longer re-read their tables at every pixel, floors are written four pixels at a time, the round minimap no longer measures each pixel against its circle, and the finished frame reaches the screen sooner (copied into video memory first). In a DOOM II demo in WIDE, the view went from 23 to under 11 ms a frame, and the game from 37 to about 59 frames a second. The same picture, the same game.</li>
+      <li><b>Hardcore from the launcher:</b> a game's INFO page has HARDCORE under LEVEL and SKILL: START begins the run there.</li>
+      <li><b>Logs to find problems:</b> SETTINGS → DEBUG → LOGGING ON now writes what the PSP is (its model, motherboard, firmware and custom firmware, memory, the game's own size, the WADs folder), every few seconds its frame rate, worst frames and hitches, memory, clock and battery, and the settings changed. Send us the PSP/PSPDOOM/DEBUG folder, zipped, with an issue. Nothing private is written: no names, no network names or addresses.</li>
+    </ul>
     <h3 class="version"><span class="px px-gold">1.10.0</span></h3>
     <ul class="rows">
       <li><b>Faster in big levels:</b> monsters remember the wall that last blocked their view and test it first, the 3D view's busiest loops are written in the PSP's own MIPS assembly, and fire skies and the monsters' lists of who to fight cost less, all for the same game. Legacy of Rust's MAP13: its monster crowd about 13% faster than 1.9.0, its open area about 10%.</li>
