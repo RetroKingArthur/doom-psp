@@ -76,6 +76,19 @@ public:
     unsigned vramGeneration() const { return vramGeneration_; }
     // Presents the back buffer.
     void swap(bool vsync);
+    // Presents it as a frame of the game's: at the next display refresh
+    // when `vsync` and the last frame came within one refresh, else at once
+    // (a level too much for 60 frames a second runs at what it can, 50 say,
+    // not at 30).
+    void present(bool vsync);
+    // Closes the frame's list without waiting for it: the flip thread waits
+    // for the GE to finish it and presents it (present(vsync)) while the
+    // caller goes on. Only for a frame the GE draws from VRAM alone: the CPU
+    // may write main memory at once. Everything that uses the GE or the
+    // display waits for it first (waitPresented).
+    void endFrameAndPresentLater(bool vsync);
+    // Waits for a frame endFrameAndPresentLater handed over to be shown.
+    void waitPresented();
 
     // Runs a frame loop until `step` returns false. Each iteration clears
     // the screen, then calls `step` (where utility dialogs update/draw),
@@ -86,6 +99,14 @@ private:
     GuContext() = default;
 
     void submitSceneChunk();
+    static int flipEntry(unsigned int args, void* argp);
+
+    // The flip thread's: a frame to present (its vsync), and its being shown.
+    int flipRequest_ = -1; // SceUID semaphores
+    int flipDone_ = -1;
+    volatile bool flipVsync_ = false;
+    volatile bool flipPending_ = false;
+    unsigned lastVcount_ = 0; // present's: the refresh the last frame was shown at
 
     bool initialized_ = false;
     bool frameOpen_ = false;

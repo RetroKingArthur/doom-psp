@@ -29,6 +29,11 @@ unsigned int* sceneChunk(int index)
 // Kept free at the end of the list for the commands that close a frame.
 constexpr std::size_t kListReserve = 16 * 1024;
 
+// Above the game's thread (0x20): a frame is shown as soon as the GE has
+// drawn it. Asleep otherwise (on its semaphore, the GE, the refresh).
+constexpr int kFlipPriority = 0x1f;
+constexpr int kFlipStack = 4 * 1024;
+
 // VRAM layout (offsets relative to the start of VRAM):
 //   [0x000000) draw buffer    512*272*4 (32-bit colour)
 //   [0x088000) display buffer 512*272*4
@@ -79,18 +84,38 @@ void GuContext::init()
     sceDisplayWaitVblankStart();
     sceGuDisplay(GU_TRUE);
     initialized_ = true;
+
+    // The flip thread (endFrameAndPresentLater), once a run: its semaphores
+    // kept before it starts (it runs at once, above this thread).
+    if (flipRequest_ < 0) {
+        const SceUID request = sceKernelCreateSema("doom_flip", 0, 0, 1, nullptr);
+        const SceUID done = sceKernelCreateSema("doom_flipped", 0, 0, 1, nullptr);
+        const SceUID thread =
+            request >= 0 && done >= 0
+                ? sceKernelCreateThread("doom_flip", &GuContext::flipEntry, kFlipPriority,
+                                        kFlipStack, PSP_THREAD_ATTR_USER, nullptr)
+                : -1;
+        if (thread >= 0) {
+            flipRequest_ = request;
+            flipDone_ = done;
+            if (sceKernelStartThread(thread, 0, nullptr) < 0)
+                flipRequest_ = flipDone_ = -1;
+        }
+    }
 }
 
 void GuContext::shutdown()
 {
     if (!initialized_)
         return;
+    waitPresented();
     sceGuTerm();
     initialized_ = false;
 }
 
 void GuContext::beginFrame(bool clear, std::uint32_t clearColor)
 {
+    waitPresented(); // (the back buffer is the GE's again once the last is shown)
     sceGuStart(GU_DIRECT, g_displayList);
     frameOpen_ = true;
     if (clear) {
@@ -103,6 +128,7 @@ void GuContext::beginFrame(bool clear, std::uint32_t clearColor)
 
 void GuContext::beginSceneList(bool hold)
 {
+    waitPresented();
     holdScene_ = hold;
     // Send lists: drawing commands do not notify the GE one by one (no
     // system call per draw, as a direct list makes); each chunk is queued
@@ -216,6 +242,47 @@ std::size_t GuContext::keptBufferBytes()
     return kFrameBytes;
 }
 
+void GuContext::present(bool vsync)
+{
+    swap(vsync && sceDisplayGetVcount() == lastVcount_);
+    lastVcount_ = sceDisplayGetVcount();
+}
+
+int GuContext::flipEntry(unsigned int /*args*/, void* /*argp*/)
+{
+    GuContext& gu = instance();
+    for (;;) {
+        sceKernelWaitSema(gu.flipRequest_, 1, nullptr);
+        sceGeDrawSync(PSP_GE_LIST_DONE); // (the frame's list drawn)
+        gu.present(gu.flipVsync_);
+        sceKernelSignalSema(gu.flipDone_, 1);
+    }
+    return 0;
+}
+
+void GuContext::endFrameAndPresentLater(bool vsync)
+{
+    if (flipRequest_ < 0) {
+        // (No thread: as endFrame and present.)
+        endFrame();
+        present(vsync);
+        return;
+    }
+    frameOpen_ = false;
+    sceGuFinish();
+    flipVsync_ = vsync;
+    flipPending_ = true;
+    sceKernelSignalSema(flipRequest_, 1);
+}
+
+void GuContext::waitPresented()
+{
+    if (!flipPending_)
+        return;
+    sceKernelWaitSema(flipDone_, 1, nullptr);
+    flipPending_ = false;
+}
+
 void GuContext::swap(bool vsync)
 {
     if (vsync)
@@ -226,6 +293,7 @@ void GuContext::swap(bool vsync)
 void GuContext::runModal(const std::function<bool()>& step)
 {
     init();
+    waitPresented();
     // A dialog can be opened while the engine has a frame open (a 3D scene
     // waiting for its HUD): run that list to completion first, as lists
     // cannot nest.

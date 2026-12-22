@@ -249,6 +249,21 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
     const bool viaVram = !overlay && !behind.pixels &&
                          (reinterpret_cast<std::uintptr_t>(pixels) & 15) == 0 &&
                          srcPitch_ % 2 == 0 && frameBytes <= GuContext::kFrameCopyBytes;
+    // (What the CPU waits for the GE: the frame before shown, the copy.)
+    const std::uint64_t waitStart = sceKernelGetSystemTimeWide();
+    gu.waitPresented();
+    void* const copy = viaVram ? vramAddress(GuContext::frameCopyBuffer()) : nullptr;
+    if (viaVram) {
+        // A list of its own, waited for: then the CPU may write the frame
+        // again, the rest drawn from the copy. (Its bytes as 16-bit pixels:
+        // half as many, the same bytes.)
+        gu.beginFrame(false);
+        sceGuCopyImage(GU_PSM_4444, 0, 0, srcPitch_ / 2, srcHeight_ + 1, srcPitch_ / 2,
+                       const_cast<std::uint8_t*>(pixels), 0, 0, srcPitch_ / 2, copy);
+        sceGuTexSync();
+        gu.endFrame();
+    }
+    std::uint64_t waited = sceKernelGetSystemTimeWide() - waitStart;
     gu.beginFrame(needsClear);
     // A screenshot: the frame shown now (the one before this), copied by the
     // GE into memory first.
@@ -291,16 +306,7 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
 
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexMode(GU_PSM_T8, 0, 0, GU_FALSE);
-    const void* texels = pixels;
-    if (viaVram) {
-        // (Its bytes as 16-bit pixels: half as many, the same bytes.)
-        void* const copy = vramAddress(GuContext::frameCopyBuffer());
-        sceGuCopyImage(GU_PSM_4444, 0, 0, srcPitch_ / 2, srcHeight_ + 1, srcPitch_ / 2,
-                       const_cast<std::uint8_t*>(pixels), 0, 0, srcPitch_ / 2, copy);
-        sceGuTexSync();
-        texels = copy;
-    }
-    sceGuTexImage(0, texWidth_, texHeight_, srcPitch_, texels);
+    sceGuTexImage(0, texWidth_, texHeight_, srcPitch_, viaVram ? copy : pixels);
     if (overlay) {
         sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
         sceGuAlphaFunc(GU_GREATER, 0, 0xff);
@@ -340,20 +346,23 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
     sceGuDisable(GU_ALPHA_TEST);
     sceGuDisable(GU_BLEND);
 
-    // The GE runs the list while we wait here. The frame is shown at the
-    // next display refresh; with vsync the loop waits for it (frames between
-    // tics, paced by the display), otherwise it goes on to the next frame.
-    // Not when a refresh has gone by since the last frame: one that took
-    // longer than a refresh is shown at the next without the loop waiting
-    // a whole refresh more, so a level too much for 60 frames a second
-    // runs at what it can (50, say), not at 30.
+    // Drawn from the copy alone (no screenshot to take from it): the flip
+    // thread waits for the GE and shows it, and the game goes on to the
+    // next frame. Else the GE runs the list while we wait here. Shown at
+    // the next display refresh with vsync if the frame before came within a
+    // refresh, else at once (GuContext::present).
+    if (viaVram && !shot) {
+        gu.endFrameAndPresentLater(options_.vsync);
+        presentStats_ = {static_cast<std::uint32_t>(waited)};
+        return;
+    }
     const std::uint64_t t0 = sceKernelGetSystemTimeWide();
     gu.endFrame();
-    presentStats_ = {static_cast<std::uint32_t>(sceKernelGetSystemTimeWide() - t0)};
+    waited += sceKernelGetSystemTimeWide() - t0;
+    presentStats_ = {static_cast<std::uint32_t>(waited)};
     if (shot)
         shots::captured();
-    gu.swap(options_.vsync && sceDisplayGetVcount() == lastVcount_);
-    lastVcount_ = sceDisplayGetVcount();
+    gu.present(options_.vsync);
 }
 
 bool PspVideo::takeScreenshot()
