@@ -474,3 +474,8 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.10.1
 
 - Release 1.10.1: VERSION, the site's changelog
+
+## Software view: angles kept, frames shown while the game goes on
+
+- Software view: the angles to the vertexes kept for the view being drawn
+- PSP: a frame drawn from its VRAM copy shown by a flip thread, the game going on
