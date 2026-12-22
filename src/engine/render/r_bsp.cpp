@@ -21,6 +21,7 @@
 //-----------------------------------------------------------------------------
 
 
+#include <cstdint>
 #include "platform/Platform.h"
 #include "core/doomdef.h"
 #include "core/per_game.h"
@@ -236,8 +237,39 @@ static void R_ClipPassWallSegment(int first, int last)
 //
 // R_ClearClipSegs
 //
+// The angles from the view to the vertexes seen, as R_PointToAngle gives
+// them (a divide each): a subsector's segs go round it, each one's end the
+// next one's start, so most are asked twice. Kept for the view being drawn,
+// a few at a time, by the vertex's address. (A view's number tells them
+// apart: a game's vertexes freed, an old one at the same place is not the
+// view's. Not a game's: the number only goes up.)
+namespace {
+struct VertexAngle
+{
+    const vertex_t* vertex = nullptr;
+    unsigned view = 0;
+    angle_t angle = 0;
+};
+constexpr std::size_t kVertexAngles = 64; // (a power of two)
+VertexAngle g_vertexAngles[kVertexAngles];
+unsigned g_angleView = 0;
+
+angle_t vertexAngle(const vertex_t* v)
+{
+    VertexAngle& kept = g_vertexAngles[(reinterpret_cast<std::uintptr_t>(v) / sizeof(vertex_t)) &
+                                       (kVertexAngles - 1)];
+    if (kept.vertex != v || kept.view != g_angleView) {
+        kept.vertex = v;
+        kept.view = g_angleView;
+        kept.angle = R_PointToAngle(v->x, v->y);
+    }
+    return kept.angle;
+}
+} // namespace
+
 void R_ClearClipSegs()
 {
+    ++g_angleView; // (a view begins: R_RenderPlayerView)
     solidsegs[0].first = -0x7fffffff;
     solidsegs[0].last = -1;
     solidsegs[1].first = R_View().viewwidth;
@@ -263,8 +295,8 @@ static void R_AddLine(seg_t* line)
     curline = line;
 
     // OPTIMIZE: quickly reject orthogonal back sides.
-    angle1 = R_PointToAngle(line->v1->x, line->v1->y);
-    angle2 = R_PointToAngle(line->v2->x, line->v2->y);
+    angle1 = vertexAngle(line->v1);
+    angle2 = vertexAngle(line->v2);
 
     // Clip to view edges.
     // OPTIMIZE: make constant out of 2*clipangle (FIELDOFVIEW).
