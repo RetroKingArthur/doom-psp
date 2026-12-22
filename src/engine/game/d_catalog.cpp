@@ -17,7 +17,6 @@
 #include <cstring>
 #include <map>
 #include <set>
-#include <sstream>
 #include <strings.h>
 
 namespace engine {
@@ -685,8 +684,12 @@ private:
             const std::size_t b = t.find_last_not_of(" \t\r");
             return a == std::string::npos ? std::string() : t.substr(a, b - a + 1);
         };
-        std::istringstream lines(text);
-        for (std::string line; std::getline(lines, line);) {
+        // (A line at a time, by hand: no string streams in the program.)
+        for (std::size_t at = 0, end; at < text.size(); at = end + 1) {
+            end = text.find('\n', at);
+            if (end == std::string::npos)
+                end = text.size();
+            std::string line = text.substr(at, end - at);
             line = line.substr(0, line.find('#'));
             const std::size_t equals = line.find('=');
             if (equals == std::string::npos)

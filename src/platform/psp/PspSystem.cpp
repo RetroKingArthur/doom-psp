@@ -157,6 +157,11 @@ void* PspSystem::allocateZone(std::size_t& size)
     return block;
 }
 
+bool PspSystem::spareMemory()
+{
+    return largestAllocatable(kZoneMax + kRoomyHeadroom) >= kRoomy;
+}
+
 void PspSystem::freeZone(void* zone)
 {
     std::free(zone);

@@ -38,5 +38,10 @@ void D_PlayGame(const Launch& launch);
 // game are told, the settings are saved. Never returns: the calls down to
 // here are unwound (what they hold is let go), and D_PlayGame ends.
 [[noreturn]] void D_LeaveGame();
+// The zone has no room for `bytes` (all it could purge purged): in a game
+// being played, the player told (a map too big for this PSP's memory) and
+// the game left (D_LeaveGame), back to the launcher. Returns only outside a
+// game (the caller's error then ends the program).
+void D_OutOfMemory(int bytes);
 
 } // namespace engine

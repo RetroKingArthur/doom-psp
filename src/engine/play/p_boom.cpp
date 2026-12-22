@@ -144,7 +144,7 @@ bool P_IsTeleportSpecial(int special)
 // lower one from the back).
 static void P_SetTint(line_t* line, int side)
 {
-    const side_t& front = P_Level().sides[line->sidenum[0]];
+    const SideNames& front = P_SideNames(line->sidenum[0]);
     const short colormap = side ? front.bottomcolormap : front.topcolormap;
     for (int s = -1; (s = P_FindSectorFromLineTag(line, s)) >= 0;)
         P_Level().sectors[s].tint = std::max<short>(colormap, 0);
@@ -166,7 +166,7 @@ static void P_ChangeMusic(line_t* line, int side)
     const int first = special >= 2087 ? 2087 : 2057;
     const bool loops = special - first < 6;
     const bool resets = special >= 2087;
-    const side_t& front = P_Level().sides[line->sidenum[0]];
+    const SideNames& front = P_SideNames(line->sidenum[0]);
     const int lump = side ? front.bottommusic : front.topmusic;
     if (lump >= 0) {
         char name[9] = {};
@@ -630,7 +630,7 @@ void P_SpawnBoomTransfers()
                 sectors[s].heightsec = control;
             // ...and the colormaps its side names, for a view below, between
             // and above them.
-            const side_t& side = P_Level().sides[l->sidenum[0]];
+            const SideNames& side = P_SideNames(l->sidenum[0]);
             sectors[control].bottommap = std::max<short>(side.bottomcolormap, 0);
             sectors[control].midmap = std::max<short>(side.midcolormap, 0);
             sectors[control].topmap = std::max<short>(side.topcolormap, 0);
@@ -638,7 +638,7 @@ void P_SpawnBoomTransfers()
         }
         case 2075: // ID24: the tagged sectors drawn with the colormap named above
             for (int s = -1; (s = P_FindSectorFromLineTag(l, s)) >= 0;)
-                sectors[s].tint = std::max<short>(P_Level().sides[l->sidenum[0]].topcolormap, 0);
+                sectors[s].tint = std::max<short>(P_SideNames(l->sidenum[0]).topcolormap, 0);
             break;
         case 213: // floor light from the line's sector
             for (int s = -1; (s = P_FindSectorFromLineTag(l, s)) >= 0;)
@@ -696,7 +696,7 @@ void P_SpawnBoomTransfers()
             break;
         }
         case 260: { // translucent middle texture, on the line or the tagged ones
-            const int lump = P_Level().sides[l->sidenum[0]].tranmaplump;
+            const int lump = P_SideNames(l->sidenum[0]).tranmaplump;
             if (!l->tag) {
                 l->translucent = true;
                 l->tranlump = lump;

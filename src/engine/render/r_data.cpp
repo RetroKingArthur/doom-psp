@@ -325,7 +325,8 @@ static const PatchHeader& R_PatchHeader(int lump)
 // deleted (DC_Sweep), not read. tools/cachetest.sh (verify) fails until it
 // is raised and the new tables blessed (tests/cache/golden.txt). (Once this
 // file's source digest.)
-constexpr std::uint64_t kTablesVersion = 0x9db2bd245d0f56d3ULL;
+constexpr std::uint64_t kTablesVersion =
+    0x9db2bd245d0f56d4ULL; // (single-patch textures: no lookups)
 static std::uint64_t R_TablesKey()
 {
     return DC_Mix(DC_GameKey(), kTablesVersion);
@@ -334,6 +335,21 @@ static std::uint64_t R_TablesKey()
 [[maybe_unused]] static const bool g_spriteKind = DC_RegisterKind("SPR", kTablesVersion);
 
 static void R_GenerateLookup(int texnum);
+
+// A texture's column lookups, made (zeroed) where it has none: a texture of
+// one patch covering its whole width keeps none (R_GetColumn reads the
+// patch's own column offsets: the same columns), the others' are made as
+// their lookups are (Legacy of Rust: 1,021 textures of 1,831, 700 KB).
+static void R_AllocLookup(int tex)
+{
+    if (texturecolumnlump[tex])
+        return;
+    const int width = textures[tex]->width;
+    texturecolumnlump[tex] = Z_NewArray<short int>(width, PU_STATIC);
+    texturecolumnofs[tex] = Z_NewArray<unsigned int>(width, PU_STATIC);
+    std::fill_n(texturecolumnlump[tex], width, static_cast<short>(0));
+    std::fill_n(texturecolumnofs[tex], width, 0u);
+}
 
 // Every texture's column lookups from the cache (false: not kept, or not
 // for these textures: made the usual way).
@@ -345,11 +361,14 @@ static bool R_ReadCachedLookups()
     std::int32_t count = 0;
     bool ok = in.read(&count, sizeof count) && count == numtextures;
     for (int i = 0; ok && i < numtextures; i++) {
-        std::int32_t sizes[2] = {}; // width, composite
+        std::int32_t sizes[3] = {}; // width, composite, lookups kept (0: one patch)
         const auto width = static_cast<std::size_t>(textures[i]->width);
-        ok = in.read(sizes, sizeof sizes) && sizes[0] == textures[i]->width &&
-             in.read(texturecolumnlump[i], width * sizeof(short)) &&
-             in.read(texturecolumnofs[i], width * sizeof(unsigned int));
+        ok = in.read(sizes, sizeof sizes) && sizes[0] == textures[i]->width;
+        if (ok && sizes[2]) {
+            R_AllocLookup(i);
+            ok = in.read(texturecolumnlump[i], width * sizeof(short)) &&
+                 in.read(texturecolumnofs[i], width * sizeof(unsigned int));
+        }
         texturecomposite[i] = nullptr;
         texturecompositesize[i] = sizes[1];
     }
@@ -366,11 +385,14 @@ static void R_WriteCachedLookups()
     const std::int32_t count = numtextures;
     out.write(&count, sizeof count);
     for (int i = 0; i < numtextures; i++) {
-        const std::int32_t sizes[2] = {textures[i]->width, texturecompositesize[i]};
+        const std::int32_t sizes[3] = {textures[i]->width, texturecompositesize[i],
+                                       texturecolumnlump[i] ? 1 : 0};
         const auto width = static_cast<std::size_t>(textures[i]->width);
         out.write(sizes, sizeof sizes);
-        out.write(texturecolumnlump[i], width * sizeof(short));
-        out.write(texturecolumnofs[i], width * sizeof(unsigned int));
+        if (texturecolumnlump[i]) {
+            out.write(texturecolumnlump[i], width * sizeof(short));
+            out.write(texturecolumnofs[i], width * sizeof(unsigned int));
+        }
     }
     out.close();
 }
@@ -392,6 +414,16 @@ static void R_GenerateLookup(int texnum)
     texturecomposite[texnum] = nullptr;
 
     texturecompositesize[texnum] = 0;
+
+    // One patch over the whole width: every column that patch's, read from
+    // it as drawn (R_GetColumn); no lookups.
+    if (texture->patchcount == 1) {
+        const PatchHeader& only = R_PatchHeader(texture->patches[0].patch);
+        if (texture->patches[0].originx <= 0 &&
+            texture->patches[0].originx + only.width >= texture->width)
+            return;
+    }
+    R_AllocLookup(texnum);
     collump = texturecolumnlump[texnum];
     colofs = texturecolumnofs[texnum];
 
@@ -449,6 +481,12 @@ byte* R_GetColumn(int tex, int col)
     int ofs;
 
     col &= texturewidthmask[tex];
+    if (!texturecolumnlump[tex]) {
+        // One patch over the whole width (R_AllocLookup): its column.
+        const texpatch_t& only = textures[tex]->patches[0];
+        auto* const patch = W_CacheLumpNumAs<patch_t>(only.patch, PU_CACHE);
+        return reinterpret_cast<byte*>(patch) + LONG(patch->columnofs[col - only.originx]) + 3;
+    }
     lump = texturecolumnlump[tex][col];
     ofs = texturecolumnofs[tex][col];
 
@@ -524,7 +562,7 @@ static void R_GenerateCompositePosts(int texnum)
 column_t* R_GetMaskedColumn(int tex, int col)
 {
     col &= texturewidthmask[tex];
-    if (texturecolumnlump[tex][col] > 0)
+    if (!texturecolumnlump[tex] || texturecolumnlump[tex][col] > 0)
         return column_t::fromPixels(R_GetColumn(tex, col));
     if (g_compositePostOfs[tex].empty())
         R_GenerateCompositePosts(tex);
@@ -536,6 +574,7 @@ column_t* R_GetMaskedColumn(int tex, int col)
 byte* R_TextureOwnPixels(int tex)
 {
     texture_t* texture = textures[tex];
+    R_AllocLookup(tex); // (one patch's: its own pixels made, as any other's)
     short* collump = texturecolumnlump[tex];
     unsigned int* colofs = texturecolumnofs[tex];
     bool owned = true;
@@ -561,7 +600,7 @@ byte* R_TextureOwnPixels(int tex)
 column_t* R_GetColumnPosts(int tex, int col)
 {
     col &= texturewidthmask[tex];
-    if (texturecolumnlump[tex][col] <= 0)
+    if (texturecolumnlump[tex] && texturecolumnlump[tex][col] <= 0)
         return nullptr;
     return column_t::fromPixels(R_GetColumn(tex, col));
 }
@@ -760,8 +799,8 @@ static void R_InitTextures()
                 I_Error("R_InitTextures: Missing patch in texture %s", texture->name);
             }
         }
-        texturecolumnlump[i] = Z_NewArray<short int>(texture->width, PU_STATIC);
-        texturecolumnofs[i] = Z_NewArray<unsigned int>(texture->width, PU_STATIC);
+        texturecolumnlump[i] = nullptr; // (made as its lookups are: R_AllocLookup)
+        texturecolumnofs[i] = nullptr;
 
         j = 1;
         while (j * 2 <= texture->width)

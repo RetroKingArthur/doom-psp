@@ -96,20 +96,28 @@ static SightLine* g_sightLines = nullptr;
 // crosses.
 static int* g_segLines = nullptr;
 
-// Each node's partition and children, packed: what the trace reads of it
-// (not its children's boxes), 24 bytes where the node is 40. (The 3D
-// view's walk and R_PointInSubsector read them too: P_PackedNodes.)
-using SightNode = PackedNode;
-static SightNode* g_sightNodes = nullptr;
-
 const PackedNode* P_PackedNodes()
 {
-    return g_sightNodes;
+    return P_Level().nodes.size() > 0 ? &P_Level().nodes[0] : nullptr;
 }
 
-const fixed_t* P_LineEnds(int line)
+// A line's ends: from the packed copy, or (none: a zone short of room) from
+// its vertices, the same numbers.
+static SightLine endsOf(int line)
 {
-    return &g_sightLines[line].x1;
+    if (g_sightLines)
+        return g_sightLines[line];
+    const line_t& l = P_Level().lines[line];
+    return {l.v1->x, l.v1->y, l.v2->x, l.v2->y};
+}
+
+void P_LineEnds(int line, fixed_t ends[4])
+{
+    const SightLine e = endsOf(line);
+    ends[0] = e.x1;
+    ends[1] = e.y1;
+    ends[2] = e.x2;
+    ends[3] = e.y2;
 }
 
 void P_InitSight()
@@ -119,23 +127,24 @@ void P_InitSight()
         r.line = -1;
     const auto& lines = P_Level().lines;
     g_sightLines = nullptr;
-    g_sightNodes = nullptr;
     g_segLines = nullptr;
     const auto& segs = P_Level().segs;
+    // The packed copies (the lines' ends, the segs' lines: what a trace
+    // reads, in order) where the zone has room for them and 2 MB to spare
+    // after (else read from the lines: the same, slower; a PSP-1000's 32 MB
+    // with the biggest maps).
+    constexpr int kSpare = 2 * 1024 * 1024;
+    const long copies = static_cast<long>(segs.size()) * static_cast<long>(sizeof(int)) +
+                        static_cast<long>(lines.size()) * static_cast<long>(sizeof(SightLine));
+    if (Z_FreeMemory() - copies < kSpare) {
+        I_Printf("P_InitSight: %ld KiB of packed lines left out (the zone short of room)\n",
+                 copies / 1024);
+        return;
+    }
     if (segs.size() > 0) {
         Z_NewArray<int>(static_cast<std::size_t>(segs.size()), PU_LEVEL, &g_segLines);
         for (int i = 0; i < segs.size(); ++i)
             g_segLines[i] = static_cast<int>(segs[i].linedef - P_Level().lines.begin());
-    }
-    const auto& nodes = P_Level().nodes;
-    if (nodes.size() > 0) {
-        Z_NewArray<SightNode>(static_cast<std::size_t>(nodes.size()), PU_LEVEL, &g_sightNodes);
-        for (int i = 0; i < nodes.size(); ++i)
-            g_sightNodes[i] = {nodes[i].x,
-                               nodes[i].y,
-                               nodes[i].dx,
-                               nodes[i].dy,
-                               {nodes[i].children[0], nodes[i].children[1]}};
     }
     if (lines.size() == 0)
         return;
@@ -284,7 +293,11 @@ static boolean P_CrossSubsector(int num)
     // check lines
     count = sub->numlines;
     seg = &P_Level().segs[sub->firstline];
-    const int* lineOf = g_segLines + sub->firstline;
+    const int* lineOf = g_segLines ? g_segLines + sub->firstline : nullptr;
+    // (The line crossed's number: from the packed copy, or from the line.)
+    auto lineNum = [&lineOf, &line] {
+        return lineOf ? lineOf[-1] : static_cast<int>(line - P_Level().lines.begin());
+    };
     const TraceSide trace(strace);
 
     for (; count; seg++, count--) {
@@ -292,7 +305,9 @@ static boolean P_CrossSubsector(int num)
         // by validcount. Met again it settles nothing new: the same test,
         // the same intercept, the same slopes, as the two sides' sectors
         // count alike. So no mark: fewer reads of memory than it saved.)
-        const SightLine& ends = g_sightLines[*lineOf++];
+        const SightLine ends = lineOf ? g_sightLines[*lineOf++]
+                                      : SightLine{seg->linedef->v1->x, seg->linedef->v1->y,
+                                                  seg->linedef->v2->x, seg->linedef->v2->y};
         s1 = trace.of(ends.x1, ends.y1);
         s2 = trace.of(ends.x2, ends.y2);
 
@@ -315,7 +330,7 @@ static boolean P_CrossSubsector(int num)
         // stop because it is not two sided anyway
         // might do this after updating validcount?
         if (!(line->flags & ML_TWOSIDED)) {
-            g_sightStopper = lineOf[-1];
+            g_sightStopper = lineNum();
             return false;
         }
 
@@ -342,7 +357,7 @@ static boolean P_CrossSubsector(int num)
 
         // quick test for totally closed doors
         if (openbottom >= opentop) {
-            g_sightStopper = lineOf[-1];
+            g_sightStopper = lineNum();
             return false; // stop
         }
 
@@ -361,7 +376,7 @@ static boolean P_CrossSubsector(int num)
         }
 
         if (topslope <= bottomslope) {
-            g_sightStopper = lineOf[-1];
+            g_sightStopper = lineNum();
             return false; // stop
         }
     }
@@ -389,7 +404,7 @@ static bool blocksAlone(int num)
     const fixed_t openbottom = std::max(front->floorheight, back->floorheight);
     if (openbottom >= opentop)
         return true;
-    const SightLine& ends = g_sightLines[num];
+    const SightLine ends = endsOf(num);
     divline_t divl{ends.x1, ends.y1, ends.x2 - ends.x1, ends.y2 - ends.y1};
     const fixed_t frac = P_InterceptVector2(&strace, &divl);
     fixed_t top = topslope;
@@ -418,7 +433,7 @@ static boolean P_CrossBSPNode(int bspnum)
                 return P_CrossSubsector(bspnum & (~NF_SUBSECTOR));
         }
 
-        const SightNode* bsp = &g_sightNodes[bspnum];
+        const node_t* bsp = &P_Level().nodes[bspnum];
 
         // decide which side the start point is on
         divline_t partition{bsp->x, bsp->y, bsp->dx, bsp->dy};
@@ -527,6 +542,6 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2)
 
 // A game's, gone with it (core/per_game.h).
 PER_GAME(bottomslope, topslope, sightcounts, g_sightStopper, g_remembered, sightzstart, t2x, t2y,
-         strace, g_sightLines, g_sightNodes, g_segLines);
+         strace, g_sightLines, g_segLines);
 
 } // namespace engine

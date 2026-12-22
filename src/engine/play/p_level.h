@@ -45,8 +45,10 @@ struct Level
     LevelArray<sector_t> sectors;
     LevelArray<subsector_t> subsectors;
     LevelArray<node_t> nodes;
+    LevelArray<NodeBoxes> nodeBoxes; // (nodes'; NodeBoxes)
     LevelArray<line_t> lines;
     LevelArray<side_t> sides;
+    LevelArray<SideNamesAt> sideNames; // (the sides that have any, in order)
 
     // Origin of the blockmap (map units, fixed point).
     fixed_t bmaporgx = 0;
@@ -82,6 +84,31 @@ extern LevelState g_levelState;
 inline const Level& P_Level()
 {
     return level_internal::g_level;
+}
+
+// What side `side`'s texture names are besides textures (all -1: none).
+inline const SideNames& P_SideNames(int side)
+{
+    static const SideNames kNone;
+    const auto& kept = P_Level().sideNames;
+    int lo = 0, hi = kept.size();
+    while (lo < hi) {
+        const int mid = (lo + hi) / 2;
+        if (kept[mid].side < side)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo < kept.size() && kept[lo].side == side ? kept[lo].names : kNone;
+}
+
+// Node `node`'s child `side`'s box in fixed point (BOXTOP, BOXBOTTOM,
+// BOXLEFT, BOXRIGHT).
+inline void P_NodeBox(int node, int side, fixed_t box[4])
+{
+    const short* const b = P_Level().nodeBoxes[node].bbox[side];
+    for (int k = 0; k < 4; ++k)
+        box[k] = b[k] * FRACUNIT;
 }
 
 inline const LevelState& P_LevelState()

@@ -20,6 +20,8 @@
 
 
 #pragma once
+
+#include <cstdint>
 // Screenwidth.
 #include "core/doomdef.h"
 
@@ -192,30 +194,48 @@ struct side_t
     short bottomtexture;
     short midtexture;
 
-    // The colormaps its texture names are, or -1 (Boom's 242 and ID24's
-    // tint lines name colormaps there).
-    short topcolormap;
-    short bottomcolormap;
-    short midcolormap;
-
-    // The lumps its upper and lower texture names are when they are no
-    // texture, or -1 (ID24's music changers name music there).
-    int topmusic;
-    int bottommusic;
-
     // Sector the SideDef is facing.
     sector_t* sector;
 
-    // Boom: a translucency table named for its middle texture (260), or
-    // -1.
-    int tranmaplump;
+    // (What else its texture names are, for the few lines that read them:
+    // SideNames, P_SideNames. A big map has tens of thousands of sides.)
+};
+
+// What a side's texture names are besides textures, read by the specials of
+// its line (at setup, or as they act): kept for the sides that have any
+// (Level::sideNames), -1 each otherwise.
+struct SideNames
+{
+    // The colormaps its texture names are (Boom's 242 and ID24's tint lines
+    // name colormaps there).
+    short topcolormap = -1;
+    short bottomcolormap = -1;
+    short midcolormap = -1;
+    // The lumps its upper and lower texture names are when they are no
+    // texture (ID24's music changers name music there).
+    int topmusic = -1;
+    int bottommusic = -1;
+    // Boom: a translucency table named for its middle texture (260).
+    int tranmaplump = -1;
+
+    bool any() const
+    {
+        return topcolormap >= 0 || bottomcolormap >= 0 || midcolormap >= 0 || topmusic >= 0 ||
+               bottommusic >= 0 || tranmaplump >= 0;
+    }
+};
+
+struct SideNamesAt
+{
+    int side;
+    SideNames names;
 };
 
 
 //
 // Move clipping aid for LineDefs.
 //
-enum slopetype_t
+enum slopetype_t : std::uint8_t // (a byte: line_t's room after its tag)
 {
     ST_HORIZONTAL,
     ST_VERTICAL,
@@ -239,6 +259,13 @@ struct line_t
     short special;
     short tag;
 
+    // To aid move clipping. (Here, and translucent: the two bytes after the
+    // tag, not 8 of their own: a big map has tens of thousands of lines.)
+    slopetype_t slopetype;
+
+    // Boom: its middle texture is translucent (260); the table: tranlump.
+    bool translucent;
+
     // Visual appearance: SideDefs.
     //  sidenum[1] will be -1 if one sided
     int sidenum[2];
@@ -246,9 +273,6 @@ struct line_t
     // Neat. Another bounding box, for the extent
     //  of the LineDef.
     fixed_t bbox[4];
-
-    // To aid move clipping.
-    slopetype_t slopetype;
 
     // Front and back sector.
     // Note: redundant? Can be retrieved from SideDefs.
@@ -264,7 +288,6 @@ struct line_t
     // Boom: its middle texture is translucent (260): -1 no, else the
     // table's lump (R_TranMap).
     int tranlump;
-    bool translucent;
 };
 
 
@@ -317,20 +340,18 @@ struct node_t
     fixed_t dx;
     fixed_t dy;
 
-    // Bounding box for each child, in whole map units as every node format
-    // stores them (half the memory of fixed point: a big map has tens of
-    // thousands of nodes); boxOf gives one in fixed point.
-    short bbox[2][4];
-
     // If NF_SUBSECTOR its a subsector.
     unsigned children[2];
+};
 
-    // Child side's box in fixed point (BOXTOP, BOXBOTTOM, BOXLEFT, BOXRIGHT).
-    void boxOf(int side, fixed_t box[4]) const
-    {
-        for (int k = 0; k < 4; ++k)
-            box[k] = bbox[side][k] * FRACUNIT;
-    }
+// A node's children's bounding boxes, apart from it (Level::nodeBoxes, the
+// same order): a walk down the tree (sight, a point's subsector) reads only
+// the nodes, 24 bytes each, and the 3D view's walk these too. In whole map
+// units, as every node format stores them; P_NodeBox gives one in fixed
+// point.
+struct NodeBoxes
+{
+    short bbox[2][4];
 };
 
 

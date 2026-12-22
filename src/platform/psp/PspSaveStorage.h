@@ -24,6 +24,10 @@ public:
     bool write(int slot, const std::vector<std::uint8_t>& data, const Labels& labels) override;
     bool read(int slot, std::vector<std::uint8_t>& data) override;
     bool remove(int slot) override;
+    // At start, before the zone: `spare` (memory to spare: not a PSP-1000's
+    // 32 MB), the save's 705 KB buffer taken now and kept (low, the heap's
+    // start); else taken for each operation.
+    static void keepMemory(bool spare);
 
 private:
     std::string gameId_;

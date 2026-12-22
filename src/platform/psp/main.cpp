@@ -40,6 +40,8 @@ int main(int argc, char** argv)
 
     system.boot();
     input.init();
+    // (The save's buffer: kept, low, where there is memory to spare.)
+    psp::PspSaveStorage::keepMemory(system.spareMemory());
     // The log (doom.log; the timings too, with SHOW FPS) in DEBUG/, made
     // only when something is written with LOGGING on.
     system.setLogFolder(&fileSystem, fileSystem.saveDirectory() + "DEBUG/");
