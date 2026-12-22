@@ -624,14 +624,55 @@ void PspSystem::openLog()
     logFile_ = logFiles_->open(logPath_, platform::File::Mode::Write);
 }
 
+namespace {
+
+// The log's file keeps no internet addresses (a player's, a server's, the
+// PSP's own): each four numbers of 0 to 255 between dots made x.x.x.x
+// (a port after it kept). The console has them as they are.
+void maskAddresses(std::string& text)
+{
+    const auto digit = [&text](std::size_t i) {
+        return i < text.size() && text[i] >= '0' && text[i] <= '9';
+    };
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (!digit(i) || (i > 0 && (digit(i - 1) || text[i - 1] == '.')))
+            continue;
+        std::size_t at = i;
+        int parts = 0;
+        while (parts < 4) {
+            std::size_t end = at;
+            int value = 0;
+            while (digit(end) && end - at < 3)
+                value = value * 10 + (text[end++] - '0');
+            if (end == at || digit(end) || value > 255)
+                break;
+            ++parts;
+            at = end;
+            if (parts < 4) {
+                if (at >= text.size() || text[at] != '.')
+                    break;
+                ++at;
+            }
+        }
+        if (parts == 4 && !(at < text.size() && text[at] == '.' && digit(at + 1))) {
+            text.replace(i, at - i, "x.x.x.x");
+            i += 6;
+        }
+    }
+}
+
+} // namespace
+
 void PspSystem::flushLog()
 {
     if (logMutexCreated_)
         sceKernelLockLwMutex(&logMutex_, 1, nullptr);
     if (logging_ && !logPending_.empty() && !logOpened_)
         openLog();
-    if (logFile_ && logging_ && !logPending_.empty())
+    if (logFile_ && logging_ && !logPending_.empty()) {
+        maskAddresses(logPending_);
         logFile_->write(logPending_.data(), logPending_.size());
+    }
     logPending_.clear(); // (not logging: dropped)
     if (logMutexCreated_)
         sceKernelUnlockLwMutex(&logMutex_, 1);

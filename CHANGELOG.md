@@ -467,3 +467,4 @@ Each section is a pull request; its lines are its commits.
 ## LOGGING: the machine, the frames, the settings
 
 - LOGGING: the machine, each window's hitches and memory, the settings changed
+- LOGGING: nothing private (no Wi-Fi names, player names or addresses)

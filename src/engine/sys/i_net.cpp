@@ -646,10 +646,10 @@ bool connectWifi(platform::Network& network, const std::function<bool()>& progre
     g_wifiPrepareFailed = false;
     g_wifiPreparing.clear();
     if (prepareFailed)
-        I_Printf("I_Net: Wi-Fi: %s did not connect: the system's dialog\n", remembered.c_str());
+        I_Printf("I_Net: Wi-Fi: the saved network did not connect: the system's dialog\n");
     if (!M_Settings().wifi_ask && !remembered.empty() && !prepareFailed) {
         if (const int number = network.connectionNumber(remembered); number > 0) {
-            I_Printf("I_Net: Wi-Fi: %s (connection %d), no dialog\n", remembered.c_str(), number);
+            I_Printf("I_Net: Wi-Fi: the saved network (connection %d), no dialog\n", number);
             g_wifiTrying = remembered;
             const bool up = network.connectInternet(watched, number);
             g_wifiTrying.clear();
@@ -657,10 +657,9 @@ bool connectWifi(platform::Network& network, const std::function<bool()>& progre
                 return true;
             if (cancelled)
                 return false;
-            I_Printf("I_Net: Wi-Fi: %s did not connect: the system's dialog\n", remembered.c_str());
+            I_Printf("I_Net: Wi-Fi: the saved network did not connect: the system's dialog\n");
         } else {
-            I_Printf("I_Net: Wi-Fi: %s is no longer saved: the system's dialog\n",
-                     remembered.c_str());
+            I_Printf("I_Net: Wi-Fi: the saved network is no longer saved: the system's dialog\n");
         }
     }
     if (!network.connectInternet(watched, 0))
@@ -669,7 +668,7 @@ bool connectWifi(platform::Network& network, const std::function<bool()>& progre
     if (!used.empty() && used != remembered) {
         M_EditSettings().wifi_name = strdup(used.c_str()); // (kept, as the config's strings are)
         M_SaveDefaults();
-        I_Printf("I_Net: Wi-Fi: %s remembered\n", used.c_str());
+        I_Printf("I_Net: Wi-Fi: the network chosen remembered\n");
     }
     return true;
 }
@@ -944,7 +943,7 @@ void waitForStart(const std::string& title, const std::vector<std::string>& info
     g_extras.setIconStore(&D_IconStore());
     g_extras.setPlayer(D_PlayerId(), name, ownIcon());
     g_client.connect(transport, server, data, name, nowMs());
-    I_Printf("I_StartNetGame: playing as %s (%s)\n", name.c_str(), D_PlayerIdText().c_str());
+    I_Printf("I_StartNetGame: connecting (the player's name and id not logged)\n");
     auto hex = [](const Sha1Digest& digest) {
         char text[9];
         std::snprintf(text, sizeof(text), "%02x%02x%02x%02x", digest[0], digest[1], digest[2],
@@ -1331,8 +1330,7 @@ void I_WifiPrepare()
         return;
     const int number = given > 0 ? given : network->connectionNumber(remembered);
     if (number > 0 && network->beginInternet(number)) {
-        I_Printf("I_Net: Wi-Fi: %s (connection %d), in the background\n", remembered.c_str(),
-                 number);
+        I_Printf("I_Net: Wi-Fi: connection %d, in the background\n", number);
         g_wifiPreparing = remembered;
         g_wifiPrepareFailed = false;
     }

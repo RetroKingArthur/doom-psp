@@ -152,9 +152,10 @@ void L_AddArguments(const std::vector<std::string>& args)
         return;
     g_argStorage.insert(g_argStorage.end(), args.begin(), args.end());
     ApplyArgs();
+    // (The server joined, by name or address: not logged.)
     std::string line;
-    for (const std::string& arg : args)
-        line += " " + arg;
+    for (std::size_t i = 0; i < args.size(); ++i)
+        line += " " + (i > 0 && args[i - 1] == "-connect" ? std::string("(a server)") : args[i]);
     I_Printf("launcher: arguments:%s\n", line.c_str());
 }
 

@@ -484,11 +484,11 @@ void NetServer::parseSyn(NetPacket& packet, Client* client, NetTransport* transp
     // the log (its waiting room warns the player, as Chocolate Doom does).
     if (const Client* first = controller(); first && first != client) {
         if (first->wadSha1 != client->wadSha1)
-            log_.push_back("'" + name + "' (" + clientVersion + ") has other WADs than '" +
-                           first->name + "'");
+            log_.push_back("a player joining (" + clientVersion +
+                           ") has other WADs than the first player");
         if (first->dehSha1 != client->dehSha1)
-            log_.push_back("'" + name + "' (" + clientVersion +
-                           ") has other DEHACKED patches than '" + first->name + "'");
+            log_.push_back("a player joining (" + clientVersion +
+                           ") has other DEHACKED patches than the first player");
     }
     NetPacket& reply = client->connection.newReliable(kNetSyn);
     reply.writeString(NetClient::version());
@@ -914,8 +914,8 @@ void NetServer::runClient(Client& client, std::uint32_t nowMs)
     if (client.connection.state() == NetConnection::State::Disconnected &&
         client.connection.reason() == NetConnection::Reason::Timeout) {
         broadcastMessage("Client '" + client.name + "' timed out and disconnected");
-        log_.push_back("player " + std::to_string(client.playerNumber + 1) + " dropped out (" +
-                       client.name + ", silent " + std::to_string(timeoutMs_ / 1000) + " s)");
+        log_.push_back("player " + std::to_string(client.playerNumber + 1) +
+                       " dropped out (silent " + std::to_string(timeoutMs_ / 1000) + " s)");
     }
     if (client.connection.state() == NetConnection::State::Disconnected) {
         client.active = false;
@@ -925,7 +925,7 @@ void NetServer::runClient(Client& client, std::uint32_t nowMs)
         // those left.
         if (state_ == State::WaitingStart && !client.drone)
             log_.push_back("the game starts without player " +
-                           std::to_string(client.playerNumber + 1) + " (" + client.name + ")");
+                           std::to_string(client.playerNumber + 1));
         if (numPlayers() <= 0)
             gameEnded();
     }
