@@ -203,8 +203,9 @@ play until it happens again, and attach `PSP/PSPDOOM/DEBUG/doom.log`.
 
 ## Support
 
-DOOM for PSP is free and always will be. If you enjoy it and want to support its
-development, you can [buy me a coffee](https://buymeacoffee.com/retrokingarthur).
+DOOM for PSP is free and always will be. If you enjoy it:
+
+<a href="https://buymeacoffee.com/retrokingarthur"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="41"></a>
 
 ## Licence
 
