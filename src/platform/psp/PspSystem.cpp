@@ -9,6 +9,7 @@
 
 #include <malloc.h>
 #include <pspkernel.h>
+#include <pspmodulemgr.h>
 #include <psploadexec.h>
 #include <psploadexec_kernel.h> // (SceKernelLoadExecVSHParam: startProgram)
 #include <psppower.h>
@@ -19,6 +20,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
+#include <iterator>
 #include <cstring>
 
 
@@ -173,6 +175,12 @@ std::size_t PspSystem::largestHeapBlock()
 // KUBridge's (KUBridge.S): the model, as the kernel has it (0: the
 // PSP-1000; custom firmware only).
 extern "C" int kuKernelGetModel(void);
+// SystemCtrl's (SystemCtrlForUser.S): the custom firmware's versions.
+extern "C" int sctrlHENGetVersion(void);
+extern "C" int sctrlHENGetMinorVersion(void);
+extern "C" int sctrlSEGetVersion(void);
+// KernelCall.c: the board's chips (Tachyon, Baryon, Pommel; 0 unknown).
+extern "C" int kboardversions(unsigned* out);
 
 namespace {
 
@@ -212,6 +220,31 @@ std::string kib(std::size_t bytes)
     return std::to_string(bytes / 1024) + " KiB";
 }
 
+const char* languageName(int language)
+{
+    static const char* const kNames[] = {"Japanese",
+                                         "English",
+                                         "French",
+                                         "Spanish",
+                                         "German",
+                                         "Italian",
+                                         "Dutch",
+                                         "Portuguese",
+                                         "Russian",
+                                         "Korean",
+                                         "Chinese (traditional)",
+                                         "Chinese (simplified)"};
+    return language >= 0 && language < static_cast<int>(std::size(kNames)) ? kNames[language]
+                                                                           : "other";
+}
+
+std::string hex(unsigned value)
+{
+    char text[16];
+    std::snprintf(text, sizeof text, "0x%08X", value);
+    return text;
+}
+
 } // namespace
 
 std::vector<std::string> PspSystem::systemFacts()
@@ -219,6 +252,42 @@ std::vector<std::string> PspSystem::systemFacts()
     std::vector<std::string> facts;
     facts.push_back("model: " + modelName(kuKernelGetModel()));
     facts.push_back("firmware: " + firmwareName(sceKernelDevkitVersion()));
+    // The custom firmware (ARK's SE version is 5), as its SystemCtrl says.
+    char custom[96];
+    std::snprintf(custom, sizeof custom, "custom firmware: HEN %d.%d, SE %d", sctrlHENGetVersion(),
+                  sctrlHENGetMinorVersion(), sctrlSEGetVersion());
+    facts.push_back(custom);
+    // The board: its chips' revisions (Tachyon, Baryon, Pommel tell the
+    // TA-0xx motherboard).
+    unsigned board[3] = {};
+    if (kboardversions(board) >= 0)
+        facts.push_back("board: Tachyon " + hex(board[0]) + ", Baryon " + hex(board[1]) +
+                        ", Pommel " + hex(board[2]));
+    else
+        facts.push_back("board: unknown (no kernel bridge)");
+    // The program itself in memory: its code and data, and its arrays of a
+    // fixed size (all of it out of the memory the game has).
+    SceKernelModuleInfo module{};
+    module.size = sizeof module;
+    if (sceKernelQueryModuleInfo(
+            sceKernelGetModuleIdByAddress(reinterpret_cast<const void*>(&modelName)), &module) >=
+        0) {
+        char program[128];
+        std::snprintf(program, sizeof program,
+                      "program: code %u KiB, data %u KiB, fixed arrays %u KiB (%u KiB in all)",
+                      module.text_size / 1024, module.data_size / 1024, module.bss_size / 1024,
+                      (module.text_size + module.data_size + module.bss_size) / 1024);
+        facts.push_back(program);
+    }
+    if (logFiles_)
+        facts.push_back("runs from: " + logFiles_->programDirectory());
+    // The system's settings that change the game: which button confirms, the
+    // language.
+    int swap = 0, language = 0;
+    sceUtilityGetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_BUTTON_SWAP, &swap);
+    sceUtilityGetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_LANGUAGE, &language);
+    facts.push_back(std::string("system settings: ") + (swap == 0 ? "circle" : "cross") +
+                    " confirms, " + languageName(language));
     // What the game had (the heap: all user memory but the kernel's share,
     // main.cpp): 24 MB of it on a PSP-1000, or one with its extra memory
     // off; some 52 MB with it.
