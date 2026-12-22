@@ -39,6 +39,9 @@ public:
     void* allocateZone(std::size_t& size) override;
     void freeZone(void* zone) override;
     std::size_t largestHeapBlock() override;
+    // More memory than a PSP-1000's 32 MB (its extra 32 MB on and free):
+    // allocateZone's test, before the zone.
+    bool spareMemory();
     std::size_t heapInUse() override;
     bool quitRequested() const override { return quitRequested_.load(); }
     bool hardwareAddress(std::uint8_t (&address)[6]) override;

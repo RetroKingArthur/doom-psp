@@ -43,9 +43,12 @@ constexpr int kWindowBits = 12;
 constexpr std::size_t kMaxIconSize = 64 * 1024;
 constexpr std::size_t kMaxBackgroundSize = 128 * 1024;
 
-// What the utility is given, in the program's image: low memory (below
-// 0x0A000000, the PSP-1000's; the heap and the stacks reach above it with
-// MEMSIZE 1, where the system's own code may not expect a game's).
+// What the utility is given: low memory (below 0x0A000000, the
+// PSP-1000's; the heap and the stacks reach above it with MEMSIZE 1, where
+// the system's own code may not expect a game's). 705 KB: with memory to
+// spare, taken at start (keepMemory: the heap's start, low) and kept; on a
+// PSP-1000's 32 MB (all of it low), taken for each save, load or delete and
+// given back, the zone the larger for it.
 struct LowMemory
 {
     alignas(64) SceUtilitySavedataParam param;
@@ -53,7 +56,31 @@ struct LowMemory
     alignas(64) std::uint8_t icon[kMaxIconSize];
     alignas(64) std::uint8_t background[kMaxBackgroundSize];
 };
-LowMemory g_low;
+LowMemory* g_kept = nullptr;
+
+// The buffer for one operation: the kept one, or one taken now; null when
+// there is no memory for it (said in the log).
+class LowBuffer
+{
+public:
+    LowBuffer() : low_(g_kept ? g_kept : new (std::nothrow) LowMemory)
+    {
+        if (!low_)
+            platform::system().log("PspSaveStorage: no memory for the save's buffer\n");
+    }
+    ~LowBuffer()
+    {
+        if (low_ != g_kept)
+            delete low_;
+    }
+    LowBuffer(const LowBuffer&) = delete;
+    LowBuffer& operator=(const LowBuffer&) = delete;
+    LowMemory* operator->() const { return low_; }
+    explicit operator bool() const { return low_ != nullptr; }
+
+private:
+    LowMemory* low_;
+};
 
 void prepare(SceUtilitySavedataParam& p, PspUtilitySavedataMode mode, const std::string& game,
              int slot)
@@ -151,6 +178,12 @@ void PspSaveStorage::setGame(const std::string& id, const std::string& title)
     gameTitle_ = title.empty() ? "DOOM" : title;
 }
 
+void PspSaveStorage::keepMemory(bool spare)
+{
+    if (spare && !g_kept)
+        g_kept = new (std::nothrow) LowMemory;
+}
+
 bool PspSaveStorage::write(int slot, const std::vector<std::uint8_t>& data, const Labels& labels)
 {
     if (data.size() > kMaxSaveSize) {
@@ -160,10 +193,13 @@ bool PspSaveStorage::write(int slot, const std::vector<std::uint8_t>& data, cons
         platform::system().log(line);
         return false;
     }
-    SceUtilitySavedataParam& p = g_low.param;
+    const LowBuffer low;
+    if (!low)
+        return false;
+    SceUtilitySavedataParam& p = low->param;
     prepare(p, PSP_UTILITY_SAVEDATA_AUTOSAVE, gameId_, slot);
-    std::memcpy(g_low.data, data.data(), data.size());
-    p.dataBuf = g_low.data;
+    std::memcpy(low->data, data.data(), data.size());
+    p.dataBuf = low->data;
     p.dataBufSize = static_cast<SceSize>(data.size());
     p.dataSize = static_cast<SceSize>(data.size());
     std::strncpy(p.sfoParam.title, gameTitle_.c_str(), sizeof(p.sfoParam.title) - 1);
@@ -187,13 +223,13 @@ bool PspSaveStorage::write(int slot, const std::vector<std::uint8_t>& data, cons
         }
     }
     if (!icon_.empty() && icon_.size() <= kMaxIconSize) {
-        std::memcpy(g_low.icon, icon_.data(), icon_.size());
-        p.icon0FileData.buf = g_low.icon;
+        std::memcpy(low->icon, icon_.data(), icon_.size());
+        p.icon0FileData.buf = low->icon;
         p.icon0FileData.bufSize = p.icon0FileData.size = static_cast<SceSize>(icon_.size());
     }
     if (!background_.empty() && background_.size() <= kMaxBackgroundSize) {
-        std::memcpy(g_low.background, background_.data(), background_.size());
-        p.pic1FileData.buf = g_low.background;
+        std::memcpy(low->background, background_.data(), background_.size());
+        p.pic1FileData.buf = low->background;
         p.pic1FileData.bufSize = p.pic1FileData.size = static_cast<SceSize>(background_.size());
     }
     return run(p) == 0;
@@ -202,9 +238,12 @@ bool PspSaveStorage::write(int slot, const std::vector<std::uint8_t>& data, cons
 bool PspSaveStorage::read(int slot, std::vector<std::uint8_t>& data)
 {
     data.clear();
-    SceUtilitySavedataParam& p = g_low.param;
+    const LowBuffer low;
+    if (!low)
+        return false;
+    SceUtilitySavedataParam& p = low->param;
     prepare(p, PSP_UTILITY_SAVEDATA_AUTOLOAD, gameId_, slot);
-    p.dataBuf = g_low.data;
+    p.dataBuf = low->data;
     p.dataBufSize = static_cast<SceSize>(kMaxSaveSize);
     int result = run(p);
     // (A save made before the key, in the emulator: read again without it.)
@@ -213,19 +252,22 @@ bool PspSaveStorage::read(int slot, std::vector<std::uint8_t>& data)
     if (result == kDataBroken || result == kLoadParam) {
         prepare(p, PSP_UTILITY_SAVEDATA_AUTOLOAD, gameId_, slot);
         std::memset(p.key, 0, sizeof(p.key));
-        p.dataBuf = g_low.data;
+        p.dataBuf = low->data;
         p.dataBufSize = static_cast<SceSize>(kMaxSaveSize);
         result = run(p);
     }
     if (result != 0 || p.dataSize == 0 || p.dataSize > kMaxSaveSize)
         return false;
-    return unpack(g_low.data, p.dataSize, data);
+    return unpack(low->data, p.dataSize, data);
 }
 
 bool PspSaveStorage::remove(int slot)
 {
     // The utility's own delete, without a dialog (its save folder gone).
-    SceUtilitySavedataParam& p = g_low.param;
+    const LowBuffer low;
+    if (!low)
+        return false;
+    SceUtilitySavedataParam& p = low->param;
     prepare(p, static_cast<PspUtilitySavedataMode>(SCE_UTILITY_SAVEDATA_AUTODELETE), gameId_, slot);
     const int result = run(p);
     // (No save there: empty, as asked.)
