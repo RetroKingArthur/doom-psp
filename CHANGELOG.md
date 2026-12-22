@@ -479,3 +479,14 @@ Each section is a pull request; its lines are its commits.
 
 - Software view: the angles to the vertexes kept for the view being drawn
 - PSP: a frame drawn from its VRAM copy shown by a flip thread, the game going on
+## Memory: big maps on a PSP-1000's 32 MB
+
+- No string streams: the autotest script and the catalog's text files split by hand
+- PSP: the save's 705 KB buffer taken for each operation on a PSP-1000's 32 MB
+- Nodes kept once: a node is its partition and children (24 bytes), its boxes apart
+- Sides: what else their texture names are kept apart, for the sides that have any
+- Sounds preloaded only where there is memory: on a PSP-1000's 32 MB, each read when first played
+- Out of memory in a game: the player told, the game left for the launcher (no crash)
+- Lines: their slope type and translucency in the two bytes after the tag (76 -> 68 bytes)
+- Sight: the packed lines kept only where the zone has room (2 MB to spare after)
+- Textures of one patch over their whole width: no column lookups, the patch's own offsets read
