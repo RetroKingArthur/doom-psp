@@ -63,15 +63,43 @@ static visplane_t* visplanes = g_visplanes.data();
 static visplane_t* lastvisplane;
 static visplane_t g_sparePlane;
 static bool g_visplanesFull = false;
+// The planes' rows (visplane_t::top, bottom): the frame's width and two
+// more of each, a plane's after another's in order, the spare's last.
+// (Made only as wide as the frame: NATIVE's rows take more than WIDE's.)
+static std::vector<unsigned short> g_planeRows;
+static int g_rowsWide = 0; // to a plane's top (and its bottom)
+
+// The rows' memory, for the planes there are and the frame's width.
+static void fitPlaneRows()
+{
+    const int wide = SCREENWIDTH + 2;
+    const std::size_t rows = (g_visplanes.size() + 1) * 2 * static_cast<std::size_t>(wide);
+    if (wide == g_rowsWide && rows == g_planeRows.size())
+        return;
+    g_rowsWide = wide;
+    std::vector<unsigned short>(rows).swap(g_planeRows);
+}
+
+// A plane's rows set to none of its columns.
+static void clearPlaneRows(visplane_t* pl)
+{
+    memset(pl->top, 0xff, static_cast<std::size_t>(g_rowsWide) * sizeof(*pl->top));
+}
 
 // A new visplane, or the spare when they are all in use this frame.
 static visplane_t* newVisplane()
 {
+    visplane_t* pl;
     if (lastvisplane == visplanes + g_visplanes.size()) {
         g_visplanesFull = true;
-        return &g_sparePlane;
-    }
-    return lastvisplane++;
+        pl = &g_sparePlane;
+    } else
+        pl = lastvisplane++;
+    const std::size_t index =
+        pl == &g_sparePlane ? g_visplanes.size() : static_cast<std::size_t>(pl - visplanes);
+    pl->top = g_planeRows.data() + index * 2 * static_cast<std::size_t>(g_rowsWide);
+    pl->bottom = pl->top + g_rowsWide;
+    return pl;
 }
 visplane_t* floorplane;
 visplane_t* ceilingplane;
@@ -253,6 +281,7 @@ void R_ClearPlanes()
         visplanes = g_visplanes.data();
         g_visplanesFull = false;
     }
+    fitPlaneRows();
     lastvisplane = visplanes;
     lastopening = openings;
 
@@ -309,7 +338,7 @@ visplane_t* R_FindPlane(fixed_t height, int picnum, int lightlevel, fixed_t xoff
     check->minx = SCREENWIDTH;
     check->maxx = -1;
 
-    memset(check->top, 0xff, sizeof(check->top));
+    clearPlaneRows(check);
 
     return check;
 }
@@ -343,7 +372,7 @@ visplane_t* R_CheckPlane(visplane_t* pl, int start, int stop)
     }
 
     for (x = intrl; x <= intrh; x++)
-        if (pl->top[x + 1] != 0xff)
+        if (pl->top[x + 1] != visplane_t::kNoRow)
             break;
 
     if (x > intrh) {
@@ -367,7 +396,7 @@ visplane_t* R_CheckPlane(visplane_t* pl, int start, int stop)
     pl->minx = start;
     pl->maxx = stop;
 
-    memset(pl->top, 0xff, sizeof(pl->top));
+    clearPlaneRows(pl);
 
     return pl;
 }
@@ -415,7 +444,7 @@ static void R_DrawSkyLayer(const visplane_t* pl, const SkyLayer& layer, angle_t 
                 skyTranslucency[(static_cast<std::size_t>(behind) * 256) + texel] =
                     static_cast<byte>(texel == 0 ? behind : texel);
     }
-    dc.iscale = FixedMul(pspriteiscale >> detailshift, layer.yscale);
+    dc.iscale = FixedMul(pspriteyiscale >> detailshift, layer.yscale);
     dc.texturemid = layer.mid + layer.yoffset;
     dc.texheight = R_Data().textureheight[layer.texture] >> FRACBITS;
     if (layer.masked) {
@@ -523,8 +552,8 @@ void R_DrawPlanes()
         planezlight = zlight[light];
         planeColormap = pl->colormap;
 
-        pl->top[pl->maxx + 2] = 0xff; // column maxx+1
-        pl->top[pl->minx] = 0xff;     // column minx-1
+        pl->top[pl->maxx + 2] = visplane_t::kNoRow; // column maxx+1
+        pl->top[pl->minx] = visplane_t::kNoRow;     // column minx-1
 
         stop = pl->maxx + 1;
 
@@ -548,6 +577,8 @@ PER_GAME(floorplane, ceilingclip, lastopening, ceilingplane, yslope, distscale, 
 PER_GAME_REMADE([] {
     std::vector<visplane_t>(128).swap(g_visplanes);
     visplanes = g_visplanes.data();
+    std::vector<unsigned short>().swap(g_planeRows);
+    g_rowsWide = 0;
     std::vector<short>(MAXSCREENWIDTH * 64).swap(g_openings);
     openings = g_openings.data();
 });

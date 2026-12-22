@@ -39,6 +39,8 @@ extern fixed_t spryscale;
 extern fixed_t sprtopscreen;
 extern fixed_t pspritescale;
 extern fixed_t pspriteiscale;
+extern fixed_t pspriteyscale; // (its rows': SQUAREPIXELS's 1.2 times)
+extern fixed_t pspriteyiscale;
 
 // r_segs.cpp
 extern lighttable_t** walllights;

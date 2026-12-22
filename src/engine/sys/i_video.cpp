@@ -30,10 +30,11 @@ bool g_gameFrame = false;
 
 // The frame's size: widescreen fills the display at Doom's pixel shape,
 // NATIVE at the display's.
-void setFrameSize(int width, int height)
+void setFrameSize(int width, int height, bool square)
 {
-    if (width == SCREENWIDTH && height == SCREENHEIGHT)
+    if (width == SCREENWIDTH && height == SCREENHEIGHT && square == SQUAREPIXELS)
         return;
+    SQUAREPIXELS = square;
     SCREENWIDTH = width;
     SCREENPITCH = ScreenPitchFor(width);
     SCREENHEIGHT = height;
@@ -69,10 +70,10 @@ void I_ApplyVideoOptions()
     // (NATIVE's 2D is laid out for a game's screens: the launcher's frame
     // is WIDE's.)
     if (mode == kScreenNative && g_gameFrame)
-        setFrameSize(NATIVEWIDTH, NATIVEHEIGHT);
+        setFrameSize(NATIVEWIDTH, NATIVEHEIGHT, true);
     else
         setFrameSize(mode == kScreenWide || mode == kScreenNative ? WIDESCREENWIDTH : ORIGWIDTH,
-                     ORIGHEIGHT);
+                     ORIGHEIGHT, false);
     // GAMMA: the palette shown, made again through it (a copy: I_SetPalette
     // keeps what it is given in the same place).
     if (const byte* shown = I_ShownPalette()) {

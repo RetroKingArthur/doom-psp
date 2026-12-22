@@ -107,6 +107,10 @@ struct RenderView
 
     ViewState view{}; // the camera, set up for each frame
     fixed_t projection = 0;
+    // The rows a unit spans at distance one, at full detail: the classic
+    // screen's as many as the columns; SQUAREPIXELS's 1.2 times as many
+    // (Doom's shape on square pixels).
+    fixed_t yprojection = 0;
     bool setsizeneeded = false; // R_SetViewSize asked for a new size
 
     // The 3-screen display mode: ANG90 = left side, ANG270 = right.

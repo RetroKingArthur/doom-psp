@@ -152,6 +152,10 @@ inline int SCREENHEIGHT = ORIGHEIGHT;
 // Where the classic screen's row 0 is in the frame (NATIVE: the 2D in the
 // middle, as WIDESCREENDELTA puts it across).
 inline int TALLSCREENDELTA = 0;
+// The frame is shown a pixel to the display's (NATIVE): square. Doom's are
+// 1.2 times as tall (320x200 shown at 4:3), so the view's rows are scaled
+// by that (RenderView::yprojection).
+inline bool SQUAREPIXELS = false;
 
 
 // The maximum number of players, multiplayer/networking.
