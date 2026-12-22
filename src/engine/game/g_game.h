@@ -87,6 +87,10 @@ constexpr int SAVESLOTS = 6;
 // Description of the saved game in a slot (SAVESTRINGSIZE bytes incl. NUL).
 // Returns false for an empty slot.
 boolean G_SaveSlotDescription(int slot, char* out);
+// A save made at once (HARDCORE's), as the menu's is at the next tic.
+void G_SaveNow(int slot, const char* description);
+// The slot is empty now (its save deleted).
+void G_SaveSlotEmptied(int slot);
 
 
 // Called by M_Responder.

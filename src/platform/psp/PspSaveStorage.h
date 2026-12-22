@@ -23,6 +23,7 @@ public:
     void setGame(const std::string& id, const std::string& title) override;
     bool write(int slot, const std::vector<std::uint8_t>& data, const Labels& labels) override;
     bool read(int slot, std::vector<std::uint8_t>& data) override;
+    bool remove(int slot) override;
 
 private:
     std::string gameId_;

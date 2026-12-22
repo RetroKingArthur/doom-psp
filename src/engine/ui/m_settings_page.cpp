@@ -10,6 +10,7 @@
 #include "game/d_options.h"
 #include "game/g_mapinfo.h"
 #include "game/g_game.h"
+#include "game/g_hardcore.h"
 #include "ui/m_bindings.h"
 #include "ui/m_control_rows.h"
 #include "ui/m_game_rows.h"
@@ -145,6 +146,7 @@ enum class GameRow
 };
 std::size_t g_level = 0; // the LEVEL chosen, of G_Levels()
 int g_skill = sk_medium;
+bool g_hardcore = false; // the LEVEL popup's HARDCORE
 
 // The popup open, its row chosen, and what it holds until confirmed: the
 // skill; the cheats (StartCheat's bits; kStartArsenal: given).
@@ -257,8 +259,10 @@ V_Popup popupShown()
     if (g_popup == Popup::Level) {
         const GameLevel level = levelChosen();
         popup.title = HU_LevelTitle(level.episode, level.map);
-        popup.about = "A NEW GAME THERE: THIS GAME ENDS";
-        popup.rows = {{"SKILL", kSkills[std::clamp(g_skill, 0, 4)], ""}};
+        popup.about = g_hardcore && g_popupRow == 1 ? "ONE SAVE, THE GAME'S OWN: GONE IF YOU DIE"
+                                                    : "A NEW GAME THERE: THIS GAME ENDS";
+        popup.rows = {{"SKILL", kSkills[std::clamp(g_skill, 0, 4)], ""},
+                      {"HARDCORE", g_hardcore ? "ON" : "OFF", ""}};
         popup.hints = {{V_ConfirmButton(), "START"}, {V_BackButton(), "CANCEL"}};
     } else {
         popup.title = "CHEATS";
@@ -288,7 +292,9 @@ void popupKey(int key)
     }
     case KEY_LEFTARROW:
     case KEY_RIGHTARROW:
-        if (g_popup == Popup::Level)
+        if (g_popup == Popup::Level && g_popupRow == 1)
+            g_hardcore = !g_hardcore;
+        else if (g_popup == Popup::Level)
             g_skill = std::clamp(g_skill + (key == KEY_RIGHTARROW ? 1 : -1), 0, 4);
         else
             g_popupCheats ^= kCheatRows[std::clamp(g_popupRow, 0, count - 1)];
@@ -300,6 +306,7 @@ void popupKey(int key)
         g_changed = true;
         S_StartSound(nullptr, sfx_pistol);
         if (open == Popup::Level) {
+            G_ChooseHardcore(g_hardcore);
             G_StartAtLevel(static_cast<skill_t>(g_skill), levelChosen());
             M_LeaveMenus();
             return;
@@ -352,8 +359,8 @@ void openBindings(bool open)
 V_Tints g_tints;
 bool g_tintsMade = false;
 
-PER_GAME(g_changed, g_popup, g_popupRow, g_popupCheats, g_level, g_skill, g_bindings, g_tab, g_row,
-         g_hidden, g_gamesFont, g_otherFonts, g_tints, g_tintsMade);
+PER_GAME(g_changed, g_popup, g_popupRow, g_popupCheats, g_level, g_skill, g_hardcore, g_bindings,
+         g_tab, g_row, g_hidden, g_gamesFont, g_otherFonts, g_tints, g_tintsMade);
 
 const byte* playpal()
 {

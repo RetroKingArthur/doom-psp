@@ -75,6 +75,7 @@
 
 
 #include "game/g_game.h"
+#include "game/g_hardcore.h"
 #include "game/g_demo.h"
 #include "game/d_perf.h"
 #include "game/d_records.h"
@@ -631,7 +632,7 @@ void G_StartAtLevel(skill_t skill, const GameLevel& level)
 
 bool G_CheatsAllowed()
 {
-    return G_CanChooseLevel() && G_Session().gamestate == GS_LEVEL &&
+    return G_CanChooseLevel() && !G_Hardcore() && G_Session().gamestate == GS_LEVEL &&
            players[G_Session().consoleplayer].mo != nullptr;
 }
 
@@ -836,6 +837,7 @@ void G_Ticker()
     for (i = 0; i < MAXPLAYERS; i++)
         if (G_Session().playeringame[i] && players[i].playerstate == PST_REBORN)
             G_DoReborn(i);
+    G_HardcoreTicker(); // (a run's player dead: its save gone)
 
     // do things to change the game state
     while (G_Session().gameaction != ga_nothing) {
@@ -1155,6 +1157,9 @@ static void G_DoReborn(int playernum)
     int i;
 
     if (!G_Session().netgame) {
+        // (HARDCORE: the run over, the title screen; not the level again.)
+        if (G_HardcoreRebornEnds())
+            return;
         // reload the level from scratch
         G_EditSession().gameaction = ga_loadlevel;
     } else {
@@ -1531,6 +1536,7 @@ static void G_DoWorldDone()
     G_EditSession().gameepisode = G_EditSession().wminfo.nextep + 1;
     G_EditSession().gamemap = G_EditSession().wminfo.next + 1;
     G_DoLoadLevel();
+    G_HardcoreLevelStarted(); // (a run: saved as the level starts)
     G_EditSession().gameaction = ga_nothing;
     G_EditSession().viewactive = true;
 }
@@ -1555,14 +1561,14 @@ void G_LoadGame(int slot)
 // can be slow (on the PSP it runs the system Savedata utility), so they are
 // read once and then kept up to date as the game saves.
 //
-static std::string slotdescriptions[SAVESLOTS];
-static boolean slotused[SAVESLOTS];
+static std::string slotdescriptions[kAllSaveSlots];
+static boolean slotused[kAllSaveSlots];
 static boolean slotsscanned;
 
 boolean G_SaveSlotDescription(int slot, char* out)
 {
     if (!slotsscanned) {
-        for (int i = 0; i < SAVESLOTS; i++) {
+        for (int i = 0; i < kAllSaveSlots; i++) {
             std::vector<byte> data;
             slotused[i] = platform::saveStorage().read(i, data) && data.size() >= SAVESTRINGSIZE;
             if (slotused[i])
@@ -1572,7 +1578,7 @@ boolean G_SaveSlotDescription(int slot, char* out)
         }
         slotsscanned = true;
     }
-    if (slot < 0 || slot >= SAVESLOTS || !slotused[slot])
+    if (slot < 0 || slot >= kAllSaveSlots || !slotused[slot])
         return false;
     strncpy(out, slotdescriptions[slot].c_str(), SAVESTRINGSIZE - 1);
     out[SAVESTRINGSIZE - 1] = 0;
@@ -1763,6 +1769,7 @@ bool G_ReadSaveSummary(const byte* data, std::size_t size, SaveSummary& summary)
 static void G_DoLoadGame()
 {
     G_EditSession().gameaction = ga_nothing;
+    G_HardcoreLoading(); // (a run being played: saved first)
 
     std::vector<byte> data;
     const bool net = g_netSaveDue;
@@ -1785,6 +1792,7 @@ static void G_DoLoadGame()
     }
 
     g_startCheatsDue = true; // (given again: the save's player has its own)
+    G_HardcoreLoaded(net ? -1 : loadslot);
 
     // A network game's: its players the save had not are put in (every
     // console the same, at the same tic). One it had beyond them is not in
@@ -1818,6 +1826,21 @@ void G_SaveGame(int slot, const char* description)
     savegameslot = slot;
     std::snprintf(savedescription, sizeof(savedescription), "%s", description);
     sendsave = true;
+}
+
+void G_SaveNow(int slot, const char* description)
+{
+    savegameslot = slot;
+    std::snprintf(savedescription, sizeof(savedescription), "%s", description);
+    G_DoSaveGame();
+}
+
+void G_SaveSlotEmptied(int slot)
+{
+    if (slot >= 0 && slot < kAllSaveSlots) {
+        slotused[slot] = false;
+        slotdescriptions[slot].clear();
+    }
 }
 
 int G_TitleLump()
@@ -1886,7 +1909,7 @@ static void G_DoSaveGame()
     const boolean ok = platform::saveStorage().write(savegameslot, data, labels);
     I_Printf("G_DoSaveGame: slot %d, \"%s\"%s (level time %d)\n", savegameslot, savedescription,
              ok ? "" : ": NOT SAVED", P_LevelState().leveltime);
-    if (ok && savegameslot >= 0 && savegameslot < SAVESLOTS) {
+    if (ok && savegameslot >= 0 && savegameslot < kAllSaveSlots) {
         slotused[savegameslot] = true;
         slotdescriptions[savegameslot] = savedescription;
     }
@@ -1917,6 +1940,7 @@ void G_DeferedInitNew(skill_t skill, int episode, int map)
 
 static void G_DoNewGame()
 {
+    G_HardcoreNewGame(); // (HARDCORE's: chosen, or not)
     G_StopDemoPlayback();
     G_EditSession().netgame = false;
     G_EditSession().deathmatch = false;
