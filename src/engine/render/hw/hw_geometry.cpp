@@ -740,6 +740,10 @@ void buildGeometry()
     releaseGeometry();
     const std::size_t largest = platform::system().largestHeapBlock();
     try {
+        // -nohwgeometry (tests): as if it did not fit, the level drawn in
+        // software with the hardware renderer chosen (a 32 MB PSP's big maps).
+        if (M_CheckParm("-nohwgeometry"))
+            throw std::bad_alloc();
         buildGeometryUnchecked();
         if (const std::size_t after = platform::system().largestHeapBlock())
             I_Printf("hw: the largest free block %zu KiB before the geometry, %zu KiB after\n",
