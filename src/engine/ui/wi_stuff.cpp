@@ -396,7 +396,7 @@ static patch_t** lnames;
 
 static void WI_slamBackground()
 {
-    memcpy(screens[0], screens[1], SCREENWIDTH * SCREENHEIGHT);
+    memcpy(screens[0], screens[1], SCREENPITCH * SCREENHEIGHT);
     V_MarkRect(0, 0, SCREENWIDTH, SCREENHEIGHT);
 }
 

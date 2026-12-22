@@ -566,6 +566,7 @@ static void F_TextWrite()
             memcpy(dest, src + ((y & 63) << 6), SCREENWIDTH & 63);
             dest += (SCREENWIDTH & 63);
         }
+        dest += SCREENPITCH - SCREENWIDTH; // (the row's rest, not shown)
     }
 
     V_MarkRect(0, 0, SCREENWIDTH, SCREENHEIGHT);
@@ -905,12 +906,12 @@ static void F_DrawPatchCol(int x, patch_t* patch, int col)
     // step through the posts in a column
     while (!column->isEnd()) {
         source = column->pixels();
-        dest = desttop + column->topdelta * SCREENWIDTH;
+        dest = desttop + column->topdelta * SCREENPITCH;
         count = column->length;
 
         while (count--) {
             *dest = *source++;
-            dest += SCREENWIDTH;
+            dest += SCREENPITCH;
         }
         column = column->next();
     }
@@ -961,7 +962,7 @@ static void F_BunnyScroll()
             continue;
         }
         for (int y = 0; y < SCREENHEIGHT; ++y)
-            screens[0][y * SCREENWIDTH + column] = black;
+            screens[0][y * SCREENPITCH + column] = black;
     }
 
     if (finalecount < 1130)

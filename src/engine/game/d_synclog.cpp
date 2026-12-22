@@ -198,7 +198,9 @@ void SL_Frame()
     if (g_logPath.empty())
         return;
     Fnv1a h;
-    h.addBytes(screens[0], SCREENWIDTH * SCREENHEIGHT);
+    // (What is shown: a row's SCREENWIDTH, not the rest of its pitch.)
+    for (int y = 0; y < SCREENHEIGHT; ++y)
+        h.addBytes(screens[0] + y * SCREENPITCH, static_cast<std::size_t>(SCREENWIDTH));
     writeLine('F', G_Session().gametic, h.value());
 }
 

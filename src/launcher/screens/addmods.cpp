@@ -162,7 +162,7 @@ auto Launcher::drawAddMods(const Look& look) -> void
         const int unlit = nearest(look.playpal, 60, 50, 45);
         for (int row = y + kRowHeight; row < y + kRowHeight + kHigh; ++row)
             for (int x = 0; x < kWide; ++x)
-                screens[0][row * SCREENWIDTH + left + x] =
+                screens[0][row * SCREENPITCH + left + x] =
                     static_cast<std::uint8_t>(x < full ? lit : unlit);
     } else if (taken) {
         centred(y, std::to_string(taken) + (taken == 1 ? " FILE ADDED" : " FILES ADDED"),

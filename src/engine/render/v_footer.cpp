@@ -47,7 +47,7 @@ void V_DrawFooter(const V_Footer& footer, const V_Font& font)
             const int right = std::min(SCREENWIDTH, p.x + font.width(text));
             for (int y = kHintLineY - 1; y < std::min(SCREENHEIGHT, kHintLineY + 10); ++y)
                 for (int x = std::max(0, p.x); x < right; ++x) {
-                    byte& pixel = screens[0][y * SCREENWIDTH + x];
+                    byte& pixel = screens[0][y * SCREENPITCH + x];
                     pixel = font.dark[pixel];
                 }
         }

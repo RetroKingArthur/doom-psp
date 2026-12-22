@@ -515,6 +515,9 @@ void M_ScreenShotTo(const char* filename)
     // munge planar buffer to linear
     byte* linear = screens[2];
     I_ReadScreen(linear);
+    // (Its rows SCREENPITCH apart: put together, SCREENWIDTH each.)
+    for (int y = 1; y < SCREENHEIGHT; ++y)
+        memmove(linear + y * SCREENWIDTH, linear + y * SCREENPITCH, SCREENWIDTH);
 
     WritePCXfile(filename, linear, SCREENWIDTH, SCREENHEIGHT,
                  W_CacheLumpNameAs<byte>("PLAYPAL", PU_CACHE));

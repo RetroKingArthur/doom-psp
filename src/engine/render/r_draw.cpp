@@ -93,7 +93,7 @@ void R_DrawColumn()
     fixed_t fracstep;
 
     count = dc.yh - dc.yl;
-    const int pitch = SCREENWIDTH; // (not reread per pixel)
+    const int pitch = SCREENPITCH; // (not reread per pixel)
 
     // Zero length, column does not exceed a pixel.
     if (count < 0)
@@ -129,7 +129,7 @@ void R_DrawColumn()
 void R_DrawTLColumn()
 {
     const int count = dc.yh - dc.yl;
-    const int pitch = SCREENWIDTH; // (not reread per pixel)
+    const int pitch = SCREENPITCH; // (not reread per pixel)
     if (count < 0)
         return;
     byte* dest = ylookup[dc.yl] + columnofs[dc.x];
@@ -144,7 +144,7 @@ void R_DrawTLColumn()
 void R_DrawTLColumnLow()
 {
     const int count = dc.yh - dc.yl;
-    const int pitch = SCREENWIDTH; // (not reread per pixel)
+    const int pitch = SCREENPITCH; // (not reread per pixel)
     if (count < 0)
         return;
     const int x = dc.x << 1; // (dc.x stays: see R_DrawColumnLow)
@@ -175,7 +175,7 @@ void R_DrawColumnLow()
     fixed_t fracstep;
 
     count = dc.yh - dc.yl;
-    const int pitch = SCREENWIDTH; // (not reread per pixel)
+    const int pitch = SCREENPITCH; // (not reread per pixel)
 
     // Zero length.
     if (count < 0)
@@ -249,7 +249,7 @@ void R_DrawFuzzColumn()
         dc.yh = R_View().viewheight - 2;
 
     count = dc.yh - dc.yl;
-    const int pitch = SCREENWIDTH; // (not reread per pixel)
+    const int pitch = SCREENPITCH; // (not reread per pixel)
 
     // Zero length.
     if (count < 0)
@@ -337,7 +337,7 @@ void R_DrawShadeColumn(byte index)
 #endif
     const int wide = 1 << detailshift; // (low detail: two pixels a column)
     byte* dest = ylookup[dc.yl] + columnofs[dc.x << detailshift];
-    const int pitch = SCREENWIDTH;
+    const int pitch = SCREENPITCH;
     for (int count = dc.yh - dc.yl; count >= 0; --count) {
         std::fill_n(dest, wide, index);
         dest += pitch;
@@ -364,7 +364,7 @@ void R_DrawTranslatedColumn()
     fixed_t fracstep;
 
     count = dc.yh - dc.yl;
-    const int pitch = SCREENWIDTH; // (not reread per pixel)
+    const int pitch = SCREENPITCH; // (not reread per pixel)
     if (count < 0)
         return;
 
@@ -668,7 +668,7 @@ void R_InitBuffer(int width, int height)
 
     // Preclaculate all row offsets.
     for (i = 0; i < height; i++)
-        ylookup[i] = screens[0] + (i + R_View().viewwindowy) * SCREENWIDTH;
+        ylookup[i] = screens[0] + (i + R_View().viewwindowy) * SCREENPITCH;
 }
 
 
@@ -690,6 +690,7 @@ void R_TileBorderFlat(byte* dest, int rows)
         const byte* row = src + ((y & 63) << 6);
         for (int x = 0; x < SCREENWIDTH; x++)
             *dest++ = remap[row[x & 63]];
+        dest += SCREENPITCH - SCREENWIDTH; // (the row's rest, not shown)
     }
 }
 
@@ -766,20 +767,17 @@ void R_DrawViewBorder()
     top = ((SCREENHEIGHT - SBARHEIGHT) - R_View().viewheight) / 2;
     side = (SCREENWIDTH - R_View().scaledviewwidth) / 2;
 
-    // copy top and one line of left side
-    R_VideoErase(0, top * SCREENWIDTH + side);
-
-    // copy one line of right side and bottom
-    ofs = (R_View().viewheight + top) * SCREENWIDTH - side;
-    R_VideoErase(ofs, top * SCREENWIDTH + side);
-
-    // copy sides using wraparound
-    ofs = top * SCREENWIDTH + SCREENWIDTH - side;
-    side <<= 1;
-
-    for (i = 1; i < R_View().viewheight; i++) {
-        R_VideoErase(ofs, side);
-        ofs += SCREENWIDTH;
+    // The rows above and below the view whole, its sides between: a row at a
+    // time (rows are SCREENPITCH apart, past what is shown: no wrapping
+    // round from one row's right side to the next's left).
+    for (i = 0; i < SCREENHEIGHT - SBARHEIGHT; i++) {
+        ofs = i * SCREENPITCH;
+        if (i < top || i >= top + R_View().viewheight) {
+            R_VideoErase(ofs, SCREENWIDTH);
+        } else {
+            R_VideoErase(ofs, side);
+            R_VideoErase(ofs + SCREENWIDTH - side, side);
+        }
     }
 
     // ?

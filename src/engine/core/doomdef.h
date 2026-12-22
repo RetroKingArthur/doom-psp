@@ -117,6 +117,21 @@ constexpr int WIDESCREENWIDTH = 432;
 constexpr int MAXSCREENWIDTH = WIDESCREENWIDTH;
 // The frame's width now (ORIGWIDTH or WIDESCREENWIDTH: I_ApplyVideoOptions).
 inline int SCREENWIDTH = ORIGWIDTH;
+// Its rows in memory: SCREENPITCH bytes apart, SCREENWIDTH of each shown
+// (the rest unused). The software renderer draws a wall a column at a time,
+// a byte a row, and the next column writes the same cache lines: the PSP's
+// data cache (16 KiB, 64-byte lines, 128 sets of two) keeps a column's
+// rows only when a row is a whole odd number of lines. 320 is five; WIDE's
+// 432 put them on half the sets, four to a set of two, and its view drew in
+// 2.5 times 4:3's time. So 432 is 448 apart (seven lines).
+constexpr int ScreenPitchFor(int width)
+{
+    const int lines = (width + 63) / 64;
+    return width % 64 == 0 && lines % 2 == 1 ? width : (lines | 1) * 64;
+}
+constexpr int MAXSCREENPITCH = ScreenPitchFor(MAXSCREENWIDTH);
+static_assert(ScreenPitchFor(ORIGWIDTH) == ORIGWIDTH && MAXSCREENPITCH == 448);
+inline int SCREENPITCH = ORIGWIDTH;
 // Where the classic screen's column 0 is in the frame.
 inline int WIDESCREENDELTA = 0;
 constexpr auto SCREENHEIGHT = 200;

@@ -450,3 +450,8 @@ Each section is a pull request; its lines are its commits.
 ## HARDCORE from the launcher: INFO starts a run
 
 - HARDCORE: chosen on the launcher's INFO, under LEVEL and SKILL (-hardcore)
+
+## WIDE: the software view twice as fast on the PSP
+
+- WIDE: the software view drawn in rows the data cache keeps (448), copied into the frame
+- WIDE: the whole frame in rows of 448 (SCREENPITCH), the view drawn in place: no copies

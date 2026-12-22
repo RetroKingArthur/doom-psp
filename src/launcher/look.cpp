@@ -109,7 +109,7 @@ bool drawPatch(const std::vector<std::uint8_t>& patch, int x, int y, const std::
                 for (int i = 0; i < length; ++i) {
                     const int sy = y + top + i;
                     if (sy >= 0 && sy < SCREENHEIGHT)
-                        screen[sy * SCREENWIDTH + sx] = translate ? translate[src[i]] : src[i];
+                        screen[sy * SCREENPITCH + sx] = translate ? translate[src[i]] : src[i];
                 }
             }
             ofs += 4 + length;
@@ -239,11 +239,11 @@ void drawText(const Look& look, int x, int y, const std::string& text, const std
 void drawBackground(const Look& look)
 {
     byte* const screen = screens[0];
-    std::memset(screen, 0, SCREENWIDTH * SCREENHEIGHT);
+    std::memset(screen, 0, SCREENPITCH * SCREENHEIGHT);
     if (look.picture.size() == ORIGWIDTH * SCREENHEIGHT) {
         // A raw classic screen, centred (black beside it in widescreen).
         for (int y = 0; y < SCREENHEIGHT; ++y)
-            std::memcpy(screen + y * SCREENWIDTH + WIDESCREENDELTA, &look.picture[y * ORIGWIDTH],
+            std::memcpy(screen + y * SCREENPITCH + WIDESCREENDELTA, &look.picture[y * ORIGWIDTH],
                         ORIGWIDTH);
     } else if (look.picture.size() >= 8) {
         // A patch, centred: of a widescreen one (2024 re-release), the middle.
@@ -252,7 +252,7 @@ void drawBackground(const Look& look)
     // Dimmed evenly, so the text reads over it (colour map rows: 0 full
     // brightness, 31 darkest).
     const std::uint8_t* dim = &look.colormap[25 * 256];
-    for (int i = 0; i < SCREENWIDTH * SCREENHEIGHT; ++i)
+    for (int i = 0; i < SCREENPITCH * SCREENHEIGHT; ++i)
         screen[i] = dim[screen[i]];
 }
 

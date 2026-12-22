@@ -27,7 +27,7 @@ auto Launcher::drawKeyboard(const Look& look, const Keyboard& keys, const std::s
     const auto fill = [](int x0, int y0, int x1, int y1, int colour) {
         for (int y = std::max(y0, 0); y < std::min(y1, SCREENHEIGHT); ++y)
             for (int x = std::max(x0, 0); x < std::min(x1, SCREENWIDTH); ++x)
-                screens[0][y * SCREENWIDTH + x] = static_cast<std::uint8_t>(colour);
+                screens[0][y * SCREENPITCH + x] = static_cast<std::uint8_t>(colour);
     };
     const std::vector<std::uint8_t>& pal = look.playpal;
     // (In the colour of the launcher's letters: SETTINGS, FONT.)
@@ -101,7 +101,7 @@ auto Launcher::typeText(const std::string& title, std::string& text, std::size_t
     // What is behind it, and the keys: each drawn only as it changes, and a
     // frame is the two put together (it slides up as one picture). Behind it
     // `changed` changes things a moment after a key: the letter shows first.
-    const std::size_t wide = static_cast<std::size_t>(SCREENWIDTH);
+    const std::size_t wide = static_cast<std::size_t>(SCREENPITCH); // (a row, in memory)
     const std::size_t panelAt = wide * kPanelTop, screen = wide * SCREENHEIGHT;
     std::vector<byte> behind, panel;
     bool panelDrawn = false, blinked = false;

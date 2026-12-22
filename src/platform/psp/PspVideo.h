@@ -21,8 +21,8 @@ class PspVideo final : public platform::Video
 {
 public:
     void configure(const platform::VideoOptions& options) override;
-    bool init(int width, int height) override;
-    bool resize(int width, int height) override;
+    bool init(int width, int height, int pitch) override;
+    bool resize(int width, int height, int pitch) override;
     void shutdown() override;
     void setPalette(const platform::Rgb* colors) override;
     void present(const std::uint8_t* pixels) override;
@@ -79,6 +79,7 @@ private:
 
     platform::VideoOptions options_{};
     int srcWidth_ = 0;
+    int srcPitch_ = 0; // (the frame's rows apart: texels, a multiple of 16)
     int srcHeight_ = 0;
     int texWidth_ = 0; // power-of-two texture dimensions
     int texHeight_ = 0;

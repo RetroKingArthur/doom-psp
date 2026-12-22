@@ -74,7 +74,7 @@ auto Launcher::drawAddServer(const Look& look) -> void
     const std::uint8_t* dark = &look.colormap[28 * 256];
     for (int y = kTop; y < kBottom; ++y)
         for (int x = kLeft; x < kRight; ++x) {
-            std::uint8_t& p = screens[0][y * SCREENWIDTH + x];
+            std::uint8_t& p = screens[0][y * SCREENPITCH + x];
             p = y == kTop || y == kBottom - 1 || x == kLeft || x == kRight - 1 ? look.whiteIndex
                                                                                : dark[p];
         }

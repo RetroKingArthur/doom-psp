@@ -43,7 +43,7 @@ namespace engine {
 // File-private functions used before their definition.
 
 
-// Each screen is [MAXSCREENWIDTH*SCREENHEIGHT], used SCREENWIDTH to a row.
+// Each screen is [MAXSCREENPITCH*SCREENHEIGHT], used SCREENWIDTH to a row.
 static byte* screenBuffers[5];
 byte* const (&screens)[5] = screenBuffers;
 
@@ -164,13 +164,13 @@ void V_CopyRect(int srcx, int srcy, int srcscrn, int width, int height, int dest
 #endif
     V_MarkRect(destx, desty, width, height);
 
-    src = screens[srcscrn] + SCREENWIDTH * srcy + srcx;
-    dest = screens[destscrn] + SCREENWIDTH * desty + destx;
+    src = screens[srcscrn] + SCREENPITCH * srcy + srcx;
+    dest = screens[destscrn] + SCREENPITCH * desty + destx;
 
     for (; height > 0; height--) {
         memcpy(dest, src, width);
-        src += SCREENWIDTH;
-        dest += SCREENWIDTH;
+        src += SCREENPITCH;
+        dest += SCREENPITCH;
     }
 }
 
@@ -223,7 +223,7 @@ static void blankBesidePicture(const patch_t* patch, int x, int y, int last, int
     const byte black = g_patchRemap[0];
     const int right = x + (last - first);
     for (int row = 0; row < SCREENHEIGHT; ++row) {
-        byte* line = screens[scrn] + row * SCREENWIDTH;
+        byte* line = screens[scrn] + row * SCREENPITCH;
         if (x > 0)
             std::memset(line, black, std::min(x, SCREENWIDTH));
         if (right < SCREENWIDTH)
@@ -285,7 +285,7 @@ void V_DrawPatch(int x, int y, int scrn, patch_t* patch)
         V_MarkRect(x, y, last - first, SHORT(patch->height));
 
     col = first;
-    desttop = screens[scrn] + y * SCREENWIDTH + x;
+    desttop = screens[scrn] + y * SCREENPITCH + x;
 
     w = SHORT(patch->width);
 
@@ -295,12 +295,12 @@ void V_DrawPatch(int x, int y, int scrn, patch_t* patch)
         // step through the posts in a column
         while (!column->isEnd()) {
             source = column->pixels();
-            dest = desttop + column->topdelta * SCREENWIDTH;
+            dest = desttop + column->topdelta * SCREENPITCH;
             count = column->length;
 
             while (count--) {
                 *dest = g_patchRemap[*source++];
-                dest += SCREENWIDTH;
+                dest += SCREENPITCH;
             }
             column = column->next();
         }
@@ -341,7 +341,7 @@ void V_DrawPatchFlipped(int x, int y, int scrn, patch_t* patch)
         V_MarkRect(x, y, last - first, SHORT(patch->height));
 
     col = first;
-    desttop = screens[scrn] + y * SCREENWIDTH + x;
+    desttop = screens[scrn] + y * SCREENPITCH + x;
 
     w = SHORT(patch->width);
 
@@ -351,12 +351,12 @@ void V_DrawPatchFlipped(int x, int y, int scrn, patch_t* patch)
         // step through the posts in a column
         while (!column->isEnd()) {
             source = column->pixels();
-            dest = desttop + column->topdelta * SCREENWIDTH;
+            dest = desttop + column->topdelta * SCREENPITCH;
             count = column->length;
 
             while (count--) {
                 *dest = g_patchRemap[*source++];
-                dest += SCREENWIDTH;
+                dest += SCREENPITCH;
             }
             column = column->next();
         }
@@ -385,7 +385,7 @@ void V_DrawPatchScaled(int x, int y, int scrn, patch_t* patch, int scale)
                     for (int dx = 0; dx < scale; ++dx) {
                         const int px = left + dx;
                         if (px >= 0 && px < SCREENWIDTH)
-                            screen[py * SCREENWIDTH + px] = colour;
+                            screen[py * SCREENPITCH + px] = colour;
                     }
                 }
             }
@@ -410,7 +410,7 @@ void V_DrawPatchPercent(int left, int top, patch_t* patch, int percent)
             const int post = top + column->topdelta;
             const int end = std::min(first(post + column->length), SCREENHEIGHT);
             for (int y = first(post); y < end; ++y)
-                screens[0][y * SCREENWIDTH + x] = g_patchRemap[source[y * 100 / percent - post]];
+                screens[0][y * SCREENPITCH + x] = g_patchRemap[source[y * 100 / percent - post]];
         }
     }
     if (first(left) < right && first(top) < bottom)
@@ -497,12 +497,12 @@ void V_DrawBlock(int x, int y, int scrn, int width, int height, byte* src)
 
     V_MarkRect(x, y, width, height);
 
-    dest = screens[scrn] + y * SCREENWIDTH + x;
+    dest = screens[scrn] + y * SCREENPITCH + x;
 
     while (height--) {
         memcpy(dest, src, width);
         src += width;
-        dest += SCREENWIDTH;
+        dest += SCREENPITCH;
     }
 }
 
@@ -519,11 +519,11 @@ void V_Init()
 
     // (The program's: the next game's are the same ones, cleared.)
     if (screenBuffers[0])
-        memset(screenBuffers[0], 0, MAXSCREENWIDTH * SCREENHEIGHT * 4);
+        memset(screenBuffers[0], 0, MAXSCREENPITCH * SCREENHEIGHT * 4);
     else {
-        base = I_AllocLow(MAXSCREENWIDTH * SCREENHEIGHT * 4);
+        base = I_AllocLow(MAXSCREENPITCH * SCREENHEIGHT * 4);
         for (i = 0; i < 4; i++)
-            screenBuffers[i] = base + i * MAXSCREENWIDTH * SCREENHEIGHT;
+            screenBuffers[i] = base + i * MAXSCREENPITCH * SCREENHEIGHT;
     }
     screenBuffers[4] = nullptr; // (the status bar's, a game's: ST_Init)
 }

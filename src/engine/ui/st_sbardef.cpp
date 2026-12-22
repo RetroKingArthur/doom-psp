@@ -488,14 +488,14 @@ void blitPatch(int left, int top, const patch_t* patch, int firstColumn, int wid
             if (k0 >= k1)
                 continue;
             const byte* source = column->pixels() + k0;
-            byte* dest = columnTop + (top + base + k0) * SCREENWIDTH;
+            byte* dest = columnTop + (top + base + k0) * SCREENPITCH;
             const int count = k1 - k0;
             if (!translation && !tranmap) {
-                for (int k = 0; k < count; ++k, dest += SCREENWIDTH)
+                for (int k = 0; k < count; ++k, dest += SCREENPITCH)
                     *dest = remap[source[k]];
                 continue;
             }
-            for (int k = 0; k < count; ++k, dest += SCREENWIDTH) {
+            for (int k = 0; k < count; ++k, dest += SCREENPITCH) {
                 byte colour = translation ? translation[source[k]] : source[k];
                 if (tranmap && remap[*dest] == *dest)
                     colour = tranmap[*dest * 256 + colour];
@@ -717,7 +717,7 @@ void drawBar(StatusBar& bar, const player_t* p)
             for (int y = top; y < SCREENHEIGHT; ++y) {
                 // (A row of the flat at a time: it repeats every 64 pixels.)
                 const byte* row = flat + ((y & 63) << 6);
-                byte* dest = screens[0] + y * SCREENWIDTH;
+                byte* dest = screens[0] + y * SCREENPITCH;
                 for (int x = 0; x < SCREENWIDTH; x += 64)
                     std::memcpy(dest + x, row,
                                 static_cast<std::size_t>(std::min(64, SCREENWIDTH - x)));

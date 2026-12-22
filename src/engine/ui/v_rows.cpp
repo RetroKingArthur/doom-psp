@@ -29,7 +29,7 @@ void drawScrollBar(int top, int first, int visible, int count, const byte* playp
     const int height = visible * kRowHeight;
     const int from = height * first / count, to = height * (first + visible) / count;
     for (int y = 0; y < height; ++y)
-        std::fill_n(screens[0] + (top + y) * SCREENWIDTH + SCREENWIDTH - kHintEdge / 2 - 1, kWidth,
+        std::fill_n(screens[0] + (top + y) * SCREENPITCH + SCREENWIDTH - kHintEdge / 2 - 1, kWidth,
                     y >= from && y < to ? shown : track);
 }
 

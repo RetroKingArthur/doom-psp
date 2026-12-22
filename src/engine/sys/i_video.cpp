@@ -32,12 +32,13 @@ void setFrameWidth(int width)
     if (width == SCREENWIDTH)
         return;
     SCREENWIDTH = width;
+    SCREENPITCH = ScreenPitchFor(width);
     WIDESCREENDELTA = (width - ORIGWIDTH) / 2;
     // The rows have a new length: what was drawn is gone.
     for (int i = 0; i < 4; ++i)
         if (screens[i])
-            std::memset(screens[i], 0, MAXSCREENWIDTH * SCREENHEIGHT);
-    if (g_graphicsUp && !platform::video().resize(SCREENWIDTH, SCREENHEIGHT))
+            std::memset(screens[i], 0, MAXSCREENPITCH * SCREENHEIGHT);
+    if (g_graphicsUp && !platform::video().resize(SCREENWIDTH, SCREENHEIGHT, SCREENPITCH))
         I_Error("I_ApplyVideoOptions: cannot show a %dx%d frame", SCREENWIDTH, SCREENHEIGHT);
     // The view window, the border and the status bar follow on the next
     // frame.
@@ -80,7 +81,7 @@ void I_InitGraphics()
         return;
 
     I_ApplyVideoOptions();
-    if (!platform::video().init(SCREENWIDTH, SCREENHEIGHT))
+    if (!platform::video().init(SCREENWIDTH, SCREENHEIGHT, SCREENPITCH))
         I_Error("I_InitGraphics: video initialisation failed");
     g_graphicsUp = true;
     // A GRAPHICS row changed, wherever it is shown: applied at once.
@@ -132,7 +133,7 @@ void I_FinishUpdate()
 
 void I_ReadScreen(byte* scr)
 {
-    std::memcpy(scr, screens[0], SCREENWIDTH * SCREENHEIGHT);
+    std::memcpy(scr, screens[0], SCREENPITCH * SCREENHEIGHT);
 }
 
 } // namespace engine

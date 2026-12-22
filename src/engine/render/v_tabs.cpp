@@ -18,8 +18,8 @@ void drawLine(int x, int right, int y, int grey, const byte* playpal)
 {
     const byte colour =
         V_PatchRemap()[static_cast<byte>(V_NearestColour(playpal, grey, grey, grey))];
-    std::fill(screens[0] + y * SCREENWIDTH + std::max(x, 0),
-              screens[0] + y * SCREENWIDTH + std::min(right, SCREENWIDTH), colour);
+    std::fill(screens[0] + y * SCREENPITCH + std::max(x, 0),
+              screens[0] + y * SCREENPITCH + std::min(right, SCREENWIDTH), colour);
 }
 
 } // namespace
