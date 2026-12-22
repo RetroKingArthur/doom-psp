@@ -41,6 +41,7 @@
 
 #include "ui/m_layout_rows.h"
 #include "ui/st_stuff.h"
+#include "ui/hud_layout.h"
 #include "ui/st_sbardef.h"
 #include "ui/st_lib.h"
 #include "render/r_local.h"
@@ -1028,15 +1029,15 @@ namespace {
 
 constexpr int kHudMargin = 3;
 
-// The screen it is laid out on: the frame's, at SIZE (hud_size) the larger
-// the smaller it is drawn.
+// The screen it is laid out on: the frame's (ui/hud_layout), at SIZE
+// (hud_size) the larger the smaller it is drawn.
 int hudWidth()
 {
-    return SCREENWIDTH * 100 / M_HudSize();
+    return HUD_Places().width * 100 / M_HudSize();
 }
 int hudHeight()
 {
-    return SCREENHEIGHT * 100 / M_HudSize();
+    return HUD_Places().height * 100 / M_HudSize();
 }
 
 // Draws `patch` with its top-left corner at (left, top) of it.
@@ -1182,10 +1183,13 @@ void drawHudRight(int bottom)
 }
 
 // FACE: the status bar's, at the bottom in the middle.
+// The face's size on the status bar, where it sits a little left of the
+// middle (its offsets as there: it looks round).
+constexpr int kFaceWidth = 24, kFaceHeight = 31;
+
 void drawHudFace()
 {
-    // (Its offsets as on the status bar: it looks round.)
-    constexpr int kWidth = 24, kHeight = 31, kInset = 5;
+    constexpr int kWidth = kFaceWidth, kHeight = kFaceHeight, kInset = 5;
     patch_t* const face = ST_FacePatch();
     drawPatchAt((hudWidth() - kWidth) / 2 - kInset - SHORT(face->leftoffset),
                 hudHeight() - kHeight - 1 - SHORT(face->topoffset), face);
@@ -1230,17 +1234,34 @@ void drawHudLine()
 
 } // namespace
 
+int ST_FullscreenHudRows()
+{
+    // (In the HUD's own rows, from its bottom margin: then at its SIZE.)
+    const int numbers = tallnum[0] ? SHORT(tallnum[0]->height) : 16;
+    const int rows = (M_Settings().hud_face ? kFaceHeight + 1 : std::max(numbers, 18)) + kHudMargin;
+    return (rows * M_HudSize() + 99) / 100;
+}
+
 void ST_DrawFullscreenHud()
 {
-    // (NONE: only the weapon, as Doom's largest view; the automap shows the
-    // status bar, ST_Drawer.)
-    if (!plyr || !tallnum[0] || M_Settings().hud_style == kHudNone)
+    // What the HUD setting chose (ui/hud_layout): THE WAD'S its own; NONE
+    // only the weapon, as Doom's largest view (the automap shows the status
+    // bar, ST_Drawer).
+    if (!plyr || !tallnum[0])
         return;
-    if (SB_DrawFullscreen(plyr))
+    switch (HUD_Kind()) {
+    case HudKind::Wads:
+        SB_DrawFullscreen(plyr);
         return;
+    case HudKind::Corners:
+    case HudKind::Line:
+        break;
+    default:
+        return;
+    }
     if (M_Settings().hud_face)
         drawHudFace();
-    if (M_Settings().hud_style == kHudLine)
+    if (HUD_Kind() == HudKind::Line)
         drawHudLine();
     else
         drawHudCorners();
@@ -1261,9 +1282,10 @@ void ST_DrawWeaponChoice()
     static const char* const kNames[NUMWEAPONS] = {"FIST",     "PISTOL",          "SHOTGUN",
                                                    "CHAINGUN", "ROCKET LAUNCHER", "PLASMA GUN",
                                                    "BFG 9000", "CHAINSAW",        "SUPER SHOTGUN"};
-    // In the classic screen's coordinates, over the status bar (or where it
-    // would be).
-    constexpr int kBottom = 150, kStep = 72, kNameY = kBottom + 4;
+    // In the classic screen's coordinates, its bottom kGap rows above what
+    // is at the frame's bottom (the status bar, the HUD: ui/hud_layout).
+    constexpr int kBottom = 150, kStep = 72, kNameY = kBottom + 4, kGap = 18;
+    const V_RowsAt rows(HUD_Places().dataTop - kGap - kBottom);
     const byte* const remap = V_PatchRemap();
     byte dimmed[256];
     for (int i = 0; i < 256; ++i)

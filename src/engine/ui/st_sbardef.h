@@ -23,5 +23,7 @@ void SB_Ticker();
 // view); false if the WAD has no such bar.
 bool SB_DrawStatusBar(const player_t* player);
 bool SB_DrawFullscreen(const player_t* player);
+// Whether the game's WADs have a full-screen HUD of their own (HUD: THE WAD'S).
+bool SB_HasFullscreen();
 
 } // namespace engine

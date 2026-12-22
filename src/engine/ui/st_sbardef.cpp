@@ -707,7 +707,7 @@ void drawBar(StatusBar& bar, const player_t* p)
 {
     // (A full-screen bar's coordinates are the classic screen's, its bottom
     // the frame's: in NATIVE's taller frame, its HUD at the bottom too.)
-    const int top = bar.fullscreen ? SCREENHEIGHT - ORIGHEIGHT : SCREENHEIGHT - bar.height;
+    const int top = bar.fullscreen ? V_ClassicBottomTop() : SCREENHEIGHT - bar.height;
     if (!bar.fullscreen) {
         // Behind the bar: its flat, or the view border's.
         const std::string flatName = !bar.fillflat.empty()             ? bar.fillflat
@@ -804,6 +804,12 @@ bool SB_DrawFullscreen(const player_t* player)
             return true;
         }
     return false;
+}
+
+bool SB_HasFullscreen()
+{
+    return g_active && std::any_of(g_bars.begin() + std::min<std::size_t>(1, g_bars.size()),
+                                   g_bars.end(), [](const StatusBar& b) { return b.fullscreen; });
 }
 
 // A game's, gone with it (core/per_game.h).

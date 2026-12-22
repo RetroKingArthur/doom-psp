@@ -57,13 +57,21 @@ enum class V_Rows
     Top,
     Bottom,
 };
+// The classic screen's top row in the frame when its bottom is the
+// frame's (the status bar, a WAD's HUD: at NATIVE's bottom too).
+inline int V_ClassicBottomTop()
+{
+    return SCREENHEIGHT - ORIGHEIGHT;
+}
 class V_RowsAt
 {
 public:
     explicit V_RowsAt(V_Rows at) : saved_(TALLSCREENDELTA)
     {
-        TALLSCREENDELTA = at == V_Rows::Top ? 0 : SCREENHEIGHT - ORIGHEIGHT;
+        TALLSCREENDELTA = at == V_Rows::Top ? 0 : V_ClassicBottomTop();
     }
+    // (Its top at that row of the frame: ui/hud_layout's places.)
+    explicit V_RowsAt(int top) : saved_(TALLSCREENDELTA) { TALLSCREENDELTA = top; }
     ~V_RowsAt() { TALLSCREENDELTA = saved_; }
     V_RowsAt(const V_RowsAt&) = delete;
     V_RowsAt& operator=(const V_RowsAt&) = delete;
