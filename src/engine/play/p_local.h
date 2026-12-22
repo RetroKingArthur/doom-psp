@@ -209,6 +209,9 @@ void P_SlideMove(mobj_t* mo);
 boolean P_CheckSight(mobj_t* t1, mobj_t* t2);
 // The level was loaded: the sight checks pack what they read of it.
 void P_InitSight();
+// A floor or ceiling moved (or all of them set: a save loaded): the sight
+// checks' kept answers no longer hold.
+void P_SectorsMoved();
 // A line's ends (x1, y1, x2, y2): from the packed copy where the level has
 // one (P_InitSight: a pass over many lines reads it instead of the line and
 // its vertices), else from its vertices.

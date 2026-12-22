@@ -82,6 +82,28 @@ static RememberedWall& rememberedFor(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t
     return g_remembered[h >> (32 - kRememberedBits)];
 }
 
+// Answers kept: a check's answer is the trace's along its ray (looker's eye
+// to target), from the eye's height to the target's top and bottom, through
+// the sectors' floors and ceilings (lines never change). The same ray and
+// heights asked again with no floor or ceiling moved since anywhere
+// (g_sectorsMoved: T_MovePlane, a save loaded, a level begun): the same
+// answer, seen or not, without the trace. A looker and a target that have
+// not moved (monsters waiting, a player standing) ask it each tic.
+struct KeptSight
+{
+    fixed_t x1, y1, x2, y2; // the ray
+    fixed_t eye, top, bottom;
+    unsigned moved; // g_sectorsMoved when answered (0: none kept)
+    bool seen;
+};
+static KeptSight g_kept[1 << kRememberedBits]; // 1,024 rays: 36 KB
+static unsigned g_sectorsMoved = 1;
+
+void P_SectorsMoved()
+{
+    ++g_sectorsMoved;
+}
+
 // Each line's ends, packed: the trace reads only these of a line it does
 // not cross (most of those it meets), not the line and its two vertices
 // spread through memory. The level's (PU_LEVEL; made by P_InitSight).
@@ -122,9 +144,10 @@ void P_LineEnds(int line, fixed_t ends[4])
 
 void P_InitSight()
 {
-    // (Another level's lines: none of them remembered.)
+    // (Another level's lines: none of them remembered, no answer kept.)
     for (RememberedWall& r : g_remembered)
         r.line = -1;
+    P_SectorsMoved();
     const auto& lines = P_Level().lines;
     g_sightLines = nullptr;
     g_segLines = nullptr;
@@ -480,6 +503,8 @@ boolean P_CheckSight(mobj_t* t1, mobj_t* t2)
     return seen;
 }
 
+static boolean traceSight();
+
 static boolean checkSight(mobj_t* t1, mobj_t* t2)
 {
     int s1;
@@ -520,6 +545,23 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2)
     strace.dx = t2->x - t1->x;
     strace.dy = t2->y - t1->y;
 
+    // This very ray's answer, nothing moved since: the same.
+    KeptSight& kept = g_kept[&rememberedFor(strace.x, strace.y, t2x, t2y) - g_remembered];
+    if (kept.moved == g_sectorsMoved && kept.x1 == strace.x && kept.y1 == strace.y &&
+        kept.x2 == t2x && kept.y2 == t2y && kept.eye == sightzstart && kept.top == topslope &&
+        kept.bottom == bottomslope) {
+        sightcounts[2]++;
+        return kept.seen;
+    }
+    const boolean seen = traceSight();
+    kept = {strace.x,    strace.y,       t2x,      t2y, sightzstart, topslope,
+            bottomslope, g_sectorsMoved, seen != 0};
+    return seen;
+}
+
+// The trace for checkSight's ray (strace, t2x/t2y, the slopes set).
+static boolean traceSight()
+{
     // A wall remembered for this very ray, still blocking on its own: the
     // trace's answer, blocked, without it.
     RememberedWall& remembered = rememberedFor(strace.x, strace.y, t2x, t2y);
@@ -541,7 +583,7 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2)
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(bottomslope, topslope, sightcounts, g_sightStopper, g_remembered, sightzstart, t2x, t2y,
-         strace, g_sightLines, g_segLines);
+PER_GAME(bottomslope, topslope, sightcounts, g_sightStopper, g_remembered, g_kept, g_sectorsMoved,
+         sightzstart, t2x, t2y, strace, g_sightLines, g_segLines);
 
 } // namespace engine
