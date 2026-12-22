@@ -196,6 +196,11 @@ void* GuContext::keptBuffer()
     return kKeptBuffer;
 }
 
+void* GuContext::frameCopyBuffer()
+{
+    return kDepthBuffer;
+}
+
 void* GuContext::spareVram()
 {
     return kKeptBuffer;
