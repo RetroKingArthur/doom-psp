@@ -201,6 +201,11 @@ Open an issue on the [Issues page](../../issues) and say which game, which level
 happened. If it crashes or slows down, turn on **LOGGING** in the launcher's SETTINGS → DEBUG,
 play until it happens again, and attach `PSP/PSPDOOM/DEBUG/doom.log`.
 
+## Support
+
+DOOM for PSP is free and always will be. If you enjoy it and want to support its
+development, you can [buy me a coffee](https://buymeacoffee.com/retrokingarthur).
+
 ## Licence
 
 DOOM for PSP is free software under the GNU General Public License, version 2 or later (see
