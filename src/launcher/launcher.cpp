@@ -11,6 +11,7 @@
 #include "ui/m_bindings.h"
 #include "launcher/choice.h"
 #include "launcher/launcher_class.h"
+#include "ui/v_popup.h"
 #include "launcher/loader.h"
 #include "launcher/look.h"
 #include "launcher/rows.h"
@@ -592,8 +593,8 @@ auto Launcher::draw() -> void
 
     // The buttons, Square's CURRENTLY PLAYING among them (a game that
     // cannot play: what it needs, where PLAY would be); above them, at
-    // the right, Select: the marked game played. (What a game holds,
-    // its release: INFO's ABOUT, not here.)
+    // the right, Select: UPDATE, a newer version known. (What a game
+    // holds, its release: INFO's ABOUT, not here.)
     const bool plays = !current.needs;
     drawFooter(*look, {news_,
                        Tone::Gold,
@@ -607,13 +608,25 @@ auto Launcher::draw() -> void
                         {V_BackButton(), "ONLINE"},
                         {PadGlyph::Start, plays ? "PLAY" : ""}},
                        plays ? "" : D_DescribeNeeds(current.needs),
-                       {PadGlyph::Select, markedEntry() ? "PLAY MARKED" : ""},
+                       {PadGlyph::Select, updateOffered() ? "UPDATE" : ""},
                        // (This build's version: the VERSION file's, as it was built;
                        // and a newer one heard of, in gold beside it.)
                        "V" DOOM_PSP_VERSION,
                        updater_.ready()   ? "RESTART FOR " + updater_.installed()
                        : updater_.newer() ? "UPDATE " + updater_.latest().tag
                                           : ""});
+    // SELECT's question: UPDATE TO X.Y.Z?
+    if (updateAsked_) {
+        V_Popup popup;
+        popup.title = "UPDATE TO " + updater_.latest().tag + "?";
+        popup.about = "V" + VersionText(Updater::current()) + " STAYS, AS DOOM (PREVIOUS)";
+        SettingRow size{"DOWNLOAD", megabytes(updater_.latest().zipSize),
+                        "FROM THE GAME'S RELEASES ON GITHUB"};
+        size.fixed = true;
+        popup.rows = {size};
+        popup.hints = {{V_ConfirmButton(), "UPDATE"}, {V_BackButton(), "LATER"}};
+        V_DrawPopup(popup, fontOn(*look));
+    }
 }
 
 } // namespace launcher
