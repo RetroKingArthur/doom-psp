@@ -212,13 +212,10 @@ void P_InitSight();
 // A line's ends, packed (x1, y1, x2, y2): what a pass over many lines reads
 // instead of the line and its vertices.
 const fixed_t* P_LineEnds(int line);
-// Each node's partition and children, packed (24 bytes where node_t is 40):
-// what a walk down the tree reads of it. The level's (P_InitSight).
-struct PackedNode
-{
-    fixed_t x, y, dx, dy;
-    unsigned children[2];
-};
+// Each node's partition and children (24 bytes: its boxes apart,
+// NodeBoxes): what a walk down the tree reads of it. The level's nodes
+// (null: none).
+using PackedNode = node_t;
 const PackedNode* P_PackedNodes();
 void P_UseLines(player_t* player);
 

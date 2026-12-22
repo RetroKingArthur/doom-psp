@@ -96,15 +96,9 @@ static SightLine* g_sightLines = nullptr;
 // crosses.
 static int* g_segLines = nullptr;
 
-// Each node's partition and children, packed: what the trace reads of it
-// (not its children's boxes), 24 bytes where the node is 40. (The 3D
-// view's walk and R_PointInSubsector read them too: P_PackedNodes.)
-using SightNode = PackedNode;
-static SightNode* g_sightNodes = nullptr;
-
 const PackedNode* P_PackedNodes()
 {
-    return g_sightNodes;
+    return P_Level().nodes.size() > 0 ? &P_Level().nodes[0] : nullptr;
 }
 
 const fixed_t* P_LineEnds(int line)
@@ -119,23 +113,12 @@ void P_InitSight()
         r.line = -1;
     const auto& lines = P_Level().lines;
     g_sightLines = nullptr;
-    g_sightNodes = nullptr;
     g_segLines = nullptr;
     const auto& segs = P_Level().segs;
     if (segs.size() > 0) {
         Z_NewArray<int>(static_cast<std::size_t>(segs.size()), PU_LEVEL, &g_segLines);
         for (int i = 0; i < segs.size(); ++i)
             g_segLines[i] = static_cast<int>(segs[i].linedef - P_Level().lines.begin());
-    }
-    const auto& nodes = P_Level().nodes;
-    if (nodes.size() > 0) {
-        Z_NewArray<SightNode>(static_cast<std::size_t>(nodes.size()), PU_LEVEL, &g_sightNodes);
-        for (int i = 0; i < nodes.size(); ++i)
-            g_sightNodes[i] = {nodes[i].x,
-                               nodes[i].y,
-                               nodes[i].dx,
-                               nodes[i].dy,
-                               {nodes[i].children[0], nodes[i].children[1]}};
     }
     if (lines.size() == 0)
         return;
@@ -418,7 +401,7 @@ static boolean P_CrossBSPNode(int bspnum)
                 return P_CrossSubsector(bspnum & (~NF_SUBSECTOR));
         }
 
-        const SightNode* bsp = &g_sightNodes[bspnum];
+        const node_t* bsp = &P_Level().nodes[bspnum];
 
         // decide which side the start point is on
         divline_t partition{bsp->x, bsp->y, bsp->dx, bsp->dy};
@@ -527,6 +510,6 @@ static boolean checkSight(mobj_t* t1, mobj_t* t2)
 
 // A game's, gone with it (core/per_game.h).
 PER_GAME(bottomslope, topslope, sightcounts, g_sightStopper, g_remembered, sightzstart, t2x, t2y,
-         strace, g_sightLines, g_sightNodes, g_segLines);
+         strace, g_sightLines, g_segLines);
 
 } // namespace engine

@@ -317,20 +317,18 @@ struct node_t
     fixed_t dx;
     fixed_t dy;
 
-    // Bounding box for each child, in whole map units as every node format
-    // stores them (half the memory of fixed point: a big map has tens of
-    // thousands of nodes); boxOf gives one in fixed point.
-    short bbox[2][4];
-
     // If NF_SUBSECTOR its a subsector.
     unsigned children[2];
+};
 
-    // Child side's box in fixed point (BOXTOP, BOXBOTTOM, BOXLEFT, BOXRIGHT).
-    void boxOf(int side, fixed_t box[4]) const
-    {
-        for (int k = 0; k < 4; ++k)
-            box[k] = bbox[side][k] * FRACUNIT;
-    }
+// A node's children's bounding boxes, apart from it (Level::nodeBoxes, the
+// same order): a walk down the tree (sight, a point's subsector) reads only
+// the nodes, 24 bytes each, and the 3D view's walk these too. In whole map
+// units, as every node format stores them; P_NodeBox gives one in fixed
+// point.
+struct NodeBoxes
+{
+    short bbox[2][4];
 };
 
 

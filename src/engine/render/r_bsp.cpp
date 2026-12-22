@@ -616,7 +616,7 @@ void R_RenderBSPNode(int bspnum)
 
     // Possibly divide back space.
     fixed_t box[4];
-    bsp->boxOf(side ^ 1, box);
+    P_NodeBox(bspnum, side ^ 1, box);
     if (R_CheckBBox(box))
         R_RenderBSPNode(bsp->children[side ^ 1]);
 }

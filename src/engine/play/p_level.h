@@ -45,6 +45,7 @@ struct Level
     LevelArray<sector_t> sectors;
     LevelArray<subsector_t> subsectors;
     LevelArray<node_t> nodes;
+    LevelArray<NodeBoxes> nodeBoxes; // (nodes'; NodeBoxes)
     LevelArray<line_t> lines;
     LevelArray<side_t> sides;
 
@@ -82,6 +83,15 @@ extern LevelState g_levelState;
 inline const Level& P_Level()
 {
     return level_internal::g_level;
+}
+
+// Node `node`'s child `side`'s box in fixed point (BOXTOP, BOXBOTTOM,
+// BOXLEFT, BOXRIGHT).
+inline void P_NodeBox(int node, int side, fixed_t box[4])
+{
+    const short* const b = P_Level().nodeBoxes[node].bbox[side];
+    for (int k = 0; k < 4; ++k)
+        box[k] = b[k] * FRACUNIT;
 }
 
 inline const LevelState& P_LevelState()

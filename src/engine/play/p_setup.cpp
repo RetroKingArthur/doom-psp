@@ -275,6 +275,7 @@ static void P_LoadNodes(int lump)
 
     const int count = W_LumpLength(lump) / sizeof(mapnode_t);
     g_level.nodes = {Z_NewArray<node_t>(count, PU_LEVEL), count};
+    g_level.nodeBoxes = {Z_NewArray<NodeBoxes>(count, PU_LEVEL), count};
     data = W_CacheLumpNumAs<mapnode_t>(lump, PU_STATIC);
 
     mn = data;
@@ -290,7 +291,7 @@ static void P_LoadNodes(int lump)
             no->children[j] =
                 child & NF_SUBSECTOR_MAP ? (child & ~NF_SUBSECTOR_MAP) | NF_SUBSECTOR : child;
             for (k = 0; k < 4; k++)
-                no->bbox[j][k] = SHORT(mn->bbox[j][k]);
+                g_level.nodeBoxes[i].bbox[j][k] = SHORT(mn->bbox[j][k]);
         }
     }
 
@@ -1071,13 +1072,15 @@ static void P_LoadExtendedNodes(int lump)
     const unsigned numNodes = u32();
     g_level.nodes = {Z_NewArray<node_t>(static_cast<int>(std::max(numNodes, 1u)), PU_LEVEL),
                      static_cast<int>(numNodes)};
+    g_level.nodeBoxes = {Z_NewArray<NodeBoxes>(static_cast<int>(std::max(numNodes, 1u)), PU_LEVEL),
+                         static_cast<int>(numNodes)};
     for (unsigned i = 0; i < numNodes; ++i) {
         node_t& node = g_level.nodes[i];
         node.x = static_cast<short>(u16()) << FRACBITS;
         node.y = static_cast<short>(u16()) << FRACBITS;
         node.dx = static_cast<short>(u16()) << FRACBITS;
         node.dy = static_cast<short>(u16()) << FRACBITS;
-        for (auto& box : node.bbox)
+        for (auto& box : g_level.nodeBoxes[i].bbox)
             for (short& v : box)
                 v = static_cast<short>(u16());
         for (unsigned& child : node.children) {
