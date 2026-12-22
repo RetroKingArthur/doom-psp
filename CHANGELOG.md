@@ -434,3 +434,7 @@ Each section is a pull request; its lines are its commits.
 ## HARDCORE: one save, gone if you die
 
 - HARDCORE: one save, the game's own, gone if you die
+
+## Launcher: SELECT updates; PLAY MARKED gone
+
+- Launcher: SELECT updates (a newer version known), PLAY MARKED gone
