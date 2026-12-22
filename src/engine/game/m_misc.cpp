@@ -315,6 +315,13 @@ void M_SaveDefaults()
 }
 
 
+void M_ForEachIntSetting(const std::function<void(const char*, int, int)>& each)
+{
+    for (const IntSetting& setting : intSettings)
+        each(setting.name, *setting.location, setting.defaultvalue);
+}
+
+
 //
 // M_LoadDefaults
 //

@@ -182,3 +182,43 @@ int kexceptionwatch(void (*handler)(void))
     // (The handler at the kernel's view of our code.)
     return kcall_3((FPCall)set, 0, (void*)((u32)handler | 0x80000000)) < 0 ? -1 : 0;
 }
+
+// The board's chips, for the log (PspSystem::systemFacts): the Tachyon (the
+// main chip) and the Baryon and Pommel (the system controller and power
+// chips); together they tell the motherboard (TA-0xx). By the SDK's NIDs
+// (the custom firmware's resolver finds them on 6.xx); 0 each not found.
+#define NID_SYSREG_TACHYON 0xE2A5D1EE
+#define NID_SYSCON_BARYON  0x7EC5A957
+#define NID_SYSCON_POMMEL  0xE7E87741
+
+// In kernel mode: get(out) for the two syscon ones, get() for the sysreg one.
+static int readVersions(u32 tachyon, u32 baryon, u32 pommel, u32 out)
+{
+    u32* const o = (u32*)out;
+    if (tachyon)
+        o[0] = ((u32(*)(void))tachyon)();
+    if (baryon)
+        ((int (*)(u32*))baryon)(&o[1]);
+    if (pommel)
+        ((int (*)(u32*))pommel)(&o[2]);
+    return 0;
+}
+
+int kboardversions(unsigned* out)
+{
+    out[0] = out[1] = out[2] = 0;
+    const u32 tachyon =
+        sctrlHENFindFunction("sceLowIO_Driver", "sceSysreg_driver", NID_SYSREG_TACHYON);
+    const u32 baryon =
+        sctrlHENFindFunction("sceSYSCON_Driver", "sceSyscon_driver", NID_SYSCON_BARYON);
+    const u32 pommel =
+        sctrlHENFindFunction("sceSYSCON_Driver", "sceSyscon_driver", NID_SYSCON_POMMEL);
+    if (!tachyon && !baryon && !pommel)
+        return -1;
+    struct KernelCallArg args = {0};
+    args.arg1 = tachyon;
+    args.arg2 = baryon;
+    args.arg3 = pommel;
+    args.arg4 = (u32)out;
+    return run((void*)readVersions, &args);
+}

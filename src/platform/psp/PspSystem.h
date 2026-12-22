@@ -63,6 +63,8 @@ public:
 
     void log(const char* message) override;
     void flushLog() override;
+    std::vector<std::string> systemFacts() override;
+    std::string systemState() override;
 
     // Incremented every time the console resumes from sleep. Memory Stick
     // file handles opened before a sleep are invalid afterwards, so open
@@ -87,6 +89,10 @@ private:
     std::string logPath_;
     bool logOpened_ = false; // (tried: once a run)
     bool logging_ = true;    // doom.log written (SETTINGS: LOGGING)
+    // allocateZone's, for systemFacts: the largest block free then, and
+    // whether it took it for a PSP with more memory than the PSP-1000's.
+    std::size_t memoryAtZone_ = 0;
+    bool roomy_ = false;
     // Messages not yet written to logFile_ (see flushLog); logged from
     // several threads, hence the lock.
     std::string logPending_;

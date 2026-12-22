@@ -53,6 +53,14 @@ int Z_ZoneSize();  // bytes, for deciding how much to keep cached
 // the zone (not one piece).
 int Z_FreeMemory();
 void* Z_Malloc(int size, int tag, void* ptr);
+// The cached blocks Z_Malloc has purged for room since the zone was made
+// (read again from the WAD when next wanted: during play, a stall).
+struct ZonePurges
+{
+    unsigned blocks = 0;
+    unsigned long long bytes = 0;
+};
+const ZonePurges& Z_Purges();
 // A PU_STATIC block, or null: only if the zone has it in one piece and
 // `reserve` bytes are left to the game after it. (Walks the zone's blocks:
 // for large ones.) And whether a pointer is into the zone.

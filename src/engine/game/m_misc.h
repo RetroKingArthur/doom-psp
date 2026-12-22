@@ -22,6 +22,7 @@
 #pragma once
 #include "core/doomtype.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,9 @@ void M_ScreenShotTo(const char* filename);
 void M_LoadDefaults();
 
 void M_SaveDefaults();
+// Each number setting: its name, its value, its default (in default.cfg's
+// order; d_diag's log).
+void M_ForEachIntSetting(const std::function<void(const char*, int, int)>& each);
 // The settings file M_LoadDefaults read (default.cfg, or -config's),
 // whether it was there, and how many of the settings it lacked.
 const std::string& M_DefaultsFile();

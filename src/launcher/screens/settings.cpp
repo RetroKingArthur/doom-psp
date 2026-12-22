@@ -4,6 +4,8 @@
 //
 #include "launcher/launcher_class.h"
 
+#include "game/d_diag.h"
+
 namespace engine::launcher {
 
 auto Launcher::musicWads() -> const std::vector<MusicWad>&
@@ -343,7 +345,7 @@ auto Launcher::settingsRows() -> std::vector<SettingRow>
         return {
             {"DEBUG OPTIONS", onOff(M_Settings().debug_options),
              "MORE FIGURES WITH SHOW FPS, AND HW TEST"},
-            {"LOGGING", onOff(M_Settings().debug_logging), "WRITES DOOM.LOG, TO FIND PROBLEMS"}};
+            {"LOGGING", onOff(M_Settings().debug_logging), "LOGS IN PSPDOOM/DEBUG, TO SEND US"}};
     }
 }
 
@@ -396,6 +398,7 @@ auto Launcher::changeSetting(int index, int turn) -> void
         } else {
             set.debug_logging = !set.debug_logging;
             platform::system().setLogging(set.debug_logging != 0);
+            D_DiagStart(); // (on: the machine and the settings, first)
         }
     }
 }

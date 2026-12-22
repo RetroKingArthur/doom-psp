@@ -463,3 +463,10 @@ Each section is a pull request; its lines are its commits.
 - Software drawers: walls four pixels a step, floors four pixels a store
 - PSP: a frame with no 3D scene under it copied into VRAM, then drawn from there
 - Minimap: its circle's rows worked out once a size; a line's colour once
+
+## LOGGING: the machine, the frames, the settings
+
+- LOGGING: the machine, each window's hitches and memory, the settings changed
+- LOGGING: nothing private (no Wi-Fi names, player names or addresses)
+- LOGGING: the diagnostics in one module (game/d_diag)
+- LOGGING: the custom firmware, the board's chips, the program's size, where it runs, the system's settings

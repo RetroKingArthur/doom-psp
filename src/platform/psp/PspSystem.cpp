@@ -9,6 +9,7 @@
 
 #include <malloc.h>
 #include <pspkernel.h>
+#include <pspmodulemgr.h>
 #include <psploadexec.h>
 #include <psploadexec_kernel.h> // (SceKernelLoadExecVSHParam: startProgram)
 #include <psppower.h>
@@ -19,6 +20,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
+#include <iterator>
 #include <cstring>
 
 
@@ -139,6 +141,8 @@ void* PspSystem::allocateZone(std::size_t& size)
     const auto rounded = [](std::size_t bytes) { return bytes & ~(kZoneStep / 16 - 1); };
     const std::size_t available = largestAllocatable(kZoneMax + kRoomyHeadroom);
     const bool roomy = available >= kRoomy;
+    memoryAtZone_ = available;
+    roomy_ = roomy;
     const std::size_t headroom = roomy ? kRoomyHeadroom : kHeapHeadroom;
     std::size_t want = rounded(std::min(available, kZoneMax));
     void* block = want >= kZoneMin ? std::malloc(want) : nullptr;
@@ -166,6 +170,174 @@ std::size_t PspSystem::heapInUse()
 std::size_t PspSystem::largestHeapBlock()
 {
     return largestAllocatable(64u * 1024 * 1024);
+}
+
+// KUBridge's (KUBridge.S): the model, as the kernel has it (0: the
+// PSP-1000; custom firmware only).
+extern "C" int kuKernelGetModel(void);
+// SystemCtrl's (SystemCtrlForUser.S): the custom firmware's versions.
+extern "C" int sctrlHENGetVersion(void);
+extern "C" int sctrlHENGetMinorVersion(void);
+extern "C" int sctrlSEGetVersion(void);
+// KernelCall.c: the board's chips (Tachyon, Baryon, Pommel; 0 unknown).
+extern "C" int kboardversions(unsigned* out);
+
+namespace {
+
+std::string modelName(int model)
+{
+    // The generation is model + 1 ("01g": the PSP-1000).
+    switch (model) {
+    case 0:
+        return "PSP-1000 (01g)";
+    case 1:
+        return "PSP-2000 (02g)";
+    case 2:
+    case 3:
+    case 6:
+    case 8:
+        return "PSP-3000 (0" + std::to_string(model + 1) + "g)";
+    case 4:
+        return "PSP Go (05g)";
+    case 10:
+        return "PSP Street E1000 (11g)";
+    default:
+        return model < 0 ? "unknown (no kernel bridge)" : "unknown (" + std::to_string(model) + ")";
+    }
+}
+
+std::string firmwareName(int devkit)
+{
+    // 0x06060110: 6.61.
+    char text[16];
+    std::snprintf(text, sizeof text, "%d.%d%d", (devkit >> 24) & 0xff, (devkit >> 16) & 0xff,
+                  (devkit >> 8) & 0xff);
+    return text;
+}
+
+std::string kib(std::size_t bytes)
+{
+    return std::to_string(bytes / 1024) + " KiB";
+}
+
+const char* languageName(int language)
+{
+    static const char* const kNames[] = {"Japanese",
+                                         "English",
+                                         "French",
+                                         "Spanish",
+                                         "German",
+                                         "Italian",
+                                         "Dutch",
+                                         "Portuguese",
+                                         "Russian",
+                                         "Korean",
+                                         "Chinese (traditional)",
+                                         "Chinese (simplified)"};
+    return language >= 0 && language < static_cast<int>(std::size(kNames)) ? kNames[language]
+                                                                           : "other";
+}
+
+std::string hex(unsigned value)
+{
+    char text[16];
+    std::snprintf(text, sizeof text, "0x%08X", value);
+    return text;
+}
+
+} // namespace
+
+std::vector<std::string> PspSystem::systemFacts()
+{
+    std::vector<std::string> facts;
+    facts.push_back("model: " + modelName(kuKernelGetModel()));
+    facts.push_back("firmware: " + firmwareName(sceKernelDevkitVersion()));
+    // The custom firmware (ARK's SE version is 5), as its SystemCtrl says.
+    char custom[96];
+    std::snprintf(custom, sizeof custom, "custom firmware: HEN %d.%d, SE %d", sctrlHENGetVersion(),
+                  sctrlHENGetMinorVersion(), sctrlSEGetVersion());
+    facts.push_back(custom);
+    // The board: its chips' revisions (Tachyon, Baryon, Pommel tell the
+    // TA-0xx motherboard).
+    unsigned board[3] = {};
+    if (kboardversions(board) >= 0)
+        facts.push_back("board: Tachyon " + hex(board[0]) + ", Baryon " + hex(board[1]) +
+                        ", Pommel " + hex(board[2]));
+    else
+        facts.push_back("board: unknown (no kernel bridge)");
+    // The program itself in memory: its code and data, and its arrays of a
+    // fixed size (all of it out of the memory the game has).
+    SceKernelModuleInfo module{};
+    module.size = sizeof module;
+    if (sceKernelQueryModuleInfo(
+            sceKernelGetModuleIdByAddress(reinterpret_cast<const void*>(&modelName)), &module) >=
+        0) {
+        char program[128];
+        std::snprintf(program, sizeof program,
+                      "program: code %u KiB, data %u KiB, fixed arrays %u KiB (%u KiB in all)",
+                      module.text_size / 1024, module.data_size / 1024, module.bss_size / 1024,
+                      (module.text_size + module.data_size + module.bss_size) / 1024);
+        facts.push_back(program);
+    }
+    if (logFiles_)
+        facts.push_back("runs from: " + logFiles_->programDirectory());
+    // The system's settings that change the game: which button confirms, the
+    // language.
+    int swap = 0, language = 0;
+    sceUtilityGetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_BUTTON_SWAP, &swap);
+    sceUtilityGetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_LANGUAGE, &language);
+    facts.push_back(std::string("system settings: ") + (swap == 0 ? "circle" : "cross") +
+                    " confirms, " + languageName(language));
+    // What the game had (the heap: all user memory but the kernel's share,
+    // main.cpp): 24 MB of it on a PSP-1000, or one with its extra memory
+    // off; some 52 MB with it.
+    // (Before the zone is made: what is free now, as allocateZone will see.)
+    const std::size_t free =
+        memoryAtZone_ ? memoryAtZone_ : largestAllocatable(kZoneMax + kRoomyHeadroom);
+    const bool roomy = memoryAtZone_ ? roomy_ : free >= kRoomy;
+    char memory[160];
+    std::snprintf(memory, sizeof memory, "memory: %s free %s (%s)", kib(free).c_str(),
+                  memoryAtZone_ ? "when the zone was made" : "before the zone",
+                  roomy ? "the extra memory: a bigger zone" : "32 MB, as a PSP-1000's");
+    facts.push_back(memory);
+    facts.push_back("kernel memory free: " + kib(sceKernelTotalFreeMemSize()) + " (largest " +
+                    kib(sceKernelMaxFreeMemSize()) + ")");
+    facts.push_back(std::string("Wi-Fi switch: ") + (sceWlanGetSwitchState() == 1 ? "on" : "off"));
+    if (logFiles_) {
+        const std::int64_t stick = logFiles_->freeBytes(logFolder_);
+        if (stick >= 0)
+            facts.push_back("Memory Stick free: " + std::to_string(stick / (1024 * 1024)) + " MB");
+    }
+    return facts;
+}
+
+std::string PspSystem::systemState()
+{
+    // The clock (a plugin or the battery may hold it down), the battery,
+    // the memory left beside the zone, the sleeps so far.
+    // (A reading out of range, as an emulator's: left out.)
+    char battery[96] = "no battery";
+    if (scePowerIsBatteryExist()) {
+        const int percent = scePowerGetBatteryLifePercent();
+        const int celsius = scePowerGetBatteryTemp();
+        const int millivolts = scePowerGetBatteryVolt();
+        int n = std::snprintf(battery, sizeof battery, "battery %d%%%s%s", percent,
+                              scePowerIsPowerOnline() ? ", plugged in" : "",
+                              scePowerIsBatteryCharging() ? ", charging" : "");
+        if (celsius > 0 && celsius < 100)
+            n += std::snprintf(battery + n, sizeof battery - n, ", %d C", celsius);
+        if (millivolts > 2000 && millivolts < 6000)
+            std::snprintf(battery + n, sizeof battery - n, ", %d mV", millivolts);
+    }
+    const struct mallinfo heap = mallinfo();
+    char line[256];
+    std::snprintf(line, sizeof line,
+                  "cpu %d MHz, bus %d MHz | %s | heap free %d KiB of %d | kernel free %d KiB | "
+                  "slept %u times",
+                  scePowerGetCpuClockFrequencyInt(), scePowerGetBusClockFrequencyInt(), battery,
+                  heap.fordblks / 1024, heap.arena / 1024,
+                  static_cast<int>(sceKernelTotalFreeMemSize() / 1024), suspendGeneration_.load());
+    return line;
 }
 
 void PspSystem::fatalError(const char* message)
@@ -521,14 +693,55 @@ void PspSystem::openLog()
     logFile_ = logFiles_->open(logPath_, platform::File::Mode::Write);
 }
 
+namespace {
+
+// The log's file keeps no internet addresses (a player's, a server's, the
+// PSP's own): each four numbers of 0 to 255 between dots made x.x.x.x
+// (a port after it kept). The console has them as they are.
+void maskAddresses(std::string& text)
+{
+    const auto digit = [&text](std::size_t i) {
+        return i < text.size() && text[i] >= '0' && text[i] <= '9';
+    };
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (!digit(i) || (i > 0 && (digit(i - 1) || text[i - 1] == '.')))
+            continue;
+        std::size_t at = i;
+        int parts = 0;
+        while (parts < 4) {
+            std::size_t end = at;
+            int value = 0;
+            while (digit(end) && end - at < 3)
+                value = value * 10 + (text[end++] - '0');
+            if (end == at || digit(end) || value > 255)
+                break;
+            ++parts;
+            at = end;
+            if (parts < 4) {
+                if (at >= text.size() || text[at] != '.')
+                    break;
+                ++at;
+            }
+        }
+        if (parts == 4 && !(at < text.size() && text[at] == '.' && digit(at + 1))) {
+            text.replace(i, at - i, "x.x.x.x");
+            i += 6;
+        }
+    }
+}
+
+} // namespace
+
 void PspSystem::flushLog()
 {
     if (logMutexCreated_)
         sceKernelLockLwMutex(&logMutex_, 1, nullptr);
     if (logging_ && !logPending_.empty() && !logOpened_)
         openLog();
-    if (logFile_ && logging_ && !logPending_.empty())
+    if (logFile_ && logging_ && !logPending_.empty()) {
+        maskAddresses(logPending_);
         logFile_->write(logPending_.data(), logPending_.size());
+    }
     logPending_.clear(); // (not logging: dropped)
     if (logMutexCreated_)
         sceKernelUnlockLwMutex(&logMutex_, 1);

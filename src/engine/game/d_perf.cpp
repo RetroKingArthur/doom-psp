@@ -7,6 +7,7 @@
 #include "sys/i_sound.h"
 #include "sys/i_system.h"
 #include "sys/i_video.h"
+#include "game/d_diag.h"
 #include "game/m_settings.h"
 #include "wad/w_wad.h"
 
@@ -60,7 +61,7 @@ PerfScope::~PerfScope()
 
 bool PERF_Measuring()
 {
-    return M_ShowFps();
+    return M_ShowFps() || D_Logging();
 }
 
 void PERF_AddSight(std::uint32_t micros, bool traced, bool remembered)
@@ -192,6 +193,7 @@ void PERF_FrameDone()
     ++g_frames;
 
     const std::uint64_t t = now();
+    D_DiagFrame(t);
     const std::uint32_t audioBusy = platform::audio().busyMicros();
     if (g_windowStart == 0) {
         g_windowStart = t;
@@ -231,7 +233,7 @@ void PERF_FrameDone()
     g_frames = g_tics = 0;
     g_windowStart = t;
 
-    if (M_ShowFps() && ++g_secondsSinceLog >= kLogEverySeconds) {
+    if ((M_ShowFps() || D_Logging()) && ++g_secondsSinceLog >= kLogEverySeconds) {
         g_secondsSinceLog = 0;
         // Disk reads (lumps loaded or reloaded) since the last report:
         // during play each one holds the game up.
@@ -258,6 +260,7 @@ void PERF_FrameDone()
                  r.msPerFrame[static_cast<int>(PerfSection::Present)], r.gpuWaitMs, r.audioPercent,
                  r.audioOnCoprocessor ? " (on the Media Engine)" : "",
                  I_MusicPlaying() ? "playing" : "not playing");
+        D_DiagReport(); // (LOGGING's: the frames, the zone, the machine, the settings)
         if (abTest) {
             abIdle = !abIdle;
             I_SetAudioIdle(abIdle);
