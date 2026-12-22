@@ -1130,7 +1130,8 @@ static void AM_drawWall(int index)
         return;
     if ((line.flags & LINE_NEVERSEE) && !cheating)
         return;
-    const fixed_t* ends = P_LineEnds(index);
+    fixed_t ends[4];
+    P_LineEnds(index, ends);
     mline_t l;
     l.a.x = ends[0];
     l.a.y = ends[1];

@@ -209,9 +209,10 @@ void P_SlideMove(mobj_t* mo);
 boolean P_CheckSight(mobj_t* t1, mobj_t* t2);
 // The level was loaded: the sight checks pack what they read of it.
 void P_InitSight();
-// A line's ends, packed (x1, y1, x2, y2): what a pass over many lines reads
-// instead of the line and its vertices.
-const fixed_t* P_LineEnds(int line);
+// A line's ends (x1, y1, x2, y2): from the packed copy where the level has
+// one (P_InitSight: a pass over many lines reads it instead of the line and
+// its vertices), else from its vertices.
+void P_LineEnds(int line, fixed_t ends[4]);
 // Each node's partition and children (24 bytes: its boxes apart,
 // NodeBoxes): what a walk down the tree reads of it. The level's nodes
 // (null: none).

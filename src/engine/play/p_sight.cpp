@@ -101,9 +101,23 @@ const PackedNode* P_PackedNodes()
     return P_Level().nodes.size() > 0 ? &P_Level().nodes[0] : nullptr;
 }
 
-const fixed_t* P_LineEnds(int line)
+// A line's ends: from the packed copy, or (none: a zone short of room) from
+// its vertices, the same numbers.
+static SightLine endsOf(int line)
 {
-    return &g_sightLines[line].x1;
+    if (g_sightLines)
+        return g_sightLines[line];
+    const line_t& l = P_Level().lines[line];
+    return {l.v1->x, l.v1->y, l.v2->x, l.v2->y};
+}
+
+void P_LineEnds(int line, fixed_t ends[4])
+{
+    const SightLine e = endsOf(line);
+    ends[0] = e.x1;
+    ends[1] = e.y1;
+    ends[2] = e.x2;
+    ends[3] = e.y2;
 }
 
 void P_InitSight()
@@ -115,6 +129,18 @@ void P_InitSight()
     g_sightLines = nullptr;
     g_segLines = nullptr;
     const auto& segs = P_Level().segs;
+    // The packed copies (the lines' ends, the segs' lines: what a trace
+    // reads, in order) where the zone has room for them and 2 MB to spare
+    // after (else read from the lines: the same, slower; a PSP-1000's 32 MB
+    // with the biggest maps).
+    constexpr int kSpare = 2 * 1024 * 1024;
+    const long copies = static_cast<long>(segs.size()) * static_cast<long>(sizeof(int)) +
+                        static_cast<long>(lines.size()) * static_cast<long>(sizeof(SightLine));
+    if (Z_FreeMemory() - copies < kSpare) {
+        I_Printf("P_InitSight: %ld KiB of packed lines left out (the zone short of room)\n",
+                 copies / 1024);
+        return;
+    }
     if (segs.size() > 0) {
         Z_NewArray<int>(static_cast<std::size_t>(segs.size()), PU_LEVEL, &g_segLines);
         for (int i = 0; i < segs.size(); ++i)
@@ -267,7 +293,11 @@ static boolean P_CrossSubsector(int num)
     // check lines
     count = sub->numlines;
     seg = &P_Level().segs[sub->firstline];
-    const int* lineOf = g_segLines + sub->firstline;
+    const int* lineOf = g_segLines ? g_segLines + sub->firstline : nullptr;
+    // (The line crossed's number: from the packed copy, or from the line.)
+    auto lineNum = [&lineOf, &line] {
+        return lineOf ? lineOf[-1] : static_cast<int>(line - P_Level().lines.begin());
+    };
     const TraceSide trace(strace);
 
     for (; count; seg++, count--) {
@@ -275,7 +305,9 @@ static boolean P_CrossSubsector(int num)
         // by validcount. Met again it settles nothing new: the same test,
         // the same intercept, the same slopes, as the two sides' sectors
         // count alike. So no mark: fewer reads of memory than it saved.)
-        const SightLine& ends = g_sightLines[*lineOf++];
+        const SightLine ends = lineOf ? g_sightLines[*lineOf++]
+                                      : SightLine{seg->linedef->v1->x, seg->linedef->v1->y,
+                                                  seg->linedef->v2->x, seg->linedef->v2->y};
         s1 = trace.of(ends.x1, ends.y1);
         s2 = trace.of(ends.x2, ends.y2);
 
@@ -298,7 +330,7 @@ static boolean P_CrossSubsector(int num)
         // stop because it is not two sided anyway
         // might do this after updating validcount?
         if (!(line->flags & ML_TWOSIDED)) {
-            g_sightStopper = lineOf[-1];
+            g_sightStopper = lineNum();
             return false;
         }
 
@@ -325,7 +357,7 @@ static boolean P_CrossSubsector(int num)
 
         // quick test for totally closed doors
         if (openbottom >= opentop) {
-            g_sightStopper = lineOf[-1];
+            g_sightStopper = lineNum();
             return false; // stop
         }
 
@@ -344,7 +376,7 @@ static boolean P_CrossSubsector(int num)
         }
 
         if (topslope <= bottomslope) {
-            g_sightStopper = lineOf[-1];
+            g_sightStopper = lineNum();
             return false; // stop
         }
     }
@@ -372,7 +404,7 @@ static bool blocksAlone(int num)
     const fixed_t openbottom = std::max(front->floorheight, back->floorheight);
     if (openbottom >= opentop)
         return true;
-    const SightLine& ends = g_sightLines[num];
+    const SightLine ends = endsOf(num);
     divline_t divl{ends.x1, ends.y1, ends.x2 - ends.x1, ends.y2 - ends.y1};
     const fixed_t frac = P_InterceptVector2(&strace, &divl);
     fixed_t top = topslope;
