@@ -446,3 +446,7 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.10.0
 
 - Release 1.10.0: VERSION, the site's changelog
+
+## HARDCORE from the launcher: INFO starts a run
+
+- HARDCORE: chosen on the launcher's INFO, under LEVEL and SKILL (-hardcore)

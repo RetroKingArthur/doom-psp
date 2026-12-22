@@ -70,6 +70,7 @@
 #include "sys/i_video.h"
 
 #include "game/g_game.h"
+#include "game/g_hardcore.h"
 
 #include "ui/hu_stuff.h"
 #include "ui/wi_stuff.h"
@@ -1199,9 +1200,13 @@ void D_DoomMain(const Launch& launch)
 
 
     if (G_Session().gameaction != ga_loadgame) {
-        if (D_Options().autostart || G_Session().netgame)
+        if (D_Options().autostart || G_Session().netgame) {
+            // -hardcore (the launcher's INFO: HARDCORE): the level started
+            // a run (single player only: G_HardcoreNewGame sees).
+            G_ChooseHardcore(M_CheckParm("-hardcore") != 0);
+            G_HardcoreNewGame();
             G_InitNew(D_Options().startskill, D_Options().startepisode, D_Options().startmap);
-        else {
+        } else {
             D_StartTitle(); // start up intro loop
         }
     }

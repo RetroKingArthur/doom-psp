@@ -15,6 +15,7 @@ auto Launcher::openDetails() -> void
         detailsPage_ = 0;
         startLevel_ = 0;
         startSkill_ = 2;
+        startHardcore_ = false;
         startRow_ = 0;
     }
     finished_ = DR_Read(cacheName(entry()));
@@ -143,13 +144,14 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
             const bool selected = row == startRow_;
             if (selected)
                 drawText(look, 18, y, ">", look.white);
-            drawText(look, 28, y, row == kStartLevel ? "LEVEL" : "SKILL",
-                     selected ? look.white : nullptr);
+            static const char* const kStartNames[] = {"LEVEL", "SKILL", "HARDCORE"};
+            drawText(look, 28, y, kStartNames[row], selected ? look.white : nullptr);
             drawText(look, x, y, fit(look, "< " + startValue(e, row) + " >", SCREENWIDTH - 12 - x),
                      selected ? look.white : look.grey);
             y += kRowHeight;
         }
         startNote = startLevel_ == 0 ? std::string("NEW GAME STARTS ON ") + map
+                    : startHardcore_ ? "A RUN: SAVED EACH LEVEL, GONE WHEN YOU DIE"
                                      : "STARTS THERE AT ONCE (PLAYED FROM HERE)";
     }
     const std::string note = preparing_ ? "STARTING TO MAKE THE CACHE..." : startNote;
@@ -295,6 +297,10 @@ auto Launcher::changeStart(int row, int turn) -> void
         startSkill_ = ((startSkill_ + turn) % 5 + 5) % 5;
         return;
     }
+    if (row == kStartHardcore) {
+        startHardcore_ = !startHardcore_;
+        return;
+    }
     // From TITLE SCREEN, the level NEW GAME starts on first.
     const int count = startLevels(e) + 1;
     const int first = e.mode == commercial ? e.firstMap : (e.firstEpisode - 1) * 9 + e.firstMap;
@@ -306,6 +312,8 @@ auto Launcher::startValue(const CatalogEntry& e, int row) const -> std::string
 {
     if (row == kStartSkill)
         return kSkillNames[startSkill_];
+    if (row == kStartHardcore)
+        return startHardcore_ ? "ON" : "OFF";
     if (startLevel_ == 0)
         return "TITLE SCREEN";
     char name[16];
@@ -328,6 +336,8 @@ auto Launcher::startArguments(const CatalogEntry& e) const -> std::vector<std::s
         args.push_back(std::to_string((startLevel_ - 1) / 9 + 1));
         args.push_back(std::to_string((startLevel_ - 1) % 9 + 1));
     }
+    if (startHardcore_)
+        args.push_back("-hardcore");
     return args;
 }
 
@@ -342,7 +352,7 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
     // cleared: the LIMIT lets the oldest go). (Cross prepared
     // the cache once: pressed twice from the list to play, it
     // prepared instead. Triangle is not BACK here.)
-    // GAME: up/down LEVEL and SKILL, left/right changing them (for this
+    // GAME: up/down LEVEL, SKILL and HARDCORE, left/right changing them (for this
     // game, played from here only).
     const int page = in.down(platform::PadButton::RShoulder)   ? 1
                      : in.down(platform::PadButton::LShoulder) ? -1
