@@ -295,6 +295,15 @@
 <section id="changelog" class="feature">
   <h2><span class="px px-gold">Changelog</span></h2>
   <div class="copy wide">
+    <h3 class="version"><span class="px px-gold">1.11.0</span></h3>
+    <ul class="rows">
+      <li><b>Legacy of Rust on a PSP-1000:</b> its biggest map, MAP13, now loads and plays on a PSP with 32 MB (a PSP-1000, or a later model with its extra memory switched off). The game keeps MAP13 in about 3 MB less memory (its nodes, walls, lines and textures packed tighter), and on 32 MB the sounds are read when first played, not all at the start. Started from the launcher it also gets the memory a direct start gets, and the SoundFont no longer splits it.</li>
+      <li><b>No crash when memory runs out:</b> a map too big for the PSP's memory now says so and goes back to the launcher, instead of stopping the PSP.</li>
+      <li><b>No crash at doors on 32 MB:</b> the re-release's status bar could lose its pictures when memory ran short and crash the game, often as a door with a key came into view. Fixed.</li>
+      <li><b>Smoother software view:</b> a finished frame is shown while the game goes on with the next, and the 3D walk remembers the angles it has worked out. In a DOOM II demo, frames reach the screen in 2.8 ms instead of 3.1 - 3.4. The same picture, the same game.</li>
+      <li><b>Monsters look less:</b> a monster that has not moved, looking at a player who has not moved, with no door or lift moved since, reuses its last answer. The same game, a little faster in crowded maps.</li>
+      <li><b>Weapon select, your buttons:</b> CONTROLS → KEY BINDINGS → WEAPON SELECT now has PREVIOUS and NEXT rows: choose which buttons cycle the weapons while its button is held (L and R as before). The chooser shows the buttons you picked.</li>
+    </ul>
     <h3 class="version"><span class="px px-gold">1.10.1</span></h3>
     <ul class="rows">
       <li><b>Widescreen twice as fast in software:</b> with RENDERER SOFTWARE and SCREEN WIDE, the 3D view drew in 2.5 times the time of 4:3: WIDE's rows of 432 bytes made each wall column push its own pixels out of the PSP's memory cache. The frame's rows are now 448 bytes apart in memory (432 shown), which the cache keeps. The picture is exactly the same.</li>

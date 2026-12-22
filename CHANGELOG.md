@@ -508,3 +508,7 @@ Each section is a pull request; its lines are its commits.
 ## Sight: answers kept while nothing moves
 
 - Sight: an answer kept for its ray and heights while no floor or ceiling moves
+
+## Release 1.11.0
+
+- Release 1.11.0: VERSION, the site's changelog
