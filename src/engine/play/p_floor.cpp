@@ -52,6 +52,17 @@ result_e T_MovePlane(sector_t* sector, fixed_t speed, fixed_t dest, int crush, i
     boolean flag;
     fixed_t lastpos;
     const bool boom = P_Rules().boom;
+    // (Its heights changed, however it returns: the sight checks told.)
+    struct Moved
+    {
+        sector_t* sector;
+        fixed_t floor = sector->floorheight, ceiling = sector->ceilingheight;
+        ~Moved()
+        {
+            if (sector->floorheight != floor || sector->ceilingheight != ceiling)
+                P_SectorsMoved();
+        }
+    } const moved{sector};
 
     switch (floorOrCeiling) {
     case 0:

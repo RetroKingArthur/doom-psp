@@ -612,6 +612,7 @@ void P_SerializeWorld(SaveArchive& ar)
         if (ar.loading()) {
             sec.floorheight = static_cast<fixed_t>(static_cast<std::uint32_t>(floorh) << shift);
             sec.ceilingheight = static_cast<fixed_t>(static_cast<std::uint32_t>(ceilh) << shift);
+            P_SectorsMoved();
             sec.specialdata = nullptr;
             sec.ceilingdata = nullptr;
             sec.soundtarget = nullptr;

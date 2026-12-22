@@ -504,3 +504,7 @@ Each section is a pull request; its lines are its commits.
 - SoundFont let go of while a game's zone is made, read again after (where memory allows)
 - A cached lump's tag only ever raised: the ID24 status bar's graphics never purged under it (a crash at a door on 32 MB)
 - Zone: the headroom counts the free memory in all its pieces (after the launcher: 1 MB more zone on 32 MB)
+
+## Sight: answers kept while nothing moves
+
+- Sight: an answer kept for its ray and heights while no floor or ceiling moves
