@@ -58,13 +58,10 @@ auto Launcher::showPlaying() -> void
     tabs_[0].rows = std::move(rows);
 }
 
-auto Launcher::markedEntry() const -> const CatalogEntry*
+// A newer version known, nothing of it under way, LATER not answered.
+auto Launcher::updateOffered() const -> bool
 {
-    for (const Row& row : allRows_)
-        for (const CatalogEntry* e : row.versions)
-            if (!playing_.empty() && e->key == playing_)
-                return e;
-    return nullptr;
+    return updater_.newer() && !updater_.ready() && !updater_.busy() && !updateLater_;
 }
 
 auto Launcher::isPlaying(const Row& row) const -> bool
@@ -142,6 +139,25 @@ auto Launcher::findEntry(const std::string& key) const -> const CatalogEntry*
 // the list (Screen::List)'s buttons.
 auto Launcher::handleList(const Input& in) -> const CatalogEntry*
 {
+    // UPDATE TO X.Y.Z? (the list's SELECT): UPDATE, downloaded and put in
+    // place on UPDATE's page (its progress, then RESTART NOW?); LATER, not
+    // asked again till the next start.
+    if (updateAsked_) {
+        if (in.down(in.confirm)) {
+            updateAsked_ = false;
+            sound("DSPISTOL");
+            const platform::PadButton cancel = in.cancel;
+            screen_ = Screen::Update;
+            updateRow_ = 0;
+            restartAnswered_ = false;
+            updater_.startDownload([this, cancel]() { return bringUpWifi(cancel); });
+        } else if (in.back) {
+            updateAsked_ = false;
+            updateLater_ = true;
+            sound("DSSWTCHN");
+        }
+        return nullptr;
+    }
     if (in.upDown)
         step(in.upDown);
     // L/R: the tab. Left/right: the version, on a game with
@@ -167,18 +183,16 @@ auto Launcher::handleList(const Input& in) -> const CatalogEntry*
     if (in.down(in.cancel))
         openMultiplayer(false);
 
-    // Cross: its DETAILS; Start plays it; Select plays the game
-    // marked CURRENTLY PLAYING, wherever the list is.
+    // Cross: its DETAILS; Start plays it; Select, a newer version known:
+    // UPDATE TO X.Y.Z?
     if (in.down(in.confirm)) {
         openDetails();
     } else if (in.down(platform::PadButton::Start) && !entry().needs) {
         showStarting(entry());
         return &entry();
-    } else if (in.down(platform::PadButton::Select)) {
-        if (const CatalogEntry* marked = markedEntry(); marked && !marked->needs) {
-            showStarting(*marked);
-            return marked;
-        }
+    } else if (in.down(platform::PadButton::Select) && updateOffered()) {
+        updateAsked_ = true;
+        sound("DSSWTCHN");
     }
     return nullptr;
 }

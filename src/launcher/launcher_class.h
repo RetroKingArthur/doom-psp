@@ -125,7 +125,6 @@ private:
     void showPlaying();
 
     // The game marked CURRENTLY PLAYING (its version), if any.
-    const CatalogEntry* markedEntry() const;
 
     bool isPlaying(const Row& row) const;
 
@@ -913,6 +912,11 @@ private:
     int updateRow_ = 0; // UPDATE's: 0 CHECK FOR UPDATE, 1 DOWNLOAD (a newer one known)
     // UPDATE's question once one is in place: RESTART NOW? (answered: LATER)
     bool restartAnswered_ = false;
+    // The list's SELECT: UPDATE TO X.Y.Z? asked (a newer one known), and
+    // LATER answered (not asked again till the next start).
+    bool updateAsked_ = false;
+    bool updateLater_ = false;
+    bool updateOffered() const;
     // UPDATE: OTHER VERSIONS: shown; the row chosen; the one asked about
     // (INSTALL X.Y.Z?; -1: none).
     bool versionsOpen_ = false;
