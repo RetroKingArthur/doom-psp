@@ -705,7 +705,9 @@ void tickElement(Element& e)
 
 void drawBar(StatusBar& bar, const player_t* p)
 {
-    const int top = bar.fullscreen ? 0 : SCREENHEIGHT - bar.height;
+    // (A full-screen bar's coordinates are the classic screen's, its bottom
+    // the frame's: in NATIVE's taller frame, its HUD at the bottom too.)
+    const int top = bar.fullscreen ? SCREENHEIGHT - ORIGHEIGHT : SCREENHEIGHT - bar.height;
     if (!bar.fullscreen) {
         // Behind the bar: its flat, or the view border's.
         const std::string flatName = !bar.fillflat.empty()             ? bar.fillflat
