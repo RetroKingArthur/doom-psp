@@ -430,3 +430,7 @@ Each section is a pull request; its lines are its commits.
 ## Fix: textures after a level restarts
 
 - PSP: a level restarted after a death draws its textures again, not the melt's frame
+
+## HARDCORE: one save, gone if you die
+
+- HARDCORE: one save, the game's own, gone if you die
