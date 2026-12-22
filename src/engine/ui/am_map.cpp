@@ -1306,7 +1306,7 @@ static void AM_drawMarks()
             fx = CXMTOF(markpoints[i].x);
             fy = CYMTOF(markpoints[i].y);
             if (fx >= f_x && fx <= f_w - w && fy >= f_y && fy <= f_h - h)
-                V_DrawPatch(fx - WIDESCREENDELTA, fy, FB, marknums[i]);
+                V_DrawPatch(fx - WIDESCREENDELTA, fy - TALLSCREENDELTA, FB, marknums[i]);
         }
     }
 }

@@ -83,8 +83,23 @@ void I_ApplyVideoOptions()
     }
 }
 
+void I_ShowClassicPart(bool classic)
+{
+    // (NATIVE's frame only: another is shown whole.)
+    classic = classic && SQUAREPIXELS;
+    static bool shown = false;
+    if (classic == shown)
+        return;
+    shown = classic;
+    if (classic)
+        platform::video().showPart(WIDESCREENDELTA, TALLSCREENDELTA, ORIGWIDTH, ORIGHEIGHT);
+    else
+        platform::video().showPart(0, 0, 0, 0);
+}
+
 void I_SetGameFrame(bool game)
 {
+    I_ShowClassicPart(false);
     g_gameFrame = game;
     if (g_graphicsUp)
         I_ApplyVideoOptions();

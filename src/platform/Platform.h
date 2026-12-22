@@ -275,6 +275,18 @@ public:
         present(pixels);
     }
 
+    // The frames from the next on show only part of the framebuffer, the
+    // rectangle given, scaled to the display's height at 4:3 (NATIVE: the
+    // full-screen pictures made for the classic 320x200); a width of 0: the
+    // whole frame again, as configured.
+    virtual void showPart(int x, int y, int width, int height)
+    {
+        (void)x;
+        (void)y;
+        (void)width;
+        (void)height;
+    }
+
     // A screenshot: what the display shows at the next frame (the 3D view
     // too), saved without holding the game up. false: none can be taken
     // now (news says why).

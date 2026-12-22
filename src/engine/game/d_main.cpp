@@ -306,6 +306,11 @@ static void D_Display()
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic)
         HU_Erase();
 
+    // NATIVE: a full-screen picture's screens (made for 320x200) shown as
+    // the classic screen was, the display's height at 4:3; not under the
+    // settings page, laid out on the frame's width.
+    I_ShowClassicPart(G_Session().gamestate != GS_LEVEL && !M_SettingsPageShown());
+
     // do buffered drawing
     switch (G_Session().gamestate) {
     case GS_LEVEL:
@@ -313,16 +318,16 @@ static void D_Display()
             break;
         if (AM_Active())
             AM_Drawer();
-        if (wipe || (R_View().viewheight != 200 && fullscreen))
+        if (wipe || (R_View().viewheight != SCREENHEIGHT && fullscreen))
             redrawsbar = true;
         // Menus can reach over the status bar, which otherwise only redraws
         // what changed: redraw it all while a menu is up and as it closes.
         if (M_MenuActive() || menuactivestate)
             redrawsbar = true;
         platform::setPhase(platform::Phase::StatusBar);
-        ST_Drawer(R_View().viewheight == 200, redrawsbar);
+        ST_Drawer(R_View().viewheight == SCREENHEIGHT, redrawsbar);
         platform::setPhase(platform::Phase::Draw2D);
-        fullscreen = R_View().viewheight == 200;
+        fullscreen = R_View().viewheight == SCREENHEIGHT;
         break;
 
     case GS_INTERMISSION:
@@ -409,7 +414,7 @@ static void D_Display()
             y = R_View().viewwindowy + 4;
         V_DrawPatchDirect(R_View().viewwindowx - WIDESCREENDELTA +
                               (R_View().scaledviewwidth - 68) / 2,
-                          y, 0, W_CacheLumpNameAs<patch_t>("M_PAUSE", PU_CACHE));
+                          y - TALLSCREENDELTA, 0, W_CacheLumpNameAs<patch_t>("M_PAUSE", PU_CACHE));
     }
 
 

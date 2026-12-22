@@ -49,6 +49,29 @@ void V_SetScreen(int index, byte* pixels);
 extern const byte gammatable[5][256];
 
 
+// While one lives, the classic screen's rows are drawn at the frame's top
+// or bottom, not its middle (NATIVE's taller frame: the messages at the
+// top, the status bar under the view).
+enum class V_Rows
+{
+    Top,
+    Bottom,
+};
+class V_RowsAt
+{
+public:
+    explicit V_RowsAt(V_Rows at) : saved_(TALLSCREENDELTA)
+    {
+        TALLSCREENDELTA = at == V_Rows::Top ? 0 : SCREENHEIGHT - ORIGHEIGHT;
+    }
+    ~V_RowsAt() { TALLSCREENDELTA = saved_; }
+    V_RowsAt(const V_RowsAt&) = delete;
+    V_RowsAt& operator=(const V_RowsAt&) = delete;
+
+private:
+    int saved_;
+};
+
 // Allocates buffer screens, call before R_Init.
 void V_Init();
 // Screens 0-3 made as big as the frame now needs (when NATIVE is first

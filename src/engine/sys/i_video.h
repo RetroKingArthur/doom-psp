@@ -49,6 +49,10 @@ void I_ApplyVideoOptions();
 // A game's frames start (true: its loading done) or end (false: it is
 // left): SCREEN NATIVE's frame is a game's only.
 void I_SetGameFrame(bool game);
+// The frames from the next on: true, only the classic screen's part of
+// NATIVE's frame, scaled to the display's height at 4:3 (the title,
+// intermission and finale pictures, made for 320x200); false, the whole.
+void I_ShowClassicPart(bool classic);
 
 
 } // namespace engine

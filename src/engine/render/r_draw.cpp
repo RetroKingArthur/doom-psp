@@ -773,8 +773,10 @@ void R_FillBackScreen()
     R_TileBorderFlat(screens[1], SCREENHEIGHT - SBARHEIGHT);
 
     // The view window is in the frame's columns, patches in the classic
-    // screen's (centred in a wider frame).
-    auto draw = [](int px, int py, patch_t* p) { V_DrawPatch(px - WIDESCREENDELTA, py, 1, p); };
+    // screen's (centred in a wider frame, and a taller).
+    auto draw = [](int px, int py, patch_t* p) {
+        V_DrawPatch(px - WIDESCREENDELTA, py - TALLSCREENDELTA, 1, p);
+    };
     const int left = R_View().viewwindowx;
     const int right = left + R_View().scaledviewwidth;
     const int top = R_View().viewwindowy;

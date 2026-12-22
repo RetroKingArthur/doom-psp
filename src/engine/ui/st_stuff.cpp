@@ -1007,6 +1007,8 @@ void ST_Drawer(boolean fullscreen, boolean refresh)
     if (st_statusbaron && SB_DrawStatusBar(plyr))
         return;
 
+    // (At the frame's bottom, in NATIVE's taller one.)
+    const V_RowsAt bottom(V_Rows::Bottom);
     // If just after ST_Start(), refresh all
     if (st_firsttime)
         ST_doRefresh();

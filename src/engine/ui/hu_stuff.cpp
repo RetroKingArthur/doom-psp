@@ -450,10 +450,18 @@ void HU_SendChatMacro(int index)
 
 void HU_Drawer()
 {
-    HUlib_drawSText(&w_message);
-    HUlib_drawIText(&w_chat);
-    if (AM_Active())
+    {
+        // (The frame's top: where HU_Erase clears them.)
+        const V_RowsAt top(V_Rows::Top);
+        HUlib_drawSText(&w_message);
+        HUlib_drawIText(&w_chat);
+    }
+    if (AM_Active()) {
+        // (Over the status bar, at the frame's bottom.)
+        const V_RowsAt bottom(V_Rows::Bottom);
         HUlib_drawTextLine(&w_title, false);
+    }
+    const V_RowsAt top(V_Rows::Top);
     drawQuickChat();
 }
 
@@ -775,6 +783,7 @@ void drawRightAligned(int y, const char* text)
 
 void HU_DrawPerf(const PerfReport& r)
 {
+    const V_RowsAt top(V_Rows::Top); // (the frame's top right)
     const auto ms = [&](PerfSection s) { return r.msPerFrame[static_cast<int>(s)]; };
     char line[64];
     const int step = SHORT(hu_font[0]->height) + 1;
