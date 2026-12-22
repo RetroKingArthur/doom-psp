@@ -7,13 +7,8 @@
 #include "sys/i_sound.h"
 #include "sys/i_system.h"
 #include "sys/i_video.h"
+#include "game/d_diag.h"
 #include "game/m_settings.h"
-#include "game/m_misc.h"
-#include "game/g_session.h"
-#include "core/z_zone.h"
-#include "play/p_level.h"
-#include "sys/i_busy.h"
-#include "ui/m_menu.h"
 #include "wad/w_wad.h"
 
 #include <algorithm>
@@ -50,66 +45,6 @@ std::uint64_t g_displayMicros = 0;
 
 PerfReport g_report;
 
-// LOGGING's frames: a frame of play this much or more is a hitch.
-constexpr std::uint64_t kHitchMicros = 50000;
-constexpr std::uint64_t kBigHitchMicros = 100000;
-constexpr int kHitchLines = 8; // (a report window's, at most)
-std::uint64_t g_lastFrameAt = 0;
-std::uint64_t g_worstFrame = 0;
-int g_hitches = 0;
-int g_bigHitches = 0;
-int g_hitchLines = 0;
-WadReadStats g_diskAtFrame;
-ZonePurges g_purgesAtFrame;
-ZonePurges g_purgesLogged;
-int g_ticAtFrame = 0;
-
-bool logging()
-{
-    return M_Settings().debug_logging != 0;
-}
-
-// Each frame's time from the last's, in play (a level shown, not loading,
-// past its first tics, no menu over it: the game paused under one, frames
-// are drawn as it changes): the worst, the hitches, and a line for each.
-void frameTime(std::uint64_t t)
-{
-    const WadReadStats& disk = W_ReadStats();
-    const ZonePurges& purges = Z_Purges();
-    const int tic = G_Session().gametic;
-    const bool play = G_Session().gamestate == GS_LEVEL && !I_BusyActive() && !M_MenuActive() &&
-                      !G_Session().paused && P_LevelState().leveltime > 2 && g_lastFrameAt != 0;
-    if (play) {
-        const std::uint64_t took = t - g_lastFrameAt;
-        g_worstFrame = std::max(g_worstFrame, took);
-        if (took >= kHitchMicros) {
-            ++g_hitches;
-            g_bigHitches += took >= kBigHitchMicros ? 1 : 0;
-            if (logging() && g_hitchLines < kHitchLines) {
-                ++g_hitchLines;
-                I_Printf("hitch: a frame of %d ms at tic %d: %d tics run, %u lumps read (%u KiB, "
-                         "%d ms), %u blocks purged (%u KiB)\n",
-                         static_cast<int>(took / 1000), tic, tic - g_ticAtFrame,
-                         static_cast<unsigned>(disk.reads - g_diskAtFrame.reads),
-                         static_cast<unsigned>((disk.bytes - g_diskAtFrame.bytes) / 1024),
-                         static_cast<int>((disk.micros - g_diskAtFrame.micros) / 1000),
-                         purges.blocks - g_purgesAtFrame.blocks,
-                         static_cast<unsigned>((purges.bytes - g_purgesAtFrame.bytes) / 1024));
-            }
-        }
-    }
-    g_lastFrameAt = t;
-    g_diskAtFrame = disk;
-    g_purgesAtFrame = purges;
-    g_ticAtFrame = tic;
-}
-
-void logSettingsChanged()
-{
-    for (const std::string& change : M_SettingsChanges())
-        I_Printf("settings: %s\n", change.c_str());
-}
-
 std::uint64_t now()
 {
     return platform::system().microseconds();
@@ -126,31 +61,7 @@ PerfScope::~PerfScope()
 
 bool PERF_Measuring()
 {
-    return M_ShowFps() || logging();
-}
-
-void PERF_LogSystem()
-{
-    if (!logging())
-        return;
-    for (const std::string& fact : platform::system().systemFacts())
-        I_Printf("system: %s\n", fact.c_str());
-    const std::string state = platform::system().systemState();
-    if (!state.empty())
-        I_Printf("system: %s\n", state.c_str());
-    // The WADS folder, a folder deep (the games and mods there), with sizes.
-    platform::FileSystem& files = platform::fileSystem();
-    const std::string wads = files.dataDirectory();
-    for (const auto& entry : files.listWithSizes(wads)) {
-        if (entry.name.back() != '/') {
-            I_Printf("wads: %s %lld\n", entry.name.c_str(), static_cast<long long>(entry.size));
-            continue;
-        }
-        for (const auto& inner : files.listWithSizes(wads + entry.name))
-            I_Printf("wads: %s%s %lld\n", entry.name.c_str(), inner.name.c_str(),
-                     static_cast<long long>(inner.size));
-    }
-    logSettingsChanged();
+    return M_ShowFps() || D_Logging();
 }
 
 void PERF_AddSight(std::uint32_t micros, bool traced, bool remembered)
@@ -282,7 +193,7 @@ void PERF_FrameDone()
     ++g_frames;
 
     const std::uint64_t t = now();
-    frameTime(t);
+    D_DiagFrame(t);
     const std::uint32_t audioBusy = platform::audio().busyMicros();
     if (g_windowStart == 0) {
         g_windowStart = t;
@@ -322,7 +233,7 @@ void PERF_FrameDone()
     g_frames = g_tics = 0;
     g_windowStart = t;
 
-    if ((M_ShowFps() || logging()) && ++g_secondsSinceLog >= kLogEverySeconds) {
+    if ((M_ShowFps() || D_Logging()) && ++g_secondsSinceLog >= kLogEverySeconds) {
         g_secondsSinceLog = 0;
         // Disk reads (lumps loaded or reloaded) since the last report:
         // during play each one holds the game up.
@@ -349,20 +260,7 @@ void PERF_FrameDone()
                  r.msPerFrame[static_cast<int>(PerfSection::Present)], r.gpuWaitMs, r.audioPercent,
                  r.audioOnCoprocessor ? " (on the Media Engine)" : "",
                  I_MusicPlaying() ? "playing" : "not playing");
-        if (logging()) {
-            const ZonePurges& purges = Z_Purges();
-            I_Printf("perf frames: worst %d ms, %d over 50 ms, %d over 100 ms | zone %d of %d KiB "
-                     "free or cached, %u blocks purged (%u KiB) since the last report\n",
-                     static_cast<int>(g_worstFrame / 1000), g_hitches, g_bigHitches,
-                     Z_FreeMemory() / 1024, Z_ZoneSize() / 1024,
-                     purges.blocks - g_purgesLogged.blocks,
-                     static_cast<unsigned>((purges.bytes - g_purgesLogged.bytes) / 1024));
-            g_purgesLogged = purges;
-            I_Printf("system: %s\n", platform::system().systemState().c_str());
-            logSettingsChanged();
-        }
-        g_worstFrame = 0;
-        g_hitches = g_bigHitches = g_hitchLines = 0;
+        D_DiagReport(); // (LOGGING's: the frames, the zone, the machine, the settings)
         if (abTest) {
             abIdle = !abIdle;
             I_SetAudioIdle(abIdle);
@@ -441,7 +339,6 @@ const PerfReport& PERF_Report()
 PER_GAME(g_hwFrames, g_gpuMicros, g_partCount, g_sightTics, g_diskLogged, g_partMicros,
          g_sightChecks, g_sightMicros, g_sightTraced, g_sightRemembered, g_windowStart,
          g_displayMicros, g_sectionMicros, g_secondsSinceLog, g_audioBusyAtStart, g_tics, g_frames,
-         g_report, g_hwTotal, g_lastFrameAt, g_worstFrame, g_hitches, g_bigHitches, g_hitchLines,
-         g_diskAtFrame, g_purgesAtFrame, g_purgesLogged, g_ticAtFrame);
+         g_report, g_hwTotal);
 
 } // namespace engine

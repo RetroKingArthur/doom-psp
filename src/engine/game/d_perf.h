@@ -56,15 +56,6 @@ void PERF_FrameDone();
 
 const PerfReport& PERF_Report();
 
-// LOGGING: the machine in the log (platform::System's facts and state), the
-// WADS folder's files and the settings not at their defaults; at start, and
-// as LOGGING is turned on. (The player sends the DEBUG folder's logs.)
-// With it on, the reports go to the log every few seconds as with SHOW FPS,
-// with each window's worst frame and its hitches (a frame of 50 ms or more
-// in play, a line each with what came with it: lumps read, blocks purged),
-// the machine's state and the settings changed.
-void PERF_LogSystem();
-
 // One frame of the hardware view: where its time went (microseconds) and
 // what it drew. Averaged and logged with the frame times.
 struct HwFrameStats

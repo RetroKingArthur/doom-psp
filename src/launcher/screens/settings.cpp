@@ -4,7 +4,7 @@
 //
 #include "launcher/launcher_class.h"
 
-#include "game/d_perf.h"
+#include "game/d_diag.h"
 
 namespace engine::launcher {
 
@@ -398,7 +398,7 @@ auto Launcher::changeSetting(int index, int turn) -> void
         } else {
             set.debug_logging = !set.debug_logging;
             platform::system().setLogging(set.debug_logging != 0);
-            PERF_LogSystem(); // (on: the machine and the settings, first)
+            D_DiagStart(); // (on: the machine and the settings, first)
         }
     }
 }

@@ -468,3 +468,4 @@ Each section is a pull request; its lines are its commits.
 
 - LOGGING: the machine, each window's hitches and memory, the settings changed
 - LOGGING: nothing private (no Wi-Fi names, player names or addresses)
+- LOGGING: the diagnostics in one module (game/d_diag)

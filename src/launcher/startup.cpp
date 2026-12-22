@@ -8,7 +8,7 @@
 #include "game/d_autotest.h"
 #include "game/d_cache.h"
 #include "game/d_catalog.h"
-#include "game/d_perf.h"
+#include "game/d_diag.h"
 #include "game/d_iwad.h"
 #include "game/d_mods.h"
 #include "game/d_synclog.h"
@@ -100,7 +100,7 @@ Launch L_Choose(Installation& installation)
     installation.checkSettings();
     Validation().checkSettings();
     platform::system().setLogging(M_Settings().debug_logging != 0);
-    PERF_LogSystem(); // (LOGGING: the machine, the settings)
+    D_DiagStart(); // (LOGGING: the machine, the settings)
 
     I_Printf("start: began at %llu ms, settings read %d ms later\n",
              static_cast<unsigned long long>(started / 1000),
