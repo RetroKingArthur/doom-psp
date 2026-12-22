@@ -36,8 +36,6 @@ namespace engine {
 // VIDEO
 //
 
-constexpr auto CENTERY = (SCREENHEIGHT / 2);
-
 
 // Screen 0 is the screen updated by I_Update screen.
 // Screen 1 is an extra buffer.
@@ -53,6 +51,10 @@ extern const byte gammatable[5][256];
 
 // Allocates buffer screens, call before R_Init.
 void V_Init();
+// Screens 0-3 made as big as the frame now needs (when NATIVE is first
+// shown: what was drawn in them is gone), and the bytes each holds.
+void V_FitScreens();
+std::size_t V_ScreenBytes();
 
 
 void V_CopyRect(int srcx, int srcy, int srcscrn, int width, int height, int destx, int desty,

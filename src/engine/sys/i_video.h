@@ -46,6 +46,9 @@ void I_ReadScreen(byte* scr);
 // Video options (persisted in the config file).
 // Applies changes to the video_* settings below.
 void I_ApplyVideoOptions();
+// A game's frames start (true: its loading done) or end (false: it is
+// left): SCREEN NATIVE's frame is a game's only.
+void I_SetGameFrame(bool game);
 
 
 } // namespace engine

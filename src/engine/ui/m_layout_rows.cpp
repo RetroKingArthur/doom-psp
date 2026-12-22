@@ -38,7 +38,7 @@ int hudChosen()
 int hudSizeMost()
 {
     const Settings& set = M_Settings();
-    if (set.hud_style != kHudLine || set.video_keep_aspect == kScreenWide)
+    if (set.hud_style != kHudLine || set.video_keep_aspect >= kScreenWide)
         return kHudSizeMost;
     return set.hud_face ? 100 : 125;
 }

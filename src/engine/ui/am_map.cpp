@@ -197,7 +197,7 @@ static int grid = 0;
 static int leveljuststarted = 1; // kluge until AM_LevelInit() is called
 
 static boolean automapactive = false;
-static int finit_height = SCREENHEIGHT - 32;
+static int finit_height = ORIGHEIGHT - 32;
 
 // location of window on screen
 static int f_x;
@@ -539,7 +539,7 @@ static void AM_LevelInit()
 
     f_x = f_y = 0;
     f_w = SCREENWIDTH;
-    f_h = finit_height;
+    f_h = finit_height + (SCREENHEIGHT - ORIGHEIGHT);
 
     AM_clearMarks();
 

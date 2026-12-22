@@ -94,7 +94,7 @@ constexpr auto SP_STATSX = 50;
 constexpr auto SP_STATSY = 50;
 
 constexpr auto SP_TIMEX = 16;
-constexpr auto SP_TIMEY = (SCREENHEIGHT - 32);
+constexpr auto SP_TIMEY = (ORIGHEIGHT - 32);
 
 
 // NET GAME STUFF

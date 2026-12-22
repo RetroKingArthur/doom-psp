@@ -43,8 +43,12 @@ namespace engine {
 // File-private functions used before their definition.
 
 
-// Each screen is [MAXSCREENPITCH*SCREENHEIGHT], used SCREENWIDTH to a row.
+// Screens 0-3 are each g_screenBytes, SCREENPITCH to a row, SCREENWIDTH of
+// it used. One block holds the four, as big as WIDE's frame until NATIVE's
+// is shown (V_FitScreens): the memory it takes then is not taken before.
 static byte* screenBuffers[5];
+static byte* g_screenBlock = nullptr;
+static std::size_t g_screenBytes = 0;
 byte* const (&screens)[5] = screenBuffers;
 
 void V_SetScreen(int index, byte* pixels)
@@ -143,6 +147,13 @@ void V_MarkRect(int x, int y, int width, int height)
 }
 
 
+// Where the classic screen's row 0 is on a screen: the frame's
+// TALLSCREENDELTA; the status bar's background (4) is its own rows.
+static int classicTop(int scrn)
+{
+    return scrn == 4 ? 0 : TALLSCREENDELTA;
+}
+
 //
 // V_CopyRect
 //
@@ -154,6 +165,8 @@ void V_CopyRect(int srcx, int srcy, int srcscrn, int width, int height, int dest
 
     srcx += WIDESCREENDELTA;
     destx += WIDESCREENDELTA;
+    srcy += classicTop(srcscrn);
+    desty += classicTop(destscrn);
 
 #ifdef RANGECHECK
     if (srcx < 0 || srcx + width > SCREENWIDTH || srcy < 0 || srcy + height > SCREENHEIGHT ||
@@ -213,17 +226,22 @@ const byte* g_patchRemap = g_identity.map;
 } // namespace
 
 // A full-screen picture (the title, help, intermission backgrounds...) made
-// for the classic screen leaves the widescreen frame's sides: black there,
-// not what was drawn before. (x, y: its top-left in the frame.)
+// for the classic screen leaves the widescreen frame's sides (and NATIVE's
+// rows above and below): black there, not what was drawn before. (x, y: its
+// top-left in the frame.)
 static void blankBesidePicture(const patch_t* patch, int x, int y, int last, int first, int scrn)
 {
-    if (WIDESCREENDELTA == 0 || y != 0 || SHORT(patch->height) != SCREENHEIGHT ||
-        SHORT(patch->width) < ORIGWIDTH)
+    if ((WIDESCREENDELTA == 0 && TALLSCREENDELTA == 0) || y != classicTop(scrn) ||
+        SHORT(patch->height) != ORIGHEIGHT || SHORT(patch->width) < ORIGWIDTH)
         return;
     const byte black = g_patchRemap[0];
     const int right = x + (last - first);
     for (int row = 0; row < SCREENHEIGHT; ++row) {
         byte* line = screens[scrn] + row * SCREENPITCH;
+        if (row < y || row >= y + ORIGHEIGHT) {
+            std::memset(line, black, SCREENWIDTH);
+            continue;
+        }
         if (x > 0)
             std::memset(line, black, std::min(x, SCREENWIDTH));
         if (right < SCREENWIDTH)
@@ -260,6 +278,7 @@ void V_DrawPatch(int x, int y, int scrn, patch_t* patch)
     y -= SHORT(patch->topoffset);
     x -= SHORT(patch->leftoffset);
     x += WIDESCREENDELTA;
+    y += classicTop(scrn);
     int first;
     int last;
     cropWide(patch, x, first, last);
@@ -325,6 +344,7 @@ void V_DrawPatchFlipped(int x, int y, int scrn, patch_t* patch)
     y -= SHORT(patch->topoffset);
     x -= SHORT(patch->leftoffset);
     x += WIDESCREENDELTA;
+    y += classicTop(scrn);
     int first;
     int last;
     cropWide(patch, x, first, last);
@@ -367,7 +387,7 @@ void V_DrawPatchFlipped(int x, int y, int scrn, patch_t* patch)
 void V_DrawPatchScaled(int x, int y, int scrn, patch_t* patch, int scale)
 {
     x += WIDESCREENDELTA - SHORT(patch->leftoffset) * scale;
-    y -= SHORT(patch->topoffset) * scale;
+    y += classicTop(scrn) - SHORT(patch->topoffset) * scale;
     const int width = SHORT(patch->width);
     byte* const screen = screens[scrn];
     for (int col = 0; col < width; ++col) {
@@ -510,21 +530,34 @@ void V_DrawBlock(int x, int y, int scrn, int width, int height, byte* src)
 //
 // V_Init
 //
+void V_FitScreens()
+{
+    // (WIDE's at the least: the frames before NATIVE take what they did.)
+    const std::size_t bytes = std::max<std::size_t>(
+        static_cast<std::size_t>(SCREENPITCH) * SCREENHEIGHT,
+        static_cast<std::size_t>(ScreenPitchFor(WIDESCREENWIDTH)) * ORIGHEIGHT);
+    if (bytes <= g_screenBytes)
+        return;
+    if (g_screenBlock)
+        I_FreeLow(g_screenBlock);
+    g_screenBlock = I_AllocLow(static_cast<int>(bytes * 4));
+    g_screenBytes = bytes;
+    for (int i = 0; i < 4; i++)
+        screenBuffers[i] = g_screenBlock + i * bytes;
+}
+
+std::size_t V_ScreenBytes()
+{
+    return g_screenBytes;
+}
+
 void V_Init()
 {
-    int i;
-    byte* base;
-
-    // stick these in low dos memory on PCs
-
     // (The program's: the next game's are the same ones, cleared.)
-    if (screenBuffers[0])
-        memset(screenBuffers[0], 0, MAXSCREENPITCH * SCREENHEIGHT * 4);
-    else {
-        base = I_AllocLow(MAXSCREENPITCH * SCREENHEIGHT * 4);
-        for (i = 0; i < 4; i++)
-            screenBuffers[i] = base + i * MAXSCREENPITCH * SCREENHEIGHT;
-    }
+    if (g_screenBlock)
+        memset(g_screenBlock, 0, g_screenBytes * 4);
+    else
+        V_FitScreens();
     screenBuffers[4] = nullptr; // (the status bar's, a game's: ST_Init)
 }
 

@@ -124,13 +124,18 @@ void I_WaitVBL(int count)
 
 byte* I_AllocLow(int length)
 {
-    // Aligned new (C++17): portable, and never freed (screens live forever).
+    // Aligned new (C++17): portable (the screens', I_FreeLow when they grow).
     void* mem =
         ::operator new(static_cast<std::size_t>(length), std::align_val_t{64}, std::nothrow);
     if (!mem)
         I_Error("I_AllocLow: failed to allocate %d bytes", length);
     std::memset(mem, 0, static_cast<std::size_t>(length));
     return static_cast<byte*>(mem);
+}
+
+void I_FreeLow(byte* block)
+{
+    ::operator delete(block, std::align_val_t{64});
 }
 
 void I_Tactile(int /*on*/, int /*off*/, int /*total*/)

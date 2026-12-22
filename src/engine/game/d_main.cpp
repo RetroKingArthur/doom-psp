@@ -551,6 +551,7 @@ static void D_DoomLoop()
         G_BeginRecording();
 
     I_InitGraphics();
+    I_SetGameFrame(true); // (loading done: the launcher's frame melted away)
 
     while (true) {
         // frame syncronous IO operations

@@ -25,19 +25,25 @@ namespace engine {
 namespace {
 
 bool g_graphicsUp = false;
+// A game's frames are shown (I_SetGameFrame): NATIVE's own size is theirs.
+bool g_gameFrame = false;
 
-// The frame's width: widescreen fills the display at Doom's pixel shape.
-void setFrameWidth(int width)
+// The frame's size: widescreen fills the display at Doom's pixel shape,
+// NATIVE at the display's.
+void setFrameSize(int width, int height)
 {
-    if (width == SCREENWIDTH)
+    if (width == SCREENWIDTH && height == SCREENHEIGHT)
         return;
     SCREENWIDTH = width;
     SCREENPITCH = ScreenPitchFor(width);
+    SCREENHEIGHT = height;
     WIDESCREENDELTA = (width - ORIGWIDTH) / 2;
+    TALLSCREENDELTA = (height - ORIGHEIGHT) / 2;
+    V_FitScreens();
     // The rows have a new length: what was drawn is gone.
     for (int i = 0; i < 4; ++i)
         if (screens[i])
-            std::memset(screens[i], 0, MAXSCREENPITCH * SCREENHEIGHT);
+            std::memset(screens[i], 0, V_ScreenBytes());
     if (g_graphicsUp && !platform::video().resize(SCREENWIDTH, SCREENHEIGHT, SCREENPITCH))
         I_Error("I_ApplyVideoOptions: cannot show a %dx%d frame", SCREENWIDTH, SCREENHEIGHT);
     // The view window, the border and the status bar follow on the next
@@ -60,7 +66,13 @@ void I_ApplyVideoOptions()
     // display shows them: paced by it.
     options.vsync = M_Settings().video_interpolate != 0;
     platform::video().configure(options);
-    setFrameWidth(mode == kScreenWide ? WIDESCREENWIDTH : ORIGWIDTH);
+    // (NATIVE's 2D is laid out for a game's screens: the launcher's frame
+    // is WIDE's.)
+    if (mode == kScreenNative && g_gameFrame)
+        setFrameSize(NATIVEWIDTH, NATIVEHEIGHT);
+    else
+        setFrameSize(mode == kScreenWide || mode == kScreenNative ? WIDESCREENWIDTH : ORIGWIDTH,
+                     ORIGHEIGHT);
     // GAMMA: the palette shown, made again through it (a copy: I_SetPalette
     // keeps what it is given in the same place).
     if (const byte* shown = I_ShownPalette()) {
@@ -68,6 +80,13 @@ void I_ApplyVideoOptions()
         std::memcpy(palette, shown, sizeof palette);
         I_SetPalette(palette);
     }
+}
+
+void I_SetGameFrame(bool game)
+{
+    g_gameFrame = game;
+    if (g_graphicsUp)
+        I_ApplyVideoOptions();
 }
 
 bool I_GraphicsUp()
@@ -133,7 +152,7 @@ void I_FinishUpdate()
 
 void I_ReadScreen(byte* scr)
 {
-    std::memcpy(scr, screens[0], SCREENPITCH * SCREENHEIGHT);
+    std::memcpy(scr, screens[0], static_cast<std::size_t>(SCREENPITCH) * SCREENHEIGHT);
 }
 
 } // namespace engine

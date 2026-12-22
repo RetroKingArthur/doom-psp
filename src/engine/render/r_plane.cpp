@@ -119,7 +119,7 @@ short ceilingclip[MAXSCREENWIDTH];
 // spanstart holds the start of a plane span
 // initialized to 0 at start
 //
-static int spanstart[SCREENHEIGHT];
+static int spanstart[MAXSCREENHEIGHT];
 
 //
 // texture mapping
@@ -129,15 +129,15 @@ static fixed_t planeheight;
 static fixed_t planexoffs; // the plane's scroll (Boom)
 static fixed_t planeyoffs;
 
-fixed_t yslope[SCREENHEIGHT];
+fixed_t yslope[MAXSCREENHEIGHT];
 fixed_t distscale[MAXSCREENWIDTH];
 static fixed_t basexscale;
 static fixed_t baseyscale;
 
-static fixed_t cachedheight[SCREENHEIGHT];
-static fixed_t cacheddistance[SCREENHEIGHT];
-static fixed_t cachedxstep[SCREENHEIGHT];
-static fixed_t cachedystep[SCREENHEIGHT];
+static fixed_t cachedheight[MAXSCREENHEIGHT];
+static fixed_t cacheddistance[MAXSCREENHEIGHT];
+static fixed_t cachedxstep[MAXSCREENHEIGHT];
+static fixed_t cachedystep[MAXSCREENHEIGHT];
 
 
 //

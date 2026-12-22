@@ -32,8 +32,8 @@ struct patch_t;
 // Size of statusbar.
 // Now sensitive for scaling.
 constexpr auto ST_HEIGHT = 32 * SCREEN_MUL;
-constexpr auto ST_WIDTH = ORIGWIDTH; // (in the classic screen's coordinates)
-constexpr auto ST_Y = (SCREENHEIGHT - ST_HEIGHT);
+constexpr auto ST_WIDTH = ORIGWIDTH;            // (in the classic screen's coordinates)
+constexpr auto ST_Y = (ORIGHEIGHT - ST_HEIGHT); // (the classic screen's rows)
 
 
 //

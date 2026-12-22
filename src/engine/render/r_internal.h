@@ -122,7 +122,7 @@ extern lighttable_t** dscalelight;
 extern short* lastopening;
 extern short floorclip[MAXSCREENWIDTH];
 extern short ceilingclip[MAXSCREENWIDTH];
-extern fixed_t yslope[SCREENHEIGHT];
+extern fixed_t yslope[MAXSCREENHEIGHT];
 extern fixed_t distscale[MAXSCREENWIDTH];
 
 // r_main.cpp

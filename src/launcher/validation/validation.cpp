@@ -90,7 +90,7 @@ const std::vector<SettingRule>& settingRules()
         {"snd_reverb_room", 1, 10},
         {"snd_reverb_bright", 1, 10},
         {"usegamma", 0, 4},
-        {"video_keep_aspect", 0, 2},
+        {"video_keep_aspect", 0, 3},
         {"video_smooth", 0, 1},
         {"video_crosshair", 0, 5},
         {"video_crosshair_shape", 0, kCrosshairShapes - 1},
