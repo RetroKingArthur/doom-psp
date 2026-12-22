@@ -892,6 +892,13 @@ public:
     // SETTINGS: LOGGING); they go to the console either way.
     virtual void setLogging(bool on) { (void)on; }
 
+    // For the log (LOGGING), of the machine: what does not
+    // change while the game runs (its model, firmware, memory), a fact a
+    // line ("model: PSP-1000"); and how it is now (its clocks, battery,
+    // free memory), one line.
+    virtual std::vector<std::string> systemFacts() { return {}; }
+    virtual std::string systemState() { return {}; }
+
     // Shows a fatal error to the user in the most native way available and
     // terminates. Never returns.
     [[noreturn]] virtual void fatalError(const char* message) = 0;

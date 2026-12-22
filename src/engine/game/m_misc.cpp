@@ -315,6 +315,30 @@ void M_SaveDefaults()
 }
 
 
+std::vector<std::string> M_SettingsChanges()
+{
+    static std::vector<int> seen; // (as last logged)
+    std::vector<std::string> changes;
+    const bool first = seen.empty();
+    seen.resize(std::size(intSettings));
+    char line[96];
+    for (std::size_t i = 0; i < std::size(intSettings); ++i) {
+        const IntSetting& setting = intSettings[i];
+        const int now = *setting.location;
+        if (first && now != setting.defaultvalue) {
+            std::snprintf(line, sizeof line, "%s %d (default %d)", setting.name, now,
+                          setting.defaultvalue);
+            changes.emplace_back(line);
+        } else if (!first && now != seen[i]) {
+            std::snprintf(line, sizeof line, "%s %d -> %d", setting.name, seen[i], now);
+            changes.emplace_back(line);
+        }
+        seen[i] = now;
+    }
+    return changes;
+}
+
+
 //
 // M_LoadDefaults
 //

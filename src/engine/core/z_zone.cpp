@@ -59,6 +59,7 @@ struct memzone_t
 
 
 static memzone_t* mainzone;
+static ZonePurges g_purges;
 
 // What Z_FreeMemory answers: the bytes of every free or purgeable block,
 // kept up to date as blocks change, so asking is instant. (Walking the
@@ -94,6 +95,11 @@ static memblock_t* blockAt(void* base, std::size_t offset)
 int Z_ZoneSize()
 {
     return mainzone ? mainzone->size : 0;
+}
+
+const ZonePurges& Z_Purges()
+{
+    return g_purges;
 }
 
 void Z_Init()
@@ -276,6 +282,8 @@ void* Z_Malloc(int size, int tag, void* user)
                 // free the rover block (adding the size to base)
 
                 // the rover can be the base block
+                ++g_purges.blocks;
+                g_purges.bytes += static_cast<unsigned>(rover->size);
                 base = base->prev;
                 Z_Free(dataOf(rover));
                 base = base->next;

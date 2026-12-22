@@ -55,6 +55,10 @@ void M_ScreenShotTo(const char* filename);
 void M_LoadDefaults();
 
 void M_SaveDefaults();
+// For the log (LOGGING): the settings changed since the last call, as
+// "name old -> new"; the first call, those not at their defaults
+// ("name value (default d)").
+std::vector<std::string> M_SettingsChanges();
 // The settings file M_LoadDefaults read (default.cfg, or -config's),
 // whether it was there, and how many of the settings it lacked.
 const std::string& M_DefaultsFile();
