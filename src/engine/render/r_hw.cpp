@@ -282,7 +282,8 @@ void HardwareRenderer::drawView(player_t* player)
     const platform::PhaseScope phase(platform::Phase::Weapon);
 
     // The view window of the indexed frame shows the scene; the weapon is
-    // drawn over it in software.
+    // drawn over it in software (into the frame itself).
+    R_ViewBuffer(false);
     for (int y = 0; y < R_View().viewheight; ++y)
         std::memset(screens[0] + (R_View().viewwindowy + y) * SCREENWIDTH + R_View().viewwindowx,
                     g_key, R_View().scaledviewwidth);

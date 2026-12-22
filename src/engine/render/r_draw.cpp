@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include "core/doomdef.h"
 #include "core/per_game.h"
 
@@ -64,6 +65,34 @@ constexpr auto SBARHEIGHT = 32;
 static byte* ylookup[MAXHEIGHT];
 static int columnofs[MAXWIDTH];
 
+// The software view's own rows (R_ViewBuffer). A column is drawn a byte a
+// row, down rows a pitch apart: the next column writes the same cache lines,
+// so they must stay. The PSP's data cache (16 KiB, 64-byte lines, 128 sets
+// of two) keeps a column's 200 rows only when each row is a whole odd
+// number of lines (320: five); WIDE's 432 puts them on half the sets, four
+// to a set of two, and every column misses again (WIDE's view drew in 2.5
+// times 4:3's time). Such a frame's view is drawn here, in rows of 448
+// (seven lines), and copied into it.
+constexpr int kViewPitch = 448;
+alignas(64) static byte g_viewBuffer[kViewPitch * SCREENHEIGHT];
+static bool g_ownRows = false;  // ylookup into g_viewBuffer
+static int g_pitch = ORIGWIDTH; // the rows ylookup points into: their pitch
+static int g_rows = 0;          // and how many (the view's height)
+
+static bool cacheKeepsColumns(int pitch)
+{
+    return pitch % 64 == 0 && (pitch / 64) % 2 == 1;
+}
+
+// ylookup into the frame, or into the view's own rows.
+static void pointRows()
+{
+    byte* const base = g_ownRows ? g_viewBuffer : screens[0];
+    g_pitch = g_ownRows ? kViewPitch : SCREENWIDTH;
+    for (int i = 0; i < g_rows; i++)
+        ylookup[i] = base + (i + R_View().viewwindowy) * g_pitch;
+}
+
 // Color tables for different players,
 //  translate a limited part to another
 //  (color ramps used for  suit colors).
@@ -93,7 +122,7 @@ void R_DrawColumn()
     fixed_t fracstep;
 
     count = dc.yh - dc.yl;
-    const int pitch = SCREENWIDTH; // (not reread per pixel)
+    const int pitch = g_pitch; // (not reread per pixel)
 
     // Zero length, column does not exceed a pixel.
     if (count < 0)
@@ -129,7 +158,7 @@ void R_DrawColumn()
 void R_DrawTLColumn()
 {
     const int count = dc.yh - dc.yl;
-    const int pitch = SCREENWIDTH; // (not reread per pixel)
+    const int pitch = g_pitch; // (not reread per pixel)
     if (count < 0)
         return;
     byte* dest = ylookup[dc.yl] + columnofs[dc.x];
@@ -144,7 +173,7 @@ void R_DrawTLColumn()
 void R_DrawTLColumnLow()
 {
     const int count = dc.yh - dc.yl;
-    const int pitch = SCREENWIDTH; // (not reread per pixel)
+    const int pitch = g_pitch; // (not reread per pixel)
     if (count < 0)
         return;
     const int x = dc.x << 1; // (dc.x stays: see R_DrawColumnLow)
@@ -175,7 +204,7 @@ void R_DrawColumnLow()
     fixed_t fracstep;
 
     count = dc.yh - dc.yl;
-    const int pitch = SCREENWIDTH; // (not reread per pixel)
+    const int pitch = g_pitch; // (not reread per pixel)
 
     // Zero length.
     if (count < 0)
@@ -249,7 +278,7 @@ void R_DrawFuzzColumn()
         dc.yh = R_View().viewheight - 2;
 
     count = dc.yh - dc.yl;
-    const int pitch = SCREENWIDTH; // (not reread per pixel)
+    const int pitch = g_pitch; // (not reread per pixel)
 
     // Zero length.
     if (count < 0)
@@ -337,7 +366,7 @@ void R_DrawShadeColumn(byte index)
 #endif
     const int wide = 1 << detailshift; // (low detail: two pixels a column)
     byte* dest = ylookup[dc.yl] + columnofs[dc.x << detailshift];
-    const int pitch = SCREENWIDTH;
+    const int pitch = g_pitch;
     for (int count = dc.yh - dc.yl; count >= 0; --count) {
         std::fill_n(dest, wide, index);
         dest += pitch;
@@ -364,7 +393,7 @@ void R_DrawTranslatedColumn()
     fixed_t fracstep;
 
     count = dc.yh - dc.yl;
-    const int pitch = SCREENWIDTH; // (not reread per pixel)
+    const int pitch = g_pitch; // (not reread per pixel)
     if (count < 0)
         return;
 
@@ -667,8 +696,36 @@ void R_InitBuffer(int width, int height)
         R_EditView().viewwindowy = (SCREENHEIGHT - SBARHEIGHT - height) >> 1;
 
     // Preclaculate all row offsets.
-    for (i = 0; i < height; i++)
-        ylookup[i] = screens[0] + (i + R_View().viewwindowy) * SCREENWIDTH;
+    g_rows = height;
+    pointRows();
+}
+
+bool R_ViewBuffer(bool software)
+{
+    const bool own = software && !cacheKeepsColumns(SCREENWIDTH);
+    if (own != g_ownRows) {
+        g_ownRows = own;
+        pointRows();
+    }
+    if (own) {
+        // What the frame's view window holds now, as the view starts on it
+        // (a spot nothing draws keeps it, as it would in the frame).
+        const auto& view = R_View();
+        for (int y = view.viewwindowy; y < view.viewwindowy + view.viewheight; ++y)
+            std::memcpy(g_viewBuffer + y * kViewPitch + view.viewwindowx,
+                        screens[0] + y * SCREENWIDTH + view.viewwindowx,
+                        static_cast<std::size_t>(view.scaledviewwidth));
+    }
+    return own;
+}
+
+void R_CopyViewBuffer()
+{
+    const auto& view = R_View();
+    for (int y = view.viewwindowy; y < view.viewwindowy + view.viewheight; ++y)
+        std::memcpy(screens[0] + y * SCREENWIDTH + view.viewwindowx,
+                    g_viewBuffer + y * kViewPitch + view.viewwindowx,
+                    static_cast<std::size_t>(view.scaledviewwidth));
 }
 
 
@@ -787,6 +844,7 @@ void R_DrawViewBorder()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_bloodTables, translationtables, dc, span, fuzzpos, ylookup, columnofs);
+PER_GAME(g_bloodTables, translationtables, dc, span, fuzzpos, ylookup, columnofs, g_ownRows,
+         g_pitch, g_rows);
 
 } // namespace engine
