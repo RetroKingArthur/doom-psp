@@ -438,3 +438,7 @@ Each section is a pull request; its lines are its commits.
 ## Launcher: SELECT updates; PLAY MARKED gone
 
 - Launcher: SELECT updates (a newer version known), PLAY MARKED gone
+
+## LAYOUT: SIZE, Doom's smaller views back
+
+- LAYOUT: SIZE, Doom's smaller views in their border, back
