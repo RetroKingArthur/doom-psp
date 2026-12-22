@@ -488,6 +488,13 @@ unsigned HU_DisplayKey()
            (message_on ? 1u : 0u);
 }
 
+void HU_Erase()
+{
+    HUlib_eraseSText(&w_message);
+    HUlib_eraseIText(&w_chat);
+    HUlib_eraseTextLine(&w_title);
+}
+
 void HU_Ticker()
 {
     int i, rc;

@@ -263,7 +263,8 @@ void HardwareRenderer::prepareWipe(player_t* player)
         return;
     }
     for (int y = 0; y < R_View().viewheight; ++y)
-        std::memset(screens[0] + y * SCREENWIDTH, g_black, R_View().scaledviewwidth);
+        std::memset(screens[0] + (R_View().viewwindowy + y) * SCREENWIDTH + R_View().viewwindowx,
+                    g_black, R_View().scaledviewwidth);
 }
 
 void HardwareRenderer::beginFrame(bool draws)
@@ -283,7 +284,8 @@ void HardwareRenderer::drawView(player_t* player)
     // The view window of the indexed frame shows the scene; the weapon is
     // drawn over it in software.
     for (int y = 0; y < R_View().viewheight; ++y)
-        std::memset(screens[0] + y * SCREENWIDTH, g_key, R_View().scaledviewwidth);
+        std::memset(screens[0] + (R_View().viewwindowy + y) * SCREENWIDTH + R_View().viewwindowx,
+                    g_key, R_View().scaledviewwidth);
     if (!R_View().viewangleoffset) {
         // Partial invisibility: the weapon darkens the scene behind it (the
         // software fuzz would read the frame, which holds no scene here).

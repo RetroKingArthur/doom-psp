@@ -1813,6 +1813,9 @@ static void G_DoLoadGame()
 
     if (R_View().setsizeneeded)
         R_ExecuteSetViewSize();
+
+    // draw the pattern into the back screen
+    R_FillBackScreen();
 }
 
 
@@ -1917,6 +1920,9 @@ static void G_DoSaveGame()
     G_EditSession().gameaction = ga_nothing;
     savedescription[0] = 0;
     players[G_Session().consoleplayer].message = ok ? GGSAVED : "Could not save the game";
+
+    // draw the pattern into the back screen
+    R_FillBackScreen();
 }
 
 

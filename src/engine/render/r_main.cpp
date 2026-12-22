@@ -513,7 +513,6 @@ static void R_InitLightTables()
 //  because it might be in the middle of a refresh.
 // The change will take effect next refresh.
 //
-constexpr int SBARHEIGHT = 32; // the status bar's
 static int setblocks;
 static int setdetail;
 
@@ -540,19 +539,24 @@ void R_ExecuteSetViewSize()
 
     R_EditView().setsizeneeded = false;
 
-    // The view fills the frame's width: all of it, or down to the status bar.
-    R_EditView().scaledviewwidth = SCREENWIDTH;
-    R_EditView().viewheight =
-        setblocks == kHudFullScreen ? SCREENHEIGHT : SCREENHEIGHT - SBARHEIGHT;
+    if (setblocks == 11) {
+        R_EditView().scaledviewwidth = SCREENWIDTH;
+        R_EditView().nonwidewidth = ORIGWIDTH;
+        R_EditView().viewheight = SCREENHEIGHT;
+    } else {
+        // (The classic screen's setblocks * 32, in a wider frame as wide
+        // in proportion.)
+        R_EditView().scaledviewwidth = (setblocks * SCREENWIDTH / 10) & ~7;
+        R_EditView().nonwidewidth = setblocks * 32;
+        R_EditView().viewheight = (setblocks * 168 / 10) & ~7;
+    }
 
     // (DETAIL is this renderer's: the weapon over the hardware's scene, drawn
     // here too, stays at its full width.)
     detailshift = R_HardwareDraws() ? 0 : setdetail;
     R_EditView().viewwidth = R_EditView().scaledviewwidth >> detailshift;
-    // The classic 320 screen's width, in the columns drawn (as viewwidth): what
-    // Doom's 90 degree field of view spans. A widescreen view is wider and sees
-    // further to the sides, at the same scale.
-    const int nonwide = ORIGWIDTH >> detailshift;
+    // In the columns drawn, as viewwidth.
+    const int nonwide = R_View().nonwidewidth >> detailshift;
 
     centery = R_View().viewheight / 2;
     centerx = R_View().viewwidth / 2;
@@ -589,7 +593,7 @@ void R_ExecuteSetViewSize()
     for (i = 0; i < R_View().viewheight; i++) {
         dy = ((i - R_View().viewheight / 2) << FRACBITS) + FRACUNIT / 2;
         dy = abs(dy);
-        yslope[i] = FixedDiv(ORIGWIDTH / 2 * FRACUNIT, dy);
+        yslope[i] = FixedDiv(R_View().nonwidewidth / 2 * FRACUNIT, dy);
     }
 
     for (i = 0; i < R_View().viewwidth; i++) {
@@ -602,7 +606,7 @@ void R_ExecuteSetViewSize()
     for (i = 0; i < LIGHTLEVELS; i++) {
         startmap = ((LIGHTLEVELS - 1 - i) * 2) * NUMCOLORMAPS / LIGHTLEVELS;
         for (j = 0; j < MAXLIGHTSCALE; j++) {
-            level = startmap - j / DISTMAP;
+            level = startmap - j * ORIGWIDTH / R_View().nonwidewidth / DISTMAP;
 
             if (level < 0)
                 level = 0;
