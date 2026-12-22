@@ -11,12 +11,13 @@ namespace {
 
 enum class LayoutRow
 {
-    Hud,     // the status bar, or the whole screen with its data over the view,
-             // in the corners or in one line, or nothing over it
-    HudSize, // that data's, there while it shows
-    HudFace, // the status bar's face with it, or not; as the size
-    Minimap, // the automap in a corner of the view, or not
-    MapSize, // its size and shape, while it shows
+    Hud,      // the status bar, or the whole screen with its data over the view,
+              // in the corners or in one line, or nothing over it
+    ViewSize, // with the status bar: the view, smaller in Doom's border
+    HudSize,  // that data's, there while it shows
+    HudFace,  // the status bar's face with it, or not; as the size
+    Minimap,  // the automap in a corner of the view, or not
+    MapSize,  // its size and shape, while it shows
     MapShape,
     MapZoom,
     Messages, // what you pick up, shown at the top (GAME's MESSAGES, here too)
@@ -45,6 +46,8 @@ int hudSizeMost()
 std::vector<LayoutRow> rowsNow()
 {
     std::vector<LayoutRow> rows{LayoutRow::Hud};
+    if (M_Settings().screenblocks != kHudFullScreen)
+        rows.push_back(LayoutRow::ViewSize);
     if (M_Settings().screenblocks == kHudFullScreen && M_Settings().hud_style != kHudNone)
         rows.insert(rows.end(), {LayoutRow::HudSize, LayoutRow::HudFace});
     rows.push_back(LayoutRow::Minimap);
@@ -64,6 +67,11 @@ SettingRow describe(LayoutRow row)
             {"HUD", "ONE LINE", "THE WHOLE SCREEN, THE NUMBERS IN A LINE"},
             {"HUD", "NONE", "THE WHOLE SCREEN, ONLY THE WEAPON"}};
         return kHuds[hudChosen()];
+    }
+    case LayoutRow::ViewSize: {
+        const int size = std::clamp(M_Settings().screenblocks, kViewSizeLeast, kHudStatusBar);
+        return {"SIZE", size == kHudStatusBar ? "FULL" : std::to_string(size) + " OF 10",
+                "THE VIEW, SMALLER IN DOOM'S BORDER", true};
     }
     case LayoutRow::HudSize:
         return {"SIZE", std::to_string(M_HudSize()) + "%", "THE NUMBERS AND THEIR ICONS", true};
@@ -120,6 +128,11 @@ void M_ChangeLayoutRow(int row, int turn)
             set.hud_style = next == 1 ? kHudCorners : next == 2 ? kHudLine : kHudNone;
         break;
     }
+    case LayoutRow::ViewSize:
+        set.screenblocks = std::clamp(std::clamp(set.screenblocks, kViewSizeLeast, kHudStatusBar) +
+                                          (turn > 0 ? 1 : -1),
+                                      kViewSizeLeast, kHudStatusBar);
+        break;
     case LayoutRow::HudSize:
         set.hud_size = std::clamp(M_HudSize() + (turn > 0 ? kHudSizeStep : -kHudSizeStep),
                                   kHudSizeLeast, hudSizeMost());

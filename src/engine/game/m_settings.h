@@ -215,6 +215,9 @@ inline const char* M_StickName(int mode)
 // bar under the view, or the view on the whole screen with the data over it.
 constexpr int kHudStatusBar = 10;
 constexpr int kHudFullScreen = 11;
+// With the status bar, the view smaller in Doom's border: its sizes 3 to 10
+// (10: the frame's width).
+constexpr int kViewSizeLeast = 3;
 // How that data is laid out (hud_style), and its size (hud_size), in percent.
 constexpr int kHudCorners = 0;
 constexpr int kHudLine = 1;

@@ -1137,11 +1137,12 @@ void drawNode(int num)
 angle_t viewHalfAngle()
 {
     const int width = R_View().scaledviewwidth;
-    if (width == ORIGWIDTH)
+    const int classic = R_View().nonwidewidth;
+    if (width == classic || classic <= 0)
         return ANG45;
     constexpr float kTurn = 4294967296.0f / 6.28318530718f; // angle units per radian
-    return static_cast<angle_t>(
-        std::atan(static_cast<float>(width) / static_cast<float>(ORIGWIDTH)) * kTurn);
+    return static_cast<angle_t>(std::atan(static_cast<float>(width) / static_cast<float>(classic)) *
+                                kTurn);
 }
 
 
@@ -1193,7 +1194,7 @@ void drawScene(player_t* player)
     camera.angle = angle;
     // Doom's 90 degree field of view across the classic screen's width (a
     // widescreen view is wider at the same scale).
-    const auto classic = static_cast<float>(ORIGWIDTH);
+    const auto classic = static_cast<float>(R_View().nonwidewidth);
     camera.scaleX = classic / static_cast<float>(R_View().scaledviewwidth);
     camera.scaleY = classic / static_cast<float>(R_View().viewheight);
     g_wide = viewHalfAngle() + ANG45 / 45;
@@ -1202,8 +1203,8 @@ void drawScene(player_t* player)
     g_reach = 1.1f * std::max(1.0f, static_cast<float>(R_View().scaledviewwidth) / classic);
     camera.nearZ = 8.0f;
     camera.farZ = 65536.0f;
-    camera.windowX = 0;
-    camera.windowY = 0;
+    camera.windowX = R_View().viewwindowx;
+    camera.windowY = R_View().viewwindowy;
     camera.windowWidth = R_View().scaledviewwidth;
     camera.windowHeight = R_View().viewheight;
     camera.drawAfterRecording = hwTest() == HwTest::GeAfter;

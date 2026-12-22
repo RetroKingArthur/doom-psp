@@ -64,6 +64,8 @@ void R_DrawTranslatedColumnLow();
 void R_DrawTLColumn();
 void R_DrawTLColumnLow();
 
+void R_VideoErase(unsigned ofs, int count);
+
 // Inputs of the span drawer (spanfunc): one horizontal run of a floor or
 // ceiling, stepping through a 64x64 flat in texture space.
 struct SpanDrawState
@@ -100,8 +102,14 @@ void R_InitTranslationTables();
 const byte* R_ThingTranslation(const mobj_t* thing);
 
 
+// Rendering function.
+void R_FillBackScreen();
+
 // Tiles the border flat (DOOM's or DOOM II's) over `rows` full rows of a
 // screen buffer, from dest.
 void R_TileBorderFlat(byte* dest, int rows);
+
+// If the view size is not full screen, draws a border around it.
+void R_DrawViewBorder();
 
 } // namespace engine
