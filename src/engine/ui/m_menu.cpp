@@ -53,6 +53,7 @@
 #include "ui/hu_stuff.h"
 
 #include "game/g_game.h"
+#include "game/g_hardcore.h"
 
 #include "core/m_argv.h"
 #include "core/m_swap.h"
@@ -315,10 +316,13 @@ enum
     load_end
 };
 static_assert(load_end == SAVESLOTS, "menu slots must match the save slots");
+static_assert(kHardcoreSlot == load_end, "HARDCORE's row follows the slots");
 
+// (A seventh row, HARDCORE's run, while there is one.)
 static menuitem_t LoadMenu[] = {{1, "", M_LoadSelect, '1'}, {1, "", M_LoadSelect, '2'},
                                 {1, "", M_LoadSelect, '3'}, {1, "", M_LoadSelect, '4'},
-                                {1, "", M_LoadSelect, '5'}, {1, "", M_LoadSelect, '6'}};
+                                {1, "", M_LoadSelect, '5'}, {1, "", M_LoadSelect, '6'},
+                                {1, "", M_LoadSelect, '7'}};
 
 static menu_t LoadDef = {load_end, &MainDef, LoadMenu, M_DrawLoad, 80, 54, 0};
 
@@ -338,6 +342,13 @@ static menu_t SaveDef = {load_end, &MainDef, SaveMenu, M_DrawSave, 80, 54, 0};
 //
 static void M_ReadSaveStrings()
 {
+    LoadDef.numitems = G_SaveSlotDescription(kHardcoreSlot, savegamestrings[kHardcoreSlot])
+                           ? load_end + 1
+                           : load_end;
+    if (LoadDef.numitems > load_end)
+        LoadMenu[kHardcoreSlot].status = 1;
+    if (LoadDef.lastOn >= LoadDef.numitems) // (the run's row gone since)
+        LoadDef.lastOn = 0;
     for (int i = 0; i < load_end; i++) {
         if (!G_SaveSlotDescription(i, savegamestrings[i])) {
             std::snprintf(savegamestrings[i], sizeof(savegamestrings[i]), "%s", EMPTYSTRING);
@@ -357,7 +368,7 @@ static void M_DrawLoad()
     int i;
 
     V_DrawPatchDirect(72, 28, 0, W_CacheLumpNameAs<patch_t>("M_LOADG", PU_CACHE));
-    for (i = 0; i < load_end; i++) {
+    for (i = 0; i < LoadDef.numitems; i++) {
         M_DrawSaveLoadBorder(LoadDef.x, LoadDef.y + LINEHEIGHT * i);
         M_WriteText(LoadDef.x, LoadDef.y + LINEHEIGHT * i, savegamestrings[i]);
     }
@@ -478,10 +489,20 @@ static void M_SaveSelect(int choice)
 //
 // Selected from DOOM menu
 //
+// HARDCORE: no saving by hand.
+static const char* const kHardcoreSaves = "hardcore: the game saves itself,\n"
+                                          "as each level starts and when\n"
+                                          "you quit. if you die, the save\n"
+                                          "is gone.\n\n" PRESSKEY;
+
 static void M_SaveGame(int choice)
 {
     if (!G_Session().usergame) {
         M_StartMessage(SAVEDEAD, nullptr, false);
+        return;
+    }
+    if (G_Hardcore()) {
+        M_StartMessage(kHardcoreSaves, nullptr, false);
         return;
     }
 
@@ -508,7 +529,7 @@ static void M_QuickSaveResponse(int ch)
 
 static void M_QuickSave()
 {
-    if (!G_Session().usergame) {
+    if (!G_Session().usergame || G_Hardcore()) {
         S_StartSound(nullptr, sfx_oof);
         return;
     }
@@ -673,6 +694,7 @@ static void M_EndGameResponse(int ch)
 
     currentMenu->lastOn = itemOn;
     M_ClearMenus();
+    G_HardcoreLeaving(); // (a run: saved as it is left)
     D_StartTitle();
 }
 
@@ -731,6 +753,7 @@ static void M_QuitResponse(int ch)
             S_StartSound(nullptr, quitsounds[(G_Session().gametic >> 2) & 7]);
         I_WaitVBL(105);
     }
+    G_HardcoreLeaving(); // (a run: saved as it is left)
     if (M_CheckParm("-iwad"))
         I_Quit();
     D_LeaveGame();

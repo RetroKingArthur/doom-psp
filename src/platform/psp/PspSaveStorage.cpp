@@ -222,4 +222,21 @@ bool PspSaveStorage::read(int slot, std::vector<std::uint8_t>& data)
     return unpack(g_low.data, p.dataSize, data);
 }
 
+bool PspSaveStorage::remove(int slot)
+{
+    // The utility's own delete, without a dialog (its save folder gone).
+    SceUtilitySavedataParam& p = g_low.param;
+    prepare(p, static_cast<PspUtilitySavedataMode>(SCE_UTILITY_SAVEDATA_AUTODELETE), gameId_, slot);
+    const int result = run(p);
+    // (No save there: empty, as asked.)
+    constexpr int kNoSave = static_cast<int>(0x80110347);
+    if (result != 0 && result != kNoSave) {
+        char line[96];
+        std::snprintf(line, sizeof(line), "PspSaveStorage: slot %d not deleted (0x%08x)\n", slot,
+                      static_cast<unsigned>(result));
+        platform::system().log(line);
+    }
+    return result == 0 || result == kNoSave;
+}
+
 } // namespace psp

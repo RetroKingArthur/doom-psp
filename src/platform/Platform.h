@@ -701,6 +701,12 @@ public:
     virtual bool write(int slot, const std::vector<std::uint8_t>& data, const Labels& labels) = 0;
     // Returns false if the slot is empty or unreadable.
     virtual bool read(int slot, std::vector<std::uint8_t>& data) = 0;
+    // The slot emptied (HARDCORE's run, over); false: it could not be.
+    virtual bool remove(int slot)
+    {
+        (void)slot;
+        return false;
+    }
 };
 
 // ---------------------------------------------------------------------------
