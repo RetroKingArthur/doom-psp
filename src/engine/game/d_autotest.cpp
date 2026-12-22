@@ -27,7 +27,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
-#include <sstream>
+#include <cctype>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -419,18 +420,44 @@ void AT_Init()
     std::string text(static_cast<std::size_t>(file->size()), '\0');
     file->readExact(text.data(), text.size());
 
-    std::istringstream lines(text);
-    std::string line;
-    while (std::getline(lines, line)) {
+    // A line a command: its frame, its verb, its arguments, split at white
+    // space, a # to the line's end a comment. (By hand: no string streams in
+    // the program, their library's locales half a megabyte of it.)
+    for (std::size_t at = 0; at < text.size();) {
+        std::size_t end = text.find('\n', at);
+        if (end == std::string::npos)
+            end = text.size();
+        std::string line = text.substr(at, end - at);
         line = line.substr(0, line.find('#'));
-        std::istringstream words(line);
-        int frame;
-        Command c;
-        if (!(words >> frame >> c.verb))
+        at = end + 1;
+        std::vector<std::string> words;
+        for (std::size_t i = 0; i < line.size();) {
+            while (i < line.size() && std::isspace(static_cast<unsigned char>(line[i])))
+                ++i;
+            const std::size_t first = i;
+            while (i < line.size() && !std::isspace(static_cast<unsigned char>(line[i])))
+                ++i;
+            if (i > first)
+                words.push_back(line.substr(first, i - first));
+        }
+        if (words.empty())
             continue;
-        for (std::string arg; words >> arg;)
-            c.args.push_back(arg);
-        g_script.emplace(frame, c);
+        // The frame: the first word's number, what follows it in the word
+        // the verb's start (as a stream read them).
+        char* rest = nullptr;
+        const long frame = std::strtol(words[0].c_str(), &rest, 10);
+        if (rest == words[0].c_str())
+            continue;
+        if (*rest)
+            words[0] = rest;
+        else
+            words.erase(words.begin());
+        if (words.empty())
+            continue;
+        Command c;
+        c.verb = words[0];
+        c.args.assign(words.begin() + 1, words.end());
+        g_script.emplace(static_cast<int>(frame), c);
     }
 
     static ScriptedInput scripted(platform::input());
