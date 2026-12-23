@@ -584,3 +584,7 @@ Each section is a pull request; its lines are its commits.
 - Zone: a region's fences owned by a mark of their own (no void** to void*)
 - Software planes and wall clips in the zone: no heap crash in a wide view
 - Software planes' rows in chunks of 32 planes, made as a view reaches them
+
+## README: Buy Me a Coffee beside the title
+
+- README: the Buy Me a Coffee button beside the title, the Support section gone
