@@ -620,8 +620,9 @@ void joinNearTwins()
     edges.reserve(g_points.size());
     for (const Piece& piece : g_pieces)
         for (int k = 0; k < piece.count; ++k) {
-            const Point a = g_points[static_cast<std::size_t>(piece.first + k)];
-            const Point b = g_points[static_cast<std::size_t>(piece.first + (k + 1) % piece.count)];
+            const auto first = static_cast<std::size_t>(piece.first);
+            const Point a = g_points[first + static_cast<std::size_t>(k)];
+            const Point b = g_points[first + static_cast<std::size_t>((k + 1) % piece.count)];
             edges.push_back({a.x, a.y, b.x, b.y});
         }
     std::sort(edges.begin(), edges.end(), edgeLess);
