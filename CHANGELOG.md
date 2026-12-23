@@ -588,3 +588,9 @@ Each section is a pull request; its lines are its commits.
 ## README: Buy Me a Coffee beside the title
 
 - README: the Buy Me a Coffee button beside the title, the Support section gone
+
+## Memory: walls' clips in zone chunks, plane rows cleared
+
+- Walls' clips (openings) in zone chunks, none moved; growth logged
+- Software planes' row chunks cleared as they are made (a zone block's old bytes)
+- Software planes' chunk lists released whole as a game ends

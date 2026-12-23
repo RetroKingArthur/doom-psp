@@ -80,7 +80,7 @@ static void freePlaneRows()
     for (unsigned short* chunk : g_rowChunks)
         if (chunk && Z_Contains(chunk))
             Z_Free(chunk);
-    g_rowChunks.clear();
+    std::vector<unsigned short*>().swap(g_rowChunks); // (its memory too: as at the start)
 }
 
 // The rows' memory for the frame's width (made again when it changes).
@@ -100,10 +100,15 @@ static unsigned short* planeRows(std::size_t index)
     if (chunk >= g_rowChunks.size())
         g_rowChunks.resize(chunk + 1, nullptr);
     const std::size_t perPlane = 2 * static_cast<std::size_t>(g_rowsWide);
-    if (!g_rowChunks[chunk])
-        g_rowChunks[chunk] = static_cast<unsigned short*>(
-            Z_Malloc(static_cast<int>(kChunkPlanes * perPlane * sizeof(unsigned short)), PU_STATIC,
-                     nullptr));
+    if (!g_rowChunks[chunk]) {
+        const std::size_t bytes = kChunkPlanes * perPlane * sizeof(unsigned short);
+        g_rowChunks[chunk] =
+            static_cast<unsigned short*>(Z_Malloc(static_cast<int>(bytes), PU_STATIC, nullptr));
+        // Rows 0, as a vector's were: R_MakeSpans takes a column's bottom
+        // for a row unless its top is kNoRow, and reads columns no wall set
+        // (a zone block's old bytes: 0xffff, out of every array).
+        memset(g_rowChunks[chunk], 0, bytes);
+    }
     return g_rowChunks[chunk] + (index % kChunkPlanes) * perPlane;
 }
 
@@ -131,35 +136,59 @@ static visplane_t* newVisplane()
 visplane_t* floorplane;
 visplane_t* ceilingplane;
 
-// Wall clipping ranges, as many as the frame's walls need.
-// (In the zone: made as the first frame begins.)
-static ZoneBuffer<short> g_openings;
-static short* openings = nullptr;
+// Wall clipping ranges (each wall's maskedtexturecol, sprtopclip and
+// sprbottomclip), in zone chunks: one wall's in one (R_ReserveOpenings), a
+// frame's walls in as many as they need, nothing moved; each frame from the
+// first again. (One array, doubled as a wide view needed more, took a MB
+// in one piece: Legacy of Rust's MAP13 on 32 MB, back to the launcher.)
+constexpr std::size_t kOpeningChunk = MAXSCREENWIDTH * 64;
+struct OpeningChunk
+{
+    short* data = nullptr;
+    std::size_t size = 0;
+};
+static std::vector<OpeningChunk> g_openingChunks;
+static std::size_t g_openingChunk = 0; // (the one in use)
+static short* g_openingEnd = nullptr;
 short* lastopening;
+
+// Chunk `index` in use from its start, with room for `count`.
+static void useOpeningChunk(std::size_t index, std::size_t count)
+{
+    if (index == g_openingChunks.size()) {
+        g_openingChunks.emplace_back();
+        if (index > 0) // (the log: what a view needs, as it grows)
+            I_Printf("R_ReserveOpenings: the walls' clips in %zu chunks of %zu KiB\n", index + 1,
+                     kOpeningChunk * sizeof(short) / 1024);
+    }
+    OpeningChunk& chunk = g_openingChunks[index];
+    if (chunk.size < count || !chunk.data) {
+        if (chunk.data)
+            Z_Free(chunk.data);
+        chunk.size = std::max(kOpeningChunk, count);
+        chunk.data = static_cast<short*>(
+            Z_Malloc(static_cast<int>(chunk.size * sizeof(short)), PU_STATIC, nullptr));
+    }
+    g_openingChunk = index;
+    lastopening = chunk.data;
+    g_openingEnd = chunk.data + chunk.size;
+}
 
 void R_ReserveOpenings(std::size_t count)
 {
-    const auto used = static_cast<std::size_t>(lastopening - openings);
-    if (used + count <= g_openings.size())
+    if (lastopening && lastopening + count <= g_openingEnd)
         return;
-    short* const oldOpenings = openings;
-    short* const oldLast = lastopening;
-    std::size_t size = std::max<std::size_t>(g_openings.size(), MAXSCREENWIDTH * 64);
-    while (used + count > size)
-        size *= 2;
-    g_openings.resize(size, used);
-    openings = g_openings.data();
-    lastopening = openings + used;
-    // The drawsegs' pointers into them (stored offset by their x1).
-    auto adjust = [&](short*& p, int x1) {
-        if (p && p + x1 >= oldOpenings && p + x1 <= oldLast)
-            p = p - oldOpenings + openings;
-    };
-    for (drawseg_t* ds = drawsegs; ds < ds_p; ++ds) {
-        adjust(ds->maskedtexturecol, ds->x1);
-        adjust(ds->sprtopclip, ds->x1);
-        adjust(ds->sprbottomclip, ds->x1);
-    }
+    useOpeningChunk(lastopening ? g_openingChunk + 1 : 0, count);
+}
+
+static void freeOpenings()
+{
+    for (OpeningChunk& chunk : g_openingChunks)
+        if (chunk.data && Z_Contains(chunk.data))
+            Z_Free(chunk.data);
+    std::vector<OpeningChunk>().swap(g_openingChunks); // (its memory too: as at the start)
+    g_openingChunk = 0;
+    lastopening = g_openingEnd = nullptr;
 }
 
 
@@ -310,15 +339,14 @@ void R_ClearPlanes()
     if (g_visplanesFull) {
         g_visplanes.resize(g_visplanes.size() * 2);
         visplanes = g_visplanes.data();
+        I_Printf("R_ClearPlanes: room for %zu planes, their rows in chunks of %zu KiB\n",
+                 g_visplanes.size(),
+                 kChunkPlanes * 2 * static_cast<std::size_t>(g_rowsWide) * sizeof(short) / 1024);
         g_visplanesFull = false;
     }
     fitPlaneRows();
-    if (!g_openings.size()) {
-        g_openings.resize(MAXSCREENWIDTH * 64, 0);
-        openings = g_openings.data();
-    }
     lastvisplane = visplanes;
-    lastopening = openings;
+    useOpeningChunk(0, 0); // (the frame's openings from the first chunk)
 
     // texture calculation
     memset(cachedheight, 0, sizeof(cachedheight));
@@ -520,8 +548,6 @@ void R_DrawPlanes()
     if (ds_p - drawsegs > R_DrawSegCapacity())
         I_Error("R_DrawPlanes: drawsegs overflow (%i)", static_cast<int>(ds_p - drawsegs));
 
-    if (lastopening - openings > static_cast<std::ptrdiff_t>(g_openings.size()))
-        I_Error("R_DrawPlanes: opening overflow (%i)", static_cast<int>(lastopening - openings));
 #endif
 
     for (pl = visplanes; pl < lastvisplane; pl++) {
@@ -614,8 +640,7 @@ PER_GAME_REMADE([] {
     visplanes = g_visplanes.data();
     freePlaneRows();
     g_rowsWide = 0;
-    g_openings.release();
-    openings = nullptr;
+    freeOpenings();
 });
 
 } // namespace engine

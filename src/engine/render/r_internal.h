@@ -130,8 +130,8 @@ int R_DrawSegCapacity();
 // Doubles the drawsegs (Boom maps: the original games drop walls past
 // MAXDRAWSEGS); pointers into them move.
 void R_GrowDrawSegs();
-// Room for `count` more openings: may move them, and the drawsegs'
-// pointers into them with them.
+// Room for `count` more openings in one piece from lastopening (a chunk
+// of their own when the one in use is full; none moved).
 void R_ReserveOpenings(std::size_t count);
 extern lighttable_t** hscalelight;
 extern lighttable_t** vscalelight;
