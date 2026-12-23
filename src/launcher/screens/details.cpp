@@ -229,14 +229,14 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
     if (e.maps.empty())
         drawText(look, 28, y, "NO LEVELS", look.grey);
     // Which (Triangle: the other), at the list's top right.
-    const char* const kind = showHardcore_ ? "HARDCORE RUNS" : "ALL GAMES";
+    const char* const kind = showHardcore_ ? "HARDCORE RUNS" : "NORMAL RUNS";
     drawText(look, SCREENWIDTH - 12 - textWidth(look, kind), kListTop, kind,
              showHardcore_ ? look.gold : look.grey);
     drawFooter(look, {showHardcore_ ? "LEVELS FINISHED IN A HARDCORE RUN"
                                     : "LEVEL SELECT AND CHEATS DO NOT COUNT",
                       Tone::Grey,
                       {{V_ConfirmButton(), e.needs ? "" : "PLAY"},
-                       {PadGlyph::Triangle, showHardcore_ ? "ALL" : "HARDCORE"},
+                       {PadGlyph::Triangle, showHardcore_ ? "NORMAL" : "HARDCORE"},
                        {V_BackButton(), "BACK"}}});
 }
 
