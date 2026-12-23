@@ -611,13 +611,18 @@ void R_RenderBSPNode(int bspnum)
     // Decide which side the view point is on.
     side = R_PointOnSide(R_View().view.x, R_View().view.y, bsp);
 
-    // Recursively divide front space.
-    R_RenderBSPNode(bsp->children[side]);
+    // Recursively divide front space. (DRAW DISTANCE: not past it.)
+    fixed_t box[4];
+    if (viewdistance.fadeFar) [[unlikely]] {
+        P_NodeBox(bspnum, side, box);
+        if (!R_BoxBeyondDistance(box))
+            R_RenderBSPNode(bsp->children[side]);
+    } else
+        R_RenderBSPNode(bsp->children[side]);
 
     // Possibly divide back space.
-    fixed_t box[4];
     P_NodeBox(bspnum, side ^ 1, box);
-    if (R_CheckBBox(box))
+    if (R_CheckBBox(box) && (!viewdistance.fadeFar || !R_BoxBeyondDistance(box)))
         R_RenderBSPNode(bsp->children[side ^ 1]);
 }
 

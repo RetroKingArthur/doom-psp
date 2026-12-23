@@ -59,6 +59,22 @@ void R_InitRenderers();
 // renderer, which then draws nothing.
 ViewRenderer& R_BeginFrame(bool viewShown);
 
+// RENDERER: HARDWARE chosen, and the platform has graphics hardware (the
+// host build has none: SOFTWARE).
+bool R_HardwareChosen();
+
+// What draws the view now (for the settings page): the hardware, chosen and
+// drawing; the software renderer, chosen (or without the hardware: the host
+// build); or the software renderer though the hardware is chosen, the
+// level's geometry too big for the memory (a big map on a 32 MB PSP).
+enum class ViewDrawer
+{
+    Software,
+    Hardware,
+    SoftwareForMemory,
+};
+ViewDrawer R_ViewDrawer();
+
 // Told to both renderers (see ViewRenderer).
 void R_PrepareWipe(player_t* player);
 void R_LevelLoaded();

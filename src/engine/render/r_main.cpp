@@ -28,6 +28,8 @@
 #include "core/per_game.h"
 #include <cstdlib>
 #include <cmath>
+#include <cstring>
+#include <algorithm>
 
 
 #include "core/doomdef.h"
@@ -36,6 +38,11 @@
 #include "core/m_bbox.h"
 
 #include "render/r_hw.h"
+#include "wad/w_wad.h"
+#include "core/z_zone.h"
+#include "render/v_video.h"
+#include "render/v_buttons.h"
+#include "render/r_quality.h"
 #include "render/r_local.h"
 #include "render/r_renderer.h"
 #include "render/r_interp.h"
@@ -519,6 +526,11 @@ static int setblocks;
 static int setdetail;
 
 
+void R_ApplyViewSettings()
+{
+    R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
+}
+
 void R_SetViewSize(int blocks, int detail)
 {
     R_EditView().setsizeneeded = true;
@@ -566,7 +578,8 @@ void R_ExecuteSetViewSize()
 
     // (DETAIL is this renderer's: the weapon over the hardware's scene, drawn
     // here too, stays at its full width.)
-    detailshift = R_HardwareDraws() ? 0 : setdetail;
+    // (AUTO's DETAIL LOW too: render/r_quality.)
+    detailshift = R_HardwareDraws() ? 0 : (setdetail || R_Quality().lowDetail ? 1 : 0);
     R_EditView().viewwidth = R_EditView().scaledviewwidth >> detailshift;
     // In the columns drawn, as viewwidth.
     const int nonwide = R_View().nonwidewidth >> detailshift;
@@ -655,7 +668,7 @@ void R_Init()
     // viewwidth / viewheight / detailLevel are set by the defaults
     I_Printf("\nR_InitTables");
 
-    R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
+    R_ApplyViewSettings();
     R_InitPlanes();
     I_Printf("\nR_InitPlanes");
     R_InitLightTables();
@@ -766,9 +779,61 @@ static void R_NetUpdate()
 //
 // R_RenderView
 //
+ViewDistance viewdistance;
+
+bool R_BoxBeyondDistance(const fixed_t* box)
+{
+    const auto units = [](fixed_t v) { return static_cast<float>(v) / FRACUNIT; };
+    const float ex = units(R_View().view.x);
+    const float ey = units(R_View().view.y);
+    const float dx = std::max({units(box[BOXLEFT]) - ex, ex - units(box[BOXRIGHT]), 0.0f});
+    const float dy = std::max({units(box[BOXBOTTOM]) - ey, ey - units(box[BOXTOP]), 0.0f});
+    return dx * dx + dy * dy > viewdistance.cut2;
+}
+
+lighttable_t* R_FadeLight(lighttable_t* lit, fixed_t depth)
+{
+    if (depth <= viewdistance.fadeNear)
+        return lit;
+    lighttable_t* const maps = R_Data().colormaps;
+    const int level = static_cast<int>((lit - maps) / 256);
+    if (level < 0 || level >= NUMCOLORMAPS)
+        return lit; // (not one of the light's rows)
+    const int t = depth >= viewdistance.fadeFar
+                      ? 256
+                      : static_cast<int>(std::int64_t{depth - viewdistance.fadeNear} * 256 /
+                                         (viewdistance.fadeFar - viewdistance.fadeNear));
+    const int faded = level + ((NUMCOLORMAPS - 1 - level) * t + 128) / 256;
+    return maps + faded * 256;
+}
+
+// This frame's DRAW DISTANCE; with one, the view black first (what lies
+// beyond is not drawn).
+static void R_SetupDistance()
+{
+    const float distance = R_FrameQuality().distance;
+    viewdistance.fadeFar = static_cast<fixed_t>(distance * FRACUNIT);
+    viewdistance.fadeNear = viewdistance.fadeFar / 2;
+    viewdistance.cut2 = distance * distance;
+    if (distance <= 0)
+        return;
+    static const byte* palette = nullptr;
+    static byte black = 0;
+    PER_GAME(palette, black);
+    const byte* now = W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE);
+    if (now != palette) {
+        palette = now;
+        black = static_cast<byte>(V_NearestColour(now, 0, 0, 0));
+    }
+    for (int y = 0; y < R_View().viewheight; ++y)
+        std::memset(screens[0] + (R_View().viewwindowy + y) * SCREENPITCH + R_View().viewwindowx,
+                    black, static_cast<std::size_t>(R_View().scaledviewwidth));
+}
+
 void R_RenderPlayerView(player_t* player)
 {
     R_SetupFrame(player);
+    R_SetupDistance();
 
     // Clear buffers.
     R_ClearClipSegs();

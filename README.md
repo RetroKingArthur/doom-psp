@@ -25,7 +25,8 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
 - **Smooth 3D:** the world is drawn at the PSP's full resolution, with lighting that fades
   smoothly with distance. Choose 4:3, WIDE, NATIVE (the PSP's own 480x272 pixels, sharp, not
   scaled) or FULL, and 35 or 60 frames a second; GAMMA brightens a darker screen (the
-  PSP-1000's). The original 1993 renderer is one switch away.
+  PSP-1000's). On a big level, AUTO keeps the frame rate you choose: lower detail, then a
+  shorter DRAW DISTANCE, while it is slow. The original 1993 renderer is one switch away.
 - **Music and sound:** SETTINGS > SOUND > MUSIC. The built-in SoundFont (HL1MGM), General MIDI on
   recorded instruments; OPL2, the Sound Blaster's FM chip played the way DOOM played it; or
   DMXOPL3, the OPL3 with DMXOPL3's instruments. Any `.sf2` SoundFont or `.op2` OPL bank you put

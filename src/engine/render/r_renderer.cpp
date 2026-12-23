@@ -59,12 +59,19 @@ void R_LevelLoaded()
 {
     forBoth([](ViewRenderer& r) { r.levelLoaded(); });
     // (A level too big for the hardware is drawn in software, with DETAIL.)
-    R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
+    R_ApplyViewSettings();
 }
 
 void R_TextureChanged(int texture)
 {
     forBoth([texture](ViewRenderer& r) { r.textureChanged(texture); });
+}
+
+ViewDrawer R_ViewDrawer()
+{
+    if (R_HardwareDraws())
+        return ViewDrawer::Hardware;
+    return R_HardwareTooBig() ? ViewDrawer::SoftwareForMemory : ViewDrawer::Software;
 }
 
 int R_SeeThroughIndex()

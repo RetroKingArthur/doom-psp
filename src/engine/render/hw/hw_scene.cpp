@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "render/hw/hw_scene.h"
+#include "render/r_quality.h"
 #include "core/per_game.h"
 
 #include "render/hw/hw_geometry.h"
@@ -150,58 +151,6 @@ float depthOf(float x, float y)
 // there.
 constexpr int kColumns = 320;
 angle_t g_wide = ANG45 + ANG45 / 45; // set for each frame (drawScene)
-// GRAPHICS: DRAW DISTANCE's, in map units (FULL: all the way).
-constexpr int kDrawDistances[] = {0, 2048, 1536, 1024};
-
-// DRAW DISTANCE AUTO: the distance now (0: all of it), the frame rate seen
-// (smoothed), when the last frame started.
-float g_autoDistance = 0;
-float g_autoFps = 0;
-std::uint64_t g_autoLast = 0;
-// Where AUTO starts drawing nearer, and past which it draws all again.
-constexpr float kAutoTop = 4096.0f;
-
-// This frame's distance (0: all of it). AUTO: nearer each frame while the
-// frame rate is below AUTO BELOW's, down to AUTO DOWN TO's: by 1.5% just
-// under it, up to a sixth of the way a frame far under it (9 fps against
-// 25: MEDIUM within half a second, where 3% a frame took three); back
-// out once it is a fifth above (between the two it stays: no swinging),
-// and all of it again past kAutoTop. A frame over a quarter of a second
-// (a pause, a level loading) says nothing about the frame rate.
-// (Once a frame: kept with the rarely run code, off the walk's.)
-[[gnu::noinline, gnu::cold]] float drawDistanceNow()
-{
-    const Settings& set = M_Settings();
-    const int mode = std::clamp(set.video_draw_distance, 0, 4);
-    if (mode < 4) {
-        g_autoDistance = 0;
-        g_autoFps = 0;
-        g_autoLast = 0;
-        return static_cast<float>(kDrawDistances[mode]);
-    }
-    const std::uint64_t now = platform::system().microseconds();
-    const std::uint64_t took = now - g_autoLast;
-    const bool first = g_autoLast == 0;
-    g_autoLast = now;
-    if (first || took == 0 || took > 250000)
-        return g_autoDistance;
-    const float fps = 1e6f / static_cast<float>(took);
-    g_autoFps = g_autoFps == 0 ? fps : g_autoFps * 0.9f + fps * 0.1f;
-    const auto target = static_cast<float>(std::clamp(set.video_auto_fps, 15, 30));
-    const auto nearest = static_cast<float>(kDrawDistances[std::clamp(set.video_auto_limit, 1, 3)]);
-    if (g_autoFps < target) {
-        const float under = std::min(1.0f, (target - g_autoFps) / target);
-        const float step = std::min(0.17f, 0.015f + 0.25f * under);
-        g_autoDistance =
-            g_autoDistance == 0 ? kAutoTop : std::max(nearest, g_autoDistance * (1.0f - step));
-    } else if (g_autoDistance != 0 && g_autoFps > target * 1.2f) {
-        g_autoDistance *= 1.02f;
-        if (g_autoDistance >= kAutoTop)
-            g_autoDistance = 0;
-    }
-    return g_autoDistance;
-}
-
 // How far sideways (per unit ahead) the view reaches, with a margin: 1.1
 // for Doom's 90 degrees, more for a wider view (WIDE: some 56 degrees each
 // side). Set for each frame (drawScene).
@@ -1210,7 +1159,8 @@ void drawScene(player_t* player)
     camera.vramTextures = hwTest() != HwTest::NoVram;
     // GRAPHICS: DRAW DISTANCE (a renderer that fades by the distance): the
     // walk stops at it, the fog black by it, from half way.
-    const float distance = renderer->fogsByDistance() ? drawDistanceNow() : 0.0f;
+    const ViewQuality& quality = R_FrameQuality();
+    const float distance = renderer->fogsByDistance() ? quality.distance : 0.0f;
     g_frame.drawDistance2 = distance * distance;
     camera.fogNear = distance * 0.5f;
     camera.fogFar = distance;
@@ -1305,6 +1255,6 @@ void drawScene(player_t* player)
 // A game's, gone with it (core/per_game.h).
 PER_GAME(g_reach, g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten,
          g_planeFalloff, g_solidColumns, g_combinedRemaps, g_subsectorsDrawn, g_planeFalloffReady,
-         g_walk, g_wide, g_frame, g_autoDistance, g_autoFps, g_autoLast);
+         g_walk, g_wide, g_frame);
 
 } // namespace engine::hw

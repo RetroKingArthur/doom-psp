@@ -537,3 +537,8 @@ Each section is a pull request; its lines are its commits.
 - The hardware renderer's geometry a quarter smaller, the picture the same
 - A 32 MB PSP: a level's music no longer crashes the game when memory is short
 - Loading a big map: its segs' lengths without 64-bit conversions
+
+## GRAPHICS: DRAW DISTANCE and AUTO for both renderers
+
+- DRAW DISTANCE for whichever renderer draws; what draws decided in one place
+- GRAPHICS: one AUTO for whichever renderer draws: DETAIL, nearer, SMALLER

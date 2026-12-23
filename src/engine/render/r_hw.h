@@ -26,6 +26,9 @@ ViewRenderer& R_HardwareRenderer();
 // Whether the hardware draws the views now: the setting is on, the platform
 // has a renderer and the level's geometry fits.
 bool R_HardwareDraws();
+// The setting is on and the platform has a renderer, but this level's
+// geometry did not fit: it is drawn in software.
+bool R_HardwareTooBig();
 // The palette index it keeps see-through in the indexed frame (its scene
 // shows there).
 int R_HardwareKey();

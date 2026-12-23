@@ -247,7 +247,10 @@ static void R_MapPlane(int y, int x1, int x2)
         if (index >= MAXLIGHTZ)
             index = MAXLIGHTZ - 1;
 
-        span.colormap = R_Rebase(planezlight[index], planeColormap, R_Data().colormaps);
+        lighttable_t* lit = planezlight[index];
+        if (viewdistance.fadeFar) [[unlikely]]
+            lit = R_FadeLight(lit, distance);
+        span.colormap = R_Rebase(lit, planeColormap, R_Data().colormaps);
     }
 
     span.y = y;
