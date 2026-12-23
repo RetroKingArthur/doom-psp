@@ -21,16 +21,26 @@ namespace engine::hw {
 
 float g_grid = kLightGrid;
 ZoneVector<Point> g_points;
-ZoneVector<Piece> g_pieces;
+ZoneVector<std::uint8_t> g_pieceCorners;
 ZoneVector<SubsectorGeometry> g_subsectorGeometry;
 ZoneVector<Point> g_segPoints;
-ZoneVector<int> g_segPointFirst;
+ZoneVector<int> g_segPointBase;
+ZoneVector<std::uint16_t> g_segPointOffset;
 ZoneVector<NodeBox> g_nodeBoxes;
 bool g_geometryValid = false;
 bool g_geometryTooBig = false;
 PrepareTimes g_prepareTimes;
 
 namespace {
+
+// While it is built, each floor polygon's first corner too (shareEdges
+// moves them); packPieces keeps only the counts.
+struct Piece
+{
+    int first;
+    int count;
+};
+ZoneVector<Piece> g_pieces;
 
 struct DPoint
 {
@@ -536,16 +546,28 @@ void shareEdges()
         // The corners along each seg: its walls are split there to match.
         const int segCount = P_Level().segs.size();
         g_segPoints.clear();
-        g_segPointFirst.assign(static_cast<std::size_t>(segCount) + 1, 0);
+        g_segPointOffset.assign(static_cast<std::size_t>(segCount) + 1, 0);
+        g_segPointBase.assign((static_cast<std::size_t>(segCount) >> kSegBlockShift) + 1, 0);
+        auto setFirst = [](int seg, int first) {
+            int& base = g_segPointBase[static_cast<std::size_t>(seg >> kSegBlockShift)];
+            if ((seg & ((1 << kSegBlockShift) - 1)) == 0)
+                base = first;
+            // (More corners along 256 segs than two bytes count: not kept
+            // so, the level drawn in software.)
+            if (first - base > 0xffff)
+                throw std::bad_alloc();
+            g_segPointOffset[static_cast<std::size_t>(seg)] =
+                static_cast<std::uint16_t>(first - base);
+        };
         for (int i = 0; i < segCount; ++i) {
-            g_segPointFirst[i] = static_cast<int>(g_segPoints.size());
+            setFirst(i, static_cast<int>(g_segPoints.size()));
             const Point a{toFloat(P_Level().segs[i].v1->x), toFloat(P_Level().segs[i].v1->y)};
             const Point b{toFloat(P_Level().segs[i].v2->x), toFloat(P_Level().segs[i].v2->y)};
             pointsAlong(points, grid, a, b, found);
             for (const auto& f : found)
                 g_segPoints.push_back(f.second);
         }
-        g_segPointFirst[segCount] = static_cast<int>(g_segPoints.size());
+        setFirst(segCount, static_cast<int>(g_segPoints.size()));
     }
     ZoneVector<Point>().swap(points);
     // (The corners are not shrunk to fit: the room spare at their end is a
@@ -557,7 +579,30 @@ void shareEdges()
              static_cast<unsigned>((platform::system().microseconds() - start) / 1000));
 }
 
-void growBox(NodeBox& box, const fixed_t* other)
+// The pieces' corner counts kept, and each subsector's first corner; the
+// corners of a subsector's pieces lie one after another (storePiece, then
+// shareEdges, keep them so).
+void packPieces()
+{
+    g_pieceCorners.resize(g_pieces.size());
+    for (std::size_t i = 0; i < g_pieces.size(); ++i) {
+        const Piece& piece = g_pieces[i];
+        if (piece.count < 3 || piece.count > kMaxPolygonVertices ||
+            (i > 0 && piece.first != g_pieces[i - 1].first + g_pieces[i - 1].count))
+            I_Error("hw: floor polygon %d out of order (%d corners from %d)", static_cast<int>(i),
+                    piece.count, piece.first);
+        g_pieceCorners[i] = static_cast<std::uint8_t>(piece.count);
+    }
+    for (SubsectorGeometry& geometry : g_subsectorGeometry)
+        geometry.firstPoint = geometry.pieceCount > 0
+                                  ? g_pieces[static_cast<std::size_t>(geometry.firstPiece)].first
+                                  : 0;
+    ZoneVector<Piece>().swap(g_pieces);
+}
+
+using FixedBox = std::array<fixed_t, 4>;
+
+void growBox(FixedBox& box, const fixed_t* other)
 {
     box[BOXTOP] = std::max(box[BOXTOP], other[BOXTOP]);
     box[BOXBOTTOM] = std::min(box[BOXBOTTOM], other[BOXBOTTOM]);
@@ -565,10 +610,31 @@ void growBox(NodeBox& box, const fixed_t* other)
     box[BOXRIGHT] = std::max(box[BOXRIGHT], other[BOXRIGHT]);
 }
 
-// The box of everything below a node's child; fills g_nodeBoxes on the way.
-NodeBox geometryBox(int child)
+// Whole units, rounded down (up), as kept.
+std::int16_t unitsDown(double v)
 {
-    NodeBox box;
+    return static_cast<std::int16_t>(std::clamp(std::floor(v), -32768.0, 32767.0));
+}
+std::int16_t unitsUp(double v)
+{
+    return static_cast<std::int16_t>(std::clamp(std::ceil(v), -32768.0, 32767.0));
+}
+
+// A box kept in whole units: what it held, rounded outward.
+NodeBox wholeUnits(const FixedBox& box)
+{
+    NodeBox units;
+    units[BOXTOP] = unitsUp(static_cast<double>(box[BOXTOP]) / FRACUNIT);
+    units[BOXBOTTOM] = unitsDown(static_cast<double>(box[BOXBOTTOM]) / FRACUNIT);
+    units[BOXLEFT] = unitsDown(static_cast<double>(box[BOXLEFT]) / FRACUNIT);
+    units[BOXRIGHT] = unitsUp(static_cast<double>(box[BOXRIGHT]) / FRACUNIT);
+    return units;
+}
+
+// The box of everything below a node's child; fills g_nodeBoxes on the way.
+FixedBox geometryBox(int child)
+{
+    FixedBox box;
     box[BOXTOP] = box[BOXRIGHT] = INT_MIN;
     box[BOXBOTTOM] = box[BOXLEFT] = INT_MAX;
     if (child & NF_SUBSECTOR) {
@@ -578,26 +644,25 @@ NodeBox geometryBox(int child)
         auto toFixed = [](float v) {
             return static_cast<fixed_t>(std::clamp(v, -32767.0f, 32767.0f) * FRACUNIT);
         };
-        for (int i = 0; i < geometry.pieceCount; ++i) {
-            const Piece& piece = g_pieces[geometry.firstPiece + i];
-            for (int k = 0; k < piece.count; ++k) {
-                const Point& p = g_points[piece.first + k];
-                NodeBox point;
+        forEachPiece(geometry, [&](const Point* corners, int count) {
+            for (int k = 0; k < count; ++k) {
+                const Point& p = corners[k];
+                FixedBox point;
                 point[BOXTOP] = toFixed(p.y + 1);
                 point[BOXBOTTOM] = toFixed(p.y - 1);
                 point[BOXLEFT] = toFixed(p.x - 1);
                 point[BOXRIGHT] = toFixed(p.x + 1);
                 growBox(box, point.data());
             }
-        }
+        });
         return box;
     }
     for (int side = 0; side < 2; ++side) {
-        NodeBox below = geometryBox(P_Level().nodes[child].children[side]);
+        FixedBox below = geometryBox(P_Level().nodes[child].children[side]);
         fixed_t nodeBox[4];
         P_NodeBox(child, side, nodeBox);
         growBox(below, nodeBox);
-        g_nodeBoxes[static_cast<std::size_t>(child) * 2 + side] = below;
+        g_nodeBoxes[static_cast<std::size_t>(child) * 2 + side] = wholeUnits(below);
         growBox(box, below.data());
     }
     return box;
@@ -615,21 +680,20 @@ void subsectorBounds()
             y0 = std::min(y0, y);
             y1 = std::max(y1, y);
         };
-        for (int k = 0; k < geometry.pieceCount; ++k) {
-            const Piece& piece = g_pieces[geometry.firstPiece + k];
-            for (int j = 0; j < piece.count; ++j)
-                add(g_points[piece.first + j].x, g_points[piece.first + j].y);
-        }
+        forEachPiece(geometry, [&](const Point* corners, int count) {
+            for (int j = 0; j < count; ++j)
+                add(corners[j].x, corners[j].y);
+        });
         const subsector_t& sub = P_Level().subsectors[i];
         for (int k = 0; k < sub.numlines; ++k) {
             const seg_t& seg = P_Level().segs[sub.firstline + k];
             add(toFloat(seg.v1->x), toFloat(seg.v1->y));
             add(toFloat(seg.v2->x), toFloat(seg.v2->y));
         }
-        geometry.minX = x0 - 1;
-        geometry.minY = y0 - 1;
-        geometry.maxX = x1 + 1;
-        geometry.maxY = y1 + 1;
+        geometry.minX = unitsDown(x0 - 1.0);
+        geometry.minY = unitsDown(y0 - 1.0);
+        geometry.maxX = unitsUp(x1 + 1.0);
+        geometry.maxY = unitsUp(y1 + 1.0);
     }
 }
 
@@ -659,6 +723,7 @@ void buildLevelGeometry()
         buildNode(P_Level().nodes.size() - 1, box);
     g_prepareTimes.polygons = lap();
     shareEdges();
+    packPieces();
     g_prepareTimes.edges = lap();
     subsectorBounds();
     g_nodeBoxes.assign(static_cast<std::size_t>(P_Level().nodes.size()) * 2, {});
@@ -672,6 +737,7 @@ void buildGeometryUnchecked()
     g_grid = lightGrid();
     g_points.clear();
     g_pieces.clear();
+    g_pieceCorners.clear();
     g_subsectorGeometry.assign(P_Level().subsectors.size(), {});
     auto& clock = platform::system();
     const std::uint64_t key = geometryKey();
@@ -711,7 +777,17 @@ void buildGeometryUnchecked()
         }
     }
     I_Printf("hw: level geometry: %d subsectors, %d polygons, %d without a floor\n",
-             P_Level().subsectors.size(), static_cast<int>(g_pieces.size()), empty);
+             P_Level().subsectors.size(), static_cast<int>(g_pieceCorners.size()), empty);
+    // (What it takes, a part each: their capacity, as allocated.)
+    const auto kib = [](const auto& v) {
+        return static_cast<int>(v.capacity() * sizeof(v[0]) / 1024);
+    };
+    I_Printf("hw: level geometry's memory: points %d KiB (%d), pieces %d, subsectors %d, seg "
+             "points %d (%d), their firsts %d, node boxes %d (%d) KiB\n",
+             kib(g_points), static_cast<int>(g_points.size()), kib(g_pieceCorners),
+             kib(g_subsectorGeometry), kib(g_segPoints), static_cast<int>(g_segPoints.size()),
+             kib(g_segPointBase) + kib(g_segPointOffset), kib(g_nodeBoxes),
+             static_cast<int>(g_nodeBoxes.size()));
 }
 
 // ---------------------------------------------------------------------------
@@ -725,9 +801,11 @@ void releaseGeometry()
     DC_FinishWrites(); // (the last level's still being written from them)
     ZoneVector<Point>().swap(g_points);
     ZoneVector<Piece>().swap(g_pieces);
+    ZoneVector<std::uint8_t>().swap(g_pieceCorners);
     ZoneVector<SubsectorGeometry>().swap(g_subsectorGeometry);
     ZoneVector<Point>().swap(g_segPoints);
-    ZoneVector<int>().swap(g_segPointFirst);
+    ZoneVector<int>().swap(g_segPointBase);
+    ZoneVector<std::uint16_t>().swap(g_segPointOffset);
     ZoneVector<NodeBox>().swap(g_nodeBoxes);
 }
 
@@ -739,6 +817,8 @@ void buildGeometry()
 {
     releaseGeometry();
     const std::size_t largest = platform::system().largestHeapBlock();
+    I_Printf("hw: before the geometry: the largest free block %zu KiB, the zone's free %d KiB\n",
+             largest / 1024, Z_FreeMemory() / 1024);
     try {
         // -nohwgeometry (tests): as if it did not fit, the level drawn in
         // software with the hardware renderer chosen (a 32 MB PSP's big maps).
@@ -752,13 +832,14 @@ void buildGeometry()
         g_geometryTooBig = true;
         releaseGeometry();
         I_Printf("hw: not enough memory for this level's geometry (the largest free block %zu "
-                 "KiB): drawn in software\n",
-                 largest / 1024);
+                 "KiB, the zone's free %d KiB): drawn in software\n",
+                 largest / 1024, Z_FreeMemory() / 1024);
     }
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_nodeBoxes, g_segPoints, g_nodePolygons, g_prepareTimes, g_geometryValid, g_segPointFirst,
-         g_geometryTooBig, g_subsectorGeometry, g_grid, g_pieces, g_points);
+PER_GAME(g_nodeBoxes, g_segPoints, g_nodePolygons, g_prepareTimes, g_geometryValid, g_segPointBase,
+         g_segPointOffset, g_geometryTooBig, g_subsectorGeometry, g_grid, g_pieces, g_pieceCorners,
+         g_points);
 
 } // namespace engine::hw

@@ -591,8 +591,8 @@ void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
     points.clear();
     points.push_back(a);
     const auto index = static_cast<std::size_t>(&seg - P_Level().segs);
-    points.insert(points.end(), g_segPoints.begin() + g_segPointFirst[index],
-                  g_segPoints.begin() + g_segPointFirst[index + 1]);
+    points.insert(points.end(), g_segPoints.begin() + segPointsFirst(static_cast<int>(index)),
+                  g_segPoints.begin() + segPointsFirst(static_cast<int>(index) + 1));
     points.push_back(b);
     // Once per seg rather than per wall section (upper, lower and middle).
     static std::vector<float> along;
@@ -730,44 +730,36 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
     Vertex3D vertices[kMaxPolygonVertices];
     if (sky) {
         // Depth only: no texture or light (the hardware draws no colour).
-        for (int i = 0; i < geometry.pieceCount; ++i) {
-            const Piece& piece = g_pieces[geometry.firstPiece + i];
-            for (int k = 0; k < piece.count; ++k) {
-                const Point& p = g_points[piece.first + k];
-                vertices[k] = vertex(0, 0, 0xffffffffu, p.x, p.y, z);
-            }
-            g_frame.renderer->drawPolygon(texture, blend, vertices, piece.count);
-        }
+        forEachPiece(geometry, [&](const Point* corners, int count) {
+            for (int k = 0; k < count; ++k)
+                vertices[k] = vertex(0, 0, 0xffffffffu, corners[k].x, corners[k].y, z);
+            g_frame.renderer->drawPolygon(texture, blend, vertices, count);
+        });
         g_frame.renderer->setSkyMark(0);
         return;
     }
     if (!g_planeFalloffReady) {
         const platform::PhaseScope lightPhase(platform::Phase::FloorLight);
         g_planeFalloff.clear();
-        for (int i = 0; i < geometry.pieceCount; ++i) {
-            const Piece& piece = g_pieces[geometry.firstPiece + i];
-            for (int k = 0; k < piece.count; ++k) {
-                const Point& p = g_points[piece.first + k];
-                g_planeFalloff.push_back(lightFalloff(depthOf(p.x, p.y)));
-            }
-        }
+        forEachPiece(geometry, [](const Point* corners, int count) {
+            for (int k = 0; k < count; ++k)
+                g_planeFalloff.push_back(lightFalloff(depthOf(corners[k].x, corners[k].y)));
+        });
         g_planeFalloffReady = true;
     }
     const float* falloff = g_planeFalloff.data();
     const LightBase lightBase = lightBaseOf(lightnum);
-    for (int i = 0; i < geometry.pieceCount; ++i) {
-        const Piece& piece = g_pieces[geometry.firstPiece + i];
+    forEachPiece(geometry, [&](const Point* corners, int count) {
 #ifdef PSP
         if (!plain && !rotation && !lightBase.fixed) {
-            const FloorCornersJob job{
-                vertices, &g_points[piece.first], falloff, piece.count, xoffs, yoffs,
-                z,        lightBase.startmap};
+            const FloorCornersJob job{vertices, corners, falloff, count,
+                                      xoffs,    yoffs,   z,       lightBase.startmap};
             hw_floor_corners(&job);
-            falloff += piece.count;
+            falloff += count;
         } else
 #endif
-            for (int k = 0; k < piece.count; ++k, ++falloff) {
-                const Point& p = g_points[piece.first + k];
+            for (int k = 0; k < count; ++k, ++falloff) {
+                const Point& p = corners[k];
                 // Flats: u follows x, v follows -y, 64 units per repeat.
                 float u = plain ? 0.0f : (p.x + xoffs) / 64.0f;
                 float v = plain ? 0.0f : (yoffs - p.y) / 64.0f;
@@ -778,10 +770,10 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
                 }
                 vertices[k] = vertex(u, v, lightColorAt(lightBase, *falloff), p.x, p.y, z);
             }
-        g_frame.renderer->drawPolygon(texture, blend, vertices, piece.count);
+        g_frame.renderer->drawPolygon(texture, blend, vertices, count);
         if (g_frame.fade && blend == Blend3D::Opaque)
-            drawFog(g_frame.fade, texture, vertices, piece.count);
-    }
+            drawFog(g_frame.fade, texture, vertices, count);
+    });
     g_frame.renderer->setSkyMark(0);
 }
 
@@ -1003,8 +995,10 @@ void drawSubsector(int num)
             maxZ = std::max({maxZ, toFloat(back->floorheight), toFloat(back->ceilingheight)});
         }
     }
-    const platform::Bounds3D bounds{geometry.minX, geometry.minY, minZ - 1,
-                                    geometry.maxX, geometry.maxY, maxZ + 1};
+    // (Its box in whole units.)
+    const platform::Bounds3D bounds{
+        static_cast<float>(geometry.minX), static_cast<float>(geometry.minY), minZ - 1,
+        static_cast<float>(geometry.maxX), static_cast<float>(geometry.maxY), maxZ + 1};
     {
         const platform::PhaseScope phase(platform::Phase::RoomBounds);
         g_frame.renderer->setBounds(&bounds);
@@ -1121,11 +1115,12 @@ void drawNode(int num)
         const NodeBox* boxes = &g_nodeBoxes[static_cast<std::size_t>(num) * 2];
         // (DRAW DISTANCE: nor what lies beyond it.)
         const bool cut = g_frame.drawDistance2 != 0;
-        if (boxVisible(boxes[side].data()) && !(cut && beyondDrawDistance(boxes[side].data())))
+        const std::array<fixed_t, 4> nearBox = fixedBox(boxes[side]);
+        if (boxVisible(nearBox.data()) && !(cut && beyondDrawDistance(nearBox.data())))
             drawNode(static_cast<int>(node.children[side]));
-        if (!boxVisible(boxes[side ^ 1].data()) ||
-            (cut && beyondDrawDistance(boxes[side ^ 1].data())) ||
-            (occlusion && !boxUnoccluded(boxes[side ^ 1].data())))
+        const std::array<fixed_t, 4> farBox = fixedBox(boxes[side ^ 1]);
+        if (!boxVisible(farBox.data()) || (cut && beyondDrawDistance(farBox.data())) ||
+            (occlusion && !boxUnoccluded(farBox.data())))
             return;
         num = static_cast<int>(node.children[side ^ 1]);
     }

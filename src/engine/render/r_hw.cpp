@@ -216,8 +216,9 @@ void HardwareRenderer::levelLoaded()
     unlockImages();
     // (The geometry lives outside the zone: on the PSP, in the heap left.)
     auto bytes = [](const auto& v) { return v.capacity() * sizeof(v[0]); };
-    const std::size_t geometry = bytes(g_points) + bytes(g_pieces) + bytes(g_subsectorGeometry) +
-                                 bytes(g_segPoints) + bytes(g_segPointFirst) + bytes(g_nodeBoxes);
+    const std::size_t geometry =
+        bytes(g_points) + bytes(g_pieceCorners) + bytes(g_subsectorGeometry) + bytes(g_segPoints) +
+        bytes(g_segPointBase) + bytes(g_segPointOffset) + bytes(g_nodeBoxes);
     const std::uint64_t end = clock.microseconds();
     const std::size_t imageBytes = madeImageBytes();
     I_Printf("hw: level prepared in %d ms (%d images of %zu KiB, %zu KiB of geometry): polygons "
