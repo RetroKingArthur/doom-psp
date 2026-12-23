@@ -1067,6 +1067,7 @@ void D_DoomMain(const Launch& launch)
     // the emulator has free (a real PSP-1000-sized one's zone: 13312 KiB).
     // (For good, as the memory is not there: not a game's.)
     if (M_CheckParm("-psp1000")) {
+        const MemScope owner(MemOwner::Other);
         static std::vector<char> held;
         held.resize(std::size_t{28} * 1024 * 1024 + std::size_t{4480} * 1024);
         I_Printf("Z_Init: %zu KiB held, as a real PSP-1000\n", held.size() / 1024);

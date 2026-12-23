@@ -68,6 +68,16 @@ void* Z_TryMalloc(int size, int reserve);
 // What the zone holds now, by kind, in the log (`when`: "before a level").
 void Z_LogUse(const char* when);
 bool Z_Contains(const void* ptr);
+// When the zone is full, before the game is left (D_OutOfMemory): it grows
+// into the heap's spare room first (regions of its own), then each relief
+// added here is tried in turn, by `order`, the allocation again after each
+// that did something. A relief: false, nothing it could do (now).
+void Z_AddRelief(int order, bool (*relief)());
+// The zone has grown into the heap (its regions' bytes: 0, not); and the
+// regions with nothing kept in them given back to it (as a level starts:
+// the next one's grows again if it needs to).
+int Z_GrownBy();
+void Z_GiveBackGrown();
 void Z_Free(void* ptr);
 void Z_FreeTags(int lowtag, int hightag);
 

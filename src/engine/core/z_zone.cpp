@@ -21,6 +21,7 @@
 //-----------------------------------------------------------------------------
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstdint>
 #include <cstring>
 #include "core/z_zone.h"
@@ -72,6 +73,47 @@ static bool takeable(const memblock_t* b)
 {
     return !b->user || b->tag >= PU_PURGELEVEL;
 }
+
+// The zone grown into the heap (growZone): regions of its own, each a free
+// block between two fences (blocks of no data, never free: nothing merges
+// across them, no run of blocks reaches past them).
+struct Region
+{
+    void* raw;
+    int size;
+    memblock_t* first; // (its first fence)
+};
+constexpr int kMaxRegions = 8;
+static Region g_regions[kMaxRegions];
+static int g_regionCount = 0;
+static int g_regionBytes = 0;
+static void* g_fence = &g_fence; // (a fence's owner: itself)
+
+static bool isFence(const memblock_t* b)
+{
+    return b->user == reinterpret_cast<void**>(&g_fence);
+}
+
+static bool inRegion(const void* p)
+{
+    const auto at = reinterpret_cast<std::uintptr_t>(p);
+    for (int i = 0; i < g_regionCount; ++i) {
+        const auto region = reinterpret_cast<std::uintptr_t>(g_regions[i].raw);
+        if (at >= region && at - region < static_cast<std::uintptr_t>(g_regions[i].size))
+            return true;
+    }
+    return false;
+}
+
+// The reliefs (Z_AddRelief), by order.
+struct Relief
+{
+    int order;
+    bool (*relieve)();
+};
+constexpr int kMaxReliefs = 8;
+static Relief g_reliefs[kMaxReliefs];
+static int g_reliefCount = 0;
 
 // Each block is a memblock_t header immediately followed by its data.
 static memblock_t* blockOf(void* data)
@@ -138,6 +180,121 @@ void Z_Shutdown()
         platform::system().freeZone(mainzone);
     mainzone = nullptr;
     g_takeable = 0;
+    for (int i = 0; i < g_regionCount; ++i)
+        std::free(g_regions[i].raw);
+    g_regionCount = 0;
+    g_regionBytes = 0;
+}
+
+int Z_GrownBy()
+{
+    return g_regionBytes;
+}
+
+void Z_GiveBackGrown()
+{
+    for (int i = g_regionCount - 1; i >= 0; --i) {
+        // What is between its fences: all free or purgeable?
+        memblock_t* const first = g_regions[i].first;
+        bool unused = true;
+        memblock_t* b = first->next;
+        for (; !isFence(b); b = b->next)
+            unused = unused && takeable(b);
+        memblock_t* const last = b;
+        if (!unused)
+            continue;
+        for (b = first->next; b != last;) {
+            memblock_t* const next = b->next;
+            if (b->user) {
+                ++g_purges.blocks;
+                g_purges.bytes += static_cast<unsigned>(b->size);
+                Z_Free(dataOf(b));
+            }
+            b = next;
+        }
+        // One free block now, between the fences: out of the list.
+        memblock_t* const free = first->next;
+        g_takeable -= free->size;
+        if (mainzone->rover == free || mainzone->rover == first || mainzone->rover == last)
+            mainzone->rover = mainzone->blocklist.next;
+        first->prev->next = last->next;
+        last->next->prev = first->prev;
+        std::free(g_regions[i].raw);
+        g_regionBytes -= g_regions[i].size;
+        g_regions[i] = g_regions[--g_regionCount];
+    }
+    Z_CheckHeap();
+}
+
+void Z_AddRelief(int order, bool (*relieve)())
+{
+    if (g_reliefCount == kMaxReliefs)
+        I_Error("Z_AddRelief: too many");
+    int at = g_reliefCount++;
+    while (at > 0 && g_reliefs[at - 1].order > order) {
+        g_reliefs[at] = g_reliefs[at - 1];
+        --at;
+    }
+    g_reliefs[at] = {order, relieve};
+}
+
+// More room for the zone, from the heap: a region of its own after its last
+// block, fenced, as much as `wanted` needs (at least 256 KiB), the heap left
+// 256 KiB of its own (the C++ blocks: the hardware renderer's, the
+// SoundFont's...). False: no room there either.
+static bool growZone(int wanted)
+{
+    constexpr int kHeapKept = 256 * 1024;
+    constexpr int kStep = 256 * 1024;
+    constexpr int kFence = static_cast<int>(sizeof(memblock_t));
+    constexpr int kAlign = static_cast<int>(alignof(memblock_t));
+    if (!mainzone || g_regionCount == kMaxRegions)
+        return false;
+    const int need = wanted + 2 * kFence + kAlign;
+    int bytes = (need + kStep - 1) / kStep * kStep;
+    // (Unknown, 0: the host's; there, as asked.)
+    if (const std::size_t largest = platform::system().largestHeapBlock()) {
+        if (largest < static_cast<std::size_t>(need) + kHeapKept)
+            return false;
+        bytes = std::min<int>(bytes, static_cast<int>(largest) - kHeapKept);
+    }
+    void* const raw = std::malloc(static_cast<std::size_t>(bytes));
+    if (!raw)
+        return false;
+    auto start = reinterpret_cast<std::uintptr_t>(raw);
+    start = (start + kAlign - 1) & ~static_cast<std::uintptr_t>(kAlign - 1);
+    const int usable =
+        (bytes - static_cast<int>(start - reinterpret_cast<std::uintptr_t>(raw))) / kAlign * kAlign;
+    auto* const first = reinterpret_cast<memblock_t*>(start);
+    memblock_t* const free = blockAt(first, kFence);
+    memblock_t* const last = blockAt(first, static_cast<std::size_t>(usable - kFence));
+    for (memblock_t* fence : {first, last}) {
+        fence->size = kFence;
+        fence->user = reinterpret_cast<void**>(&g_fence);
+        fence->tag = PU_STATIC;
+        fence->id = ZONEID;
+    }
+    free->size = usable - 2 * kFence;
+    free->user = nullptr;
+    free->tag = 0;
+    free->id = 0;
+    // After the zone's last block (its fences keep it apart).
+    memblock_t* const before = mainzone->blocklist.prev;
+    before->next = first;
+    first->prev = before;
+    first->next = free;
+    free->prev = first;
+    free->next = last;
+    last->prev = free;
+    last->next = &mainzone->blocklist;
+    mainzone->blocklist.prev = last;
+    g_takeable += free->size;
+    g_regions[g_regionCount++] = {raw, bytes, first};
+    g_regionBytes += bytes;
+    I_Printf("zone: grown by %d KiB from the heap (%d KiB wanted; %d KiB grown in all)\n",
+             bytes / 1024, wanted / 1024, g_regionBytes / 1024);
+    Z_CheckHeap(); // (rare: the blocks walked, the regions' links checked)
+    return true;
 }
 
 
@@ -226,15 +383,15 @@ static void Z_Report(int wanted, const char* when = nullptr)
     }
     if (when) {
         I_Printf("zone %s: static %d, level %d, sound and music %d, cached %d, free %d KiB of "
-                 "%d; the largest run %d KiB\n",
+                 "%d (grown by %d); the largest run %d KiB\n",
                  when, statics / 1024, level / 1024, audio / 1024, cached / 1024, unused / 1024,
-                 mainzone->size / 1024, largest / 1024);
+                 mainzone->size / 1024, g_regionBytes / 1024, largest / 1024);
         return;
     }
-    I_Printf("Z_Malloc: %d KiB wanted of a %d KiB zone: static %d, level %d, sound and music "
-             "%d, cached %d, free %d KiB; the largest run %d KiB\n",
-             wanted / 1024, mainzone->size / 1024, statics / 1024, level / 1024, audio / 1024,
-             cached / 1024, unused / 1024, largest / 1024);
+    I_Printf("Z_Malloc: %d KiB wanted of a %d KiB zone (grown by %d): static %d, level %d, sound "
+             "and music %d, cached %d, free %d KiB; the largest run %d KiB\n",
+             wanted / 1024, mainzone->size / 1024, g_regionBytes / 1024, statics / 1024,
+             level / 1024, audio / 1024, cached / 1024, unused / 1024, largest / 1024);
 }
 
 void Z_LogUse(const char* when)
@@ -279,7 +436,11 @@ static memblock_t* runFor(int bytes)
 // at the end holds it (Z_Malloc's look then, as before).
 static memblock_t* tailFor(int size)
 {
-    for (memblock_t* b = mainzone->blocklist.prev; b != &mainzone->blocklist; b = b->prev) {
+    // (The zone's own end: a region grown into the heap goes back to it.)
+    memblock_t* b = mainzone->blocklist.prev;
+    while (b != &mainzone->blocklist && inRegion(b))
+        b = b->prev;
+    for (; b != &mainzone->blocklist; b = b->prev) {
         if (b->user || b->size < size)
             continue;
         const int extra = b->size - size;
@@ -379,6 +540,24 @@ void* Z_Malloc(int size, int tag, void* user)
             }
         }
         if (rover == start) {
+            // Full: the zone grown into the heap, then each relief in turn
+            // (Z_AddRelief), the run looked for again after each.
+            // (A relief frees the heap's memory, most of them: the zone
+            // grows into it.)
+            memblock_t* first = growZone(size) ? runFor(size) : nullptr;
+            for (int i = 0; !first && i < g_reliefCount; ++i)
+                if (g_reliefs[i].relieve()) {
+                    first = runFor(size);
+                    if (!first && growZone(size))
+                        first = runFor(size);
+                }
+            if (first) {
+                base = rover = first;
+                start = first->prev;
+                continue;
+            }
+        }
+        if (rover == start) {
             // scanned all the way around the list
             Z_Report(size);
             // (In a game: it is left, back to the launcher, saying why;
@@ -435,7 +614,9 @@ bool Z_Contains(const void* ptr)
 {
     const auto at = reinterpret_cast<std::uintptr_t>(ptr);
     const auto zone = reinterpret_cast<std::uintptr_t>(mainzone);
-    return mainzone && at >= zone && at - zone < static_cast<std::uintptr_t>(mainzone->size);
+    if (mainzone && at >= zone && at - zone < static_cast<std::uintptr_t>(mainzone->size))
+        return true;
+    return inRegion(ptr);
 }
 
 void* Z_TryMalloc(int size, int reserve)
@@ -491,7 +672,8 @@ void Z_CheckHeap()
             break;
         }
 
-        if (blockAt(block, block->size) != block->next)
+        // (Not across a region's fences: grown into the heap, apart.)
+        if (blockAt(block, block->size) != block->next && !isFence(block->next))
             I_Error("Z_CheckHeap: block size does not touch the next block\n");
 
         if (block->next->prev != block)
