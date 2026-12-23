@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include "core/z_zone.h"
 #include "game/d_session.h"
 #include "platform/Platform.h"
@@ -83,7 +84,7 @@ struct Region
     int size;
     memblock_t* first; // (its first fence)
 };
-constexpr int kMaxRegions = 8;
+constexpr int kMaxRegions = 16;
 static Region g_regions[kMaxRegions];
 static int g_regionCount = 0;
 static int g_regionBytes = 0;
@@ -228,6 +229,9 @@ void Z_GiveBackGrown()
 
 void Z_AddRelief(int order, bool (*relieve)())
 {
+    for (int i = 0; i < g_reliefCount; ++i)
+        if (g_reliefs[i].relieve == relieve)
+            return; // (added already: by a game before)
     if (g_reliefCount == kMaxReliefs)
         I_Error("Z_AddRelief: too many");
     int at = g_reliefCount++;
@@ -239,24 +243,26 @@ void Z_AddRelief(int order, bool (*relieve)())
 }
 
 // More room for the zone, from the heap: a region of its own after its last
-// block, fenced, as much as `wanted` needs (at least 256 KiB), the heap left
-// 256 KiB of its own (the C++ blocks: the hardware renderer's, the
+// block, fenced, as much as `wanted` needs and at least 1 MiB where the heap
+// has it (fewer regions, each holding more than the one block), the heap
+// left 256 KiB of its own (the C++ blocks: the hardware renderer's, the
 // SoundFont's...). False: no room there either.
 static bool growZone(int wanted)
 {
     constexpr int kHeapKept = 256 * 1024;
-    constexpr int kStep = 256 * 1024;
+    constexpr int kLeast = 1024 * 1024;
+    constexpr int kRound = 64 * 1024;
     constexpr int kFence = static_cast<int>(sizeof(memblock_t));
     constexpr int kAlign = static_cast<int>(alignof(memblock_t));
     if (!mainzone || g_regionCount == kMaxRegions)
         return false;
-    const int need = wanted + 2 * kFence + kAlign;
-    int bytes = (need + kStep - 1) / kStep * kStep;
+    const int need = (wanted + 2 * kFence + kAlign + kRound - 1) / kRound * kRound;
+    int bytes = std::max(need, kLeast);
     // (Unknown, 0: the host's; there, as asked.)
     if (const std::size_t largest = platform::system().largestHeapBlock()) {
         if (largest < static_cast<std::size_t>(need) + kHeapKept)
             return false;
-        bytes = std::min<int>(bytes, static_cast<int>(largest) - kHeapKept);
+        bytes = std::max(need, std::min<int>(bytes, static_cast<int>(largest) - kHeapKept));
     }
     void* const raw = std::malloc(static_cast<std::size_t>(bytes));
     if (!raw)
@@ -392,6 +398,31 @@ static void Z_Report(int wanted, const char* when = nullptr)
              "and music %d, cached %d, free %d KiB; the largest run %d KiB\n",
              wanted / 1024, mainzone->size / 1024, g_regionBytes / 1024, statics / 1024,
              level / 1024, audio / 1024, cached / 1024, unused / 1024, largest / 1024);
+    // Its layout, start to end: the runs (free or purgeable) and what
+    // parts them, each kind's blocks one after another told as one.
+    std::string layout;
+    char kind = 0;
+    int bytes = 0;
+    const auto flush = [&] {
+        if (bytes >= 1024)
+            layout += " " + std::string(1, kind) + std::to_string(bytes / 1024);
+        bytes = 0;
+    };
+    for (memblock_t* b = mainzone->blocklist.next; b != &mainzone->blocklist; b = b->next) {
+        const char k = (!b->user || b->tag >= PU_PURGELEVEL)        ? 'f'
+                       : isFence(b)                                 ? '|'
+                       : b->tag >= PU_LEVEL                         ? 'l'
+                       : (b->tag == PU_SOUND || b->tag == PU_MUSIC) ? 'a'
+                                                                    : 's';
+        if (k != kind)
+            flush();
+        kind = k;
+        bytes += b->size;
+    }
+    flush();
+    I_Printf("Z_Malloc: the zone, start to end (KiB; f free or purgeable, l level, s static, a "
+             "sound and music):%s\n",
+             layout.c_str());
 }
 
 void Z_LogUse(const char* when)

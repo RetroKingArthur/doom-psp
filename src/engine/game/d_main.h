@@ -50,6 +50,10 @@ std::uint32_t D_GameFingerprint();
 std::string D_NetworkTitle();
 
 // Called by IO functions when input is detected.
+// A frame is being drawn now (D_Display): what it reads is not freed (the
+// memory savers, Z_AddRelief, wait).
+bool D_Drawing();
+
 void D_PostEvent(event_t* ev);
 
 // Takes the oldest pending event; false when there is none.

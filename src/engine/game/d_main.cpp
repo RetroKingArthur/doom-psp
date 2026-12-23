@@ -251,9 +251,23 @@ static bool displayUnchanged()
 
 static void D_DrawCrosshair();
 
+static bool g_drawing = false;
+
+bool D_Drawing()
+{
+    return g_drawing;
+}
+
 static void D_Display()
 {
     const MemScope owner(MemOwner::Render);
+    struct Drawing
+    {
+        Drawing() { g_drawing = true; }
+        ~Drawing() { g_drawing = false; }
+        Drawing(const Drawing&) = delete;
+        Drawing& operator=(const Drawing&) = delete;
+    } const drawing;
     // A screenshot about to be taken: Doom's message not in it (the last
     // one's "saved" with it).
     if (platform::video().screenshotWanted())

@@ -4,6 +4,8 @@
 // through (r_renderer.h). Its parts are in render/hw (hw_common.h lists
 // them). See r_hw.h.
 //
+#include "sys/i_system.h"
+#include "game/d_main.h"
 #include "render/r_hw.h"
 #include "game/g_session.h"
 #include "core/per_game.h"
@@ -105,11 +107,26 @@ ViewRenderer& R_HardwareRenderer()
     return renderer;
 }
 
+// A memory saver (Z_AddRelief), when the zone is full: the level's
+// geometry freed, the level drawn in software as one too big for the memory
+// (the next level tries the hardware again). Not while a frame is drawn or
+// the geometry built: they read it.
+bool relieveGeometry()
+{
+    if (!g_geometryValid || g_geometryTooBig || D_Drawing())
+        return false;
+    releaseGeometry();
+    g_geometryTooBig = true;
+    I_Printf("memory saver: the level's geometry let go, the level drawn in software\n");
+    return true;
+}
+
 void HardwareRenderer::init()
 {
     chooseTransparentIndex();
     initScene();
     initImages();
+    Z_AddRelief(20, relieveGeometry); // (after the SoundFont's: it slows the game)
 }
 
 int R_HardwareKeptLevels(const std::string& game)
