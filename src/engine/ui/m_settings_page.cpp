@@ -11,6 +11,7 @@
 #include "game/g_mapinfo.h"
 #include "game/g_game.h"
 #include "game/g_autosave.h"
+#include "game/g_demo.h"
 #include "game/g_hardcore.h"
 #include "ui/m_bindings.h"
 #include "ui/m_control_rows.h"
@@ -143,6 +144,7 @@ enum class GameRow
     Level,
     Cheats,
     AutoSave, // this game's own (game/g_autosave), not in a network game
+    Record,   // RECORD DEMO / STOP RECORDING (game/g_demo), in a level played alone
     Shared,   // the first of ui/m_game_rows'
     End = Shared + 100,
 };
@@ -182,6 +184,9 @@ std::vector<GameRow> gameRowsNow()
         rows.push_back(GameRow::Cheats);
     if (!G_Session().netgame)
         rows.push_back(GameRow::AutoSave);
+    if (G_DemoRecording() || (!G_Session().netgame && !G_DemoPlayback() && !G_Hardcore() &&
+                              G_Session().gamestate == GS_LEVEL))
+        rows.push_back(GameRow::Record);
     for (std::size_t i = 0; i < M_DescribeGameRows().size(); ++i)
         rows.push_back(
             static_cast<GameRow>(static_cast<int>(GameRow::Shared) + static_cast<int>(i)));
@@ -213,6 +218,14 @@ std::vector<SettingRow> gameRows()
             rows.push_back({"AUTO SAVE", G_AutoSaveOn() ? "ON" : "OFF",
                             "SAVES AS A LEVEL ENDS AND WHEN YOU QUIT"});
             break;
+        case GameRow::Record: {
+            SettingRow r = G_DemoRecording()
+                               ? SettingRow{"STOP RECORDING", "", "THE DEMO KEPT: INFO, DEMOS"}
+                               : SettingRow{"RECORD DEMO", "", "THIS LEVEL AGAIN FROM ITS START"};
+            r.action = G_DemoRecording() ? "STOP" : "RECORD";
+            rows.push_back(r);
+            break;
+        }
         case GameRow::End: {
             SettingRow end{"END GAME", "",
                            G_Session().usergame ? "BACK TO THE TITLE SCREEN"
@@ -249,6 +262,14 @@ void changeGame(int index, int turn)
         return;
     case GameRow::AutoSave:
         G_ChooseAutoSave(!G_AutoSaveOn());
+        return;
+    case GameRow::Record:
+        if (turn != 0)
+            return; // (its action, the confirm button)
+        if (G_DemoRecording())
+            G_StopRecording();
+        else if (G_RecordThisLevel())
+            M_LeaveMenus();
         return;
     case GameRow::End:
         M_EndGame();

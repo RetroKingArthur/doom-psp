@@ -1210,7 +1210,12 @@ void D_DoomMain(const Launch& launch)
     p = M_CheckParm("-playdemo");
     if (p && p < myargc - 1) {
         G_SetSingleDemo(); // quit after one demo
-        G_DeferedPlayDemo(myargv[p + 1]);
+        // (A path, a game's DEMOS' (the launcher's): its lump is named as
+        // the file, D_AddFile above.)
+        static char lump[9];
+        const char* base = std::strrchr(myargv[p + 1], '/');
+        std::snprintf(lump, sizeof lump, "%s", base ? base + 1 : myargv[p + 1]);
+        G_DeferedPlayDemo(lump);
         D_DoomLoop(); // never returns
     }
 

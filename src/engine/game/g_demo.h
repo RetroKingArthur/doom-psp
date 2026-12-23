@@ -31,6 +31,19 @@ boolean G_CheckDemoStatus();
 // A demo being recorded is written (the player quits, or leaves the game).
 void G_FinishRecording();
 
+// OPTIONS: GAME: RECORD DEMO: the level played now begins again from its
+// start (a demo holds no save: the player as a new game has them), recorded
+// into the game's DEMOS folder (game/d_demos) until STOP RECORDING, END
+// GAME, QUIT GAME, a new game or a save loaded, or its buffer full; the game
+// goes on after. False (said): no room for it, or no name free.
+bool G_RecordThisLevel();
+// Kept now, the game going on (the player told its name).
+void G_StopRecording();
+// The game's hooks: a new game has begun (G_DoNewGame: the recording's own
+// starts here, another ends it); a save is about to be loaded.
+void G_DemoNewGame();
+void G_DemoGameLoading();
+
 // For each player's command of a tic: replaces it during playback, records
 // it while recording.
 void G_DemoTiccmd(ticcmd_t* cmd);

@@ -418,6 +418,11 @@ void DC_SetGame(const std::string& game)
     g_game = DC_GameFolder(game);
 }
 
+std::string DC_Game()
+{
+    return g_game;
+}
+
 std::int64_t DC_GameBytes(const std::string& game)
 {
     const std::string saved = g_game;

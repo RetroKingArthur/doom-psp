@@ -27,5 +27,9 @@ namespace engine {
 // can call G_PlayerExited.
 // Carries out all thinking of monsters and players.
 void P_Ticker();
+// A single-player game's world stands still while a menu is open (once a
+// tic has run): P_Ticker runs nothing, and a demo being recorded keeps none
+// of those tics (game/g_demo: its playback would run them).
+bool P_MenuPausesWorld();
 
 } // namespace engine

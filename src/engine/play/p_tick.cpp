@@ -232,6 +232,12 @@ static void P_RunThinkersMeasured()
 // P_Ticker
 //
 
+bool P_MenuPausesWorld()
+{
+    return !G_Session().netgame && M_MenuActive() && !G_DemoPlayback() &&
+           players[G_Session().consoleplayer].viewz != 1;
+}
+
 void P_Ticker()
 {
     int i;
@@ -241,10 +247,8 @@ void P_Ticker()
         return;
 
     // pause if in menu and at least one tic has been run
-    if (!G_Session().netgame && M_MenuActive() && !G_DemoPlayback() &&
-        players[G_Session().consoleplayer].viewz != 1) {
+    if (P_MenuPausesWorld())
         return;
-    }
 
     const platform::PhaseScope phase(platform::Phase::Game);
     if (PERF_Measuring()) {

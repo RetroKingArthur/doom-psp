@@ -30,6 +30,7 @@
 #include "game/d_mods.h"
 #include "game/d_player.h"
 #include "game/d_records.h"
+#include "game/d_demos.h"
 #include "game/g_game.h"
 #include "game/m_quickchat.h"
 #include "game/m_misc.h"
@@ -899,11 +900,20 @@ private:
     // The game's arguments for PLAY (d_main): the level, at once.
     std::vector<std::string> startArguments(const CatalogEntry& e) const;
     // GAME DETAILS' pages (L/R): GAME, PROGRESS (d_records: the game's
-    // levels finished at each skill, read as it opens), MAPS, MODS.
-    static constexpr int kDetailsGame = 0, kDetailsProgress = 1, kDetailsMaps = 2, kDetailsMods = 3;
-    static constexpr int kDetailsPageCount = 4;
+    // levels finished at each skill, read as it opens), MAPS, MODS, DEMOS
+    // (game/d_demos: those recorded in it).
+    static constexpr int kDetailsGame = 0, kDetailsProgress = 1, kDetailsMaps = 2, kDetailsMods = 3,
+                         kDetailsDemos = 4;
+    static constexpr int kDetailsPageCount = 5;
     static constexpr const char* kDetailsPages[kDetailsPageCount] = {"GAME", "PROGRESS", "MAPS",
-                                                                     "MODS"};
+                                                                     "MODS", "DEMOS"};
+    // DEMOS: the game's, the row chosen, Square pressed once on it (again
+    // deletes).
+    std::vector<DemoFile> demos_;
+    int demoRow_ = 0;
+    int demoDeleteArmed_ = -1;
+    std::vector<Pick> demoPicks(const CatalogEntry& e) const;
+    void drawDemos(const Look& look, const CatalogEntry& e);
     int detailsPage_ = 0;
     int finishedSkill_ = 2; // the skill whose levels are shown (HURT ME PLENTY)
     std::array<std::vector<std::string>, kRecordSkills> finished_;
@@ -1145,6 +1155,8 @@ private:
     // up/down, a pack chosen.)
     void handleMods(const Input& in);
     void handleMaps(const Input& in);
+    // DEMOS: a demo chosen to play: the game started with it (null: none).
+    const CatalogEntry* handleDemos(const Input& in);
     const CatalogEntry* handleFound(const Input& in);
     const CatalogEntry* handleOptions(const Input& in);
     const CatalogEntry* handleHelp(const Input& in);

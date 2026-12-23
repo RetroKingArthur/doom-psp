@@ -18,7 +18,10 @@ auto Launcher::openDetails() -> void
         startHardcore_ = false;
         startRow_ = 0;
         showHardcore_ = false;
+        demoRow_ = 0;
     }
+    demoDeleteArmed_ = -1;
+    demos_ = DD_List(cacheName(entry()));
     finished_ = DR_Read(cacheName(entry()));
     hardcoreFinished_ = DR_Read(cacheName(entry()), RecordKind::Hardcore);
     cacheBytes_ = DC_GameBytes(cacheName(entry()));
@@ -69,6 +72,10 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
     }
     if (detailsPage_ == kDetailsMods) {
         drawMods(look, e);
+        return;
+    }
+    if (detailsPage_ == kDetailsDemos) {
+        drawDemos(look, e);
         return;
     }
 
@@ -389,6 +396,10 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
     } else if (detailsPage_ == kDetailsMods) {
         if (!page)
             handleMods(in);
+    } else if (detailsPage_ == kDetailsDemos) {
+        if (!page)
+            if (const CatalogEntry* played = handleDemos(in))
+                return played;
     } else if (!entry().needs) {
         startRow_ = std::clamp(startRow_ + in.upDown, 0, startRows() - 1);
         const int turn = in.down(platform::PadButton::Right)  ? 1
@@ -409,7 +420,8 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
     } else if (in.down(platform::PadButton::North) && !entry().needs &&
                detailsPage_ == kDetailsGame) {
         return &prepare(&entry());
-    } else if (in.down(platform::PadButton::West) && !entry().needs) {
+    } else if (in.down(platform::PadButton::West) && !entry().needs &&
+               detailsPage_ != kDetailsDemos) { // (there: DELETE)
         openMultiplayer(true);
         sound("DSPISTOL");
     }
