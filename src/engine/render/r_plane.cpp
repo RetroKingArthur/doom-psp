@@ -65,21 +65,46 @@ static visplane_t* lastvisplane;
 static visplane_t g_sparePlane;
 static bool g_visplanesFull = false;
 // The planes' rows (visplane_t::top, bottom): the frame's width and two
-// more of each, a plane's after another's in order, the spare's last.
-// (Made only as wide as the frame: NATIVE's rows take more than WIDE's.
-// In the zone: core/z_alloc.h's ZoneBuffer.)
-static ZoneBuffer<unsigned short> g_planeRows;
+// more of each, a plane's after another's, in chunks of kChunkPlanes made
+// as a frame first reaches them (the spare's by its index, the planes'
+// count). Zone blocks a few dozen KB each (NATIVE's: 62 KB): a view with
+// many planes on a 32 MB PSP needed 1 MB in one piece, the zone's free
+// memory in pieces of 700 KB (Legacy of Rust's MAP13: back to the launcher).
+// (Made only as wide as the frame: NATIVE's rows take more than WIDE's.)
+constexpr std::size_t kChunkPlanes = 32;
+static std::vector<unsigned short*> g_rowChunks;
 static int g_rowsWide = 0; // to a plane's top (and its bottom)
 
-// The rows' memory, for the planes there are and the frame's width.
+static void freePlaneRows()
+{
+    for (unsigned short* chunk : g_rowChunks)
+        if (chunk && Z_Contains(chunk))
+            Z_Free(chunk);
+    g_rowChunks.clear();
+}
+
+// The rows' memory for the frame's width (made again when it changes).
 static void fitPlaneRows()
 {
     const int wide = SCREENWIDTH + 2;
-    const std::size_t rows = (g_visplanes.size() + 1) * 2 * static_cast<std::size_t>(wide);
-    if (wide == g_rowsWide && rows == g_planeRows.size())
+    if (wide == g_rowsWide)
         return;
+    freePlaneRows();
     g_rowsWide = wide;
-    g_planeRows.resize(rows, 0); // (each frame's own: nothing kept)
+}
+
+// Plane `index`'s rows (its top's; its bottom's after them).
+static unsigned short* planeRows(std::size_t index)
+{
+    const std::size_t chunk = index / kChunkPlanes;
+    if (chunk >= g_rowChunks.size())
+        g_rowChunks.resize(chunk + 1, nullptr);
+    const std::size_t perPlane = 2 * static_cast<std::size_t>(g_rowsWide);
+    if (!g_rowChunks[chunk])
+        g_rowChunks[chunk] = static_cast<unsigned short*>(
+            Z_Malloc(static_cast<int>(kChunkPlanes * perPlane * sizeof(unsigned short)), PU_STATIC,
+                     nullptr));
+    return g_rowChunks[chunk] + (index % kChunkPlanes) * perPlane;
 }
 
 // A plane's rows set to none of its columns.
@@ -99,7 +124,7 @@ static visplane_t* newVisplane()
         pl = lastvisplane++;
     const std::size_t index =
         pl == &g_sparePlane ? g_visplanes.size() : static_cast<std::size_t>(pl - visplanes);
-    pl->top = g_planeRows.data() + index * 2 * static_cast<std::size_t>(g_rowsWide);
+    pl->top = planeRows(index);
     pl->bottom = pl->top + g_rowsWide;
     return pl;
 }
@@ -587,7 +612,7 @@ PER_GAME(floorplane, ceilingclip, lastopening, ceilingplane, yslope, distscale, 
 PER_GAME_REMADE([] {
     std::vector<visplane_t>(128).swap(g_visplanes);
     visplanes = g_visplanes.data();
-    g_planeRows.release();
+    freePlaneRows();
     g_rowsWide = 0;
     g_openings.release();
     openings = nullptr;
