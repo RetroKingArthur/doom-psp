@@ -56,11 +56,12 @@ target_compile_options(doom_engine PUBLIC -fno-math-errno)
 target_compile_definitions(doom_engine PUBLIC _DEFAULT_SOURCE)
 target_compile_definitions(doom_engine PRIVATE DOOM_PSP_VERSION="${PROJECT_VERSION}")
 
-# DOOM_SMALL_COLD (a test build): the code not run as a game is played (the
-# launcher, the menus and settings, the intermission and finale, the
-# network) made small (-Os), for the memory; the rest as fast as it can be
-# (-O3). Its log names it.
-option(DOOM_SMALL_COLD "The code not run as a game is played made small (-Os)" OFF)
+# The code not run as a game is played (the launcher, the menus and
+# settings, the intermission and finale, the network) made small (-Os):
+# 0.8 MB more for the zone on a 32 MB PSP, the game as fast (measured on a
+# PSP-3000 without its extra memory, Legacy of Rust's MAP13). The rest, as
+# fast as it can be (-O3).
+option(DOOM_SMALL_COLD "The code not run as a game is played made small (-Os)" ON)
 if(DOOM_SMALL_COLD)
     file(GLOB_RECURSE DOOM_COLD_SOURCES CONFIGURE_DEPENDS
         ${CMAKE_SOURCE_DIR}/src/launcher/*.cpp
@@ -73,7 +74,6 @@ if(DOOM_SMALL_COLD)
         ${CMAKE_SOURCE_DIR}/src/engine/ui/wi_*.cpp)
     set_source_files_properties(${DOOM_COLD_SOURCES} ${DOOM_COLD_UI}
         PROPERTIES COMPILE_OPTIONS -Os)
-    target_compile_definitions(doom_engine PRIVATE DOOM_SMALL_COLD=1)
 endif()
 # The music's FM chip (third_party/dbopl, GPL-2.0+: DOSBox's emulator of the
 # OPL2 and OPL3). Third-party code: built as upstream does, warnings off.
