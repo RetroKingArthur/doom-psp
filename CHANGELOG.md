@@ -569,3 +569,18 @@ Each section is a pull request; its lines are its commits.
 - Floors and ceilings watertight: pieces cut by walls onto nothing only; near twins joined
 - Floors and ceilings: near twins' edges indexed without a narrowing cast
 - Floors and ceilings: a negative row's cell key made without undefined behaviour
+
+## Memory: the zone grows and saves memory before the launcher, 32 MB caches again
+
+- Zone: a run behind the rover found before memory runs out
+- Zone: what is kept past a level taken from its end; its use logged before each level
+- Memory: the C++ heap counted by owner, told as each level loads
+- Zone grows into the heap's spare memory before the game gives up
+- Memory savers before the launcher: the SoundFont, then the hw geometry
+- 32 MB: the 3D scene's buffers come from the zone only while hardware draws
+- Zone: the rover moves past every block its look finds (flats thrashed)
+- Build: a test copy with the code not run in play made small (-Os)
+- Build: the code not run in play is small (-Os) by default
+- Zone: a region's fences owned by a mark of their own (no void** to void*)
+- Software planes and wall clips in the zone: no heap crash in a wide view
+- Software planes' rows in chunks of 32 planes, made as a view reaches them
