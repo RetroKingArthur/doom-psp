@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "core/m_memory.h"
 #include "render/hw/hw_images.h"
 #include "core/per_game.h"
 
@@ -152,6 +153,7 @@ void wallImageChanged(int tex)
 
 const CachedImage* wallImage(int tex)
 {
+    const MemScope owner(MemOwner::HwImages);
     CachedImage& image = g_walls[tex];
     const bool built = useImage(image);
     if (built && !image.changed)
@@ -209,6 +211,7 @@ const CachedImage* skyForegroundImage(int tex)
 
 const CachedImage* flatImageOf(int flat)
 {
+    const MemScope owner(MemOwner::HwImages);
     CachedImage& image = g_flats[flat];
     if (useImage(image))
         return &image;
@@ -233,6 +236,7 @@ const CachedImage* flatImage(int pic)
 
 const CachedImage* spriteImage(int lump)
 {
+    const MemScope owner(MemOwner::HwImages);
     CachedImage& image = g_sprites[lump];
     if (useImage(image))
         return &image;

@@ -37,6 +37,7 @@
 #include <strings.h>
 #include <vector>
 
+#include "core/m_memory.h"
 #include "platform/Platform.h"
 #include "core/per_game.h"
 #include "game/g_demo.h"
@@ -252,6 +253,7 @@ static void D_DrawCrosshair();
 
 static void D_Display()
 {
+    const MemScope owner(MemOwner::Render);
     // A screenshot about to be taken: Doom's message not in it (the last
     // one's "saved" with it).
     if (platform::video().screenshotWanted())
@@ -930,6 +932,9 @@ static const char* D_StartupBanner()
 //
 void D_DoomMain(const Launch& launch)
 {
+    // (The game's own C++ heap blocks: its levels' and parts' have scopes
+    // of their own; the launcher's, its own when it runs again.)
+    const MemScope owner(MemOwner::Game);
     int p;
     char file[256];
 

@@ -27,6 +27,7 @@
 #include <cstring>
 #include <cstdlib>
 
+#include "core/m_memory.h"
 #include "game/g_mapinfo.h"
 #include "core/per_game.h"
 #include "core/deh_tables.h"
@@ -854,6 +855,7 @@ boolean G_Responder(event_t* ev)
 //
 void G_Ticker()
 {
+    const MemScope owner(MemOwner::Play); // (a level loaded here: its own)
     PerfScope perf(PerfSection::Game);
     PERF_Tic();
     int i;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "core/m_memory.h"
 #include "render/hw/hw_geometry.h"
 #include "core/per_game.h"
 
@@ -972,6 +973,7 @@ void releaseGeometry()
 // (PREPARE CACHE: Legacy of Rust's MAP13 after twelve others).
 void buildGeometry()
 {
+    const MemScope owner(MemOwner::HwGeometry);
     releaseGeometry();
     const std::size_t largest = platform::system().largestHeapBlock();
     I_Printf("hw: before the geometry: the largest free block %zu KiB, the zone's free %d KiB\n",

@@ -3,6 +3,7 @@
 // Sound interface: connects the engine's sound/music requests to the
 // portable mixer and music player, which are streamed by platform::Audio.
 //
+#include "core/m_memory.h"
 #include "sys/i_sound.h"
 #include "core/per_game.h"
 
@@ -383,6 +384,7 @@ std::string chosenSoundFont()
 // Reads `name` (none loaded: g_soundFontName empty), the renderer's.
 void loadSoundFont(const std::string& name)
 {
+    const MemScope owner(MemOwner::Audio);
     const std::uint64_t start = platform::system().microseconds();
     std::unique_ptr<audio::SoundFontSynth> font = std::make_unique<audio::SoundFontSynth>();
     g_soundFontTried = name;
@@ -515,6 +517,7 @@ MusicPlayer::ScorePtr convertSong(const std::uint8_t* data, std::size_t length)
 
 int I_RegisterSong(void* data, int length)
 {
+    const MemScope owner(MemOwner::Audio);
     // Converted here, then the renderer's.
     auto score =
         convertSong(static_cast<const std::uint8_t*>(data), static_cast<std::size_t>(length));

@@ -28,6 +28,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/m_memory.h"
 #include "core/m_argv.h"
 #include "core/per_game.h"
 #include "core/z_zone.h"
@@ -1119,6 +1120,7 @@ static void P_LoadExtendedNodes(int lump)
 //
 void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
 {
+    const MemScope owner(MemOwner::Level); // (the C++ heap's blocks it makes)
     int i;
     char lumpname[9];
     int lumpnum;
@@ -1155,6 +1157,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     R_LevelFreed();
     Z_FreeTags(PU_LEVEL, PU_PURGELEVEL - 1);
     Z_LogUse("before the level"); // (what a level before left: compared)
+    M_LogMemory("before the level");
 
 
     // UNUSED W_Profile ();
@@ -1273,6 +1276,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
              lumpname, static_cast<int>((lap - began) / 1000), mapMs, thingsMs, texturesMs,
              geometryMs);
     I_Printf("P_SetupLevel: map: %s ms (of it reading)\n", steps.c_str());
+    M_LogMemory("with the level");
 
 
     //I_Printf ("free memory: 0x%x\n", Z_FreeMemory());

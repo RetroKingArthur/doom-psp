@@ -6,6 +6,7 @@
 // from the WAD files: the palette, the dimming colour map, the title
 // picture and the menu font of the selected entry's game.
 //
+#include "core/m_memory.h"
 #include "launcher/launcher.h"
 #include "core/per_game.h"
 #include "ui/m_bindings.h"
@@ -195,6 +196,7 @@ auto Launcher::refreshCatalog() -> void
 
 auto Launcher::run() -> const CatalogEntry&
 {
+    const MemScope owner(MemOwner::Launcher);
     I_InitGraphics();
     // CACHE ALL GAMES: the next game waiting, its cache made at once,
     // before the launcher's sound and the WADs' scan (a cache run needs
