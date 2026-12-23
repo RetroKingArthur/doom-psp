@@ -23,6 +23,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <cstdlib>
 #include <algorithm>
@@ -1259,6 +1260,12 @@ void M_Drawer(bool melting)
         statsY += 9;
     }
 
+    // Over a page (the title, the intermission, the finale), drawn tall as
+    // it is at NATIVE (V_TallPage): where its pictures are.
+    std::optional<V_TallPage> page;
+    if (G_Session().gamestate != GS_LEVEL)
+        page.emplace();
+
     // Horizontally and vertically centre the message, one line at a time.
     if (messageToPrint) {
         int y = 100 - M_StringHeight(messageString) / 2;
@@ -1278,6 +1285,7 @@ void M_Drawer(bool melting)
         return;
 
     if (currentMenu == &SettingsPageDef) {
+        page.reset(); // (the frame's own pixels)
         M_DrawSettingsPage(melting);
         return;
     }

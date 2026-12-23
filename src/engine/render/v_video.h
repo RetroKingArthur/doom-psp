@@ -65,10 +65,8 @@ inline int V_ClassicX(int x)
 {
     return x + WIDESCREENDELTA;
 }
-inline int V_ClassicY(int y)
-{
-    return y + TALLSCREENDELTA;
-}
+// (A page drawn tall: V_TallPage's rows.)
+int V_ClassicY(int y);
 // The frame's right edge in the classic screen's columns (where text that
 // runs on stops).
 inline int V_ClassicRight()
@@ -129,6 +127,23 @@ void V_CopyRect(int srcx, int srcy, int srcscrn, int width, int height, int dest
                 int destscrn);
 
 void V_DrawPatch(int x, int y, int scrn, patch_t* patch);
+
+// While it lives, the classic screen drawn is a page (the title, the
+// intermission, the finale, HELP): at NATIVE, drawn tall, its 200 rows as
+// 240 (Doom's pixel shape on square pixels), centred. Patches (V_DrawPatch,
+// V_DrawPatchFlipped, V_DrawPatchColumn) follow it; the menus, messages and
+// HUD are drawn outside one, sharp.
+class V_TallPage
+{
+public:
+    V_TallPage();
+    ~V_TallPage();
+    V_TallPage(const V_TallPage&) = delete;
+    V_TallPage& operator=(const V_TallPage&) = delete;
+};
+// A picture's column col at the frame's column x, its top the classic
+// screen's (drawn tall on a page), as it is (no remap): the bunny's scroll.
+void V_DrawPatchColumn(int x, patch_t* patch, int col);
 
 // Palette remap applied to the pixels V_DrawPatch/V_DrawPatchFlipped write
 // (nullptr: none). The hardware renderer uses it to keep its transparent

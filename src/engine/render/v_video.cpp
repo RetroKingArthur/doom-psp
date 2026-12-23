@@ -225,6 +225,64 @@ const byte* g_patchRemap = g_identity.map;
 
 } // namespace
 
+// ---------------------------------------------------------------------------
+// Pages drawn tall (V_TallPage): at NATIVE, the classic screen's 200 rows as
+// 240, Doom's pixel shape (a 320x200 picture was shown 4:3) on the PSP's
+// square pixels; centred, black above and below. Its row r is the frame's
+// rows tallRow(r) up to tallRow(r + 1): every fifth row twice.
+// ---------------------------------------------------------------------------
+namespace {
+
+int g_tallPages = 0; // V_TallPage scopes open
+
+constexpr int kTallHeight = ORIGHEIGHT * 6 / 5;
+
+bool tallNow(int scrn)
+{
+    return g_tallPages > 0 && SQUAREPIXELS && scrn != 4 && SCREENHEIGHT >= kTallHeight;
+}
+
+int tallRow(int r)
+{
+    const int scaled = r * 6;
+    const int floorDiv = scaled >= 0 ? scaled / 5 : -((-scaled + 4) / 5);
+    return (SCREENHEIGHT - kTallHeight) / 2 + floorDiv;
+}
+
+// A patch column drawn tall: its pixels from the classic row `top` down, at
+// the frame's column x of screen scrn.
+void drawTallColumn(const column_t* column, int x, int top, int scrn, const byte* remap)
+{
+    byte* const screen = screens[scrn];
+    for (; !column->isEnd(); column = column->next()) {
+        const byte* source = column->pixels();
+        for (int k = 0; k < column->length; ++k) {
+            const byte colour = remap[source[k]];
+            const int row = top + column->topdelta + k;
+            const int end = std::min(tallRow(row + 1), SCREENHEIGHT);
+            for (int y = std::max(tallRow(row), 0); y < end; ++y)
+                screen[y * SCREENPITCH + x] = colour;
+        }
+    }
+}
+
+} // namespace
+
+V_TallPage::V_TallPage()
+{
+    ++g_tallPages;
+}
+
+V_TallPage::~V_TallPage()
+{
+    --g_tallPages;
+}
+
+int V_ClassicY(int y)
+{
+    return tallNow(0) ? tallRow(y) : y + TALLSCREENDELTA;
+}
+
 // A full-screen picture (the title, help, intermission backgrounds...) made
 // for the classic screen leaves the widescreen frame's sides (and NATIVE's
 // rows above and below): black there, not what was drawn before. (x, y: its
@@ -236,9 +294,12 @@ static void blankBesidePicture(const patch_t* patch, int x, int y, int last, int
         return;
     const byte black = g_patchRemap[0];
     const int right = x + (last - first);
+    // (Drawn tall: its rows are more.)
+    const int top = tallNow(scrn) ? tallRow(0) : y;
+    const int bottom = tallNow(scrn) ? tallRow(ORIGHEIGHT) : y + ORIGHEIGHT;
     for (int row = 0; row < SCREENHEIGHT; ++row) {
         byte* line = screens[scrn] + row * SCREENPITCH;
-        if (row < y || row >= y + ORIGHEIGHT) {
+        if (row < top || row >= bottom) {
             std::memset(line, black, SCREENWIDTH);
             continue;
         }
@@ -278,11 +339,21 @@ void V_DrawPatch(int x, int y, int scrn, patch_t* patch)
     y -= SHORT(patch->topoffset);
     x -= SHORT(patch->leftoffset);
     x += WIDESCREENDELTA;
+    const int classicY = y;
     y += classicTop(scrn);
     int first;
     int last;
     cropWide(patch, x, first, last);
     blankBesidePicture(patch, x, y, last, first, scrn);
+    if (tallNow(scrn) && x >= 0 && x + (last - first) <= SCREENWIDTH) {
+        for (int col = first; col < last; ++col)
+            drawTallColumn(patch->column(col), x + col - first, classicY, scrn, g_patchRemap);
+        if (!scrn)
+            V_MarkRect(x, std::max(0, tallRow(classicY)), last - first,
+                       std::min(tallRow(classicY + SHORT(patch->height)), SCREENHEIGHT) -
+                           std::max(0, tallRow(classicY)));
+        return;
+    }
 #ifdef RANGECHECK
     if (x < 0 || x + (last - first) > SCREENWIDTH || y < 0 ||
         y + SHORT(patch->height) > SCREENHEIGHT || (unsigned)scrn > 4) {
@@ -344,11 +415,21 @@ void V_DrawPatchFlipped(int x, int y, int scrn, patch_t* patch)
     y -= SHORT(patch->topoffset);
     x -= SHORT(patch->leftoffset);
     x += WIDESCREENDELTA;
+    const int classicY = y;
     y += classicTop(scrn);
     int first;
     int last;
     cropWide(patch, x, first, last);
     blankBesidePicture(patch, x, y, last, first, scrn);
+    if (tallNow(scrn) && x >= 0 && x + (last - first) <= SCREENWIDTH) {
+        const int width = SHORT(patch->width);
+        for (int col = first; col < last; ++col)
+            drawTallColumn(patch->column(width - 1 - col), x + col - first, classicY, scrn,
+                           g_patchRemap);
+        if (!scrn)
+            V_MarkRect(0, 0, SCREENWIDTH, SCREENHEIGHT);
+        return;
+    }
 #ifdef RANGECHECK
     if (x < 0 || x + (last - first) > SCREENWIDTH || y < 0 ||
         y + SHORT(patch->height) > SCREENHEIGHT || (unsigned)scrn > 4) {
@@ -384,9 +465,51 @@ void V_DrawPatchFlipped(int x, int y, int scrn, patch_t* patch)
 }
 
 
+void V_DrawPatchColumn(int x, patch_t* patch, int col)
+{
+    if (tallNow(0)) {
+        drawTallColumn(patch->column(col), x, 0, 0, g_identity.map);
+        return;
+    }
+    byte* const desttop = screens[0] + V_ClassicY(0) * SCREENPITCH + x;
+    for (const column_t* column = patch->column(col); !column->isEnd(); column = column->next()) {
+        const byte* source = column->pixels();
+        byte* dest = desttop + column->topdelta * SCREENPITCH;
+        for (int count = column->length; count > 0; --count) {
+            *dest = *source++;
+            dest += SCREENPITCH;
+        }
+    }
+}
+
 void V_DrawPatchScaled(int x, int y, int scrn, patch_t* patch, int scale)
 {
     x += WIDESCREENDELTA - SHORT(patch->leftoffset) * scale;
+    if (tallNow(scrn)) {
+        // (Drawn tall: each of its rows the frame's rows of `scale` classic ones.)
+        const int top = y - SHORT(patch->topoffset) * scale;
+        const int width = SHORT(patch->width);
+        byte* const screen = screens[scrn];
+        for (int col = 0; col < width; ++col)
+            for (const column_t* column = patch->column(col); !column->isEnd();
+                 column = column->next()) {
+                const byte* source = column->pixels();
+                for (int k = 0; k < column->length; ++k) {
+                    const byte colour = g_patchRemap[source[k]];
+                    const int row = top + (column->topdelta + k) * scale;
+                    const int end = std::min(tallRow(row + scale), SCREENHEIGHT);
+                    for (int py = std::max(tallRow(row), 0); py < end; ++py)
+                        for (int dx = 0; dx < scale; ++dx) {
+                            const int px = x + col * scale + dx;
+                            if (px >= 0 && px < SCREENWIDTH)
+                                screen[py * SCREENPITCH + px] = colour;
+                        }
+                }
+            }
+        if (scrn == 0)
+            V_MarkRect(0, 0, SCREENWIDTH, SCREENHEIGHT);
+        return;
+    }
     y += classicTop(scrn) - SHORT(patch->topoffset) * scale;
     const int width = SHORT(patch->width);
     byte* const screen = screens[scrn];

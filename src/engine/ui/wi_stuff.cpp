@@ -1415,6 +1415,7 @@ static void WI_checkForAccelerate()
 // Updates stuff each tick
 void WI_Ticker()
 {
+    const V_TallPage page; // (backgrounds made here too)
     // counter for general background animation
     bcnt++;
 
@@ -1681,6 +1682,7 @@ static void WI_unloadData()
 
 void WI_Drawer()
 {
+    const V_TallPage page;
     switch (state) {
     case StatCount:
         if (G_Session().deathmatch)
@@ -1731,6 +1733,7 @@ static void WI_initVariables(wbstartstruct_t* wbstartstruct)
 
 void WI_Start(wbstartstruct_t* wbstartstruct)
 {
+    const V_TallPage page; // (its background drawn here)
     WI_initVariables(wbstartstruct);
     WI_loadData();
 
