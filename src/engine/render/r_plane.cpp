@@ -100,10 +100,15 @@ static unsigned short* planeRows(std::size_t index)
     if (chunk >= g_rowChunks.size())
         g_rowChunks.resize(chunk + 1, nullptr);
     const std::size_t perPlane = 2 * static_cast<std::size_t>(g_rowsWide);
-    if (!g_rowChunks[chunk])
-        g_rowChunks[chunk] = static_cast<unsigned short*>(
-            Z_Malloc(static_cast<int>(kChunkPlanes * perPlane * sizeof(unsigned short)), PU_STATIC,
-                     nullptr));
+    if (!g_rowChunks[chunk]) {
+        const std::size_t bytes = kChunkPlanes * perPlane * sizeof(unsigned short);
+        g_rowChunks[chunk] =
+            static_cast<unsigned short*>(Z_Malloc(static_cast<int>(bytes), PU_STATIC, nullptr));
+        // Rows 0, as a vector's were: R_MakeSpans takes a column's bottom
+        // for a row unless its top is kNoRow, and reads columns no wall set
+        // (a zone block's old bytes: 0xffff, out of every array).
+        memset(g_rowChunks[chunk], 0, bytes);
+    }
     return g_rowChunks[chunk] + (index % kChunkPlanes) * perPlane;
 }
 
