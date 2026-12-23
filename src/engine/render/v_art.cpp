@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "render/v_art.h"
 
+#include "core/a_assets.h"
 #include "core/doomdef.h"
 #include "core/m_png.h"
 #include "core/per_game.h"
@@ -12,14 +13,12 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace engine::art {
 
 namespace {
-
-// art/ui.png, as built in (cmake/EmbedFile.cmake).
-#include "ui_png.inc"
 
 
 // The sheet: each pixel its colour's number (0 clear), the colours listed
@@ -69,41 +68,71 @@ void draw(byte* frame, int x, int y, const Sprite& sprite, int columns, Colour c
 
 } // namespace
 
-void init()
+namespace {
+
+// The sheet `png` holds, made the one drawn from; or why not ("" it was).
+std::string use(const assets::Bytes& png)
 {
-    if (g_sheetWidth)
-        return;
     PngImage image;
-    if (!M_DecodePng(ui_png, ui_png_size, image))
-        I_Error("art::init: the built-in art (art/ui.png) did not read");
-    g_sheetWidth = image.width;
-    g_sheetPixels.assign(
+    if (!png || !M_DecodePng(png.data, png.size, image))
+        return "not a PNG this reads";
+    for (const Sprite* s : sprites::all)
+        if (s->x + s->width > image.width || s->y + s->height > image.height)
+            return "smaller than art/ui.txt's layout";
+    std::vector<std::array<std::uint8_t, 3>> colours{{0, 0, 0}}; // (0: clear)
+    std::vector<std::uint8_t> pixels(
         static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height), 0);
-    for (std::size_t i = 0; i < g_sheetPixels.size(); ++i) {
+    for (std::size_t i = 0; i < pixels.size(); ++i) {
         const std::uint8_t* p = &image.rgba[i * 4];
         if (p[3] == 0)
             continue;
         const std::array<std::uint8_t, 3> rgb{p[0], p[1], p[2]};
         std::size_t at = 1;
-        while (at < g_sheetColours.size() && g_sheetColours[at] != rgb)
+        while (at < colours.size() && colours[at] != rgb)
             ++at;
-        if (at == g_sheetColours.size()) {
+        if (at == colours.size()) {
             if (at == 256)
-                I_Error("art::init: art/ui.png has more than 255 colours");
-            g_sheetColours.push_back(rgb);
+                return "more than 255 colours";
+            colours.push_back(rgb);
         }
-        g_sheetPixels[i] = static_cast<std::uint8_t>(at);
+        pixels[i] = static_cast<std::uint8_t>(at);
     }
+    g_sheetWidth = image.width;
+    g_sheetPixels = std::move(pixels);
+    g_sheetColours = std::move(colours);
+    g_sheetWhite = g_sheetBlack = -1;
     for (std::size_t i = 1; i < g_sheetColours.size(); ++i) {
         if (g_sheetColours[i] == std::array<std::uint8_t, 3>{255, 255, 255})
             g_sheetWhite = static_cast<int>(i);
         if (g_sheetColours[i] == std::array<std::uint8_t, 3>{0, 0, 0})
             g_sheetBlack = static_cast<int>(i);
     }
-    for (const Sprite* s : sprites::all)
-        if (s->x + s->width > image.width || s->y + s->height > image.height)
-            I_Error("art::init: art/ui.txt places a picture outside art/ui.png (%d,%d %dx%d)", s->x,
-                    s->y, s->width, s->height);
+    return "";
+}
+
+} // namespace
+
+void init()
+{
+    if (g_sheetWidth)
+        return;
+    // The player's own sheet (ART/ui.png) where there is one that fits;
+    // else the one built in.
+    std::vector<std::uint8_t> storage;
+    bool replaced = false;
+    const assets::Bytes png = assets::read("ui.png", storage, &replaced);
+    if (replaced) {
+        const std::string why = use(png);
+        if (why.empty()) {
+            I_Printf("art: %s used\n", assets::replacementPath("ui.png").c_str());
+            return;
+        }
+        I_Printf("art: %s not used (%s): the built-in one\n",
+                 assets::replacementPath("ui.png").c_str(), why.c_str());
+    }
+    const std::string why = use(assets::builtin("ui.png"));
+    if (!why.empty())
+        I_Error("art::init: the built-in art/ui.png: %s", why.c_str());
 }
 
 void draw(byte* frame, int x, int y, const Sprite& sprite, const byte* playpal, const byte* remap,

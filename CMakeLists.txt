@@ -55,11 +55,10 @@ target_compile_options(doom_engine PUBLIC -fno-math-errno)
 # strict ISO C++ mode.
 target_compile_definitions(doom_engine PUBLIC _DEFAULT_SOURCE)
 target_compile_definitions(doom_engine PRIVATE DOOM_PSP_VERSION="${PROJECT_VERSION}")
-# The UI's sprite sheet built in, its index made constants (render/v_art).
-include(${CMAKE_SOURCE_DIR}/cmake/EmbedFile.cmake)
-include(${CMAKE_SOURCE_DIR}/cmake/SpriteHeader.cmake)
-doom_embed(doom_engine ui_png ${CMAKE_SOURCE_DIR}/art/ui.png ${CMAKE_BINARY_DIR}/generated/ui_png.inc)
-doom_sprite_header(doom_engine ${CMAKE_SOURCE_DIR}/art/ui.txt ${CMAKE_BINARY_DIR}/generated/art_sprites.inc)
+# Our own files built in (cmake/Assets.cmake: the sprite sheet, the default
+# icons, the SoundFont; core/a_assets reads them).
+include(${CMAKE_SOURCE_DIR}/cmake/Assets.cmake)
+doom_assets(doom_engine SOUNDFONT)
 
 # The code not run as a game is played (the launcher, the menus and
 # settings, the intermission and finale, the network) made small (-Os):
@@ -139,7 +138,6 @@ add_executable(doom
     src/platform/psp/PspInput.cpp
     src/platform/psp/KernelCall.c
     src/platform/psp/KUBridge.S
-    src/platform/psp/BuiltinSoundFont.S
     src/platform/psp/PspMediaEngine.cpp
     src/platform/psp/PspNetwork.cpp
     src/platform/psp/PolygonTest.S
@@ -158,17 +156,6 @@ target_compile_options(doom PRIVATE -Wall -Wextra)
 # A link map, to turn an address from the log (a Media Engine fault, say)
 # into a function: the EBOOT's ELF is stripped.
 target_link_options(doom PRIVATE -Wl,-Map=${CMAKE_BINARY_DIR}/doom.map)
-# The built-in SoundFont, its bytes taken in by .incbin; SETTINGS calls it by
-# its file's name. Another .sf2: -DBUILTIN_SOUNDFONT=/path/to/it.sf2.
-set(BUILTIN_SOUNDFONT ${CMAKE_SOURCE_DIR}/third_party/hl1mgm/HL1MGM.sf2
-    CACHE FILEPATH "The SoundFont built into the EBOOT")
-get_filename_component(BUILTIN_SOUNDFONT_NAME ${BUILTIN_SOUNDFONT} NAME_WLE)
-string(TOUPPER ${BUILTIN_SOUNDFONT_NAME} BUILTIN_SOUNDFONT_NAME)
-set_source_files_properties(src/platform/psp/BuiltinSoundFont.S PROPERTIES
-    COMPILE_DEFINITIONS "BUILTIN_SOUNDFONT=\"${BUILTIN_SOUNDFONT}\""
-    OBJECT_DEPENDS ${BUILTIN_SOUNDFONT})
-set_source_files_properties(src/platform/psp/PspAudio.cpp PROPERTIES
-    COMPILE_DEFINITIONS "BUILTIN_SOUNDFONT_NAME=\"${BUILTIN_SOUNDFONT_NAME}\"")
 target_link_libraries(doom PRIVATE
     doom_engine
     psp_me_core

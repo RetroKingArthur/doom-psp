@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "core/a_assets.h"
 #include "launcher/install/installation.h"
 
 #include "game/d_files.h"
@@ -15,9 +16,6 @@ namespace engine {
 
 namespace {
 
-// kDefaultIcons: four marines (the players' colours) and the three default
-// bots' faces, PNG.
-#include "launcher/install/default_icons.inc"
 
 platform::FileSystem& files()
 {
@@ -183,8 +181,11 @@ void Installation::checkFiles()
     ensure(GameFiles::playerIdFile(), [] { return D_PlayerIdText(); });
     ensure(iconsFolder());
     ensure(backgroundsFolder());
-    for (const DefaultIcon& icon : kDefaultIcons)
-        ensure(iconsFolder() + icon.name, [&icon] {
+    // The default icons (built in: art/icons/, core/a_assets): four marines
+    // in the players' colours and the three default bots' faces.
+    for (const std::string& name : assets::builtinNames("icons/"))
+        ensure(iconsFolder() + name, [&name] {
+            const assets::Bytes icon = assets::builtin("icons/" + name);
             return std::string(reinterpret_cast<const char*>(icon.data), icon.size);
         });
     ensure(GameFiles::playersFolder());
