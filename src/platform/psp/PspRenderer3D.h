@@ -34,8 +34,8 @@ public:
     void beginScene(const platform::Camera3D& camera, int transparentIndex) override;
     void setRemap(const std::uint8_t* remap) override;
     void setSkyMark(int mark) override { skyMark_ = static_cast<std::uint8_t>(mark & 15); }
-    void drawBackground(const platform::Texture3D& texture, float u0, float v0, float u1, float v1,
-                        bool masked, int mark) override;
+    void drawBackground(const platform::Texture3D& texture, const platform::BackgroundStop* stops,
+                        int count, float v0, float v1, bool masked, int mark) override;
     void drawPolygon(const platform::Texture3D& texture, platform::Blend3D blend,
                      const platform::Vertex3D* vertices, int count) override;
     void setBounds(const platform::Bounds3D* bounds) override;

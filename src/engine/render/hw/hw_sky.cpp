@@ -44,12 +44,9 @@ void drawSkyLayer(const CachedImage* image, angle_t skyangle, bool flip, const S
     // right; the left edge of the view is its half angle (45 degrees on the
     // classic screen) left of the view angle (mirrored, increasing). A layer
     // scrolls by its offset and takes xscale texture columns per sky column.
-    const angle_t half = viewHalfAngle();
-    const angle_t left =
-        skyangle + half + (static_cast<angle_t>(layer.xoffset) << (ANGLETOSKYSHIFT - FRACBITS));
-    const auto viewColumns = static_cast<float>(half >> (ANGLETOSKYSHIFT - 1));
+    const angle_t left = skyangle + xtoviewangle[0] +
+                         (static_cast<angle_t>(layer.xoffset) << (ANGLETOSKYSHIFT - FRACBITS));
     const auto leftColumn = static_cast<float>((flip ? ~left : left) >> ANGLETOSKYSHIFT);
-    const float rightColumn = flip ? leftColumn + viewColumns : leftColumn - viewColumns;
     const float xscale = toFloat(layer.xscale);
     // Rows: texturemid at the view centre, scaled like the software sky
     // (pspriteyiscale: NATIVE's square pixels take 1.2 times as many rows;
@@ -60,8 +57,22 @@ void drawSkyLayer(const CachedImage* image, angle_t skyangle, bool flip, const S
     const float mid = toFloat(layer.mid + layer.yoffset);
     const float top = mid - centre * scale;
     const float bottom = mid + (static_cast<float>(R_View().viewheight) - centre) * scale;
-    g_frame.renderer->drawBackground(image->texture, leftColumn * xscale / tw, top / th,
-                                     rightColumn * xscale / tw, bottom / th, layer.masked, mark);
+    // Columns as the software sky's: each screen column its own angle
+    // (xtoviewangle, not even across the view: one straight stretch showed
+    // the mountains another shape, NATIVE's wide view most), followed in
+    // kStrips straight pieces (within a pixel).
+    constexpr int kStrips = 32;
+    const int width = R_View().viewwidth;
+    platform::BackgroundStop stops[kStrips + 1];
+    for (int i = 0; i <= kStrips; ++i) {
+        const int x = width * i / kStrips;
+        const float turned = static_cast<float>(xtoviewangle[0] - xtoviewangle[x]) /
+                             static_cast<float>(1u << ANGLETOSKYSHIFT);
+        const float column = flip ? leftColumn + turned : leftColumn - turned;
+        stops[i] = {static_cast<float>(x) / static_cast<float>(width), column * xscale / tw};
+    }
+    g_frame.renderer->drawBackground(image->texture, stops, kStrips + 1, top / th, bottom / th,
+                                     layer.masked, mark);
 }
 
 // Draws the sky `key` names (see skyKeyOf); mark: only where its surfaces

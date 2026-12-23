@@ -43,7 +43,9 @@ class NullRenderer3D final : public platform::Renderer3D
 public:
     void beginScene(const platform::Camera3D&, int) override {}
     void setRemap(const std::uint8_t*) override {}
-    void drawBackground(const Texture3D&, float, float, float, float, bool, int) override {}
+    void drawBackground(const Texture3D&, const platform::BackgroundStop*, int, float, float, bool,
+                        int) override
+    {}
     void drawPolygon(const Texture3D&, Blend3D, const Vertex3D*, int) override {}
     void endScene() override {}
     void textureWritten(const Texture3D&, bool) override {}
