@@ -38,6 +38,10 @@ std::uint32_t* target();
 constexpr int kWidth = 480, kHeight = 272, kStride = 512;
 // The GE has copied it: saved, meanwhile.
 void captured();
+// Each frame (the game's thread): while a shot is saved, a few milliseconds
+// given to its thread, which runs below the game's (a busy view left it
+// none: 30 seconds of the Memory Stick written a little at a time).
+void giveTime();
 
 // What came of the last one, once: "SCREENSHOT SAVED: DOOM0003", or why
 // not; "" nothing new.

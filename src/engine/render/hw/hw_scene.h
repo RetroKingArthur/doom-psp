@@ -15,8 +15,11 @@ struct Frame
 {
     platform::Renderer3D* renderer = nullptr;
     float ex = 0, ey = 0, ez = 0; // eye
-    float fx = 0, fy = 0;         // forward
-    float rx = 0, ry = 0;         // right
+    // Above every ceiling: where sky ceilings are drawn, and their walls go
+    // up to (drawSeg), so that a sky is as high as the software renderer's.
+    float skyTop = 0;
+    float fx = 0, fy = 0; // forward
+    float rx = 0, ry = 0; // right
     int extralight = 0;
     const byte* fixedRemap = nullptr;     // fixed colormap (light amp, invulnerability)
     const byte* remap = nullptr;          // the subsector being drawn's (see colormapRemap)

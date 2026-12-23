@@ -43,7 +43,9 @@ class NullRenderer3D final : public platform::Renderer3D
 public:
     void beginScene(const platform::Camera3D&, int) override {}
     void setRemap(const std::uint8_t*) override {}
-    void drawBackground(const Texture3D&, float, float, float, float, bool, int) override {}
+    void drawBackground(const Texture3D&, const platform::BackgroundStop*, int, float, float, bool,
+                        int) override
+    {}
     void drawPolygon(const Texture3D&, Blend3D, const Vertex3D*, int) override {}
     void endScene() override {}
     void textureWritten(const Texture3D&, bool) override {}
@@ -573,6 +575,17 @@ void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
     float worldtop = toFloat(front->ceilingheight);
     const float worldbottom = toFloat(front->floorheight);
 
+    // Under a sky ceiling, the wall goes on up as sky to the sky's top: the
+    // software renderer clips its columns there, nothing beyond shows over
+    // it. Not where the other side's ceiling is sky too: it then takes the
+    // higher of the two, and what is beyond shows (a building's top above a
+    // courtyard's ceiling: Ultimate DOOM E1M1's, cut by the courtyard's sky
+    // plane while that was drawn at the courtyard's height).
+    if (front->ceilingpic == R_Data().skyflatnum &&
+        (!back || back->ceilingpic != R_Data().skyflatnum))
+        drawSkyWall(wall, worldtop, g_frame.skyTop,
+                    skyMark(skyKeyOf(seg.frontsector, front, true)));
+
     if (!back) {
         const int tex = R_Data().texturetranslation[sidedef->midtexture];
         const float ref = (line->flags & ML_DONTPEGBOTTOM)
@@ -649,11 +662,13 @@ extern "C" void hw_floor_corners(const FloorCornersJob* job);
 void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool ceiling, int light)
 {
     const platform::PhaseScope phase(platform::Phase::FloorSetup);
-    const float z = toFloat(ceiling ? sector->ceilingheight : sector->floorheight);
-    if (ceiling ? g_frame.ez >= z : g_frame.ez <= z)
-        return; // seen from behind
     const int pic = ceiling ? sector->ceilingpic : sector->floorpic;
     const bool sky = pic == R_Data().skyflatnum;
+    // (A sky ceiling at the sky's top: see drawSeg.)
+    const float z = sky && ceiling ? g_frame.skyTop
+                                   : toFloat(ceiling ? sector->ceilingheight : sector->floorheight);
+    if (ceiling ? g_frame.ez >= z : g_frame.ez <= z)
+        return; // seen from behind
     if (sky && hwTest() == HwTest::NoSkyMask)
         return;
     Texture3D texture;
@@ -944,6 +959,9 @@ void drawSubsector(int num)
             maxZ = std::max({maxZ, toFloat(back->floorheight), toFloat(back->ceilingheight)});
         }
     }
+    // (A sky ceiling, and its walls' sky, up to the sky's top: drawSeg.)
+    if (sector->ceilingpic == R_Data().skyflatnum || real->ceilingpic == R_Data().skyflatnum)
+        maxZ = std::max(maxZ, g_frame.skyTop);
     // (Its box in whole units.)
     const platform::Bounds3D bounds{
         static_cast<float>(geometry.minX), static_cast<float>(geometry.minY), minZ - 1,
@@ -1123,6 +1141,10 @@ void drawScene(player_t* player)
     g_frame.ex = toFloat(R_View().view.x);
     g_frame.ey = toFloat(R_View().view.y);
     g_frame.ez = toFloat(R_View().view.z);
+    fixed_t highest = R_View().view.z;
+    for (const sector_t& sector : P_Level().sectors)
+        highest = std::max(highest, sector.ceilingheight);
+    g_frame.skyTop = toFloat(highest) + 1024.0f;
     g_frame.fx = std::cos(angle);
     g_frame.fy = std::sin(angle);
     g_frame.rx = g_frame.fy;

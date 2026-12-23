@@ -380,6 +380,7 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
     presentStats_ = {static_cast<std::uint32_t>(waited)};
     if (shot)
         shots::captured();
+    shots::giveTime(); // (a shot being saved: its share of the time)
     gu.present(options_.vsync);
 }
 

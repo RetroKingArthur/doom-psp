@@ -490,10 +490,11 @@ void PspRenderer3D::bindStencil(int state)
     }
 }
 
-void PspRenderer3D::drawBackground(const platform::Texture3D& texture, float u0, float v0, float u1,
+void PspRenderer3D::drawBackground(const platform::Texture3D& texture,
+                                   const platform::BackgroundStop* stops, int count, float v0,
                                    float v1, bool masked, int mark)
 {
-    if (!sceneOpen_ || !texture.pixels)
+    if (!sceneOpen_ || !texture.pixels || count < 2)
         return;
     flushWindow();
     if (!reserve(kDrawBytes))
@@ -507,20 +508,28 @@ void PspRenderer3D::drawBackground(const platform::Texture3D& texture, float u0,
     } else
         bindStencil(0);
     bindTexture(texture.pixels, texture.width, texture.height, clutFor(remap_));
-    auto* v = static_cast<BackgroundVertex*>(
-        GuContext::instance().allocate(2 * sizeof(BackgroundVertex)));
+    // A sprite (two corners) from each stop to the next.
+    const int sprites = count - 1;
+    auto* v = static_cast<BackgroundVertex*>(GuContext::instance().allocate(
+        static_cast<std::size_t>(2 * sprites) * sizeof(BackgroundVertex)));
     if (!v)
         return;
-    // 2D coordinates are texels, not normalised.
+    // 2D coordinates are texels, not normalised; a stop's x a whole pixel
+    // (the two sprites it parts meet there, neither gap nor overlap).
     const auto w = static_cast<float>(texture.width);
     const auto h = static_cast<float>(texture.height);
-    v[0] = {u0 * w, v0 * h, static_cast<float>(viewX_), static_cast<float>(viewY_), 0};
-    v[1] = {u1 * w, v1 * h, static_cast<float>(viewX_ + viewW_),
-            static_cast<float>(viewY_ + viewH_), 0};
+    auto pixel = [&](float x) {
+        return static_cast<float>(viewX_) + std::round(x * static_cast<float>(viewW_));
+    };
+    for (int i = 0; i < sprites; ++i) {
+        v[2 * i] = {stops[i].u * w, v0 * h, pixel(stops[i].x), static_cast<float>(viewY_), 0};
+        v[2 * i + 1] = {stops[i + 1].u * w, v1 * h, pixel(stops[i + 1].x),
+                        static_cast<float>(viewY_ + viewH_), 0};
+    }
     sceGuDisable(GU_DEPTH_TEST);
     // (Masked: the texels' alpha, which the alpha test drops.)
     sceGuTexFunc(GU_TFX_REPLACE, masked ? GU_TCC_RGBA : GU_TCC_RGB);
-    sceGuDrawArray(GU_SPRITES, kBackgroundFormat, 2, nullptr, v);
+    sceGuDrawArray(GU_SPRITES, kBackgroundFormat, 2 * sprites, nullptr, v);
     sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
     sceGuEnable(GU_DEPTH_TEST);
 }

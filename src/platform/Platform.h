@@ -416,6 +416,14 @@ struct Bounds3D
     float maxX, maxY, maxZ;
 };
 
+// A column of drawBackground's: x across the view window (0 to 1), u the
+// texture's there.
+struct BackgroundStop
+{
+    float x;
+    float u;
+};
+
 class Renderer3D
 {
 public:
@@ -439,13 +447,16 @@ public:
     virtual void setRemap(const std::uint8_t* remap) = 0;
 
     // Fills the view window with a texture region behind everything (the
-    // sky). u/v are as in Vertex3D; the region repeats. masked: the
-    // transparent texels show what was drawn before (a sky's foreground).
-    // mark (1 to 15): only where depth-only polygons drawn with that mark
-    // (setSkyMark) are still showing, drawn after the scene's polygons
-    // (another sky in the same view).
-    virtual void drawBackground(const Texture3D& texture, float u0, float v0, float u1, float v1,
-                                bool masked = false, int mark = 0) = 0;
+    // sky): rows v0 to v1 top to bottom, its columns `stops` (`count` >= 2,
+    // left to right: x 0 to 1 across the window, u its column there, the
+    // u between two stops in a straight line; a sky's are not even, each
+    // screen column its own angle). u/v are as in Vertex3D; the region
+    // repeats. masked: the transparent texels show what was drawn before (a
+    // sky's foreground). mark (1 to 15): only where depth-only polygons
+    // drawn with that mark (setSkyMark) are still showing, drawn after the
+    // scene's polygons (another sky in the same view).
+    virtual void drawBackground(const Texture3D& texture, const BackgroundStop* stops, int count,
+                                float v0, float v1, bool masked = false, int mark = 0) = 0;
 
     // Draws a convex polygon (`count` >= 3 vertices, in order). It may
     // extend beyond the view; the backend clips it.
