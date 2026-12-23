@@ -25,6 +25,7 @@
 
 #include <cstdlib>
 
+#include "core/z_alloc.h"
 #include "platform/Platform.h"
 #include "sys/i_system.h"
 #include "core/per_game.h"
@@ -65,8 +66,9 @@ static visplane_t g_sparePlane;
 static bool g_visplanesFull = false;
 // The planes' rows (visplane_t::top, bottom): the frame's width and two
 // more of each, a plane's after another's in order, the spare's last.
-// (Made only as wide as the frame: NATIVE's rows take more than WIDE's.)
-static std::vector<unsigned short> g_planeRows;
+// (Made only as wide as the frame: NATIVE's rows take more than WIDE's.
+// In the zone: core/z_alloc.h's ZoneBuffer.)
+static ZoneBuffer<unsigned short> g_planeRows;
 static int g_rowsWide = 0; // to a plane's top (and its bottom)
 
 // The rows' memory, for the planes there are and the frame's width.
@@ -77,7 +79,7 @@ static void fitPlaneRows()
     if (wide == g_rowsWide && rows == g_planeRows.size())
         return;
     g_rowsWide = wide;
-    std::vector<unsigned short>(rows).swap(g_planeRows);
+    g_planeRows.resize(rows, 0); // (each frame's own: nothing kept)
 }
 
 // A plane's rows set to none of its columns.
@@ -105,8 +107,9 @@ visplane_t* floorplane;
 visplane_t* ceilingplane;
 
 // Wall clipping ranges, as many as the frame's walls need.
-static std::vector<short> g_openings(MAXSCREENWIDTH * 64);
-static short* openings = g_openings.data();
+// (In the zone: made as the first frame begins.)
+static ZoneBuffer<short> g_openings;
+static short* openings = nullptr;
 short* lastopening;
 
 void R_ReserveOpenings(std::size_t count)
@@ -116,10 +119,10 @@ void R_ReserveOpenings(std::size_t count)
         return;
     short* const oldOpenings = openings;
     short* const oldLast = lastopening;
-    std::size_t size = g_openings.size();
+    std::size_t size = std::max<std::size_t>(g_openings.size(), MAXSCREENWIDTH * 64);
     while (used + count > size)
         size *= 2;
-    g_openings.resize(size);
+    g_openings.resize(size, used);
     openings = g_openings.data();
     lastopening = openings + used;
     // The drawsegs' pointers into them (stored offset by their x1).
@@ -285,6 +288,10 @@ void R_ClearPlanes()
         g_visplanesFull = false;
     }
     fitPlaneRows();
+    if (!g_openings.size()) {
+        g_openings.resize(MAXSCREENWIDTH * 64, 0);
+        openings = g_openings.data();
+    }
     lastvisplane = visplanes;
     lastopening = openings;
 
@@ -580,10 +587,10 @@ PER_GAME(floorplane, ceilingclip, lastopening, ceilingplane, yslope, distscale, 
 PER_GAME_REMADE([] {
     std::vector<visplane_t>(128).swap(g_visplanes);
     visplanes = g_visplanes.data();
-    std::vector<unsigned short>().swap(g_planeRows);
+    g_planeRows.release();
     g_rowsWide = 0;
-    std::vector<short>(MAXSCREENWIDTH * 64).swap(g_openings);
-    openings = g_openings.data();
+    g_openings.release();
+    openings = nullptr;
 });
 
 } // namespace engine
