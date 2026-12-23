@@ -542,3 +542,7 @@ Each section is a pull request; its lines are its commits.
 
 - DRAW DISTANCE for whichever renderer draws; what draws decided in one place
 - GRAPHICS: one AUTO for whichever renderer draws: DETAIL, nearer, SMALLER
+
+## Release 1.12.0
+
+- Release 1.12.0: VERSION, the site's changelog
