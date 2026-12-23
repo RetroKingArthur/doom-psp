@@ -595,6 +595,10 @@ Each section is a pull request; its lines are its commits.
 - Software planes' row chunks cleared as they are made (a zone block's old bytes)
 - Software planes' chunk lists released whole as a game ends
 
-## NATIVE, hardware: the sky no longer wraps over its top (#90)
+## NATIVE hardware sky as the software's (#90); screenshots saved in seconds
 
 - NATIVE, hardware: the sky no longer wraps its mountains over its top (#90)
+- Hardware: sky ceilings as high as the software renderer's (a building's top no longer cut, #90)
+- Hardware: a sky area's bounds up to the sky's top
+- Hardware: the sky's columns as the software's, each screen column's angle (#90)
+- Screenshots saved in seconds, not half a minute (the Memory Stick light on and on)
