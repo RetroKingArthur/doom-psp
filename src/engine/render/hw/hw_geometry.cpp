@@ -11,6 +11,7 @@
 #include "sys/i_busy.h"
 #include "sys/i_system.h"
 
+#include <algorithm>
 #include <climits>
 #include <cmath>
 #include <deque>
@@ -579,6 +580,45 @@ void shareEdges()
              static_cast<unsigned>((platform::system().microseconds() - start) / 1000));
 }
 
+// A piece is drawn as a fan of triangles from its first corner. Corners
+// shareEdges added along an edge from that one made triangles of next to
+// no area: the graphics chip drew one now and then, of nonsense colour (a
+// line of light dots along an edge, on the PSP). Each piece's corners are
+// turned (their order round it kept) to start where no triangle of its fan
+// is so thin, or where the fewest are.
+float twiceArea(const Point& a, const Point& b, const Point& c)
+{
+    return std::fabs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+}
+
+constexpr float kSliver = 0.5f; // twice a triangle's area, in square units
+
+int sliversFrom(const Point* corners, int count, int start)
+{
+    int thin = 0;
+    for (int j = 1; j + 1 < count; ++j)
+        thin += twiceArea(corners[start], corners[(start + j) % count],
+                          corners[(start + j + 1) % count]) < kSliver
+                    ? 1
+                    : 0;
+    return thin;
+}
+
+void startFans()
+{
+    for (const Piece& piece : g_pieces) {
+        Point* const corners = &g_points[static_cast<std::size_t>(piece.first)];
+        int best = 0;
+        int fewest = sliversFrom(corners, piece.count, 0);
+        for (int k = 1; k < piece.count && fewest > 0; ++k)
+            if (const int thin = sliversFrom(corners, piece.count, k); thin < fewest) {
+                best = k;
+                fewest = thin;
+            }
+        std::rotate(corners, corners + best, corners + piece.count);
+    }
+}
+
 // The pieces' corner counts kept, and each subsector's first corner; the
 // corners of a subsector's pieces lie one after another (storePiece, then
 // shareEdges, keep them so).
@@ -723,6 +763,7 @@ void buildLevelGeometry()
         buildNode(P_Level().nodes.size() - 1, box);
     g_prepareTimes.polygons = lap();
     shareEdges();
+    startFans();
     packPieces();
     g_prepareTimes.edges = lap();
     subsectorBounds();
