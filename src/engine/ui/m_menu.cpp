@@ -23,6 +23,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <cstdlib>
 #include <algorithm>
@@ -894,9 +895,8 @@ void M_WriteText(int x, int y, const char* string, int scale)
             continue;
         }
         if (V_IsButtonChar(static_cast<char>(c))) {
-            // (In the classic screen's coordinates, as patches.)
-            V_DrawButton(cx + WIDESCREENDELTA, cy, static_cast<char>(c),
-                         W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
+            V_DrawClassicButton(cx, cy, static_cast<char>(c),
+                                W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
             cx += V_ButtonAdvance(static_cast<char>(c));
             continue;
         }
@@ -908,7 +908,7 @@ void M_WriteText(int x, int y, const char* string, int scale)
         }
 
         w = SHORT(HU_FontChar(c)->width) * scale;
-        if (cx + w > ORIGWIDTH + WIDESCREENDELTA)
+        if (cx + w > V_ClassicRight())
             break;
         if (scale == 1)
             V_DrawPatchDirect(cx, cy, 0, HU_FontChar(c));
@@ -1260,6 +1260,12 @@ void M_Drawer(bool melting)
         statsY += 9;
     }
 
+    // Over a page (the title, the intermission, the finale), drawn tall as
+    // it is at NATIVE (V_TallPage): where its pictures are.
+    std::optional<V_TallPage> page;
+    if (G_Session().gamestate != GS_LEVEL)
+        page.emplace();
+
     // Horizontally and vertically centre the message, one line at a time.
     if (messageToPrint) {
         int y = 100 - M_StringHeight(messageString) / 2;
@@ -1279,6 +1285,7 @@ void M_Drawer(bool melting)
         return;
 
     if (currentMenu == &SettingsPageDef) {
+        page.reset(); // (the frame's own pixels)
         M_DrawSettingsPage(melting);
         return;
     }
@@ -1293,7 +1300,7 @@ void M_Drawer(bool melting)
         if (const char* label = currentMenu->menuitems[i].label) {
             // Big, as id's pictures; small when that would not fit (a long
             // episode name from UMAPINFO).
-            if (x + M_StringWidth(label, kBigText) <= ORIGWIDTH + WIDESCREENDELTA)
+            if (x + M_StringWidth(label, kBigText) <= V_ClassicRight())
                 M_WriteText(x, y + 1, label, kBigText);
             else
                 M_WriteText(x, y + 4, label);

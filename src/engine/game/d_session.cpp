@@ -12,6 +12,7 @@
 #include "sys/i_busy.h"
 #include "sys/i_net.h"
 #include "sys/i_sound.h"
+#include "sys/i_video.h"
 #include "sys/i_system.h"
 
 #include <cstdint>
@@ -34,6 +35,7 @@ void D_UnloadGame()
     auto& system = platform::system();
     const std::uint64_t start = system.microseconds();
     I_BusyStop();
+    I_SetGameFrame(false); // (the game's last frame melted away)
     const std::uint64_t stopped = system.microseconds();
     DC_FinishWrites(); // (a level's cache still being written from its memory)
     system.finishBackground();

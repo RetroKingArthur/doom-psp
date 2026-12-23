@@ -81,6 +81,8 @@ struct maskdraw_t
 //
 fixed_t pspritescale;
 fixed_t pspriteiscale;
+fixed_t pspriteyscale;
+fixed_t pspriteyiscale;
 
 static lighttable_t** spritelights;
 
@@ -396,7 +398,8 @@ static void R_DrawVisSprite(vissprite_t* vis, int x1, int x2)
         dc.translation = const_cast<byte*>(vis->translation);
     }
 
-    dc.iscale = abs(vis->xiscale) >> detailshift;
+    // (SQUAREPIXELS: its rows' scale, not its columns'.)
+    dc.iscale = SQUAREPIXELS ? FixedDiv(FRACUNIT, vis->scale) : abs(vis->xiscale) >> detailshift;
     dc.texturemid = vis->texturemid;
     frac = vis->startfrac;
     spryscale = vis->scale;
@@ -523,7 +526,8 @@ static void R_ProjectSprite(mobj_t* thing)
     vis->tranmap = thing->state->tranmap >= 0        ? thing->state->tranmap
                    : (thing->flags & MF_TRANSLUCENT) ? -1
                                                      : -2;
-    vis->scale = xscale << detailshift;
+    // (Its rows': SQUAREPIXELS's 1.2 times its columns'.)
+    vis->scale = SQUAREPIXELS ? FixedDiv(R_View().yprojection, tz) : xscale << detailshift;
     vis->gx = place.x;
     vis->gy = place.y;
     vis->gz = place.z;
@@ -560,7 +564,8 @@ static void R_ProjectSprite(mobj_t* thing)
 
     else {
         // diminished light
-        index = xscale >> (LIGHTSCALESHIFT - detailshift);
+        index = SQUAREPIXELS ? vis->scale >> LIGHTSCALESHIFT
+                             : xscale >> (LIGHTSCALESHIFT - detailshift);
 
         if (index >= MAXLIGHTSCALE)
             index = MAXLIGHTSCALE - 1;
@@ -668,7 +673,7 @@ static void R_DrawPSprite(pspdef_t* psp)
     vis->texturemid = (BASEYCENTER << FRACBITS) + FRACUNIT / 2 - (sy - spritetopoffset[lump]);
     vis->x1 = x1 < 0 ? 0 : x1;
     vis->x2 = x2 >= R_View().viewwidth ? R_View().viewwidth - 1 : x2;
-    vis->scale = pspritescale << detailshift;
+    vis->scale = pspriteyscale << detailshift;
 
     if (flip) {
         vis->xiscale = -pspriteiscale;
@@ -903,6 +908,7 @@ void R_DrawMasked()
 }
 
 // A game's, gone with it (core/per_game.h).
+PER_GAME(pspriteyscale, pspriteyiscale);
 PER_GAME(mfloorclip, numsprites, negonearray, mceilingclip, pspritescale, sprtopscreen,
          pspriteiscale, screenheightarray, spryscale, spritename, spritelights, overflowsprite,
          vsprsortedhead, sprtemp, maxframe);

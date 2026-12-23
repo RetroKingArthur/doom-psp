@@ -512,3 +512,18 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.11.0
 
 - Release 1.11.0: VERSION, the site's changelog
+
+## SCREEN NATIVE: the PSP's own 480x272 pixels
+
+- NATIVE groundwork: the frame's height a variable (ORIGHEIGHT, NATIVEHEIGHT), screens grown when first needed, SCREEN NATIVE (a game's frame 480x272, the launcher's WIDE), the classic 2D centred down the frame too (TALLSCREENDELTA)
+- NATIVE: the view at Doom's shape on square pixels (yprojection: rows 1.2 times the columns'; WIDE's view, at the display's pixels); visplane rows of 16 bits, as wide as the frame
+- NATIVE: the status bar at the frame's bottom, messages and the FPS at its top, the automap's title over the bar (V_RowsAt); the title, intermission and finale shown as the classic screen, the display's height at 4:3 (Video::showPart); the hardware view at Doom's shape; the full-view checks by the frame's height
+- NATIVE: the settings page's hints at the frame's bottom, its rows down to them (V_HintNoteY, V_HintLineY: the classic rows in a 200-high frame)
+- NATIVE: its screens grown before the zone, not after
+- NATIVE: a WAD's full-screen HUD (SBARDEF) at the frame's bottom
+- The span check told as checked, with the frame's and view's sizes; -nohwgeometry
+- The view made for the frame's size before it is drawn, a SCREEN chosen meanwhile
+- The HUD in one place (ui/hud_layout): which is shown, and where; THE WAD'S a choice
+- The UI's classic-screen placement in one place: buttons, outlines, finale, messages
+- SCREEN turned quickly: the frame's size no longer changes under the view drawn
+- NATIVE: pages drawn tall, Doom's pictures at their own shape

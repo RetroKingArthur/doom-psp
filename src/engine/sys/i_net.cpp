@@ -324,8 +324,7 @@ void drawText(int x, int y, const char* text)
         if (x + charWidth(*text) > right)
             break;
         if (V_IsButtonChar(*text)) {
-            V_DrawButton(x + WIDESCREENDELTA, y, *text,
-                         W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
+            V_DrawClassicButton(x, y, *text, W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
             x += V_ButtonAdvance(*text);
             continue;
         }
@@ -357,10 +356,10 @@ void drawBottom(const std::string& note, const std::vector<V_Hint>& hints)
 {
     const int width = SCREENWIDTH - 2 * WIDESCREENDELTA;
     if (!note.empty())
-        drawText(kHintEdge, kHintNoteY, fitted(note, width - 2 * kHintEdge).c_str());
+        drawText(kHintEdge, V_HintNoteY(), fitted(note, width - 2 * kHintEdge).c_str());
     for (const V_PlacedHint& p :
          V_PlaceHints(hints, "", width, [](const std::string& t) { return textWidth(t.c_str()); }))
-        drawText(p.x, kHintLineY, fitted(p.text, p.room).c_str());
+        drawText(p.x, V_HintLineY(), fitted(p.text, p.room).c_str());
 }
 
 // The lines, and the bottom.
@@ -399,7 +398,7 @@ void drawFrame(int x, int y, int width, int height, int colour)
 {
     const auto c = static_cast<std::uint8_t>(colour);
     auto at = [](int px, int py) -> std::uint8_t& {
-        return screens[0][py * SCREENPITCH + px + WIDESCREENDELTA];
+        return screens[0][V_ClassicY(py) * SCREENPITCH + V_ClassicX(px)];
     };
     for (int i = x; i < x + width; ++i) {
         at(i, y) = c;

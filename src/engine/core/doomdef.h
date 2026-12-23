@@ -114,8 +114,13 @@ constexpr int ORIGWIDTH = 320;
 // Widescreen: the PSP's 480x272 at Doom's pixel shape (320x200 shown at
 // 4:3) is 424 columns; 432 is the nearest a texture row allows (16s).
 constexpr int WIDESCREENWIDTH = 432;
-constexpr int MAXSCREENWIDTH = WIDESCREENWIDTH;
-// The frame's width now (ORIGWIDTH or WIDESCREENWIDTH: I_ApplyVideoOptions).
+// NATIVE: the PSP's own 480x272, a frame's pixel a screen's (nothing
+// scaled): the 2D at its own size in the middle, the view at the screen's.
+constexpr int NATIVEWIDTH = 480;
+constexpr int NATIVEHEIGHT = 272;
+constexpr int MAXSCREENWIDTH = NATIVEWIDTH;
+// The frame's width now (ORIGWIDTH, WIDESCREENWIDTH or NATIVEWIDTH:
+// I_ApplyVideoOptions).
 inline int SCREENWIDTH = ORIGWIDTH;
 // Its rows in memory: SCREENPITCH bytes apart, SCREENWIDTH of each shown
 // (the rest unused). The software renderer draws a wall a column at a time,
@@ -123,19 +128,34 @@ inline int SCREENWIDTH = ORIGWIDTH;
 // data cache (16 KiB, 64-byte lines, 128 sets of two) keeps a column's
 // rows only when a row is a whole odd number of lines. 320 is five; WIDE's
 // 432 put them on half the sets, four to a set of two, and its view drew in
-// 2.5 times 4:3's time. So 432 is 448 apart (seven lines).
+// 2.5 times 4:3's time. So 432 is 448 apart (seven lines). NATIVE's 480 is
+// seven and a half: a row's line two rows on is fifteen lines on, so 256
+// rows go round the sets twice, two to a set (as many as it keeps).
 constexpr int ScreenPitchFor(int width)
 {
+    if (width % 64 == 32 && (width / 32) % 2 == 1)
+        return width;
     const int lines = (width + 63) / 64;
     return width % 64 == 0 && lines % 2 == 1 ? width : (lines | 1) * 64;
 }
 constexpr int MAXSCREENPITCH = ScreenPitchFor(MAXSCREENWIDTH);
-static_assert(ScreenPitchFor(ORIGWIDTH) == ORIGWIDTH && MAXSCREENPITCH == 448);
+static_assert(ScreenPitchFor(ORIGWIDTH) == ORIGWIDTH && ScreenPitchFor(WIDESCREENWIDTH) == 448 &&
+              MAXSCREENPITCH == 480);
 inline int SCREENPITCH = ORIGWIDTH;
 // Where the classic screen's column 0 is in the frame.
 inline int WIDESCREENDELTA = 0;
-constexpr auto SCREENHEIGHT = 200;
-//(int)(SCREEN_MUL*BASE_WIDTH*INV_ASPECT_RATIO) //200
+// The classic screen's height, and the frame's now (ORIGHEIGHT, or
+// NATIVEHEIGHT).
+constexpr int ORIGHEIGHT = 200;
+constexpr int MAXSCREENHEIGHT = NATIVEHEIGHT;
+inline int SCREENHEIGHT = ORIGHEIGHT;
+// Where the classic screen's row 0 is in the frame (NATIVE: the 2D in the
+// middle, as WIDESCREENDELTA puts it across).
+inline int TALLSCREENDELTA = 0;
+// The frame is shown a pixel to the display's (NATIVE): square. Doom's are
+// 1.2 times as tall (320x200 shown at 4:3), so the view's rows are scaled
+// by that (RenderView::yprojection).
+inline bool SQUAREPIXELS = false;
 
 
 // The maximum number of players, multiplayer/networking.

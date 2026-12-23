@@ -97,19 +97,19 @@ void HUlib_drawTextLine(hu_textline_t* l, boolean drawcursor)
         c = toupper(l->l[i]);
         if (c != ' ' && c >= l->sc && c <= '_') {
             w = SHORT(l->f[c - l->sc]->width);
-            if (x + w > ORIGWIDTH + WIDESCREENDELTA)
+            if (x + w > V_ClassicRight())
                 break;
             V_DrawPatchDirect(x, l->y, HU_FG, l->f[c - l->sc]);
             x += w;
         } else {
             x += 4;
-            if (x >= ORIGWIDTH + WIDESCREENDELTA)
+            if (x >= V_ClassicRight())
                 break;
         }
     }
 
     // draw the cursor if requested
-    if (drawcursor && x + SHORT(l->f['_' - l->sc]->width) <= ORIGWIDTH + WIDESCREENDELTA) {
+    if (drawcursor && x + SHORT(l->f['_' - l->sc]->width) <= V_ClassicRight()) {
         V_DrawPatchDirect(x, l->y, HU_FG, l->f['_' - l->sc]);
     }
 }

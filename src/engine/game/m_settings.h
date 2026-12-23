@@ -40,7 +40,7 @@ struct Settings
 
     // Display
     int screenblocks = 0;  // HUD: kHudStatusBar or kHudFullScreen (Doom's view size)
-    int hud_style = 0;     // the whole screen's: kHudCorners, kHudLine or kHudNone
+    int hud_style = 0;     // the whole screen's: kHudCorners, kHudLine, kHudNone or kHudWads
     int hud_size = 100;    // its size, in percent
     int hud_face = 1;      // the status bar's face there too
     int minimap = 0;       // MINIMAP: kMinimapOff, at the top left or right
@@ -50,7 +50,8 @@ struct Settings
     int detailLevel = 0;   // 0 high, 1 low (software renderer)
     int usegamma = 0;      // 0-4
     int showMessages = 0;
-    int video_keep_aspect = 0; // SCREEN: 0 FULL (4:3 stretched to the screen), 1 4:3, 2 WIDE
+    int video_keep_aspect =
+        0; // SCREEN: 0 FULL (4:3 stretched to the screen), 1 4:3, 2 WIDE, 3 NATIVE
     int video_smooth = 1;
     int video_crosshair = 0;       // CROSSHAIR: 0 off; 1-5 its colour (M_CrosshairNames)
     int video_crosshair_shape = 0; // its SHAPE (M_CrosshairShapeName)
@@ -226,6 +227,7 @@ constexpr int kHudCorners = 0;
 constexpr int kHudLine = 1;
 constexpr int kHudNone =
     2; // nothing over the view: only the weapon (the automap's status bar kept)
+constexpr int kHudWads = 3; // the WAD's own full-screen HUD (SBARDEF), where it has one
 constexpr int kHudSizeLeast = 75, kHudSizeMost = 150, kHudSizeStep = 25;
 
 // MINIMAP's choices (minimap): off, or the corner it is in; its SIZE
@@ -237,8 +239,10 @@ constexpr int kMinimapSquare = 0, kMinimapCircle = 1;
 // starts at 5).
 constexpr int kMinimapZooms[] = {14, 22, 32};
 
-// SCREEN (video_keep_aspect): 0 FULL, 1 4:3, and the wider frame, WIDE.
+// SCREEN (video_keep_aspect): 0 FULL, 1 4:3, and the wider frame, WIDE;
+// NATIVE, the display's own pixels (a game's: the launcher's is WIDE).
 constexpr int kScreenWide = 2;
+constexpr int kScreenNative = 3;
 
 // CROSSHAIR's SHAPE (video_crosshair_shape).
 constexpr int kCrosshairShapes = 7;

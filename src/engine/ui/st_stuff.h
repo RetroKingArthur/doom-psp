@@ -32,8 +32,8 @@ struct patch_t;
 // Size of statusbar.
 // Now sensitive for scaling.
 constexpr auto ST_HEIGHT = 32 * SCREEN_MUL;
-constexpr auto ST_WIDTH = ORIGWIDTH; // (in the classic screen's coordinates)
-constexpr auto ST_Y = (SCREENHEIGHT - ST_HEIGHT);
+constexpr auto ST_WIDTH = ORIGWIDTH;            // (in the classic screen's coordinates)
+constexpr auto ST_Y = (ORIGHEIGHT - ST_HEIGHT); // (the classic screen's rows)
 
 
 //
@@ -60,6 +60,9 @@ patch_t* ST_FaceBackPatch();
 // Health, armor, keys and ammo over a full-screen view (no status bar).
 // Drawn after the view each frame.
 void ST_DrawFullscreenHud();
+// The frame's rows our HUD (CORNERS, ONE LINE) takes at its bottom middle,
+// at its SIZE: its face, else its numbers (ui/hud_layout's places).
+int ST_FullscreenHudRows();
 
 // WEAPON SELECT (HOLD), while it is held: the weapons to choose from.
 void ST_DrawWeaponChoice();

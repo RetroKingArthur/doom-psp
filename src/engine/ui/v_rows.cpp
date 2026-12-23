@@ -38,7 +38,7 @@ void drawScrollBar(int top, int first, int visible, int count, const byte* playp
 void V_DrawSettingRows(const std::vector<SettingRow>& rows, int chosen, int top, const V_Font& font)
 {
     const int count = static_cast<int>(rows.size());
-    const int visible = std::min(count, (kHintNoteY - top) / kRowHeight);
+    const int visible = std::min(count, (V_HintNoteY() - top) / kRowHeight);
     // (The row after the one chosen in view too.)
     const int first = std::clamp(chosen - visible + 2, 0, count - visible);
     if (visible < count)

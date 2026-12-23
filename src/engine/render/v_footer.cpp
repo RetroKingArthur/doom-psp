@@ -27,25 +27,25 @@ void V_DrawFooter(const V_Footer& footer, const V_Font& font)
             : footer.corner;
     if (!right.empty()) {
         const int width = font.width(right);
-        font.draw(SCREENWIDTH - kHintEdge - width, kHintNoteY, right, V_Tone::Grey);
+        font.draw(SCREENWIDTH - kHintEdge - width, V_HintNoteY(), right, V_Tone::Grey);
         noteRoom -= width + 12;
         if (footer.noteRight.action.empty() && !footer.cornerNews.empty()) {
             const int news = font.width(footer.cornerNews);
-            font.draw(SCREENWIDTH - kHintEdge - width - 8 - news, kHintNoteY, footer.cornerNews,
+            font.draw(SCREENWIDTH - kHintEdge - width - 8 - news, V_HintNoteY(), footer.cornerNews,
                       V_Tone::Gold);
             noteRoom -= news + 8;
         }
     }
     if (!footer.note.empty())
-        font.draw(kHintEdge, kHintNoteY, V_FitText(font, footer.note, noteRoom), footer.tone);
+        font.draw(kHintEdge, V_HintNoteY(), V_FitText(font, footer.note, noteRoom), footer.tone);
     for (const V_PlacedHint& p :
          V_PlaceHints(footer.hints, footer.instead, SCREENWIDTH, font.width)) {
         const std::string text = V_FitText(font, p.text, p.room);
-        font.draw(p.x, kHintLineY, text, p.instead ? V_Tone::Gold : V_Tone::Grey);
+        font.draw(p.x, V_HintLineY(), text, p.instead ? V_Tone::Gold : V_Tone::Grey);
         if (p.off && font.dark) {
             // Greyed out: the button and its word darkened.
             const int right = std::min(SCREENWIDTH, p.x + font.width(text));
-            for (int y = kHintLineY - 1; y < std::min(SCREENHEIGHT, kHintLineY + 10); ++y)
+            for (int y = V_HintLineY() - 1; y < std::min(SCREENHEIGHT, V_HintLineY() + 10); ++y)
                 for (int x = std::max(0, p.x); x < right; ++x) {
                     byte& pixel = screens[0][y * SCREENPITCH + x];
                     pixel = font.dark[pixel];

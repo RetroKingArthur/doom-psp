@@ -39,6 +39,8 @@ extern fixed_t spryscale;
 extern fixed_t sprtopscreen;
 extern fixed_t pspritescale;
 extern fixed_t pspriteiscale;
+extern fixed_t pspriteyscale; // (its rows': SQUAREPIXELS's 1.2 times)
+extern fixed_t pspriteyiscale;
 
 // r_segs.cpp
 extern lighttable_t** walllights;
@@ -122,7 +124,7 @@ extern lighttable_t** dscalelight;
 extern short* lastopening;
 extern short floorclip[MAXSCREENWIDTH];
 extern short ceilingclip[MAXSCREENWIDTH];
-extern fixed_t yslope[SCREENHEIGHT];
+extern fixed_t yslope[MAXSCREENHEIGHT];
 extern fixed_t distscale[MAXSCREENWIDTH];
 
 // r_main.cpp

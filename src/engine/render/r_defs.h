@@ -561,9 +561,12 @@ struct visplane_t
     // Column x is stored at [x + 1]: R_DrawPlanes reads one column past
     // each end ([minx-1], [maxx+1]). Vanilla indexed these arrays at -1 and
     // SCREENWIDTH and relied on padding fields next to them; the border
-    // entries now belong to the arrays.
-    byte top[MAXSCREENWIDTH + 2];
-    byte bottom[MAXSCREENWIDTH + 2];
+    // entries now belong to the arrays. Rows of 16 bits (NATIVE's full
+    // view reaches row 271), SCREENWIDTH + 2 of them (r_plane.cpp's
+    // g_planeRows); kNoRow: the column is not in the plane.
+    static constexpr unsigned short kNoRow = 0xffff;
+    unsigned short* top = nullptr;
+    unsigned short* bottom = nullptr;
 };
 
 } // namespace engine

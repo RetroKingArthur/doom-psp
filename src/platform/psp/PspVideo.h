@@ -38,6 +38,7 @@ public:
     bool drawBehind(const std::uint32_t* pixels, int width, int height, int stride,
                     int key) override;
     PresentStats lastPresentStats() const override { return presentStats_; }
+    void showPart(int x, int y, int width, int height) override;
 
     // Where the indexed frame lands on the 480x272 screen.
     struct Layout
@@ -86,6 +87,8 @@ private:
 
     // Destination rectangle on the 480x272 screen.
     int dstX_ = 0, dstY_ = 0, dstW_ = 0, dstH_ = 0;
+    // showPart's rectangle of the frame (partW_ 0: the whole).
+    int partX_ = 0, partY_ = 0, partW_ = 0, partH_ = 0;
 
     bool paletteDirty_ = true;
     int overlayKey_ = -1;

@@ -36,8 +36,6 @@ namespace engine {
 // VIDEO
 //
 
-constexpr auto CENTERY = (SCREENHEIGHT / 2);
-
 
 // Screen 0 is the screen updated by I_Update screen.
 // Screen 1 is an extra buffer.
@@ -51,14 +49,101 @@ void V_SetScreen(int index, byte* pixels);
 extern const byte gammatable[5][256];
 
 
+// While one lives, the classic screen's rows are drawn at the frame's top
+// or bottom, not its middle (NATIVE's taller frame: the messages at the
+// top, the status bar under the view).
+enum class V_Rows
+{
+    Top,
+    Bottom,
+};
+// A point of the classic 320x200 screen, where patches are placed (the
+// screen centred across the frame, its rows from TALLSCREENDELTA: V_RowsAt),
+// in the frame's pixels. Whatever is drawn in the frame's pixels beside
+// patches (buttons, outlines) is placed through these.
+inline int V_ClassicX(int x)
+{
+    return x + WIDESCREENDELTA;
+}
+// (A page drawn tall: V_TallPage's rows.)
+int V_ClassicY(int y);
+// The frame's right edge in the classic screen's columns (where text that
+// runs on stops).
+inline int V_ClassicRight()
+{
+    return SCREENWIDTH - WIDESCREENDELTA;
+}
+// The classic screen's top row in the frame when its bottom is the
+// frame's (the status bar, a WAD's HUD: at NATIVE's bottom too).
+inline int V_ClassicBottomTop()
+{
+    return SCREENHEIGHT - ORIGHEIGHT;
+}
+class V_RowsAt
+{
+public:
+    explicit V_RowsAt(V_Rows at) : saved_(TALLSCREENDELTA)
+    {
+        TALLSCREENDELTA = at == V_Rows::Top ? 0 : V_ClassicBottomTop();
+    }
+    // (Its top at that row of the frame: ui/hud_layout's places.)
+    explicit V_RowsAt(int top) : saved_(TALLSCREENDELTA) { TALLSCREENDELTA = top; }
+    ~V_RowsAt() { TALLSCREENDELTA = saved_; }
+    V_RowsAt(const V_RowsAt&) = delete;
+    V_RowsAt& operator=(const V_RowsAt&) = delete;
+
+private:
+    int saved_;
+};
+
+// While it lives, the classic screen's column 0 is the frame's column
+// `left` (what goes at the frame's left edge, not the classic screen's: the
+// messages; ui/hud_layout's places), as V_RowsAt for the rows.
+class V_ColumnsAt
+{
+public:
+    explicit V_ColumnsAt(int left) : saved_(WIDESCREENDELTA) { WIDESCREENDELTA = left; }
+    ~V_ColumnsAt() { WIDESCREENDELTA = saved_; }
+    V_ColumnsAt(const V_ColumnsAt&) = delete;
+    V_ColumnsAt& operator=(const V_ColumnsAt&) = delete;
+
+private:
+    int saved_;
+};
+
 // Allocates buffer screens, call before R_Init.
 void V_Init();
+// Screens 0-3 made as big as the frame now needs (when NATIVE is first
+// shown: what was drawn in them is gone), and the bytes each holds.
+void V_FitScreens();
+// The same for a frame of width x height to come: grown now (a game's,
+// before its zone: else they are made in what the zone leaves, and split it
+// when the game ends).
+void V_FitScreensFor(int width, int height);
+std::size_t V_ScreenBytes();
 
 
 void V_CopyRect(int srcx, int srcy, int srcscrn, int width, int height, int destx, int desty,
                 int destscrn);
 
 void V_DrawPatch(int x, int y, int scrn, patch_t* patch);
+
+// While it lives, the classic screen drawn is a page (the title, the
+// intermission, the finale, HELP): at NATIVE, drawn tall, its 200 rows as
+// 240 (Doom's pixel shape on square pixels), centred. Patches (V_DrawPatch,
+// V_DrawPatchFlipped, V_DrawPatchColumn) follow it; the menus, messages and
+// HUD are drawn outside one, sharp.
+class V_TallPage
+{
+public:
+    V_TallPage();
+    ~V_TallPage();
+    V_TallPage(const V_TallPage&) = delete;
+    V_TallPage& operator=(const V_TallPage&) = delete;
+};
+// A picture's column col at the frame's column x, its top the classic
+// screen's (drawn tall on a page), as it is (no remap): the bunny's scroll.
+void V_DrawPatchColumn(int x, patch_t* patch, int col);
 
 // Palette remap applied to the pixels V_DrawPatch/V_DrawPatchFlipped write
 // (nullptr: none). The hardware renderer uses it to keep its transparent

@@ -890,35 +890,6 @@ static void F_CastDrawer()
 
 
 //
-// F_DrawPatchCol
-//
-static void F_DrawPatchCol(int x, patch_t* patch, int col)
-{
-    column_t* column;
-    byte* source;
-    byte* dest;
-    byte* desttop;
-    int count;
-
-    column = patch->column(col);
-    desttop = screens[0] + x;
-
-    // step through the posts in a column
-    while (!column->isEnd()) {
-        source = column->pixels();
-        dest = desttop + column->topdelta * SCREENPITCH;
-        count = column->length;
-
-        while (count--) {
-            *dest = *source++;
-            dest += SCREENPITCH;
-        }
-        column = column->next();
-    }
-}
-
-
-//
 // F_BunnyScroll
 //
 static void F_BunnyScroll()
@@ -952,23 +923,23 @@ static void F_BunnyScroll()
         return width > 320 ? (width - 320) / 2 : 0;
     };
     const byte black = V_PatchRemap()[0];
-    for (x = -WIDESCREENDELTA; x < ORIGWIDTH + WIDESCREENDELTA; x++) {
+    for (x = -WIDESCREENDELTA; x < V_ClassicRight(); x++) {
         patch_t* p = x + scrolled < 320 ? p1 : p2;
         const int col =
             x + scrolled < 320 ? x + scrolled + middle(p1) : x + scrolled - 320 + middle(p2);
-        const int column = x + WIDESCREENDELTA;
-        if (col >= 0 && col < SHORT(p->width)) {
-            F_DrawPatchCol(column, p, col);
-            continue;
-        }
+        const int column = V_ClassicX(x);
+        // (Black first: above and below the picture too, a frame taller
+        // than the classic screen.)
         for (int y = 0; y < SCREENHEIGHT; ++y)
             screens[0][y * SCREENPITCH + column] = black;
+        if (col >= 0 && col < SHORT(p->width))
+            V_DrawPatchColumn(column, p, col);
     }
 
     if (finalecount < 1130)
         return;
     if (finalecount < 1180) {
-        V_DrawPatch((ORIGWIDTH - 13 * 8) / 2, (SCREENHEIGHT - 8 * 8) / 2, 0,
+        V_DrawPatch((ORIGWIDTH - 13 * 8) / 2, (ORIGHEIGHT - 8 * 8) / 2, 0,
                     W_CacheLumpNameAs<patch_t>("END0", PU_CACHE));
         laststage = 0;
         return;
@@ -983,7 +954,7 @@ static void F_BunnyScroll()
     }
 
     snprintf(name, sizeof(name), "END%i", stage);
-    V_DrawPatch((ORIGWIDTH - 13 * 8) / 2, (SCREENHEIGHT - 8 * 8) / 2, 0,
+    V_DrawPatch((ORIGWIDTH - 13 * 8) / 2, (ORIGHEIGHT - 8 * 8) / 2, 0,
                 W_CacheLumpNameAs<patch_t>(name, PU_CACHE));
 }
 
@@ -993,6 +964,7 @@ static void F_BunnyScroll()
 //
 void F_Drawer()
 {
+    const V_TallPage page;
     if (finalestage == 2) {
         F_CastDrawer();
         return;

@@ -58,6 +58,7 @@ ticcmd_t* I_BaseTiccmd();
 
 // Zeroed allocation outside the zone, 64-byte aligned (cache line / DMA).
 byte* I_AllocLow(int length);
+void I_FreeLow(byte* block);
 
 void I_Tactile(int on, int off, int total);
 

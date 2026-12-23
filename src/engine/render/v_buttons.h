@@ -8,6 +8,7 @@
 //
 #pragma once
 
+#include "core/doomdef.h"
 #include "core/doomtype.h"
 
 #include <functional>
@@ -86,6 +87,15 @@ constexpr int kHintEdge = 10;
 // Its two lines' tops on a 200-high screen: the note, the buttons.
 constexpr int kHintNoteY = 174;
 constexpr int kHintLineY = 186;
+// Theirs in the frame now: at its bottom in a taller one (NATIVE's).
+inline int V_HintNoteY()
+{
+    return kHintNoteY + SCREENHEIGHT - ORIGHEIGHT;
+}
+inline int V_HintLineY()
+{
+    return kHintLineY + SCREENHEIGHT - ORIGHEIGHT;
+}
 // Where each goes, `width` wide (measure: a text's width in the screen's
 // font); room: how wide it may be drawn (the caller's font fits it).
 struct V_PlacedHint
@@ -124,5 +134,8 @@ int V_ButtonAdvance(char c, bool large = false);
 // frame's pixels, clipped to the frame; colours from `playpal` (768 bytes:
 // the palette the frame is shown with), through V_PatchRemap.
 void V_DrawButton(int x, int y, char c, const byte* playpal, bool large = false);
+// The same with (x, y) in the classic 320x200 screen, as the patches of the
+// text it is in (V_ClassicX, V_ClassicY).
+void V_DrawClassicButton(int x, int y, char c, const byte* playpal);
 
 } // namespace engine

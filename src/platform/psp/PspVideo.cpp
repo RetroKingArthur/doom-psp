@@ -94,6 +94,15 @@ void PspVideo::computeLayout()
     dstY_ = (sh - dstH_) / 2;
 }
 
+void PspVideo::showPart(int x, int y, int width, int height)
+{
+    const bool whole = width <= 0 || height <= 0;
+    partX_ = whole ? 0 : x;
+    partY_ = whole ? 0 : y;
+    partW_ = whole ? 0 : width;
+    partH_ = whole ? 0 : height;
+}
+
 void PspVideo::shutdown()
 {
     GuContext::instance().shutdown();
@@ -235,9 +244,18 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
         sceKernelDcacheWritebackRange(keyedClut_, sizeof(keyedClut_));
         clut = keyedClut_;
     }
+    // What of the frame is shown, and where (showPart: a part of it, at the
+    // screen's height at 4:3).
+    const bool part = partW_ > 0 && partX_ + partW_ <= srcWidth_ && partY_ + partH_ <= srcHeight_;
+    const int fromX = part ? partX_ : 0, fromY = part ? partY_ : 0;
+    const int fromW = part ? partW_ : srcWidth_, fromH = part ? partH_ : srcHeight_;
+    const int toH = part ? GuContext::kScreenHeight : dstH_;
+    const int toW = part ? (GuContext::kScreenHeight * 4 + 1) / 3 : dstW_;
+    const int toX = part ? (GuContext::kScreenWidth - toW) / 2 : dstX_;
+    const int toY = part ? 0 : dstY_;
     // Only clear when there are borders to blank (a scene clears itself).
     const bool needsClear =
-        !overlay && (dstW_ != GuContext::kScreenWidth || dstH_ != GuContext::kScreenHeight);
+        !overlay && (toW != GuContext::kScreenWidth || toH != GuContext::kScreenHeight);
     // A frame with no scene under it (the software renderer's, the
     // launcher's, and so on) is copied into VRAM first and drawn from there:
     // a block transfer is the GE's quickest read of main memory, a texture
@@ -323,20 +341,20 @@ void PspVideo::presentFrame(const std::uint8_t* pixels, const int* drops, int co
     sceGuTexFlush();
 
     // Draw the image as vertical slices, each a 2-vertex GU_SPRITES quad.
-    const int slices = (srcWidth_ + kSliceWidth - 1) / kSliceWidth;
+    const int slices = (fromW + kSliceWidth - 1) / kSliceWidth;
     auto* verts = static_cast<SpriteVertex*>(sceGuGetMemory(slices * 2 * sizeof(SpriteVertex)));
     for (int i = 0; i < slices; ++i) {
         const int u0 = i * kSliceWidth;
-        const int u1 = std::min(u0 + kSliceWidth, srcWidth_);
-        const int x0 = dstX_ + (u0 * dstW_) / srcWidth_;
-        const int x1 = dstX_ + (u1 * dstW_) / srcWidth_;
+        const int u1 = std::min(u0 + kSliceWidth, fromW);
+        const int x0 = toX + (u0 * toW) / fromW;
+        const int x1 = toX + (u1 * toW) / fromW;
 
         SpriteVertex& a = verts[i * 2];
         SpriteVertex& b = verts[i * 2 + 1];
-        a = {static_cast<std::uint16_t>(u0), 0, static_cast<std::int16_t>(x0),
-             static_cast<std::int16_t>(dstY_), 0};
-        b = {static_cast<std::uint16_t>(u1), static_cast<std::uint16_t>(srcHeight_),
-             static_cast<std::int16_t>(x1), static_cast<std::int16_t>(dstY_ + dstH_), 0};
+        a = {static_cast<std::uint16_t>(fromX + u0), static_cast<std::uint16_t>(fromY),
+             static_cast<std::int16_t>(x0), static_cast<std::int16_t>(toY), 0};
+        b = {static_cast<std::uint16_t>(fromX + u1), static_cast<std::uint16_t>(fromY + fromH),
+             static_cast<std::int16_t>(x1), static_cast<std::int16_t>(toY + toH), 0};
     }
     sceKernelDcacheWritebackRange(verts, static_cast<unsigned>(slices * 2 * sizeof(SpriteVertex)));
     sceGuDrawArray(GU_SPRITES, kVertexFormat, slices * 2, nullptr, verts);

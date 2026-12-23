@@ -49,6 +49,7 @@
 #include "core/dstrings.h"
 
 #include "ui/am_map.h"
+#include "ui/hud_layout.h"
 #include "game/g_session.h"
 #include "game/m_settings.h"
 #include "render/r_renderer.h"
@@ -197,7 +198,7 @@ static int grid = 0;
 static int leveljuststarted = 1; // kluge until AM_LevelInit() is called
 
 static boolean automapactive = false;
-static int finit_height = SCREENHEIGHT - 32;
+static int finit_height = ORIGHEIGHT - 32;
 
 // location of window on screen
 static int f_x;
@@ -539,7 +540,7 @@ static void AM_LevelInit()
 
     f_x = f_y = 0;
     f_w = SCREENWIDTH;
-    f_h = finit_height;
+    f_h = finit_height + (SCREENHEIGHT - ORIGHEIGHT);
 
     AM_clearMarks();
 
@@ -1306,7 +1307,7 @@ static void AM_drawMarks()
             fx = CXMTOF(markpoints[i].x);
             fy = CYMTOF(markpoints[i].y);
             if (fx >= f_x && fx <= f_w - w && fy >= f_y && fy <= f_h - h)
-                V_DrawPatch(fx - WIDESCREENDELTA, fy, FB, marknums[i]);
+                V_DrawPatch(fx - WIDESCREENDELTA, fy - TALLSCREENDELTA, FB, marknums[i]);
         }
     }
 }
@@ -1352,17 +1353,19 @@ void AM_DrawMinimap()
     player_t* const player = &players[G_Session().displayplayer];
     if (set.minimap == kMinimapOff || !player->mo || P_Level().lines.size() == 0)
         return;
-    constexpr int kMargin = 4, kTop = 12; // (under a message)
+    // (Its corner from ui/hud_layout's places: under the message line.)
+    const HudPlaces places = HUD_Places();
+    const int margin = places.margin, top = places.underMessages;
     // ZOOM: the map units a pixel shows.
     const int units = kMinimapZooms[std::clamp(set.minimap_zoom, 0, 2)];
     const fixed_t scale = FRACUNIT / units;
     const int size = kMinimapSizes[std::clamp(set.minimap_size, 0, 2)];
     const bool circle = set.minimap_shape == kMinimapCircle;
-    const int left = set.minimap == kMinimapLeft ? kMargin : SCREENWIDTH - kMargin - size;
+    const int left = set.minimap == kMinimapLeft ? margin : places.width - margin - size;
     platform::setPhase(platform::Phase::MapDim); // (HW TEST SAMPLE's parts)
     // Dimmed under it: the square, or the circle's rows.
     const MinimapRows* const rows = circle ? &AM_minimapRows(size) : nullptr;
-    R_DimRows(left, kTop, size, rows ? rows->inLo.data() : nullptr,
+    R_DimRows(left, top, size, rows ? rows->inLo.data() : nullptr,
               rows ? rows->inHi.data() : nullptr);
     platform::setPhase(platform::Phase::Minimap);
 
@@ -1372,7 +1375,7 @@ void AM_DrawMinimap()
     f_x = f_y = 0;
     f_w = f_h = size;
     g_windowX = left;
-    g_windowY = kTop;
+    g_windowY = top;
     g_minimap = true;
     g_round = circle;
     g_arrowScale = units * FRACUNIT / 4;
@@ -1396,7 +1399,7 @@ void AM_DrawMinimap()
     platform::setPhase(platform::Phase::MapDim);
     const auto edge = static_cast<byte>(V_PatchRemap()[GRAYS + 8]);
     for (int j = 0; j < size; ++j) {
-        byte* const line = screens[0] + (kTop + j) * SCREENPITCH + left;
+        byte* const line = screens[0] + (top + j) * SCREENPITCH + left;
         if (!circle) {
             // A frame: the first and last rows whole, the sides between.
             if (j == 0 || j == size - 1) {
@@ -1413,7 +1416,7 @@ void AM_DrawMinimap()
             if (i < rows->ringLo[row] || i >= rows->ringHi[row])
                 line[i] = edge;
     }
-    V_MarkRect(left, kTop, size, size);
+    V_MarkRect(left, top, size, size);
 
     g_windowX = g_windowY = 0;
     g_minimap = g_round = false;

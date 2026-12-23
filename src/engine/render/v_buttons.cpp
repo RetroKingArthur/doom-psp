@@ -316,6 +316,11 @@ void V_DrawButton(int x, int y, char c, const byte* playpal, bool large)
     V_MarkRect(std::max(0, x), std::max(0, y - 2), V_ButtonAdvance(c, large), kButtonHeight + 4);
 }
 
+void V_DrawClassicButton(int x, int y, char c, const byte* playpal)
+{
+    V_DrawButton(V_ClassicX(x), V_ClassicY(y), c, playpal);
+}
+
 int V_HintRank(char c)
 {
     switch (static_cast<PadGlyph>(c)) {

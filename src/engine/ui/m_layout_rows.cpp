@@ -2,6 +2,7 @@
 #include "ui/m_layout_rows.h"
 
 #include "game/m_settings.h"
+#include "ui/hud_layout.h"
 
 #include <algorithm>
 
@@ -23,22 +24,13 @@ enum class LayoutRow
     Messages, // what you pick up, shown at the top (GAME's MESSAGES, here too)
 };
 
-// HUD's choices in turn: the status bar, the corners, the line, none.
-constexpr int kHudChoices = 4;
-int hudChosen()
-{
-    const Settings& set = M_Settings();
-    if (set.screenblocks != kHudFullScreen)
-        return 0;
-    return set.hud_style == kHudLine ? 2 : set.hud_style == kHudNone ? 3 : 1;
-}
 
 // (On the classic width a larger line would run into its face, or its halves
 // into each other.)
 int hudSizeMost()
 {
     const Settings& set = M_Settings();
-    if (set.hud_style != kHudLine || set.video_keep_aspect == kScreenWide)
+    if (set.hud_style != kHudLine || set.video_keep_aspect >= kScreenWide)
         return kHudSizeMost;
     return set.hud_face ? 100 : 125;
 }
@@ -48,7 +40,7 @@ std::vector<LayoutRow> rowsNow()
     std::vector<LayoutRow> rows{LayoutRow::Hud};
     if (M_Settings().screenblocks != kHudFullScreen)
         rows.push_back(LayoutRow::ViewSize);
-    if (M_Settings().screenblocks == kHudFullScreen && M_Settings().hud_style != kHudNone)
+    if (HUD_IsOurs(HUD_Kind())) // (SIZE and FACE: ours, not THE WAD'S)
         rows.insert(rows.end(), {LayoutRow::HudSize, LayoutRow::HudFace});
     rows.push_back(LayoutRow::Minimap);
     if (M_Settings().minimap != kMinimapOff)
@@ -61,12 +53,14 @@ SettingRow describe(LayoutRow row)
 {
     switch (row) {
     case LayoutRow::Hud: {
+        // (HudKind's order.)
         static const SettingRow kHuds[] = {
-            {"HUD", "STATUS BAR", "DOOM'S OWN, UNDER THE VIEW"},
+            {"HUD", "STATUS BAR", "UNDER THE VIEW: DOOM'S, OR THE WAD'S OWN"},
             {"HUD", "CORNERS", "THE WHOLE SCREEN, THE NUMBERS OVER IT"},
             {"HUD", "ONE LINE", "THE WHOLE SCREEN, THE NUMBERS IN A LINE"},
-            {"HUD", "NONE", "THE WHOLE SCREEN, ONLY THE WEAPON"}};
-        return kHuds[hudChosen()];
+            {"HUD", "NONE", "THE WHOLE SCREEN, ONLY THE WEAPON"},
+            {"HUD", "THE WAD'S", "THE WHOLE SCREEN, THE WAD'S OWN HUD"}};
+        return kHuds[static_cast<int>(HUD_Kind())];
     }
     case LayoutRow::ViewSize: {
         const int size = std::clamp(M_Settings().screenblocks, kViewSizeLeast, kHudStatusBar);
@@ -122,10 +116,12 @@ void M_ChangeLayoutRow(int row, int turn)
     Settings& set = M_EditSettings();
     switch (rowsNow()[static_cast<std::size_t>(row)]) {
     case LayoutRow::Hud: {
-        const int next = (hudChosen() + (turn > 0 ? 1 : kHudChoices - 1)) % kHudChoices;
-        set.screenblocks = next ? kHudFullScreen : kHudStatusBar;
-        if (next)
-            set.hud_style = next == 1 ? kHudCorners : next == 2 ? kHudLine : kHudNone;
+        // (In turn round HUD_Choices: THE WAD'S while the game has one.)
+        const std::vector<HudKind> choices = HUD_Choices();
+        const int count = static_cast<int>(choices.size());
+        const auto at = std::find(choices.begin(), choices.end(), HUD_Kind());
+        const int now = at == choices.end() ? 0 : static_cast<int>(at - choices.begin());
+        HUD_Choose(choices[static_cast<std::size_t>((now + (turn > 0 ? 1 : count - 1)) % count)]);
         break;
     }
     case LayoutRow::ViewSize:

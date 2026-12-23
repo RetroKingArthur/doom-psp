@@ -40,6 +40,7 @@
 // State.
 #include "core/doomstat.h"
 #include "render/r_internal.h"
+#include "render/r_hw.h"
 
 namespace engine {
 
@@ -595,6 +596,26 @@ SpanDrawState span;
 
 
 //
+#ifdef RANGECHECK
+// A span off the frame: its ends and row as they were checked, and the
+// frame's and view's sizes (a view sized for another frame, or `span`
+// changed meanwhile, tell themselves apart).
+[[noreturn]] static void spanOffFrame(const char* drawer, int x1, int x2, int y)
+{
+    I_Error("%s: %i to %i at %i (frame %ix%i, view %ix%i, detail %i, %s)", drawer, x1, x2, y,
+            SCREENWIDTH, SCREENHEIGHT, R_View().viewwidth, R_View().viewheight, detailshift,
+            R_HardwareDraws() ? "hardware" : "software");
+}
+
+// Whether the span is on the frame (read once: what is checked is told).
+static void checkSpan(const char* drawer)
+{
+    const int x1 = span.x1, x2 = span.x2, y = span.y;
+    if (x2 < x1 || x1 < 0 || x2 >= SCREENWIDTH || static_cast<unsigned>(y) > SCREENHEIGHT)
+        spanOffFrame(drawer, x1, x2, y);
+}
+#endif
+
 // Draws the actual span.
 void R_DrawSpan()
 {
@@ -605,11 +626,7 @@ void R_DrawSpan()
     int spot;
 
 #ifdef RANGECHECK
-    if (span.x2 < span.x1 || span.x1 < 0 || span.x2 >= SCREENWIDTH ||
-        (unsigned)span.y > SCREENHEIGHT) {
-        I_Error("R_DrawSpan: %i to %i at %i", span.x1, span.x2, span.y);
-    }
-//	dscount++;
+    checkSpan("R_DrawSpan");
 #endif
 
 
@@ -673,11 +690,7 @@ void R_DrawSpanLow()
     int spot;
 
 #ifdef RANGECHECK
-    if (span.x2 < span.x1 || span.x1 < 0 || span.x2 >= SCREENWIDTH ||
-        (unsigned)span.y > SCREENHEIGHT) {
-        I_Error("R_DrawSpan: %i to %i at %i", span.x1, span.x2, span.y);
-    }
-//	dscount++;
+    checkSpan("R_DrawSpanLow");
 #endif
 
     xfrac = span.xfrac;
@@ -773,8 +786,10 @@ void R_FillBackScreen()
     R_TileBorderFlat(screens[1], SCREENHEIGHT - SBARHEIGHT);
 
     // The view window is in the frame's columns, patches in the classic
-    // screen's (centred in a wider frame).
-    auto draw = [](int px, int py, patch_t* p) { V_DrawPatch(px - WIDESCREENDELTA, py, 1, p); };
+    // screen's (centred in a wider frame, and a taller).
+    auto draw = [](int px, int py, patch_t* p) {
+        V_DrawPatch(px - WIDESCREENDELTA, py - TALLSCREENDELTA, 1, p);
+    };
     const int left = R_View().viewwindowx;
     const int right = left + R_View().scaledviewwidth;
     const int top = R_View().viewwindowy;

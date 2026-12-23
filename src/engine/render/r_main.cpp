@@ -385,7 +385,8 @@ fixed_t R_ScaleFromGlobalAngle(angle_t visangle)
     // both sines are allways positive
     sinea = finesine[anglea >> ANGLETOFINESHIFT];
     sineb = finesine[angleb >> ANGLETOFINESHIFT];
-    num = FixedMul(R_View().projection, sineb) << detailshift;
+    num = SQUAREPIXELS ? FixedMul(R_View().yprojection, sineb)
+                       : FixedMul(R_View().projection, sineb) << detailshift;
     den = FixedMul(rw_distance, sinea);
 
     if (den > num >> 16) {
@@ -540,7 +541,18 @@ void R_ExecuteSetViewSize()
 
     R_EditView().setsizeneeded = false;
 
-    if (setblocks == 11) {
+    if (SQUAREPIXELS) {
+        // Square pixels: the classic screen's width is the 4:3 one of the
+        // frame's height (WIDE's view, at the display's pixels); the window
+        // above the status bar at its own height.
+        const int classic = SCREENHEIGHT * 4 / 3;
+        const bool full = setblocks == 11;
+        R_EditView().scaledviewwidth = full ? SCREENWIDTH : (setblocks * SCREENWIDTH / 10) & ~7;
+        R_EditView().nonwidewidth = (full ? classic : setblocks * classic / 10) & ~1;
+        R_EditView().viewheight =
+            full ? SCREENHEIGHT
+                 : (setblocks * (SCREENHEIGHT - 32) / 10) & ~7; // (the status bar 32 rows)
+    } else if (setblocks == 11) {
         R_EditView().scaledviewwidth = SCREENWIDTH;
         R_EditView().nonwidewidth = ORIGWIDTH;
         R_EditView().viewheight = SCREENHEIGHT;
@@ -565,6 +577,8 @@ void R_ExecuteSetViewSize()
     centeryfrac = centery << FRACBITS;
     // The scale: as on the classic screen, however wide the view.
     R_EditView().projection = (nonwide / 2) << FRACBITS;
+    R_EditView().yprojection = SQUAREPIXELS ? R_View().nonwidewidth * 3 * FRACUNIT / 5
+                                            : (R_View().nonwidewidth / 2) << FRACBITS;
 
     if (!detailshift) {
         colfunc = basecolfunc = R_DrawColumn;
@@ -585,6 +599,9 @@ void R_ExecuteSetViewSize()
     // psprite scales
     pspritescale = FRACUNIT * nonwide / ORIGWIDTH;
     pspriteiscale = FRACUNIT * ORIGWIDTH / nonwide;
+    // (Its rows: SQUAREPIXELS's 1.2 times as many.)
+    pspriteyscale = SQUAREPIXELS ? pspritescale * 6 / 5 : pspritescale;
+    pspriteyiscale = SQUAREPIXELS ? FixedDiv(FRACUNIT, pspriteyscale) : pspriteiscale;
 
     // thing clipping
     for (i = 0; i < R_View().viewwidth; i++)
@@ -594,7 +611,7 @@ void R_ExecuteSetViewSize()
     for (i = 0; i < R_View().viewheight; i++) {
         dy = ((i - R_View().viewheight / 2) << FRACBITS) + FRACUNIT / 2;
         dy = abs(dy);
-        yslope[i] = FixedDiv(R_View().nonwidewidth / 2 * FRACUNIT, dy);
+        yslope[i] = FixedDiv(R_View().yprojection, dy);
     }
 
     for (i = 0; i < R_View().viewwidth; i++) {
@@ -604,10 +621,12 @@ void R_ExecuteSetViewSize()
 
     // Calculate the light levels to use
     //  for each level / scale combination.
+    // (A wall's scale is its rows': SQUAREPIXELS's 1.2 times the columns'.)
+    const int lightwidth = SQUAREPIXELS ? R_View().nonwidewidth * 6 / 5 : R_View().nonwidewidth;
     for (i = 0; i < LIGHTLEVELS; i++) {
         startmap = ((LIGHTLEVELS - 1 - i) * 2) * NUMCOLORMAPS / LIGHTLEVELS;
         for (j = 0; j < MAXLIGHTSCALE; j++) {
-            level = startmap - j * ORIGWIDTH / R_View().nonwidewidth / DISTMAP;
+            level = startmap - j * ORIGWIDTH / lightwidth / DISTMAP;
 
             if (level < 0)
                 level = 0;

@@ -1196,7 +1196,10 @@ void drawScene(player_t* player)
     // widescreen view is wider at the same scale).
     const auto classic = static_cast<float>(R_View().nonwidewidth);
     camera.scaleX = classic / static_cast<float>(R_View().scaledviewwidth);
-    camera.scaleY = classic / static_cast<float>(R_View().viewheight);
+    // (Its rows: SQUAREPIXELS's 1.2 times as many, Doom's shape.)
+    camera.scaleY = SQUAREPIXELS ? 2.0f * toFloat(R_View().yprojection) /
+                                       static_cast<float>(R_View().viewheight)
+                                 : classic / static_cast<float>(R_View().viewheight);
     g_wide = viewHalfAngle() + ANG45 / 45;
     // (The half angle's tangent is width / ORIGWIDTH: 1 at Doom's own,
     // where the margin stays 1.1 as it was.)

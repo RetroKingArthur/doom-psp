@@ -46,6 +46,27 @@ void I_ReadScreen(byte* scr);
 // Video options (persisted in the config file).
 // Applies changes to the video_* settings below.
 void I_ApplyVideoOptions();
+// While a frame is drawn (D_Display): the settings read for it then (a
+// SCREEN chosen as the view is drawn: the input read meanwhile, NetUpdate)
+// apply when it ends, not under what is being drawn.
+void I_HoldVideoOptions(bool hold);
+struct I_VideoOptionsHeld
+{
+    I_VideoOptionsHeld() { I_HoldVideoOptions(true); }
+    ~I_VideoOptionsHeld() { I_HoldVideoOptions(false); }
+    I_VideoOptionsHeld(const I_VideoOptionsHeld&) = delete;
+    I_VideoOptionsHeld& operator=(const I_VideoOptionsHeld&) = delete;
+};
+// A game's frames start (true: its loading done) or end (false: it is
+// left): SCREEN NATIVE's frame is a game's only.
+void I_SetGameFrame(bool game);
+// The memory a game's frame takes (NATIVE's screens), taken before its zone
+// is made: below it, and kept as games come and go.
+void I_FitGameFrame();
+// The frames from the next on: true, only the classic screen's part of
+// NATIVE's frame, scaled to the display's height at 4:3 (the title,
+// intermission and finale pictures, made for 320x200); false, the whole.
+void I_ShowClassicPart(bool classic);
 
 
 } // namespace engine

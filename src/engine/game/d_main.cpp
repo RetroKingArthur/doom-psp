@@ -306,6 +306,11 @@ static void D_Display()
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic)
         HU_Erase();
 
+    // NATIVE: a full-screen picture's screens (made for 320x200) shown as
+    // the classic screen was, the display's height at 4:3; not under the
+    // settings page, laid out on the frame's width.
+    I_ShowClassicPart(G_Session().gamestate != GS_LEVEL && !M_SettingsPageShown());
+
     // do buffered drawing
     switch (G_Session().gamestate) {
     case GS_LEVEL:
@@ -313,16 +318,16 @@ static void D_Display()
             break;
         if (AM_Active())
             AM_Drawer();
-        if (wipe || (R_View().viewheight != 200 && fullscreen))
+        if (wipe || (R_View().viewheight != SCREENHEIGHT && fullscreen))
             redrawsbar = true;
         // Menus can reach over the status bar, which otherwise only redraws
         // what changed: redraw it all while a menu is up and as it closes.
         if (M_MenuActive() || menuactivestate)
             redrawsbar = true;
         platform::setPhase(platform::Phase::StatusBar);
-        ST_Drawer(R_View().viewheight == 200, redrawsbar);
+        ST_Drawer(R_View().viewheight == SCREENHEIGHT, redrawsbar);
         platform::setPhase(platform::Phase::Draw2D);
-        fullscreen = R_View().viewheight == 200;
+        fullscreen = R_View().viewheight == SCREENHEIGHT;
         break;
 
     case GS_INTERMISSION:
@@ -347,6 +352,18 @@ static void D_Display()
         // FRAME RATE 60: what moves drawn part way along the last tic's
         // movement, as far as the time has gone towards the next tic.
         R_InterpBeginFrame(D_FrameFraction());
+        // (The frame's size changed since this frame began, a SCREEN chosen
+        // meanwhile: the view made for it first, else drawn for the size it
+        // had, past the frame's rows. Told once, to find what does it.)
+        if (viewShown && R_View().setsizeneeded) {
+            static bool told = false;
+            if (!told)
+                I_Printf("view: the frame changed to %dx%d while one was drawn: the view made "
+                         "for it first\n",
+                         SCREENWIDTH, SCREENHEIGHT);
+            told = true;
+            R_ExecuteSetViewSize();
+        }
         if (viewShown)
             renderer.drawView(viewer);
         R_InterpEndFrame();
@@ -409,7 +426,7 @@ static void D_Display()
             y = R_View().viewwindowy + 4;
         V_DrawPatchDirect(R_View().viewwindowx - WIDESCREENDELTA +
                               (R_View().scaledviewwidth - 68) / 2,
-                          y, 0, W_CacheLumpNameAs<patch_t>("M_PAUSE", PU_CACHE));
+                          y - TALLSCREENDELTA, 0, W_CacheLumpNameAs<patch_t>("M_PAUSE", PU_CACHE));
     }
 
 
@@ -551,6 +568,7 @@ static void D_DoomLoop()
         G_BeginRecording();
 
     I_InitGraphics();
+    I_SetGameFrame(true); // (loading done: the launcher's frame melted away)
 
     while (true) {
         // frame syncronous IO operations
@@ -583,7 +601,11 @@ static void D_DoomLoop()
 
         // Update display, next frame, with current state.
         const std::uint64_t displayStart = platform::system().microseconds();
-        D_Display();
+        {
+            // (A SCREEN chosen as it is drawn applies after it.)
+            const I_VideoOptionsHeld held;
+            D_Display();
+        }
         PERF_AddDisplayMicros(platform::system().microseconds() - displayStart);
         // A frame the player acts on: loading is over (I_BusyBegin).
         if (!I_BusyActive())
@@ -622,6 +644,7 @@ static void D_PageDrawer()
     // (The title: G_TitleLump's, the BFG Edition's DOOM II having none.)
     const int lump =
         std::strcmp(pagename, "TITLEPIC") == 0 ? G_TitleLump() : W_CheckNumForName(pagename);
+    const V_TallPage page;
     if (lump >= 0)
         V_DrawPatch(0, 0, 0, W_CacheLumpNumAs<patch_t>(lump, PU_CACHE));
 }
@@ -1044,6 +1067,9 @@ void D_DoomMain(const Launch& launch)
         I_Printf("Z_Init: %zu KiB held, as a real PSP-1000\n", held.size() / 1024);
     }
 
+    // (NATIVE's screens first: made after the zone, they would split the
+    // memory it leaves when the game ends, the next game's zone smaller.)
+    I_FitGameFrame();
     I_Printf("Z_Init: Init zone memory allocation daemon. \n");
     I_SetSoundFontAside(true);
     Z_Init();

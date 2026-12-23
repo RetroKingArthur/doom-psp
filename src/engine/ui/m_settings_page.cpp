@@ -416,7 +416,7 @@ void drawText(int x, int y, const std::string& text, V_Tone tone)
         if (x + SHORT(letter->width) > SCREENWIDTH)
             return;
         V_SetPatchRemap(tinted);
-        V_DrawPatch(x - WIDESCREENDELTA, y, 0, letter);
+        V_DrawPatch(x - WIDESCREENDELTA, y - TALLSCREENDELTA, 0, letter);
         V_SetPatchRemap(remap);
         x += SHORT(letter->width);
     }
