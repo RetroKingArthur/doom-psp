@@ -573,6 +573,17 @@ void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
     float worldtop = toFloat(front->ceilingheight);
     const float worldbottom = toFloat(front->floorheight);
 
+    // Under a sky ceiling, the wall goes on up as sky to the sky's top: the
+    // software renderer clips its columns there, nothing beyond shows over
+    // it. Not where the other side's ceiling is sky too: it then takes the
+    // higher of the two, and what is beyond shows (a building's top above a
+    // courtyard's ceiling: Ultimate DOOM E1M1's, cut by the courtyard's sky
+    // plane while that was drawn at the courtyard's height).
+    if (front->ceilingpic == R_Data().skyflatnum &&
+        (!back || back->ceilingpic != R_Data().skyflatnum))
+        drawSkyWall(wall, worldtop, g_frame.skyTop,
+                    skyMark(skyKeyOf(seg.frontsector, front, true)));
+
     if (!back) {
         const int tex = R_Data().texturetranslation[sidedef->midtexture];
         const float ref = (line->flags & ML_DONTPEGBOTTOM)
@@ -649,11 +660,13 @@ extern "C" void hw_floor_corners(const FloorCornersJob* job);
 void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool ceiling, int light)
 {
     const platform::PhaseScope phase(platform::Phase::FloorSetup);
-    const float z = toFloat(ceiling ? sector->ceilingheight : sector->floorheight);
-    if (ceiling ? g_frame.ez >= z : g_frame.ez <= z)
-        return; // seen from behind
     const int pic = ceiling ? sector->ceilingpic : sector->floorpic;
     const bool sky = pic == R_Data().skyflatnum;
+    // (A sky ceiling at the sky's top: see drawSeg.)
+    const float z = sky && ceiling ? g_frame.skyTop
+                                   : toFloat(ceiling ? sector->ceilingheight : sector->floorheight);
+    if (ceiling ? g_frame.ez >= z : g_frame.ez <= z)
+        return; // seen from behind
     if (sky && hwTest() == HwTest::NoSkyMask)
         return;
     Texture3D texture;
@@ -1123,6 +1136,10 @@ void drawScene(player_t* player)
     g_frame.ex = toFloat(R_View().view.x);
     g_frame.ey = toFloat(R_View().view.y);
     g_frame.ez = toFloat(R_View().view.z);
+    fixed_t highest = R_View().view.z;
+    for (const sector_t& sector : P_Level().sectors)
+        highest = std::max(highest, sector.ceilingheight);
+    g_frame.skyTop = toFloat(highest) + 1024.0f;
     g_frame.fx = std::cos(angle);
     g_frame.fy = std::sin(angle);
     g_frame.rx = g_frame.fy;
