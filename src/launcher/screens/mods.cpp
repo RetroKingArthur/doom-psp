@@ -98,6 +98,7 @@ auto Launcher::refreshDetails() -> void
 {
     const CatalogEntry& now = entry();
     finished_ = DR_Read(cacheName(now));
+    hardcoreFinished_ = DR_Read(cacheName(now), RecordKind::Hardcore);
     cacheBytes_ = DC_GameBytes(cacheName(now));
     cacheLevels_ = R_KeptLevels(cacheName(now));
 }

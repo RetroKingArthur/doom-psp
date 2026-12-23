@@ -589,11 +589,22 @@ void G_MarkCheated()
     g_fair = false;
 }
 
-bool G_LevelsCount()
+// Played without help: no cheats, monsters there, not a demo or deathmatch.
+static bool G_PlayedUnaided()
 {
     const player_t& player = players[G_Session().consoleplayer];
-    return g_fair && !D_Options().startcheats && !D_Options().nomonsters && !G_DemoPlayback() &&
+    return !D_Options().startcheats && !D_Options().nomonsters && !G_DemoPlayback() &&
            !G_Session().deathmatch && !(player.cheats & (CF_GODMODE | CF_NOCLIP | CF_INFINITEAMMO));
+}
+
+bool G_LevelsCount()
+{
+    return g_fair && G_PlayedUnaided();
+}
+
+bool G_HardcoreLevelsCount()
+{
+    return G_Hardcore() && G_PlayedUnaided();
 }
 
 std::vector<GameLevel> G_Levels()
@@ -1346,6 +1357,9 @@ static void G_DoCompleted()
     // (Left by its exit, normal or secret.)
     if (G_LevelsCount())
         DR_Finished(G_Session().gameskill, G_MapName(G_Session().gameepisode, G_Session().gamemap));
+    if (G_HardcoreLevelsCount())
+        DR_Finished(G_Session().gameskill, G_MapName(G_Session().gameepisode, G_Session().gamemap),
+                    RecordKind::Hardcore);
 
     for (i = 0; i < MAXPLAYERS; i++)
         if (G_Session().playeringame[i])
