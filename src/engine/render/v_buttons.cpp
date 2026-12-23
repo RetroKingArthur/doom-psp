@@ -39,7 +39,7 @@ namespace {
 // found once.
 const Sprite& sprite(PadGlyph g, bool large)
 {
-    struct Pictures
+    struct ButtonPictures
     {
         const Sprite* cross;
         const Sprite* circle;
@@ -50,14 +50,14 @@ const Sprite& sprite(PadGlyph g, bool large)
         const Sprite* select;
         const Sprite* pad[6]; // up, down, left, right, left/right, up/down
     };
-    static const Pictures pictures = [] {
+    static const ButtonPictures g_buttonPictures = [] {
         auto need = [](const char* name) {
             const Sprite* s = V_Sprite(name);
             if (!s)
                 I_Error("V_DrawButton: art/ui.txt has no %s", name);
             return s;
         };
-        Pictures p{};
+        ButtonPictures p{};
         p.cross = need("button.cross");
         p.circle = need("button.circle");
         p.square = need("button.square");
@@ -76,35 +76,35 @@ const Sprite& sprite(PadGlyph g, bool large)
     }();
     switch (g) {
     case PadGlyph::Cross:
-        return *pictures.cross;
+        return *g_buttonPictures.cross;
     case PadGlyph::Circle:
-        return *pictures.circle;
+        return *g_buttonPictures.circle;
     case PadGlyph::Square:
-        return *pictures.square;
+        return *g_buttonPictures.square;
     case PadGlyph::Triangle:
-        return *pictures.triangle;
+        return *g_buttonPictures.triangle;
     case PadGlyph::L:
-        return *pictures.shoulder[0][large ? 1 : 0];
+        return *g_buttonPictures.shoulder[0][large ? 1 : 0];
     case PadGlyph::R:
-        return *pictures.shoulder[1][large ? 1 : 0];
+        return *g_buttonPictures.shoulder[1][large ? 1 : 0];
     case PadGlyph::Start:
-        return *pictures.start;
+        return *g_buttonPictures.start;
     case PadGlyph::Select:
-        return *pictures.select;
+        return *g_buttonPictures.select;
     case PadGlyph::Up:
-        return *pictures.pad[0];
+        return *g_buttonPictures.pad[0];
     case PadGlyph::Down:
-        return *pictures.pad[1];
+        return *g_buttonPictures.pad[1];
     case PadGlyph::Left:
-        return *pictures.pad[2];
+        return *g_buttonPictures.pad[2];
     case PadGlyph::Right:
-        return *pictures.pad[3];
+        return *g_buttonPictures.pad[3];
     case PadGlyph::LeftRight:
-        return *pictures.pad[4];
+        return *g_buttonPictures.pad[4];
     case PadGlyph::UpDown:
         break;
     }
-    return *pictures.pad[5];
+    return *g_buttonPictures.pad[5];
 }
 
 } // namespace

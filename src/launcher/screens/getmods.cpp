@@ -9,6 +9,7 @@
 // refreshCatalog). All of that goes on while the player looks around
 // (getmods/worker, getmods/tasks), one mod after the other.
 //
+#include "render/v_sheet.h"
 #include "launcher/launcher_class.h"
 
 namespace engine::launcher {
@@ -847,19 +848,20 @@ auto Launcher::drawNames(const Look& look, int count, int at,
 
 auto Launcher::drawStars(const Look& look, int x, int y, double rating) -> int
 {
-    static const char* const kStar[] = {"...#...", "...#...", "#######", ".#####.",
-                                        "..###..", ".##.##.", ".#...#."};
-    constexpr int kWide = 7, kStep = 8;
-    const auto lit = static_cast<std::uint8_t>(nearest(look.playpal, 255, 200, 60));
-    const auto unlit = static_cast<std::uint8_t>(nearest(look.playpal, 75, 65, 60));
+    // The star's pictures in the sprite sheet (art/ui.png), lit and not.
+    const engine::Sprite* lit = engine::V_Sprite("star.lit");
+    const engine::Sprite* unlit = engine::V_Sprite("star.unlit");
+    constexpr int kStep = 8;
+    if (!lit || !unlit || look.playpal.size() < 768)
+        return 5 * kStep;
+    const int wide = lit->width;
     for (int star = 0; star < 5; ++star) {
         // (Part of one: from its left.)
-        const int upTo = static_cast<int>(std::lround((rating - star) * kWide));
-        for (int row = 0; row < kWide; ++row)
-            for (int col = 0; col < kWide; ++col)
-                if (kStar[row][col] == '#')
-                    screens[0][(y + row) * SCREENPITCH + x + star * kStep + col] =
-                        col < upTo ? lit : unlit;
+        const int upTo = static_cast<int>(std::lround((rating - star) * wide));
+        const int sx = x + star * kStep;
+        engine::V_DrawSprite(screens[0], sx, y, *unlit, look.playpal.data());
+        if (upTo > 0)
+            engine::V_DrawSprite(screens[0], sx, y, *lit, look.playpal.data(), nullptr, upTo);
     }
     return 5 * kStep;
 }

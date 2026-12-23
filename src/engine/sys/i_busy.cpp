@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "render/v_sheet.h"
 #include "sys/i_busy.h"
 #include "core/per_game.h"
 
@@ -167,46 +168,6 @@ void keepFrame()
     }
 }
 
-// The text's letters: 5 x 7 pixels.
-struct Glyph
-{
-    char c;
-    const char* rows[7];
-};
-constexpr Glyph kFont[] = {
-    {'A', {".XXX.", "X...X", "X...X", "XXXXX", "X...X", "X...X", "X...X"}},
-    {'C', {".XXX.", "X...X", "X....", "X....", "X....", "X...X", ".XXX."}},
-    {'D', {"XXXX.", "X...X", "X...X", "X...X", "X...X", "X...X", "XXXX."}},
-    {'E', {"XXXXX", "X....", "X....", "XXXX.", "X....", "X....", "XXXXX"}},
-    {'F', {"XXXXX", "X....", "X....", "XXXX.", "X....", "X....", "X...."}},
-    {'G', {".XXX.", "X...X", "X....", "X.XXX", "X...X", "X...X", ".XXXX"}},
-    {'H', {"X...X", "X...X", "X...X", "XXXXX", "X...X", "X...X", "X...X"}},
-    {'I', {".XXX.", "..X..", "..X..", "..X..", "..X..", "..X..", ".XXX."}},
-    {'K', {"X...X", "X..X.", "X.X..", "XX...", "X.X..", "X..X.", "X...X"}},
-    {'L', {"X....", "X....", "X....", "X....", "X....", "X....", "XXXXX"}},
-    {'M', {"X...X", "XX.XX", "X.X.X", "X.X.X", "X...X", "X...X", "X...X"}},
-    {'N', {"X...X", "X...X", "XX..X", "X.X.X", "X..XX", "X...X", "X...X"}},
-    {'O', {".XXX.", "X...X", "X...X", "X...X", "X...X", "X...X", ".XXX."}},
-    {'P', {"XXXX.", "X...X", "X...X", "XXXX.", "X....", "X....", "X...."}},
-    {'R', {"XXXX.", "X...X", "X...X", "XXXX.", "X.X..", "X..X.", "X...X"}},
-    {'S', {".XXXX", "X....", "X....", ".XXX.", "....X", "....X", "XXXX."}},
-    {'T', {"XXXXX", "..X..", "..X..", "..X..", "..X..", "..X..", "..X.."}},
-    {'U', {"X...X", "X...X", "X...X", "X...X", "X...X", "X...X", ".XXX."}},
-    {'W', {"X...X", "X...X", "X...X", "X.X.X", "X.X.X", "XX.XX", "X...X"}},
-    {'Y', {"X...X", "X...X", ".X.X.", "..X..", "..X..", "..X..", "..X.."}},
-    {'0', {".XXX.", "X...X", "X..XX", "X.X.X", "XX..X", "X...X", ".XXX."}},
-    {'1', {"..X..", ".XX..", "..X..", "..X..", "..X..", "..X..", ".XXX."}},
-    {'2', {".XXX.", "X...X", "....X", "...X.", "..X..", ".X...", "XXXXX"}},
-    {'3', {"XXXX.", "....X", "....X", ".XXX.", "....X", "....X", "XXXX."}},
-    {'4', {"...X.", "..XX.", ".X.X.", "X..X.", "XXXXX", "...X.", "...X."}},
-    {'5', {"XXXXX", "X....", "XXXX.", "....X", "....X", "X...X", ".XXX."}},
-    {'6', {"..XX.", ".X...", "X....", "XXXX.", "X...X", "X...X", ".XXX."}},
-    {'7', {"XXXXX", "....X", "...X.", "..X..", ".X...", ".X...", ".X..."}},
-    {'8', {".XXX.", "X...X", "X...X", ".XXX.", "X...X", "X...X", ".XXX."}},
-    {'9', {".XXX.", "X...X", "X...X", ".XXXX", "....X", "...X.", ".XX.."}},
-    {'%', {"XX...", "XX..X", "...X.", "..X..", ".X...", "X..XX", "...XX"}},
-};
-
 // I_BusySetText's: two buffers, the one shown changed at once (the wheel's
 // thread reads it while the work writes the other); -1: LOADING.
 char g_texts[2][41] = {};
@@ -228,16 +189,18 @@ void plot(byte* frame, int x, int y, byte colour)
         frame[y * SCREENPITCH + x] = colour;
 }
 
-// The text's pixels, one colour, from (x, y).
+// The text's pixels, one colour, from (x, y): each letter's picture in
+// the sprite sheet (art/ui.png's font: capitals, digits and %), 6 pixels
+// apart.
 void letters(byte* frame, const char* text, int x, int y, byte colour)
 {
-    for (; *text; ++text, x += 6)
-        for (const Glyph& g : kFont)
-            if (g.c == *text)
-                for (int row = 0; row < 7; ++row)
-                    for (int col = 0; col < 5; ++col)
-                        if (g.rows[row][col] == 'X')
-                            plot(frame, x + col, y + row, colour);
+    for (; *text; ++text, x += 6) {
+        char name[] = "font.?";
+        name[5] = *text;
+        const Sprite* glyph = *text == '%' ? V_Sprite("font.pct") : V_Sprite(name);
+        if (glyph)
+            V_DrawSpriteTinted(frame, x, y, *glyph, colour, colour);
+    }
 }
 
 // The text under the wheel, its middle at x: outlined in black, a shadow,
