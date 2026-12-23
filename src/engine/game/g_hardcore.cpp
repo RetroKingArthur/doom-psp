@@ -94,6 +94,7 @@ void G_HardcoreLoading()
 void G_HardcoreLoaded(int slot)
 {
     g_on = slot == kHardcoreSlot && playable();
+    g_chosen = false; // (a game loaded instead of NEW GAME's run)
     g_dead = false;
     if (g_on)
         I_Printf("hardcore: the run played on\n");

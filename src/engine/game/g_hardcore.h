@@ -5,7 +5,8 @@
 // GAME, another game or save chosen), deleted the moment the player dies,
 // the run over then. No saving by hand, no cheats. Chosen with the level
 // (OPTIONS: GAME: LEVEL's HARDCORE, or the launcher's INFO: HARDCORE, which
-// starts the game with -hardcore); played on from LOAD GAME's own row.
+// starts the game with -hardcore: at its level, or from the title screen the
+// run NEW GAME begins); played on from LOAD GAME's own row.
 //
 #pragma once
 

@@ -145,12 +145,14 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
             if (selected)
                 drawText(look, 18, y, ">", look.white);
             static const char* const kStartNames[] = {"LEVEL", "SKILL", "HARDCORE"};
-            drawText(look, 28, y, kStartNames[row], selected ? look.white : nullptr);
+            drawText(look, 28, y, kStartNames[startRowKind(row)], selected ? look.white : nullptr);
             drawText(look, x, y, fit(look, "< " + startValue(e, row) + " >", SCREENWIDTH - 12 - x),
                      selected ? look.white : look.grey);
             y += kRowHeight;
         }
-        startNote = startLevel_ == 0 ? std::string("NEW GAME STARTS ON ") + map
+        startNote = startLevel_ == 0 ? std::string(startHardcore_ ? "NEW GAME: A HARDCORE RUN ON "
+                                                                  : "NEW GAME STARTS ON ") +
+                                           map
                     : startHardcore_ ? "A RUN: SAVED EACH LEVEL, GONE WHEN YOU DIE"
                                      : "STARTS THERE AT ONCE (PLAYED FROM HERE)";
     }
@@ -290,9 +292,10 @@ auto Launcher::startLevels(const CatalogEntry& e) const -> int
     return e.mode == commercial ? 32 : lastEpisode(e) * 9;
 }
 
-auto Launcher::changeStart(int row, int turn) -> void
+auto Launcher::changeStart(int shown, int turn) -> void
 {
     const CatalogEntry& e = entry();
+    const int row = startRowKind(shown);
     if (row == kStartSkill) {
         startSkill_ = ((startSkill_ + turn) % 5 + 5) % 5;
         return;
@@ -308,8 +311,9 @@ auto Launcher::changeStart(int row, int turn) -> void
                                                : ((startLevel_ + turn) % count + count) % count;
 }
 
-auto Launcher::startValue(const CatalogEntry& e, int row) const -> std::string
+auto Launcher::startValue(const CatalogEntry& e, int shown) const -> std::string
 {
+    const int row = startRowKind(shown);
     if (row == kStartSkill)
         return kSkillNames[startSkill_];
     if (row == kStartHardcore)
@@ -327,8 +331,8 @@ auto Launcher::startValue(const CatalogEntry& e, int row) const -> std::string
 
 auto Launcher::startArguments(const CatalogEntry& e) const -> std::vector<std::string>
 {
-    if (startLevel_ == 0)
-        return {};
+    if (startLevel_ == 0) // (HARDCORE: the run NEW GAME begins)
+        return startHardcore_ ? std::vector<std::string>{"-hardcore"} : std::vector<std::string>{};
     std::vector<std::string> args{"-skill", std::to_string(startSkill_ + 1), "-warp"};
     if (e.mode == commercial) {
         args.push_back(std::to_string(startLevel_));
