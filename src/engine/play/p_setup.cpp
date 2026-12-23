@@ -1154,6 +1154,7 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     DC_FinishWrites(); // (the last level's blockmap may still be being written from)
     R_LevelFreed();
     Z_FreeTags(PU_LEVEL, PU_PURGELEVEL - 1);
+    Z_LogUse("before the level"); // (what a level before left: compared)
 
 
     // UNUSED W_Profile ();

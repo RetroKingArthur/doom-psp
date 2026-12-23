@@ -202,10 +202,11 @@ int Z_FreeMemory()
     return g_takeable;
 }
 
-// What the zone holds, in the log (a failed allocation): KiB kept for
-// good, for the level, for sounds and music, cached (purgeable) and free,
-// and the largest run a new block could take (free and purgeable).
-static void Z_Report(int wanted)
+// What the zone holds, in the log (a failed allocation; a level about to
+// load: Z_LogUse): KiB kept for good, for the level, for sounds and music,
+// cached (purgeable) and free, and the largest run a new block could take
+// (free and purgeable).
+static void Z_Report(int wanted, const char* when = nullptr)
 {
     int statics = 0, level = 0, audio = 0, cached = 0, unused = 0, run = 0, largest = 0;
     for (memblock_t* b = mainzone->blocklist.next; b != &mainzone->blocklist; b = b->next) {
@@ -223,10 +224,23 @@ static void Z_Report(int wanted)
         else
             statics += b->size;
     }
+    if (when) {
+        I_Printf("zone %s: static %d, level %d, sound and music %d, cached %d, free %d KiB of "
+                 "%d; the largest run %d KiB\n",
+                 when, statics / 1024, level / 1024, audio / 1024, cached / 1024, unused / 1024,
+                 mainzone->size / 1024, largest / 1024);
+        return;
+    }
     I_Printf("Z_Malloc: %d KiB wanted of a %d KiB zone: static %d, level %d, sound and music "
              "%d, cached %d, free %d KiB; the largest run %d KiB\n",
              wanted / 1024, mainzone->size / 1024, statics / 1024, level / 1024, audio / 1024,
              cached / 1024, unused / 1024, largest / 1024);
+}
+
+void Z_LogUse(const char* when)
+{
+    if (mainzone)
+        Z_Report(0, when);
 }
 
 //
@@ -256,6 +270,64 @@ static memblock_t* runFor(int bytes)
     return nullptr;
 }
 
+// Kept past a level (PU_STATIC, PU_SOUND, PU_MUSIC: tags under
+// PU_LEVEL): taken from the zone's end, the tail of its last free block
+// that holds it, so that the levels' fill it from the start in one run. One
+// made in the middle (a status bar's picture read while a level is played)
+// stayed when the level went, splitting the room the next found: Legacy of
+// Rust's MAP13 on 32 MB, loaded again after a death, ran out. Null: none
+// at the end holds it (Z_Malloc's look then, as before).
+static memblock_t* tailFor(int size)
+{
+    for (memblock_t* b = mainzone->blocklist.prev; b != &mainzone->blocklist; b = b->prev) {
+        if (b->user || b->size < size)
+            continue;
+        const int extra = b->size - size;
+        if (extra <= MINFRAGMENT)
+            return b;
+        memblock_t* const tail = blockAt(b, static_cast<std::size_t>(extra));
+        tail->size = size;
+        tail->user = nullptr;
+        tail->tag = 0;
+        tail->prev = b;
+        tail->next = b->next;
+        tail->next->prev = tail;
+        b->next = tail;
+        b->size = extra;
+        return tail;
+    }
+    return nullptr;
+}
+
+// The block found for Z_Malloc made its: its owner told, its tag, the
+// free memory counted, the rover past it (a level's: not one at the end).
+static void* takeBlock(memblock_t* base, int tag, void* user)
+{
+    if (user) {
+        // mark as an in use block
+        base->user = static_cast<void**>(user);
+        *static_cast<void**>(user) = dataOf(base);
+    } else {
+        if (tag >= PU_PURGELEVEL)
+            I_Error("Z_Malloc: an owner is required for purgable blocks");
+
+        // mark as in use, but unowned
+        base->user = reinterpret_cast<void**>(2);
+    }
+    base->tag = tag;
+    // (A free block until now, counted; a purgeable one still is.)
+    if (!takeable(base))
+        g_takeable -= base->size;
+
+    // next allocation will start looking here
+    if (tag >= PU_LEVEL)
+        mainzone->rover = base->next;
+
+    base->id = ZONEID;
+
+    return dataOf(base);
+}
+
 void* Z_Malloc(int size, int tag, void* user)
 {
     int extra;
@@ -276,6 +348,11 @@ void* Z_Malloc(int size, int tag, void* user)
 
     // account for size of block header
     size += sizeof(memblock_t);
+
+    // (Kept past the level: from the end, if it holds it.)
+    if (tag < PU_LEVEL)
+        if (memblock_t* tail = tailFor(size))
+            return takeBlock(tail, tag, user);
 
     // if there is a free block behind the rover,
     //  back up over them
@@ -350,28 +427,7 @@ void* Z_Malloc(int size, int tag, void* user)
         base->size = size;
     }
 
-    if (user) {
-        // mark as an in use block
-        base->user = static_cast<void**>(user);
-        *static_cast<void**>(user) = dataOf(base);
-    } else {
-        if (tag >= PU_PURGELEVEL)
-            I_Error("Z_Malloc: an owner is required for purgable blocks");
-
-        // mark as in use, but unowned
-        base->user = reinterpret_cast<void**>(2);
-    }
-    base->tag = tag;
-    // (A free block until now, counted; a purgeable one still is.)
-    if (!takeable(base))
-        g_takeable -= base->size;
-
-    // next allocation will start looking here
-    mainzone->rover = base->next;
-
-    base->id = ZONEID;
-
-    return dataOf(base);
+    return takeBlock(base, tag, user);
 }
 
 

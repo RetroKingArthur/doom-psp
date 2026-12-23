@@ -65,6 +65,8 @@ const ZonePurges& Z_Purges();
 // `reserve` bytes are left to the game after it. (Walks the zone's blocks:
 // for large ones.) And whether a pointer is into the zone.
 void* Z_TryMalloc(int size, int reserve);
+// What the zone holds now, by kind, in the log (`when`: "before a level").
+void Z_LogUse(const char* when);
 bool Z_Contains(const void* ptr);
 void Z_Free(void* ptr);
 void Z_FreeTags(int lowtag, int hightag);
