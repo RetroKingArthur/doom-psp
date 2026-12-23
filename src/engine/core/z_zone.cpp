@@ -492,8 +492,14 @@ static memblock_t* tailFor(int size)
 }
 
 // The block found for Z_Malloc made its: its owner told, its tag, the
-// free memory counted, the rover past it (a level's: not one at the end).
-static void* takeBlock(memblock_t* base, int tag, void* user)
+// free memory counted; `pastIt`: found by the rover's look, the rover
+// moved past it, as Doom does (one at the zone's end: the rover stays).
+// The block just made is then the last the rover purges: left before it,
+// the next look purged it first - the software renderer's flats, each
+// cached again just after it is drawn, threw one another out every frame
+// (Legacy of Rust's MAP13 on 32 MB read the Memory Stick ~250 times a
+// second).
+static void* takeBlock(memblock_t* base, int tag, void* user, bool pastIt)
 {
     if (user) {
         // mark as an in use block
@@ -512,7 +518,7 @@ static void* takeBlock(memblock_t* base, int tag, void* user)
         g_takeable -= base->size;
 
     // next allocation will start looking here
-    if (tag >= PU_LEVEL)
+    if (pastIt)
         mainzone->rover = base->next;
 
     base->id = ZONEID;
@@ -544,7 +550,7 @@ void* Z_Malloc(int size, int tag, void* user)
     // (Kept past the level: from the end, if it holds it.)
     if (tag < PU_LEVEL)
         if (memblock_t* tail = tailFor(size))
-            return takeBlock(tail, tag, user);
+            return takeBlock(tail, tag, user, false);
 
     // if there is a free block behind the rover,
     //  back up over them
@@ -637,7 +643,7 @@ void* Z_Malloc(int size, int tag, void* user)
         base->size = size;
     }
 
-    return takeBlock(base, tag, user);
+    return takeBlock(base, tag, user, true);
 }
 
 
