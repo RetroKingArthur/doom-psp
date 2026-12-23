@@ -295,6 +295,17 @@
 <section id="changelog" class="feature">
   <h2><span class="px px-gold">Changelog</span></h2>
   <div class="copy wide">
+    <h3 class="version"><span class="px px-gold">1.13.0</span></h3>
+    <ul class="rows">
+      <li><b>Big maps on 32 MB, smooth again:</b> on a PSP with 32 MB (a PSP-1000, or a later model with its extra memory switched off), big maps no longer read the Memory Stick all the time. Legacy of Rust MAP13 plays at about 30 frames a second at its start, where 1.12.0 managed 23 to 25. The program takes 2.2 MB less memory (the launcher and menus built smaller, the hardware renderer's buffers made only while it draws), so more of a level stays in memory.</li>
+      <li><b>Out of memory, without leaving the game:</b> when a level runs out of memory, the game first takes the PSP's spare memory, then plays the music on the OPL in place of the SoundFont, then draws that level in software. Only when none of that is enough does it go back to the launcher. A wide view on a big map, or a level reloaded after a death, no longer ends the game on 32 MB.</li>
+      <li><b>The sky in hardware (issue #90):</b> at NATIVE the sky no longer shows a band of mountains along the top, buildings standing against the sky are no longer cut, and the mountains have the same shape as in the software renderer.</li>
+      <li><b>Floors and ceilings in hardware:</b> no more lines of bright dots along the edges of floors and ceilings, and the minimap stays dark while a new level melts in.</li>
+      <li><b>RECORD DEMO:</b> OPTIONS → GAME → RECORD DEMO starts the level again and records it; STOP RECORDING saves it. The launcher's DEMOS page for that game plays your demos back.</li>
+      <li><b>AUTO SAVE:</b> OPTIONS → GAME → AUTO SAVE saves when you finish a level and when you quit, in a slot of its own. Each game has its own setting; it is off unless you choose it.</li>
+      <li><b>PROGRESS, normal and hardcore:</b> △ on a game's PROGRESS page switches between the levels finished in normal runs and in HARDCORE runs.</li>
+      <li><b>Screenshots:</b> saved in a second or two even in busy scenes, where the Memory Stick was sometimes written for half a minute.</li>
+    </ul>
     <h3 class="version"><span class="px px-gold">1.12.0</span></h3>
     <ul class="rows">
       <li><b>SCREEN NATIVE:</b> GRAPHICS → SCREEN has a fourth choice: the PSP's own 480×272 pixels, sharp, not scaled. The 3D view keeps Doom's shape; the status bar, the full-screen HUDs and a WAD's own HUD sit at the bottom, messages at the top left. The title, intermission and finale pictures are drawn at their own shape, a fifth taller, as DOOM showed them on a 4:3 screen.</li>
