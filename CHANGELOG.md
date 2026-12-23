@@ -594,3 +594,7 @@ Each section is a pull request; its lines are its commits.
 - Walls' clips (openings) in zone chunks, none moved; growth logged
 - Software planes' row chunks cleared as they are made (a zone block's old bytes)
 - Software planes' chunk lists released whole as a game ends
+
+## NATIVE, hardware: the sky no longer wraps over its top (#90)
+
+- NATIVE, hardware: the sky no longer wraps its mountains over its top (#90)
