@@ -17,8 +17,10 @@ auto Launcher::openDetails() -> void
         startSkill_ = 2;
         startHardcore_ = false;
         startRow_ = 0;
+        showHardcore_ = false;
     }
     finished_ = DR_Read(cacheName(entry()));
+    hardcoreFinished_ = DR_Read(cacheName(entry()), RecordKind::Hardcore);
     cacheBytes_ = DC_GameBytes(cacheName(entry()));
     cacheLevels_ = R_KeptLevels(cacheName(entry()));
 }
@@ -170,8 +172,9 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
 auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> void
 {
     const auto total = static_cast<int>(e.maps.size());
-    auto finishedOf = [this, &e](int skill) {
-        const auto& done = finished_[static_cast<std::size_t>(skill)];
+    const auto& shown = progressShown();
+    auto finishedOf = [&shown, &e](int skill) {
+        const auto& done = shown[static_cast<std::size_t>(skill)];
         return static_cast<int>(
             std::count_if(e.maps.begin(), e.maps.end(), [&done](const std::string& m) {
                 return std::find(done.begin(), done.end(), m) != done.end();
@@ -200,7 +203,7 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
     // The chosen skill's levels: a row an episode ("E1" and its maps'
     // numbers), or eight a row ("MAP" and theirs).
     y += kRowHeight / 2;
-    const auto& done = finished_[static_cast<std::size_t>(finishedSkill_)];
+    const auto& done = shown[static_cast<std::size_t>(finishedSkill_)];
     const bool episodes = !e.maps.empty() && e.maps.front()[0] == 'E';
     const int columns = episodes ? 9 : 8;
     const int labelWidth = textWidth(look, episodes ? "E9" : "MAP") + 10;
@@ -225,9 +228,16 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
     }
     if (e.maps.empty())
         drawText(look, 28, y, "NO LEVELS", look.grey);
-    drawFooter(look, {"LEVEL SELECT AND CHEATS DO NOT COUNT",
+    // Which (Triangle: the other), at the list's top right.
+    const char* const kind = showHardcore_ ? "HARDCORE RUNS" : "ALL GAMES";
+    drawText(look, SCREENWIDTH - 12 - textWidth(look, kind), kListTop, kind,
+             showHardcore_ ? look.gold : look.grey);
+    drawFooter(look, {showHardcore_ ? "LEVELS FINISHED IN A HARDCORE RUN"
+                                    : "LEVEL SELECT AND CHEATS DO NOT COUNT",
                       Tone::Grey,
-                      {{V_ConfirmButton(), e.needs ? "" : "PLAY"}, {V_BackButton(), "BACK"}}});
+                      {{V_ConfirmButton(), e.needs ? "" : "PLAY"},
+                       {PadGlyph::Triangle, showHardcore_ ? "ALL" : "HARDCORE"},
+                       {V_BackButton(), "BACK"}}});
 }
 
 auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
@@ -366,8 +376,13 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
         sound("DSPSTOP");
     }
     if (detailsPage_ == kDetailsProgress) {
-        // PROGRESS: up/down, the skill shown.
+        // PROGRESS: up/down, the skill shown; Triangle, the levels finished
+        // or HARDCORE's.
         finishedSkill_ = std::clamp(finishedSkill_ + in.upDown, 0, kRecordSkills - 1);
+        if (in.down(platform::PadButton::North)) {
+            showHardcore_ = !showHardcore_;
+            sound("DSPSTOP");
+        }
     } else if (detailsPage_ == kDetailsMaps) {
         if (!page)
             handleMaps(in);

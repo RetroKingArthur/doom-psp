@@ -907,6 +907,14 @@ private:
     int detailsPage_ = 0;
     int finishedSkill_ = 2; // the skill whose levels are shown (HURT ME PLENTY)
     std::array<std::vector<std::string>, kRecordSkills> finished_;
+    // HARDCORE's (Triangle on PROGRESS): the levels finished in runs.
+    std::array<std::vector<std::string>, kRecordSkills> hardcoreFinished_;
+    bool showHardcore_ = false;
+    // PROGRESS's levels shown: the levels finished, or HARDCORE's.
+    const std::array<std::vector<std::string>, kRecordSkills>& progressShown() const
+    {
+        return showHardcore_ ? hardcoreFinished_ : finished_;
+    }
     // CACHE's rows.
     static constexpr int kCacheLimit = 0, kCachePrepareAll = 1, kCacheRows = 2;
     int cacheRow_ = 0;

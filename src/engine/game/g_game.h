@@ -53,6 +53,9 @@ void G_DeferedInitNew(skill_t skill, int episode, int map);
 void G_NextGameNotCounted();
 void G_MarkCheated();
 bool G_LevelsCount();
+// HARDCORE's own (d_records' RecordKind::Hardcore): a run's levels count
+// wherever it began (a level chosen too), played without help the same.
+bool G_HardcoreLevelsCount();
 
 // The settings page's GAME: the game's levels (episode, map: for DOOM II and
 // its kind the episode is 1), each one there is; a new game at one, as

@@ -23,9 +23,11 @@ std::string recordsDir()
     return GameFiles::recordsFolder();
 }
 
-std::string recordsFile(const std::string& game)
+// (A game's folder name is letters and digits: no other's has the dot.)
+std::string recordsFile(const std::string& game, RecordKind kind)
 {
-    return recordsDir() + DC_GameFolder(game) + ".TXT";
+    return recordsDir() + DC_GameFolder(game) +
+           (kind == RecordKind::Hardcore ? ".HARDCORE.TXT" : ".TXT");
 }
 
 } // namespace
@@ -35,10 +37,11 @@ void DR_SetGame(const std::string& game)
     g_game = game;
 }
 
-std::array<std::vector<std::string>, kRecordSkills> DR_Read(const std::string& game)
+std::array<std::vector<std::string>, kRecordSkills> DR_Read(const std::string& game,
+                                                            RecordKind kind)
 {
     std::array<std::vector<std::string>, kRecordSkills> finished;
-    auto file = platform::fileSystem().open(recordsFile(game), platform::File::Mode::Read);
+    auto file = platform::fileSystem().open(recordsFile(game, kind), platform::File::Mode::Read);
     if (!file || file->size() <= 0 || file->size() > (1 << 20))
         return finished;
     std::string text(static_cast<std::size_t>(file->size()), '\0');
@@ -69,11 +72,11 @@ std::array<std::vector<std::string>, kRecordSkills> DR_Read(const std::string& g
     return finished;
 }
 
-void DR_Finished(int skill, const std::string& map)
+void DR_Finished(int skill, const std::string& map, RecordKind kind)
 {
     if (skill < 0 || skill >= kRecordSkills || map.empty())
         return;
-    auto finished = DR_Read(g_game);
+    auto finished = DR_Read(g_game, kind);
     auto& maps = finished[static_cast<std::size_t>(skill)];
     if (std::find(maps.begin(), maps.end(), map) != maps.end())
         return;
@@ -83,9 +86,10 @@ void DR_Finished(int skill, const std::string& map)
         for (const std::string& m : finished[static_cast<std::size_t>(s)])
             text += std::to_string(s + 1) + " " + m + "\n";
     auto& files = platform::fileSystem();
-    auto file = files.open(recordsFile(g_game), platform::File::Mode::Write);
+    auto file = files.open(recordsFile(g_game, kind), platform::File::Mode::Write);
     const bool ok = file && file->write(text.data(), text.size()) == text.size();
-    I_Printf("records: %s finished at skill %d%s\n", map.c_str(), skill + 1,
+    I_Printf("records: %s finished at skill %d%s%s\n", map.c_str(), skill + 1,
+             kind == RecordKind::Hardcore ? " in a hardcore run" : "",
              ok ? "" : " (could not be kept)");
 }
 
