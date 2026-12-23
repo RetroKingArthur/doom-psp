@@ -602,3 +602,7 @@ Each section is a pull request; its lines are its commits.
 - Hardware: a sky area's bounds up to the sky's top
 - Hardware: the sky's columns as the software's, each screen column's angle (#90)
 - Screenshots saved in seconds, not half a minute (the Memory Stick light on and on)
+
+## Release 1.13.0: VERSION, the site's changelog
+
+- Release 1.13.0: VERSION, the site's changelog
