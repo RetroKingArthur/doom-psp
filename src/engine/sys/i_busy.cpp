@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "render/v_sheet.h"
+#include "render/v_art.h"
 #include "sys/i_busy.h"
 #include "core/per_game.h"
 
@@ -189,18 +189,31 @@ void plot(byte* frame, int x, int y, byte colour)
         frame[y * SCREENPITCH + x] = colour;
 }
 
-// The text's pixels, one colour, from (x, y): each letter's picture in
-// the sprite sheet (art/ui.png's font: capitals, digits and %), 6 pixels
-// apart.
+// A letter's picture in the sprite sheet (art/ui.png's font: the capitals,
+// digits and % the texts use), or null.
+const art::Sprite* glyph(char c)
+{
+    namespace font = art::sprites::font;
+    static const art::Sprite* const kLetters[26] = {
+        &font::A, nullptr,  &font::C, &font::D, &font::E, &font::F, &font::G, &font::H, &font::I,
+        nullptr,  &font::K, &font::L, &font::M, &font::N, &font::O, &font::P, nullptr,  &font::R,
+        &font::S, &font::T, &font::U, nullptr,  &font::W, nullptr,  &font::Y, nullptr};
+    static const art::Sprite* const kDigits[10] = {
+        &font::digit0, &font::digit1, &font::digit2, &font::digit3, &font::digit4,
+        &font::digit5, &font::digit6, &font::digit7, &font::digit8, &font::digit9};
+    if (c >= 'A' && c <= 'Z')
+        return kLetters[c - 'A'];
+    if (c >= '0' && c <= '9')
+        return kDigits[c - '0'];
+    return c == '%' ? &font::percent : nullptr;
+}
+
+// The text's pixels, one colour, from (x, y), 6 pixels a letter.
 void letters(byte* frame, const char* text, int x, int y, byte colour)
 {
-    for (; *text; ++text, x += 6) {
-        char name[] = "font.?";
-        name[5] = *text;
-        const Sprite* glyph = *text == '%' ? V_Sprite("font.pct") : V_Sprite(name);
-        if (glyph)
-            V_DrawSpriteTinted(frame, x, y, *glyph, colour, colour);
-    }
+    for (; *text; ++text, x += 6)
+        if (const art::Sprite* g = glyph(*text))
+            art::drawTinted(frame, x, y, *g, colour, colour);
 }
 
 // The text under the wheel, its middle at x: outlined in black, a shadow,

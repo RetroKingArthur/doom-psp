@@ -55,10 +55,11 @@ target_compile_options(doom_engine PUBLIC -fno-math-errno)
 # strict ISO C++ mode.
 target_compile_definitions(doom_engine PUBLIC _DEFAULT_SOURCE)
 target_compile_definitions(doom_engine PRIVATE DOOM_PSP_VERSION="${PROJECT_VERSION}")
-# The UI's sprite sheet and its index (art/), built in (render/v_sheet).
+# The UI's sprite sheet built in, its index made constants (render/v_art).
 include(${CMAKE_SOURCE_DIR}/cmake/EmbedFile.cmake)
+include(${CMAKE_SOURCE_DIR}/cmake/SpriteHeader.cmake)
 doom_embed(doom_engine ui_png ${CMAKE_SOURCE_DIR}/art/ui.png ${CMAKE_BINARY_DIR}/generated/ui_png.inc)
-doom_embed(doom_engine ui_txt ${CMAKE_SOURCE_DIR}/art/ui.txt ${CMAKE_BINARY_DIR}/generated/ui_txt.inc)
+doom_sprite_header(doom_engine ${CMAKE_SOURCE_DIR}/art/ui.txt ${CMAKE_BINARY_DIR}/generated/art_sprites.inc)
 
 # The code not run as a game is played (the launcher, the menus and
 # settings, the intermission and finale, the network) made small (-Os):

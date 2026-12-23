@@ -9,7 +9,7 @@
 // refreshCatalog). All of that goes on while the player looks around
 // (getmods/worker, getmods/tasks), one mod after the other.
 //
-#include "render/v_sheet.h"
+#include "render/v_art.h"
 #include "launcher/launcher_class.h"
 
 namespace engine::launcher {
@@ -849,19 +849,18 @@ auto Launcher::drawNames(const Look& look, int count, int at,
 auto Launcher::drawStars(const Look& look, int x, int y, double rating) -> int
 {
     // The star's pictures in the sprite sheet (art/ui.png), lit and not.
-    const engine::Sprite* lit = engine::V_Sprite("star.lit");
-    const engine::Sprite* unlit = engine::V_Sprite("star.unlit");
+    namespace stars = engine::art::sprites::stars;
     constexpr int kStep = 8;
-    if (!lit || !unlit || look.playpal.size() < 768)
+    if (look.playpal.size() < 768)
         return 5 * kStep;
-    const int wide = lit->width;
+    const int wide = stars::lit.width;
     for (int star = 0; star < 5; ++star) {
         // (Part of one: from its left.)
         const int upTo = static_cast<int>(std::lround((rating - star) * wide));
         const int sx = x + star * kStep;
-        engine::V_DrawSprite(screens[0], sx, y, *unlit, look.playpal.data());
+        engine::art::draw(screens[0], sx, y, stars::unlit, look.playpal.data());
         if (upTo > 0)
-            engine::V_DrawSprite(screens[0], sx, y, *lit, look.playpal.data(), nullptr, upTo);
+            engine::art::draw(screens[0], sx, y, stars::lit, look.playpal.data(), nullptr, upTo);
     }
     return 5 * kStep;
 }

@@ -6,7 +6,7 @@
 // from the WAD files: the palette, the dimming colour map, the title
 // picture and the menu font of the selected entry's game.
 //
-#include "render/v_sheet.h"
+#include "render/v_art.h"
 #include "core/m_memory.h"
 #include "launcher/launcher.h"
 #include "core/per_game.h"
@@ -487,11 +487,11 @@ auto Launcher::drawFooter(const Look& look, const Footer& f) -> void
 auto Launcher::drawPencil(const Look& look, int x, int y) -> int
 {
     // Its picture in the sprite sheet (art/ui.png), a pixel above the text.
-    const engine::Sprite* pencil = engine::V_Sprite("icon.pencil");
-    if (!pencil || look.playpal.size() < 768)
+    const engine::art::Sprite& pencil = engine::art::sprites::icons::pencil;
+    if (look.playpal.size() < 768)
         return 0;
-    engine::V_DrawSprite(screens[0], x, y - 1, *pencil, look.playpal.data());
-    return pencil->width;
+    engine::art::draw(screens[0], x, y - 1, pencil, look.playpal.data());
+    return pencil.width;
 }
 
 auto Launcher::draw() -> void

@@ -4,7 +4,7 @@
 
 #include "core/doomdef.h"
 #include "platform/Platform.h"
-#include "render/v_sheet.h"
+#include "render/v_art.h"
 #include "render/v_video.h"
 #include "sys/i_system.h"
 
@@ -35,76 +35,41 @@ int V_NearestColour(const byte* pal, int r, int g, int b)
 
 namespace {
 
-// Each glyph's picture in the sprite sheet (art/ui.png, render/v_sheet),
-// found once.
-const Sprite& sprite(PadGlyph g, bool large)
+// Each glyph's picture in the sprite sheet (art/ui.png, render/v_art).
+const art::Sprite& sprite(PadGlyph g, bool large)
 {
-    struct ButtonPictures
-    {
-        const Sprite* cross;
-        const Sprite* circle;
-        const Sprite* square;
-        const Sprite* triangle;
-        const Sprite* shoulder[2][2]; // [right][large]
-        const Sprite* start;
-        const Sprite* select;
-        const Sprite* pad[6]; // up, down, left, right, left/right, up/down
-    };
-    static const ButtonPictures g_buttonPictures = [] {
-        auto need = [](const char* name) {
-            const Sprite* s = V_Sprite(name);
-            if (!s)
-                I_Error("V_DrawButton: art/ui.txt has no %s", name);
-            return s;
-        };
-        ButtonPictures p{};
-        p.cross = need("button.cross");
-        p.circle = need("button.circle");
-        p.square = need("button.square");
-        p.triangle = need("button.triangle");
-        p.shoulder[0][0] = need("shoulder.l.small");
-        p.shoulder[0][1] = need("shoulder.l.large");
-        p.shoulder[1][0] = need("shoulder.r.small");
-        p.shoulder[1][1] = need("shoulder.r.large");
-        p.start = need("key.start");
-        p.select = need("key.select");
-        const char* const pads[] = {"pad.up",    "pad.down",      "pad.left",
-                                    "pad.right", "pad.leftright", "pad.updown"};
-        for (int i = 0; i < 6; ++i)
-            p.pad[i] = need(pads[i]);
-        return p;
-    }();
+    namespace sprites = art::sprites;
     switch (g) {
     case PadGlyph::Cross:
-        return *g_buttonPictures.cross;
+        return sprites::buttons::cross;
     case PadGlyph::Circle:
-        return *g_buttonPictures.circle;
+        return sprites::buttons::circle;
     case PadGlyph::Square:
-        return *g_buttonPictures.square;
+        return sprites::buttons::square;
     case PadGlyph::Triangle:
-        return *g_buttonPictures.triangle;
+        return sprites::buttons::triangle;
     case PadGlyph::L:
-        return *g_buttonPictures.shoulder[0][large ? 1 : 0];
+        return large ? sprites::shoulders::left_large : sprites::shoulders::left_small;
     case PadGlyph::R:
-        return *g_buttonPictures.shoulder[1][large ? 1 : 0];
+        return large ? sprites::shoulders::right_large : sprites::shoulders::right_small;
     case PadGlyph::Start:
-        return *g_buttonPictures.start;
+        return sprites::keys::start;
     case PadGlyph::Select:
-        return *g_buttonPictures.select;
+        return sprites::keys::select;
     case PadGlyph::Up:
-        return *g_buttonPictures.pad[0];
+        return sprites::dpad::up;
     case PadGlyph::Down:
-        return *g_buttonPictures.pad[1];
+        return sprites::dpad::down;
     case PadGlyph::Left:
-        return *g_buttonPictures.pad[2];
+        return sprites::dpad::left;
     case PadGlyph::Right:
-        return *g_buttonPictures.pad[3];
+        return sprites::dpad::right;
     case PadGlyph::LeftRight:
-        return *g_buttonPictures.pad[4];
+        return sprites::dpad::left_right;
     case PadGlyph::UpDown:
         break;
     }
-    return *g_buttonPictures.pad[5];
+    return sprites::dpad::up_down;
 }
 
 } // namespace
@@ -145,11 +110,11 @@ void V_DrawButton(int x, int y, char c, const byte* playpal, bool large)
     if (!V_IsButtonChar(c) || !playpal)
         return;
     const auto g = static_cast<PadGlyph>(c);
-    const Sprite& s = sprite(g, large);
+    const art::Sprite& s = sprite(g, large);
     // (The shoulder buttons stand taller than the text: as far above it as
     // below.)
     const int rise = (g == PadGlyph::L || g == PadGlyph::R) ? (s.height - kButtonHeight) / 2 : 0;
-    V_DrawSprite(screens[0], x, y - rise, s, playpal, V_PatchRemap());
+    art::draw(screens[0], x, y - rise, s, playpal, V_PatchRemap());
     V_MarkRect(std::max(0, x), std::max(0, y - 2), V_ButtonAdvance(c, large), kButtonHeight + 4);
 }
 

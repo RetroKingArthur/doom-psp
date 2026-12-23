@@ -55,7 +55,7 @@
 #include "core/z_zone.h"
 #include "wad/w_wad.h"
 #include "sound/s_sound.h"
-#include "render/v_sheet.h"
+#include "render/v_art.h"
 #include "render/v_video.h"
 
 #include "ui/f_finale.h"
@@ -536,15 +536,14 @@ static void D_DrawCrosshair()
     // SHAPE: its picture in the sprite sheet (art/ui.png: outlined in black
     // so that it shows on any wall), in M_CrosshairShapeName's order, its
     // middle at the view's.
-    static const char* const kShapes[kCrosshairShapes] = {
-        "crosshair.cross",  "crosshair.small", "crosshair.dot",    "crosshair.x",
-        "crosshair.circle", "crosshair.split", "crosshair.chevron"};
-    const Sprite* shape =
-        V_Sprite(kShapes[std::clamp(M_Settings().video_crosshair_shape, 0, kCrosshairShapes - 1)]);
-    if (!shape)
-        return;
-    V_DrawSpriteTinted(screens[0], cx - shape->width / 2, cy - shape->height / 2, *shape,
-                       static_cast<byte>(nearest[choice]), static_cast<byte>(black));
+    namespace crosshairs = art::sprites::crosshairs;
+    static const art::Sprite* const kShapes[kCrosshairShapes] = {
+        &crosshairs::cross,  &crosshairs::small, &crosshairs::dot,    &crosshairs::x,
+        &crosshairs::circle, &crosshairs::split, &crosshairs::chevron};
+    const art::Sprite& shape =
+        *kShapes[std::clamp(M_Settings().video_crosshair_shape, 0, kCrosshairShapes - 1)];
+    art::drawTinted(screens[0], cx - shape.width / 2, cy - shape.height / 2, shape,
+                    static_cast<byte>(nearest[choice]), static_cast<byte>(black));
 }
 
 //
