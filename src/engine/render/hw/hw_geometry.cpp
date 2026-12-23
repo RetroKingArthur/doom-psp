@@ -11,11 +11,15 @@
 #include "sys/i_busy.h"
 #include "sys/i_system.h"
 
+#include <algorithm>
 #include <climits>
 #include <cmath>
 #include <deque>
 #include <new>
 #include <utility>
+#include <cstdint>
+#include <vector>
+#include <tuple>
 
 namespace engine::hw {
 
@@ -275,6 +279,13 @@ void buildSubsector(int num, const DPolygon& bspPolygon)
     polygon = bspPolygon;
     for (int i = 0; i < sub.numlines; ++i) {
         const seg_t& seg = P_Level().segs[sub.firstline + i];
+        // Only walls onto nothing (one-sided): beyond a two-sided one lies
+        // another subsector, whose piece the same partition lines bound.
+        // Its seg, a node builder's rounded points, misses them by up to a
+        // unit or two: cut by it, the two pieces' borders differed, a thin
+        // wedge neither covered (the sky seen through it, a line of dots).
+        if (seg.backsector)
+            continue;
         const DPoint o{toFloat(seg.v1->x), toFloat(seg.v1->y)};
         const DPoint d{toFloat(seg.v2->x) - o.x, toFloat(seg.v2->y) - o.y};
         clipPolygon(polygon, o, d, &clipped, nullptr);
@@ -320,6 +331,13 @@ void buildNode(int num, const DPolygon& polygon, std::size_t depth = 0)
 // than kWeld become one point, every edge gets the corners that lie on it,
 // and each seg records the corners along it, where its walls are split.
 constexpr float kWeld = 0.02f; // map units
+// How far from an edge a corner may lie and still be put on it. Node
+// builders round: a neighbour's corner can miss the shared edge by a
+// tenth of a unit or more. Left out, the two pieces' borders differ by a
+// thin wedge neither covers; the graphics chip showed what lies behind (the
+// sky) through it, as a line of dots along the edge, the textures either
+// side not meeting. On it, the two share the same border.
+constexpr float kOnEdge = 0.5f; // map units
 
 // Points bucketed in square cells, for finding those near a place. (A
 // flat table of cells, each a list through the points in the order added:
@@ -443,13 +461,13 @@ void pointsAlong(const ZoneVector<Point>& points, const PointGrid& grid, Point a
     const float length = std::sqrt(dx * dx + dy * dy);
     if (length < 4 * kWeld)
         return;
-    grid.query(std::min(a.x, b.x) - kWeld, std::min(a.y, b.y) - kWeld, std::max(a.x, b.x) + kWeld,
-               std::max(a.y, b.y) + kWeld, [&](int index) {
+    grid.query(std::min(a.x, b.x) - kOnEdge, std::min(a.y, b.y) - kOnEdge,
+               std::max(a.x, b.x) + kOnEdge, std::max(a.y, b.y) + kOnEdge, [&](int index) {
                    const Point& p = points[index];
                    const float along = ((p.x - a.x) * dx + (p.y - a.y) * dy) / length;
                    if (along <= 2 * kWeld || along >= length - 2 * kWeld)
                        return;
-                   if (std::fabs((p.x - a.x) * dy - (p.y - a.y) * dx) / length >= kWeld)
+                   if (std::fabs((p.x - a.x) * dy - (p.y - a.y) * dx) / length >= kOnEdge)
                        return;
                    found.emplace_back(along, p);
                });
@@ -577,6 +595,143 @@ void shareEdges()
              static_cast<int>(g_points.size() - cornersBefore),
              static_cast<int>(g_segPoints.size()),
              static_cast<unsigned>((platform::system().microseconds() - start) / 1000));
+}
+
+// Two pieces' shared edge that almost meets: an edge with no twin the
+// other way round, and one of a neighbour's within half a unit at both
+// ends: corners worked out from different lines (a wall's, a partition's),
+// a node builder's rounding between them, a few hundredths to tenths
+// apart. Their corners made one (the first edge's), everywhere they are:
+// the edges then twins, no wedge between. (Sorted lists, a cell a unit:
+// a big map has hundreds of thousands of edges.)
+struct EdgeKey
+{
+    float ax, ay, bx, by;
+};
+
+bool edgeLess(const EdgeKey& l, const EdgeKey& r)
+{
+    return std::tie(l.ax, l.ay, l.bx, l.by) < std::tie(r.ax, r.ay, r.bx, r.by);
+}
+
+void joinNearTwins()
+{
+    std::vector<EdgeKey> edges;
+    edges.reserve(g_points.size());
+    for (const Piece& piece : g_pieces)
+        for (int k = 0; k < piece.count; ++k) {
+            const auto first = static_cast<std::size_t>(piece.first);
+            const Point a = g_points[first + static_cast<std::size_t>(k)];
+            const Point b = g_points[first + static_cast<std::size_t>((k + 1) % piece.count)];
+            edges.push_back({a.x, a.y, b.x, b.y});
+        }
+    std::sort(edges.begin(), edges.end(), edgeLess);
+    // The edges with no twin, by the cell their end lies in.
+    struct Open
+    {
+        std::int64_t cell;
+        EdgeKey edge;
+    };
+    // (y's 32 bits as they are: through a signed number, a negative one's
+    // conversion to unsigned is not defined.)
+    auto cellOf = [](float x, float y) {
+        const auto row = static_cast<std::int32_t>(std::floor(y));
+        return (static_cast<std::int64_t>(std::floor(x)) << 32) ^
+               static_cast<std::int64_t>(static_cast<std::uint32_t>(row));
+    };
+    std::vector<Open> open;
+    for (const EdgeKey& e : edges)
+        if (!std::binary_search(edges.begin(), edges.end(), EdgeKey{e.bx, e.by, e.ax, e.ay},
+                                edgeLess))
+            open.push_back({cellOf(e.bx, e.by), e});
+    std::vector<EdgeKey>().swap(edges);
+    std::sort(open.begin(), open.end(),
+              [](const Open& l, const Open& r) { return l.cell < r.cell; });
+    constexpr float kNear = 0.5f;
+    auto near = [](float x1, float y1, float x2, float y2) {
+        return std::fabs(x1 - x2) < kNear && std::fabs(y1 - y2) < kNear;
+    };
+    std::vector<std::pair<Point, Point>> moves; // (from, to)
+    for (const Open& o : open) {
+        const EdgeKey& e = o.edge;
+        // A twin near the other way round: its end near e's start.
+        for (int dx = -1; dx <= 1; ++dx)
+            for (int dy = -1; dy <= 1; ++dy) {
+                const std::int64_t cell =
+                    cellOf(e.ax + static_cast<float>(dx), e.ay + static_cast<float>(dy));
+                auto it =
+                    std::lower_bound(open.begin(), open.end(), cell,
+                                     [](const Open& l, std::int64_t c) { return l.cell < c; });
+                for (; it != open.end() && it->cell == cell; ++it) {
+                    const EdgeKey& f = it->edge;
+                    if (&f == &e || !near(e.ax, e.ay, f.bx, f.by) || !near(e.bx, e.by, f.ax, f.ay))
+                        continue;
+                    // (Once: the pair's first edge in order keeps its corners.)
+                    if (!edgeLess(e, f))
+                        continue;
+                    if (f.bx != e.ax || f.by != e.ay)
+                        moves.push_back({{f.bx, f.by}, {e.ax, e.ay}});
+                    if (f.ax != e.bx || f.ay != e.by)
+                        moves.push_back({{f.ax, f.ay}, {e.bx, e.by}});
+                }
+            }
+    }
+    std::vector<Open>().swap(open);
+    // Each corner moved once (the first move found for it), everywhere.
+    auto pointLess = [](const Point& l, const Point& r) {
+        return l.x != r.x ? l.x < r.x : l.y < r.y;
+    };
+    std::stable_sort(moves.begin(), moves.end(),
+                     [&](const auto& l, const auto& r) { return pointLess(l.first, r.first); });
+    for (Point& p : g_points) {
+        auto it =
+            std::lower_bound(moves.begin(), moves.end(), p,
+                             [&](const auto& m, const Point& q) { return pointLess(m.first, q); });
+        if (it != moves.end() && it->first.x == p.x && it->first.y == p.y)
+            p = it->second;
+    }
+    if (!moves.empty())
+        I_Printf("hw: %d corners joined to a neighbour's (edges almost meeting)\n",
+                 static_cast<int>(moves.size()));
+}
+
+// A piece is drawn as a fan of triangles from its first corner. Corners
+// shareEdges added along an edge from that one made triangles of next to
+// no area: the graphics chip drew one now and then, of nonsense colour (a
+// line of light dots along an edge, on the PSP). Each piece's corners are
+// turned (their order round it kept) to start where no triangle of its fan
+// is so thin, or where the fewest are.
+float twiceArea(const Point& a, const Point& b, const Point& c)
+{
+    return std::fabs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+}
+
+constexpr float kSliver = 0.5f; // twice a triangle's area, in square units
+
+int sliversFrom(const Point* corners, int count, int start)
+{
+    int thin = 0;
+    for (int j = 1; j + 1 < count; ++j)
+        thin += twiceArea(corners[start], corners[(start + j) % count],
+                          corners[(start + j + 1) % count]) < kSliver
+                    ? 1
+                    : 0;
+    return thin;
+}
+
+void startFans()
+{
+    for (const Piece& piece : g_pieces) {
+        Point* const corners = &g_points[static_cast<std::size_t>(piece.first)];
+        int best = 0;
+        int fewest = sliversFrom(corners, piece.count, 0);
+        for (int k = 1; k < piece.count && fewest > 0; ++k)
+            if (const int thin = sliversFrom(corners, piece.count, k); thin < fewest) {
+                best = k;
+                fewest = thin;
+            }
+        std::rotate(corners, corners + best, corners + piece.count);
+    }
 }
 
 // The pieces' corner counts kept, and each subsector's first corner; the
@@ -723,6 +878,8 @@ void buildLevelGeometry()
         buildNode(P_Level().nodes.size() - 1, box);
     g_prepareTimes.polygons = lap();
     shareEdges();
+    joinNearTwins();
+    startFans();
     packPieces();
     g_prepareTimes.edges = lap();
     subsectorBounds();
