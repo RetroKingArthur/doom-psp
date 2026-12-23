@@ -560,3 +560,12 @@ Each section is a pull request; its lines are its commits.
 
 - Demos: RECORD DEMO in a game, the game's DEMOS played back from the launcher
 - Demos: a file's number read without atoi; the list's room made first
+
+## Hardware: watertight floors and ceilings, a dark minimap as a level melts in
+
+- Floors and ceilings: no line of light dots along a polygon's edge (hardware)
+- Minimap: dark, not white, while a level melts in (hardware)
+- Floors and ceilings: a neighbour's corner near an edge put on it (no cracks)
+- Floors and ceilings watertight: pieces cut by walls onto nothing only; near twins joined
+- Floors and ceilings: near twins' edges indexed without a narrowing cast
+- Floors and ceilings: a negative row's cell key made without undefined behaviour
