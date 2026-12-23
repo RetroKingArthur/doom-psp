@@ -1,4 +1,4 @@
-# DOOM for PSP
+# DOOM for PSP <a href="https://buymeacoffee.com/retrokingarthur"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="32"></a>
 
 DOOM for the Sony PSP with custom firmware. It plays DOOM, DOOM II, Final DOOM, Freedoom and
 the 2024 re-release with Legacy of Rust, along with many community mods. The PSP's graphics
@@ -202,12 +202,6 @@ sound mode, as the system does.
 Open an issue on the [Issues page](../../issues) and say which game, which level and what
 happened. If it crashes or slows down, turn on **LOGGING** in the launcher's SETTINGS → DEBUG,
 play until it happens again, and attach `PSP/PSPDOOM/DEBUG/doom.log`.
-
-## Support
-
-DOOM for PSP is free and always will be. If you enjoy it:
-
-<a href="https://buymeacoffee.com/retrokingarthur"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="41"></a>
 
 ## Licence
 
