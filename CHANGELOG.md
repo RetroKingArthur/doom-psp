@@ -527,3 +527,7 @@ Each section is a pull request; its lines are its commits.
 - The UI's classic-screen placement in one place: buttons, outlines, finale, messages
 - SCREEN turned quickly: the frame's size no longer changes under the view drawn
 - NATIVE: pages drawn tall, Doom's pictures at their own shape
+
+## HARDCORE from the title screen
+
+- INFO's HARDCORE with TITLE SCREEN too: the run NEW GAME begins

@@ -1228,10 +1228,11 @@ void D_DoomMain(const Launch& launch)
 
 
     if (G_Session().gameaction != ga_loadgame) {
+        // -hardcore (the launcher's INFO: HARDCORE): the level started a
+        // run, or from the title screen the game NEW GAME begins (single
+        // player only: G_HardcoreNewGame sees).
+        G_ChooseHardcore(M_CheckParm("-hardcore") != 0);
         if (D_Options().autostart || G_Session().netgame) {
-            // -hardcore (the launcher's INFO: HARDCORE): the level started
-            // a run (single player only: G_HardcoreNewGame sees).
-            G_ChooseHardcore(M_CheckParm("-hardcore") != 0);
             G_HardcoreNewGame();
             G_InitNew(D_Options().startskill, D_Options().startepisode, D_Options().startmap);
         } else {

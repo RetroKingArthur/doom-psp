@@ -164,7 +164,7 @@ const std::vector<Validation::Option>& Validation::options()
              "the level to start at (DOOM, episodes: -warp 1 1)"},
             {"-skill", Value::Number, 1, 5, kGame, "-skill 3", "1 (easiest) to 5 (nightmare)"},
             {"-hardcore", Value::None, 0, 0, kGame, "-hardcore",
-             "with -warp: a hardcore run (one save, gone when you die)"},
+             "a hardcore run (one save, gone when you die): at -warp's level, or NEW GAME's"},
             {"-nomonsters", Value::None, 0, 0, kRules, "-nomonsters", "no monsters"},
             {"-fast", Value::None, 0, 0, kRules, "-fast", "fast monsters"},
             {"-respawn", Value::None, 0, 0, kRules, "-respawn", "monsters come back"},
