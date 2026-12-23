@@ -11,6 +11,7 @@
 #include "render/hw/hw_common.h"
 
 #include <array>
+#include <cstdint>
 #include <vector>
 
 namespace engine::hw {
@@ -42,25 +43,48 @@ struct Point
     float x, y;
 };
 
-struct Piece
-{
-    int first;
-    int count;
-};
-
+// A subsector's floor polygons ("pieces"): pieceCount of them, how many
+// corners each has in g_pieceCorners from firstPiece, and their corners in
+// g_points from firstPoint, one piece after another (forEachPiece).
+// Its box: around its floor polygons and its segs (walls), with a unit to
+// spare, in whole units rounded outward.
 struct SubsectorGeometry
 {
+    int firstPoint = 0;
     int firstPiece = 0;
     int pieceCount = 0;
-    // Around its floor polygons and its segs (walls), with a unit to spare.
-    float minX = 0, minY = 0, maxX = 0, maxY = 0;
+    std::int16_t minX = 0, minY = 0, maxX = 0, maxY = 0;
 };
 
 extern ZoneVector<Point> g_points;
-extern ZoneVector<Piece> g_pieces;
+extern ZoneVector<std::uint8_t> g_pieceCorners; // [piece]: its corners' count
 extern ZoneVector<SubsectorGeometry> g_subsectorGeometry;
-extern ZoneVector<Point> g_segPoints;   // corners along each seg, in order from v1
-extern ZoneVector<int> g_segPointFirst; // [seg] .. [seg + 1] in g_segPoints
+
+// f(corners, count) for each of a subsector's floor polygons, in order.
+template <typename F>
+void forEachPiece(const SubsectorGeometry& geometry, F&& f)
+{
+    const Point* corners = g_points.data() + geometry.firstPoint;
+    const std::uint8_t* counts = g_pieceCorners.data() + geometry.firstPiece;
+    for (int i = 0; i < geometry.pieceCount; ++i) {
+        f(corners, static_cast<int>(counts[i]));
+        corners += counts[i];
+    }
+}
+
+// The corners along each seg, in order from v1 (its walls are split there
+// to match): seg i's are g_segPoints from segPointsFirst(i) up to
+// segPointsFirst(i + 1). Kept as a base every 256 segs and each seg's
+// offset from it: two bytes a seg, not four.
+constexpr int kSegBlockShift = 8;
+extern ZoneVector<Point> g_segPoints;
+extern ZoneVector<int> g_segPointBase;             // [seg >> kSegBlockShift]
+extern ZoneVector<std::uint16_t> g_segPointOffset; // [seg], one more than the segs
+inline int segPointsFirst(int seg)
+{
+    return g_segPointBase[static_cast<std::size_t>(seg >> kSegBlockShift)] +
+           g_segPointOffset[static_cast<std::size_t>(seg)];
+}
 
 // The bounding boxes of the two sides of each node, as R_CheckBBox uses
 // them, grown to hold the floor polygons below. The map's own boxes
@@ -68,8 +92,14 @@ extern ZoneVector<int> g_segPointFirst; // [seg] .. [seg + 1] in g_segPoints
 // by partition lines and can reach well outside the box of its segs, so
 // culling with the map's boxes dropped floors that were in view: the sky
 // showed through the floor near the player at some angles.
-using NodeBox = std::array<fixed_t, 4>;
+// In whole units rounded outward (BOXTOP etc.): two bytes a side, not four.
+using NodeBox = std::array<std::int16_t, 4>;
 extern ZoneVector<NodeBox> g_nodeBoxes; // [node * 2 + side]
+// One in fixed point, as R_CheckBBox's.
+inline std::array<fixed_t, 4> fixedBox(const NodeBox& box)
+{
+    return {box[0] * FRACUNIT, box[1] * FRACUNIT, box[2] * FRACUNIT, box[3] * FRACUNIT};
+}
 
 extern bool g_geometryValid;
 // The level's geometry did not fit in memory (a big map on a 24 MB PSP):

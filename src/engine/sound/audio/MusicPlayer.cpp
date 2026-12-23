@@ -152,10 +152,13 @@ bool convertMus(const std::uint8_t* data, std::size_t length, float synthRate,
     return true;
 }
 
-// Standard MIDI File, format 0 or 1. Tracks are merged; tempo changes apply
-// to all tracks.
-bool convertMidi(const std::uint8_t* data, std::size_t length, float synthRate,
-                 std::vector<Event>& out)
+// A Standard MIDI File's events, track after track as they are read: f(tick,
+// event) for each one played, and for each tempo change (the event's channel
+// kTempoChannel, its sample the tempo). Returns false if it is not one.
+constexpr std::uint8_t kTempoChannel = 0xff;
+
+template <typename F>
+bool readMidiTracks(const std::uint8_t* data, std::size_t length, F&& f)
 {
     if (length < 14 || std::memcmp(data, "MThd", 4) != 0)
         return false;
@@ -165,17 +168,6 @@ bool convertMidi(const std::uint8_t* data, std::size_t length, float synthRate,
     const unsigned division = hdr.be(2);
     if (division == 0 || (division & 0x8000))
         return false; // SMPTE timing is not used by Doom music
-
-    struct Raw
-    {
-        std::uint32_t tick;
-        std::uint32_t order;
-        bool tempo;
-        std::uint32_t tempoValue;
-        Event e;
-    };
-    std::vector<Raw> raw;
-    std::uint32_t order = 0;
 
     ByteReader file(data, length);
     file.skip(8 + 6);
@@ -196,7 +188,7 @@ bool convertMidi(const std::uint8_t* data, std::size_t length, float synthRate,
                 const std::uint8_t type = tr.u8();
                 const std::uint32_t len = tr.varLen();
                 if (type == 0x51 && len == 3) {
-                    raw.push_back({tick, order++, true, tr.be(3), {}});
+                    f(tick, Event{tr.be(3), EventKind::End, kTempoChannel, 0, 0});
                 } else {
                     tr.skip(len);
                     if (type == 0x2f)
@@ -217,7 +209,7 @@ bool convertMidi(const std::uint8_t* data, std::size_t length, float synthRate,
             }
             const std::uint8_t ch = status & 15;
             const auto push = [&](EventKind k, std::uint8_t a, std::uint8_t c) {
-                raw.push_back({tick, order++, false, 0, {0, k, ch, a, c}});
+                f(tick, Event{0, k, ch, a, c});
             };
             switch (status & 0xf0) {
             case 0x80:
@@ -246,20 +238,52 @@ bool convertMidi(const std::uint8_t* data, std::size_t length, float synthRate,
             }
         }
     }
+    return true;
+}
 
-    std::stable_sort(raw.begin(), raw.end(), [](const Raw& x, const Raw& y) {
+// Standard MIDI File, format 0 or 1. Tracks are merged; tempo changes apply
+// to all tracks. (Read twice, counted first: each array taken once at its
+// size, sorted where it is. A big song's growing arrays and the sort's
+// buffer wanted a megabyte in one piece, more than a 32 MB PSP had left
+// starting a level from the title screen.)
+bool convertMidi(const std::uint8_t* data, std::size_t length, float synthRate,
+                 std::vector<Event>& out)
+{
+    std::size_t count = 0;
+    std::size_t played = 0;
+    if (!readMidiTracks(data, length, [&](std::uint32_t, const Event& e) {
+            ++count;
+            played += e.channel != kTempoChannel;
+        }))
+        return false;
+    const unsigned division = ByteReader(data + 12, 2).be(2);
+
+    // Each event, where it was read (the order of those at one tick).
+    struct Raw
+    {
+        std::uint32_t tick;
+        std::uint32_t order;
+        Event e;
+    };
+    std::vector<Raw> raw;
+    raw.reserve(count);
+    readMidiTracks(data, length, [&raw](std::uint32_t tick, const Event& e) {
+        raw.push_back({tick, static_cast<std::uint32_t>(raw.size()), e});
+    });
+    std::sort(raw.begin(), raw.end(), [](const Raw& x, const Raw& y) {
         return x.tick != y.tick ? x.tick < y.tick : x.order < y.order;
     });
 
     // Walk in tick order converting to sample time through the tempo map.
+    out.reserve(out.size() + played + 1);
     double samples = 0.0;
     double samplesPerTick = 500000.0 / 1e6 / division * synthRate; // 120 bpm default
     std::uint32_t lastTick = 0;
     for (const Raw& ev : raw) {
         samples += (ev.tick - lastTick) * samplesPerTick;
         lastTick = ev.tick;
-        if (ev.tempo) {
-            samplesPerTick = ev.tempoValue / 1e6 / division * synthRate;
+        if (ev.e.channel == kTempoChannel) {
+            samplesPerTick = ev.e.sample / 1e6 / division * synthRate;
             continue;
         }
         Event e = ev.e;

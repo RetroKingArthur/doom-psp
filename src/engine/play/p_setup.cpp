@@ -960,6 +960,21 @@ static bool P_HasExtendedNodes(int lump)
 // single-float root, put right by whole numbers.
 static int P_WholeRoot(std::int64_t n)
 {
+    // Nearly every seg is shorter than 46340 units: its square fits 31
+    // bits, which the FPU turns into a float and back itself; a 64-bit
+    // number is a library call each way on the PSP (MAP13's 76,000 segs:
+    // most of its nodes' third of a second).
+    if (n < (std::int64_t{1} << 31)) {
+        const auto m = static_cast<std::uint32_t>(n);
+        auto r = static_cast<std::uint32_t>(
+            static_cast<std::int32_t>(std::sqrt(static_cast<float>(static_cast<std::int32_t>(m)))));
+        // (r stays under 46342: (r + 1) squared fits 32 bits unsigned.)
+        while (r * r > m)
+            --r;
+        while ((r + 1) * (r + 1) <= m)
+            ++r;
+        return static_cast<int>(r);
+    }
     auto r = static_cast<std::int64_t>(std::sqrt(static_cast<float>(n)));
     while (r * r > n)
         --r;

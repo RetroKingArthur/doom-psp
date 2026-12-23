@@ -26,6 +26,7 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <new>
 #include <vector>
 #include <cstdio>
 #include <cstring>
@@ -495,11 +496,28 @@ void I_ResumeSong(int /*handle*/)
         g_control->musicPause(false);
 }
 
+namespace {
+
+// A song converted (thousands of events), or null: not a song, or (a big
+// one, a 32 MB PSP's memory short) no room for it, said in the log; the
+// game goes on without it.
+MusicPlayer::ScorePtr convertSong(const std::uint8_t* data, std::size_t length)
+{
+    try {
+        return g_converter.convert(data, length);
+    } catch (const std::bad_alloc&) {
+        I_Printf("music: not enough memory for a song of %zu bytes: none plays\n", length);
+        return nullptr;
+    }
+}
+
+} // namespace
+
 int I_RegisterSong(void* data, int length)
 {
-    // Converted here (thousands of events), then the renderer's.
-    auto score = g_converter.convert(static_cast<const std::uint8_t*>(data),
-                                     static_cast<std::size_t>(length));
+    // Converted here, then the renderer's.
+    auto score =
+        convertSong(static_cast<const std::uint8_t*>(data), static_cast<std::size_t>(length));
     const int handle = score ? 1 : 0;
     // (For the log: a song that will not play says why.)
     const auto* bytes = static_cast<const std::uint8_t*>(data);
@@ -560,7 +578,7 @@ void I_PlayLauncherSong(const std::uint8_t* genmidi, std::size_t genmidiLength,
     if (!song || !genmidi)
         return;
     // Converted here (see I_RegisterSong).
-    auto score = g_converter.convert(song, songLength);
+    auto score = convertSong(song, songLength);
     const bool any = score != nullptr;
     sendBank(genmidi, genmidiLength, false); // (the launcher's songs: the games' own)
     g_control->musicVolume(std::clamp(M_Settings().snd_MusicVolume, 0, 15));

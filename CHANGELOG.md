@@ -531,3 +531,9 @@ Each section is a pull request; its lines are its commits.
 ## HARDCORE from the title screen
 
 - INFO's HARDCORE with TITLE SCREEN too: the run NEW GAME begins
+
+## Big maps on 32 MB: smaller geometry, music, loading
+
+- The hardware renderer's geometry a quarter smaller, the picture the same
+- A 32 MB PSP: a level's music no longer crashes the game when memory is short
+- Loading a big map: its segs' lengths without 64-bit conversions
