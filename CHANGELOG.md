@@ -551,3 +551,7 @@ Each section is a pull request; its lines are its commits.
 
 - PROGRESS: Triangle shows HARDCORE's own, the levels finished in a run
 - PROGRESS: NORMAL RUNS, not ALL GAMES, the other of HARDCORE RUNS
+
+## OPTIONS: AUTO SAVE, each game's own
+
+- OPTIONS: GAME: AUTO SAVE, each game's own, off unless chosen

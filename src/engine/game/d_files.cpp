@@ -35,6 +35,11 @@ std::string GameFiles::recordsFolder()
     return platform::fileSystem().saveDirectory() + "RECORDS/";
 }
 
+std::string GameFiles::gameOptionsFolder()
+{
+    return platform::fileSystem().saveDirectory() + "OPTIONS/";
+}
+
 const char* GameFiles::defaultQuickChat()
 {
     // Doom's own: the friendly ones for co-op, the taunts for deathmatch.

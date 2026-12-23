@@ -75,6 +75,7 @@
 
 
 #include "game/g_game.h"
+#include "game/g_autosave.h"
 #include "game/g_hardcore.h"
 #include "game/g_demo.h"
 #include "game/d_perf.h"
@@ -595,6 +596,21 @@ static bool G_PlayedUnaided()
     const player_t& player = players[G_Session().consoleplayer];
     return !D_Options().startcheats && !D_Options().nomonsters && !G_DemoPlayback() &&
            !G_Session().deathmatch && !(player.cheats & (CF_GODMODE | CF_NOCLIP | CF_INFINITEAMMO));
+}
+
+bool G_CanSaveItself()
+{
+    const player_t& player = players[G_Session().consoleplayer];
+    return !G_Session().netgame && !G_DemoPlayback() && !G_DemoRecording() &&
+           G_Session().gamestate == GS_LEVEL && player.mo && player.playerstate != PST_DEAD;
+}
+
+std::string G_SavePlace()
+{
+    static const char* const kSkills[] = {"ITYTD", "HNTR", "HMP", "UV", "NM"};
+    return G_MapName(D_Game().gamemode == commercial ? 1 : G_Session().gameepisode,
+                     G_Session().gamemap) +
+           " " + kSkills[std::clamp(static_cast<int>(G_Session().gameskill), 0, 4)];
 }
 
 bool G_LevelsCount()
@@ -1551,6 +1567,7 @@ static void G_DoWorldDone()
     G_EditSession().gamemap = G_EditSession().wminfo.next + 1;
     G_DoLoadLevel();
     G_HardcoreLevelStarted(); // (a run: saved as the level starts)
+    G_AutoSaveLevelStarted(); // (AUTO SAVE: the same)
     G_EditSession().gameaction = ga_nothing;
     G_EditSession().viewactive = true;
 }

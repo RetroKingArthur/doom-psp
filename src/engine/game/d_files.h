@@ -13,12 +13,13 @@ namespace engine {
 // Folders end with '/'.
 struct GameFiles
 {
-    static std::string settingsFile();  // default.cfg (-config: another)
-    static std::string quickChatFile(); // quickchat.txt
-    static std::string playerIdFile();  // player.id: this player's ID
-    static std::string playersFolder(); // players/: icons met online
-    static std::string cacheFolder();   // CACHE/: what loading prepared
-    static std::string recordsFolder(); // RECORDS/: levels finished
+    static std::string settingsFile();      // default.cfg (-config: another)
+    static std::string quickChatFile();     // quickchat.txt
+    static std::string playerIdFile();      // player.id: this player's ID
+    static std::string playersFolder();     // players/: icons met online
+    static std::string cacheFolder();       // CACHE/: what loading prepared
+    static std::string recordsFolder();     // RECORDS/: levels finished
+    static std::string gameOptionsFolder(); // OPTIONS/: each game's own options
 
     // quickchat.txt as first written: Doom's own messages.
     static const char* defaultQuickChat();

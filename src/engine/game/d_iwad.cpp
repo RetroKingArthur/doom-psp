@@ -2,6 +2,7 @@
 #include "game/d_cache.h"
 #include "core/per_game.h"
 #include "game/d_records.h"
+#include "game/g_autosave.h"
 #include "game/d_iwad.h"
 #include "game/d_mods.h"
 #include "game/d_catalog.h"
@@ -75,6 +76,17 @@ std::string saveIdFor(const std::string& path)
 std::unique_ptr<CatalogEntry> g_launch;
 std::string g_iwadTitle; // a game started with -iwad: its name
 
+// The game played's own files, by its save id (else its title): its saves
+// (`shown` names them in the system's browser), cache, records and options.
+void setGameFiles(const std::string& saveId, const std::string& title, const std::string& shown)
+{
+    const std::string game = saveId.empty() ? title : saveId;
+    platform::saveStorage().setGame(saveId, shown);
+    DC_SetGame(game);
+    DR_SetGame(game);
+    G_AutoSaveSetGame(game);
+}
+
 } // namespace
 
 void D_SetLaunch(const CatalogEntry& entry)
@@ -119,9 +131,7 @@ std::string D_IdentifyGame()
                 title = iwad.name;
             }
         }
-        platform::saveStorage().setGame(saveId, title);
-        DC_SetGame(saveId.empty() ? title : saveId);
-        DR_SetGame(saveId.empty() ? title : saveId);
+        setGameFiles(saveId, title, title);
         g_iwadTitle = title;
         return path;
     }
@@ -140,9 +150,7 @@ std::string D_IdentifyGame()
         g_game.language = french;
         I_Printf("French version\n");
     }
-    platform::saveStorage().setGame(g_launch->saveId, D_EntryTitle(*g_launch));
-    DC_SetGame(g_launch->saveId.empty() ? g_launch->title : g_launch->saveId);
-    DR_SetGame(g_launch->saveId.empty() ? g_launch->title : g_launch->saveId);
+    setGameFiles(g_launch->saveId, g_launch->title, D_EntryTitle(*g_launch));
     return g_launch->iwad;
 }
 

@@ -10,6 +10,7 @@
 #include "game/d_options.h"
 #include "game/g_mapinfo.h"
 #include "game/g_game.h"
+#include "game/g_autosave.h"
 #include "game/g_hardcore.h"
 #include "ui/m_bindings.h"
 #include "ui/m_control_rows.h"
@@ -141,7 +142,8 @@ enum class GameRow
 {
     Level,
     Cheats,
-    Shared, // the first of ui/m_game_rows'
+    AutoSave, // this game's own (game/g_autosave), not in a network game
+    Shared,   // the first of ui/m_game_rows'
     End = Shared + 100,
 };
 std::size_t g_level = 0; // the LEVEL chosen, of G_Levels()
@@ -178,6 +180,8 @@ std::vector<GameRow> gameRowsNow()
         rows.push_back(GameRow::Level);
     if (G_CheatsAllowed())
         rows.push_back(GameRow::Cheats);
+    if (!G_Session().netgame)
+        rows.push_back(GameRow::AutoSave);
     for (std::size_t i = 0; i < M_DescribeGameRows().size(); ++i)
         rows.push_back(
             static_cast<GameRow>(static_cast<int>(GameRow::Shared) + static_cast<int>(i)));
@@ -205,6 +209,10 @@ std::vector<SettingRow> gameRows()
             rows.push_back(r);
             break;
         }
+        case GameRow::AutoSave:
+            rows.push_back({"AUTO SAVE", G_AutoSaveOn() ? "ON" : "OFF",
+                            "SAVES AS A LEVEL ENDS AND WHEN YOU QUIT"});
+            break;
         case GameRow::End: {
             SettingRow end{"END GAME", "",
                            G_Session().usergame ? "BACK TO THE TITLE SCREEN"
@@ -238,6 +246,9 @@ void changeGame(int index, int turn)
         g_popup = Popup::Cheats;
         g_popupRow = 0;
         g_popupCheats = G_CheatsOn();
+        return;
+    case GameRow::AutoSave:
+        G_ChooseAutoSave(!G_AutoSaveOn());
         return;
     case GameRow::End:
         M_EndGame();
