@@ -1801,6 +1801,7 @@ static void G_DoLoadGame()
 {
     G_EditSession().gameaction = ga_nothing;
     G_HardcoreLoading(); // (a run being played: saved first)
+    G_DemoGameLoading(); // (RECORD DEMO's: kept, not in it)
 
     std::vector<byte> data;
     const bool net = g_netSaveDue;
@@ -1988,6 +1989,7 @@ static void G_DoNewGame()
     D_EditOptions().nomonsters = false;
     G_EditSession().consoleplayer = 0;
     G_InitNew(d_skill, d_episode, d_map);
+    G_DemoNewGame(); // (RECORD DEMO's starts here; another ends it)
     G_EditSession().gameaction = ga_nothing;
 }
 

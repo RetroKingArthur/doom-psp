@@ -2,6 +2,8 @@
 #include "game/g_demo.h"
 #include "core/per_game.h"
 #include "game/d_session.h"
+#include "game/d_cache.h"
+#include "game/d_demos.h"
 
 #include "core/doomdef.h"
 #include "core/doomstat.h"
@@ -16,6 +18,7 @@
 #include "game/d_options.h"
 #include "game/g_session.h"
 #include "play/p_level.h"
+#include "play/p_tick.h"
 
 #include <cstdio>
 #include <cstring>
@@ -42,6 +45,23 @@ const char* defdemoname = nullptr;
 // The 2024 re-release's (KEX) demo format: 16-bit turning ("longtics")
 // and weapons by their own number in 4 bits.
 bool kexdemo = false;
+// Where a demo ended (recorded, or played back): the two compared, the same
+// if it plays back as it was played.
+void logWhere(const char* how)
+{
+    const player_t& player = players[G_Session().consoleplayer];
+    if (G_Session().gamestate != GS_LEVEL || !player.mo)
+        return;
+    I_Printf("demo: %s level time %d, the player at %d,%d angle %u, health %d\n", how,
+             P_LevelState().leveltime, player.mo->x, player.mo->y, player.mo->angle, player.health);
+}
+
+// RECORD DEMO's (G_RecordThisLevel): recording in a game, its header to be
+// written as its new game begins.
+bool inGame = false;
+bool beginPending = false;
+// Its buffer: a tic is 4 bytes, 35 a second: half an hour.
+constexpr int kInGameDemoBytes = 256 * 1024;
 // A KEX demo stops two seconds after its player dies: the re-release's
 // recordings end with the player's death, and those it plays differently
 // (Legacy of Rust's DEMO1, 2 and 4: some detail of its new monsters still
@@ -122,7 +142,9 @@ void G_DemoTiccmd(ticcmd_t* cmd)
 {
     if (demoplayback)
         G_ReadDemoTiccmd(cmd);
-    if (demorecording)
+    // (Not a tic the world stands still in for a menu: played back, it would
+    // run. Vanilla kept them: a menu opened while recording broke its demo.)
+    if (demorecording && !P_MenuPausesWorld())
         G_WriteDemoTiccmd(cmd);
 }
 
@@ -145,11 +167,73 @@ void G_FinishRecording()
     Z_Free(demobuffer);
     demorecording = false;
     I_Printf("Demo %s recorded\n", demoname);
+    logWhere("recorded to");
 }
 
 bool G_DemoRecording()
 {
     return demorecording;
+}
+
+bool G_RecordThisLevel()
+{
+    if (demorecording || demoplayback)
+        return false;
+    player_t& player = players[G_Session().consoleplayer];
+    const std::string path = DD_NextPath(DC_Game());
+    if (path.empty()) {
+        player.message = "NO DEMO NAME FREE: DELETE SOME";
+        return false;
+    }
+    // (In the zone, its room kept for the level: a big map's on 32 MB may
+    // leave none.)
+    demobuffer = static_cast<byte*>(Z_TryMalloc(kInGameDemoBytes, 1024 * 1024));
+    if (!demobuffer) {
+        player.message = "NOT ENOUGH MEMORY TO RECORD";
+        I_Printf("demo: no room for its %d KiB in the zone\n", kInGameDemoBytes / 1024);
+        return false;
+    }
+    std::snprintf(demoname, sizeof(demoname), "%s.LMP", path.c_str());
+    demoend = demobuffer + kInGameDemoBytes;
+    demo_p = demobuffer;
+    demorecording = true;
+    inGame = true;
+    beginPending = true;
+    I_Printf("demo: recording %s from the start of the level\n", demoname);
+    // (Not counted in PROGRESS: a level chosen again.)
+    G_NextGameNotCounted();
+    G_DeferedInitNew(G_Session().gameskill, G_Session().gameepisode, G_Session().gamemap);
+    return true;
+}
+
+void G_StopRecording()
+{
+    if (!demorecording)
+        return;
+    G_FinishRecording();
+    inGame = false;
+    beginPending = false;
+    static char told[64];
+    const char* slash = std::strrchr(demoname, '/');
+    std::snprintf(told, sizeof told, "DEMO KEPT: %.8s", slash ? slash + 1 : demoname);
+    players[G_Session().consoleplayer].message = told;
+}
+
+void G_DemoNewGame()
+{
+    if (beginPending) {
+        beginPending = false;
+        G_BeginRecording();
+        return;
+    }
+    if (inGame && demorecording)
+        G_StopRecording(); // (another game: not this demo's)
+}
+
+void G_DemoGameLoading()
+{
+    if (inGame && demorecording)
+        G_StopRecording(); // (a save loaded: not in a demo)
 }
 
 bool G_NetDemo()
@@ -324,10 +408,12 @@ boolean G_CheckDemoStatus()
 {
     int endtime;
 
-    if (demoplayback)
+    if (demoplayback) {
         I_Printf("demo: ended on episode %d map %d, level time %d tics, %s\n",
                  G_Session().gameepisode, G_Session().gamemap, P_LevelState().leveltime,
                  G_Session().gamestate == GS_LEVEL ? "in the level" : "after it");
+        logWhere("played to");
+    }
     if (timingdemo) {
         endtime = I_GetTime();
         const int realtics = endtime - starttime;
@@ -356,6 +442,11 @@ boolean G_CheckDemoStatus()
     }
 
     if (demorecording) {
+        // (RECORD DEMO's, full: kept, the game goes on.)
+        if (inGame) {
+            G_StopRecording();
+            return false;
+        }
         G_FinishRecording();
         I_Quit();
     }
@@ -365,6 +456,6 @@ boolean G_CheckDemoStatus()
 
 // A game's, gone with it (core/per_game.h).
 PER_GAME(kexdemo, kexDeadTics, demobuffer, singledemo, timingdemo, defdemoname, demoplayback,
-         demorecording, demo_p, demoend, netdemo, demoname, starttime);
+         demorecording, demo_p, demoend, netdemo, demoname, starttime, inGame, beginPending);
 
 } // namespace engine

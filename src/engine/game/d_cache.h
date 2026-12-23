@@ -35,6 +35,7 @@ namespace engine {
 // a game's changed files made is dropped as its cache is made again.)
 void DC_SetGame(const std::string& game);
 std::string DC_GameFolder(const std::string& game); // (DC_SetGame's)
+std::string DC_Game();                              // the game set's folder name (DC_SetGame)
 // How much of the cache a game's folder holds (bytes; ORDER.TXT's count).
 std::int64_t DC_GameBytes(const std::string& game);
 
