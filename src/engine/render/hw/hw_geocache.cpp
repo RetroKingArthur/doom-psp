@@ -142,7 +142,8 @@ bool readCachedGeometry(std::uint64_t key)
              geometry.firstPoint >= 0;
         std::int64_t end = geometry.firstPoint;
         for (int k = 0; ok && k < geometry.pieceCount; ++k)
-            end += g_pieceCorners[static_cast<std::size_t>(geometry.firstPiece + k)];
+            end += g_pieceCorners[static_cast<std::size_t>(geometry.firstPiece) +
+                                  static_cast<std::size_t>(k)];
         ok = ok && end <= static_cast<std::int64_t>(g_points.size());
     }
     for (int i = 0; ok && i < static_cast<int>(g_segPointOffset.size()); ++i)
