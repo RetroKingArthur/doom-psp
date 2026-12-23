@@ -80,7 +80,7 @@ static void freePlaneRows()
     for (unsigned short* chunk : g_rowChunks)
         if (chunk && Z_Contains(chunk))
             Z_Free(chunk);
-    g_rowChunks.clear();
+    std::vector<unsigned short*>().swap(g_rowChunks); // (its memory too: as at the start)
 }
 
 // The rows' memory for the frame's width (made again when it changes).
@@ -186,7 +186,8 @@ static void freeOpenings()
     for (OpeningChunk& chunk : g_openingChunks)
         if (chunk.data && Z_Contains(chunk.data))
             Z_Free(chunk.data);
-    g_openingChunks.clear();
+    std::vector<OpeningChunk>().swap(g_openingChunks); // (its memory too: as at the start)
+    g_openingChunk = 0;
     lastopening = g_openingEnd = nullptr;
 }
 
