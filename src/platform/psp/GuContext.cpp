@@ -15,16 +15,9 @@ namespace {
 // 64-byte aligned as the GE requires.
 constexpr std::size_t kDisplayListBytes = 256 * 1024;
 alignas(64) unsigned int g_displayList[kDisplayListBytes / sizeof(unsigned int)];
-// The scene is recorded in chunks; each goes to the GE as soon as it is
-// full, so the GE draws while the CPU records the next.
-constexpr std::size_t kSceneChunkBytes = 64 * 1024;
-constexpr int kSceneChunks = 16;
-alignas(64) unsigned int g_sceneList[kSceneChunks * kSceneChunkBytes / sizeof(unsigned int)];
-
-unsigned int* sceneChunk(int index)
-{
-    return g_sceneList + index * (kSceneChunkBytes / sizeof(unsigned int));
-}
+// (The scene's, recorded in chunks, each going to the GE as soon as it is
+// full so that the GE draws while the CPU records the next: memory given
+// by its owner, setSceneList.)
 
 // Kept free at the end of the list for the commands that close a frame.
 constexpr std::size_t kListReserve = 16 * 1024;
@@ -118,6 +111,7 @@ void GuContext::beginFrame(bool clear, std::uint32_t clearColor)
     waitPresented(); // (the back buffer is the GE's again once the last is shown)
     sceGuStart(GU_DIRECT, g_displayList);
     frameOpen_ = true;
+    openFrame_ = ++framesBegun_;
     if (clear) {
         sceGuClearColor(clearColor);
         sceGuClear(GU_COLOR_BUFFER_BIT);
@@ -184,6 +178,7 @@ void GuContext::endSceneList()
             sceGuSendList(GU_TAIL, sceneChunk(i), nullptr);
     recordingScene_ = false;
     scenePending_ = true;
+    sceneFollowedBy_ = framesBegun_ + 1;
 }
 
 std::size_t GuContext::listRemaining() const
@@ -210,6 +205,19 @@ void GuContext::endFrame()
     frameOpen_ = false;
     sceGuFinish();
     sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
+    framesDone_ = openFrame_;
+}
+
+void GuContext::waitScenesDone()
+{
+    // (A frame follows each scene; at most a second, then the GE drained.)
+    for (int waited = 0; framesDone_ < sceneFollowedBy_; ++waited) {
+        if (waited == 1000) {
+            sceGeDrawSync(PSP_GE_LIST_DONE);
+            break;
+        }
+        sceKernelDelayThread(1000);
+    }
 }
 
 void* GuContext::shownBuffer() const
@@ -254,6 +262,7 @@ int GuContext::flipEntry(unsigned int /*args*/, void* /*argp*/)
     for (;;) {
         sceKernelWaitSema(gu.flipRequest_, 1, nullptr);
         sceGeDrawSync(PSP_GE_LIST_DONE); // (the frame's list drawn)
+        gu.framesDone_ = gu.flipFrame_;
         gu.present(gu.flipVsync_);
         sceKernelSignalSema(gu.flipDone_, 1);
     }
@@ -271,6 +280,7 @@ void GuContext::endFrameAndPresentLater(bool vsync)
     frameOpen_ = false;
     sceGuFinish();
     flipVsync_ = vsync;
+    flipFrame_ = openFrame_;
     flipPending_ = true;
     sceKernelSignalSema(flipRequest_, 1);
 }
@@ -303,6 +313,7 @@ void GuContext::runModal(const std::function<bool()>& step)
         // A scene is queued without a frame to show it: let it finish.
         sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
         scenePending_ = false;
+        sceneFollowedBy_ = 0; // (none waiting on the GE now)
     }
     // The dialog draws with the GE as it likes: VRAM past the buffers may
     // not hold what it did.

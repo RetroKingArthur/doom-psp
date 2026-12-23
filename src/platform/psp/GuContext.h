@@ -32,6 +32,17 @@ public:
     // True between beginFrame() and endFrame().
     bool frameOpen() const { return frameOpen_; }
 
+    // The 3D scene's list memory, kSceneListBytes, 64-byte aligned: its
+    // owner's (PspRenderer3D), given while scenes are drawn; none (null), no
+    // scene may be recorded. waitScenesDone: until the GE has run every
+    // scene sent (a frame begun after it has been drawn), so that memory
+    // can be let go; from any thread, while none is being recorded.
+    static constexpr std::size_t kSceneChunkBytes = 64 * 1024;
+    static constexpr int kSceneChunks = 16;
+    static constexpr std::size_t kSceneListBytes = kSceneChunkBytes * kSceneChunks;
+    void setSceneList(void* memory) { sceneList_ = static_cast<unsigned int*>(memory); }
+    void waitScenesDone();
+
     // Records the 3D scene (no frame open) in chunks queued to the GE as
     // they fill, so it draws while the rest is recorded. The next frame's
     // list runs after it.
@@ -99,6 +110,10 @@ private:
     GuContext() = default;
 
     void submitSceneChunk();
+    unsigned int* sceneChunk(int index) const
+    {
+        return sceneList_ + index * (kSceneChunkBytes / sizeof(unsigned int));
+    }
     static int flipEntry(unsigned int args, void* argp);
 
     // The flip thread's: a frame to present (its vsync), and its being shown.
@@ -116,6 +131,15 @@ private:
     void* drawBuffer_ = nullptr; // VRAM offset of the back buffer
     bool scenePending_ = false;
     unsigned vramGeneration_ = 0;
+    unsigned int* sceneList_ = nullptr;
+    // Frames numbered as begun, and the last the GE has drawn (frames run
+    // one after another); the first frame begun after the last scene sent.
+    // (The GE runs its lists in order: that frame drawn, the scene was.)
+    unsigned framesBegun_ = 0;
+    unsigned openFrame_ = 0;
+    unsigned flipFrame_ = 0;
+    volatile unsigned framesDone_ = 0;
+    unsigned sceneFollowedBy_ = 0;
 };
 
 } // namespace psp

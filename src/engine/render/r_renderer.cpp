@@ -40,7 +40,8 @@ void R_InitRenderers()
 
 ViewRenderer& R_BeginFrame(bool viewShown)
 {
-    ViewRenderer& chosen = viewShown && R_HardwareDraws() ? R_HardwareRenderer() : g_software;
+    const bool hardware = viewShown && R_HardwareDraws() && R_HardwareReady();
+    ViewRenderer& chosen = hardware ? R_HardwareRenderer() : g_software;
     forBoth([&chosen](ViewRenderer& r) { r.beginFrame(&r == &chosen); });
     return chosen;
 }

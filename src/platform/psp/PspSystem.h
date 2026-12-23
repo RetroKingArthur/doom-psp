@@ -42,6 +42,8 @@ public:
     // More memory than a PSP-1000's 32 MB (its extra 32 MB on and free):
     // allocateZone's test, before the zone.
     bool spareMemory();
+    // The last zone was made with the extra memory there (a 64 MB PSP's).
+    bool zoneMadeRoomy() const { return roomy_; }
     std::size_t heapInUse() override;
     bool quitRequested() const override { return quitRequested_.load(); }
     bool hardwareAddress(std::uint8_t (&address)[6]) override;

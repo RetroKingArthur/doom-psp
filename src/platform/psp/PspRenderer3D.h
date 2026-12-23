@@ -45,8 +45,16 @@ public:
     bool textureBlocks() const override { return true; }
     bool fogsByDistance() const override { return true; }
     Stats takeStats() override;
+    std::size_t sceneMemoryBytes() override;
+    void setSceneMemory(void* memory) override;
+    // Whether the game's zone was made with memory to spare: then the scene
+    // memory is the renderer's own, from the heap, for good (asked at the
+    // first scene; else it is the game's, from its zone).
+    void setRoomyCheck(bool (*roomy)()) { roomy_ = roomy; }
 
 private:
+    bool (*roomy_)() = nullptr;
+
     struct Plane
     {
         float x, y, z, d; // inside when x*px + y*py + z*pz + d >= 0
