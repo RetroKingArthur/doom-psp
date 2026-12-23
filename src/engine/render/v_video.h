@@ -57,6 +57,24 @@ enum class V_Rows
     Top,
     Bottom,
 };
+// A point of the classic 320x200 screen, where patches are placed (the
+// screen centred across the frame, its rows from TALLSCREENDELTA: V_RowsAt),
+// in the frame's pixels. Whatever is drawn in the frame's pixels beside
+// patches (buttons, outlines) is placed through these.
+inline int V_ClassicX(int x)
+{
+    return x + WIDESCREENDELTA;
+}
+inline int V_ClassicY(int y)
+{
+    return y + TALLSCREENDELTA;
+}
+// The frame's right edge in the classic screen's columns (where text that
+// runs on stops).
+inline int V_ClassicRight()
+{
+    return SCREENWIDTH - WIDESCREENDELTA;
+}
 // The classic screen's top row in the frame when its bottom is the
 // frame's (the status bar, a WAD's HUD: at NATIVE's bottom too).
 inline int V_ClassicBottomTop()
@@ -75,6 +93,21 @@ public:
     ~V_RowsAt() { TALLSCREENDELTA = saved_; }
     V_RowsAt(const V_RowsAt&) = delete;
     V_RowsAt& operator=(const V_RowsAt&) = delete;
+
+private:
+    int saved_;
+};
+
+// While it lives, the classic screen's column 0 is the frame's column
+// `left` (what goes at the frame's left edge, not the classic screen's: the
+// messages; ui/hud_layout's places), as V_RowsAt for the rows.
+class V_ColumnsAt
+{
+public:
+    explicit V_ColumnsAt(int left) : saved_(WIDESCREENDELTA) { WIDESCREENDELTA = left; }
+    ~V_ColumnsAt() { WIDESCREENDELTA = saved_; }
+    V_ColumnsAt(const V_ColumnsAt&) = delete;
+    V_ColumnsAt& operator=(const V_ColumnsAt&) = delete;
 
 private:
     int saved_;

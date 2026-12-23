@@ -324,8 +324,7 @@ void drawText(int x, int y, const char* text)
         if (x + charWidth(*text) > right)
             break;
         if (V_IsButtonChar(*text)) {
-            V_DrawButton(x + WIDESCREENDELTA, y, *text,
-                         W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
+            V_DrawClassicButton(x, y, *text, W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
             x += V_ButtonAdvance(*text);
             continue;
         }
@@ -399,7 +398,7 @@ void drawFrame(int x, int y, int width, int height, int colour)
 {
     const auto c = static_cast<std::uint8_t>(colour);
     auto at = [](int px, int py) -> std::uint8_t& {
-        return screens[0][py * SCREENPITCH + px + WIDESCREENDELTA];
+        return screens[0][V_ClassicY(py) * SCREENPITCH + V_ClassicX(px)];
     };
     for (int i = x; i < x + width; ++i) {
         at(i, y) = c;

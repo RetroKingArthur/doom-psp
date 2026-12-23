@@ -39,6 +39,7 @@
 #include "ui/hu_stuff.h"
 #include "render/v_buttons.h"
 #include "render/v_video.h"
+#include "ui/hud_layout.h"
 #include "game/d_perf.h"
 #include "ui/m_menu.h"
 #include "ui/hu_lib.h"
@@ -374,8 +375,7 @@ void drawHudText(int x, int y, const char* text)
 {
     for (const char* p = text; *p; ++p) {
         if (V_IsButtonChar(*p)) {
-            V_DrawButton(x + WIDESCREENDELTA, y, *p,
-                         W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
+            V_DrawClassicButton(x, y, *p, W_CacheLumpNameAs<const byte>("PLAYPAL", PU_CACHE));
             x += V_ButtonAdvance(*p);
             continue;
         }
@@ -451,14 +451,16 @@ void HU_SendChatMacro(int index)
 void HU_Drawer()
 {
     {
-        // (The frame's top: where HU_Erase clears them.)
+        // (The frame's top: where HU_Erase clears them; its left.)
         const V_RowsAt top(V_Rows::Top);
+        const V_ColumnsAt left(HUD_Places().textLeft);
         HUlib_drawSText(&w_message);
         HUlib_drawIText(&w_chat);
     }
     if (AM_Active()) {
-        // (Over the status bar, at the frame's bottom.)
+        // (Over the status bar, at the frame's bottom; its left.)
         const V_RowsAt bottom(V_Rows::Bottom);
+        const V_ColumnsAt left(HUD_Places().textLeft);
         HUlib_drawTextLine(&w_title, false);
     }
     const V_RowsAt top(V_Rows::Top);
@@ -767,7 +769,7 @@ void drawRightAligned(int y, const char* text)
     int width = 0;
     for (const char* p = text; *p; ++p)
         width += glyph(*p) && *p != ' ' ? SHORT(glyph(*p)->width) : kSpace;
-    int x = ORIGWIDTH + WIDESCREENDELTA - width - 2; // the frame's right edge
+    int x = V_ClassicRight() - width - 2;
     for (const char* p = text; *p; ++p) {
         patch_t* g = glyph(*p);
         if (!g || *p == ' ') {

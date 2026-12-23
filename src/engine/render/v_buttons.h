@@ -134,5 +134,8 @@ int V_ButtonAdvance(char c, bool large = false);
 // frame's pixels, clipped to the frame; colours from `playpal` (768 bytes:
 // the palette the frame is shown with), through V_PatchRemap.
 void V_DrawButton(int x, int y, char c, const byte* playpal, bool large = false);
+// The same with (x, y) in the classic 320x200 screen, as the patches of the
+// text it is in (V_ClassicX, V_ClassicY).
+void V_DrawClassicButton(int x, int y, char c, const byte* playpal);
 
 } // namespace engine

@@ -890,7 +890,8 @@ static void F_CastDrawer()
 
 
 //
-// F_DrawPatchCol
+// F_DrawPatchCol: a column of the picture at the frame's column x, its top
+// the classic screen's (V_ClassicY).
 //
 static void F_DrawPatchCol(int x, patch_t* patch, int col)
 {
@@ -901,7 +902,7 @@ static void F_DrawPatchCol(int x, patch_t* patch, int col)
     int count;
 
     column = patch->column(col);
-    desttop = screens[0] + x;
+    desttop = screens[0] + V_ClassicY(0) * SCREENPITCH + x;
 
     // step through the posts in a column
     while (!column->isEnd()) {
@@ -952,17 +953,17 @@ static void F_BunnyScroll()
         return width > 320 ? (width - 320) / 2 : 0;
     };
     const byte black = V_PatchRemap()[0];
-    for (x = -WIDESCREENDELTA; x < ORIGWIDTH + WIDESCREENDELTA; x++) {
+    for (x = -WIDESCREENDELTA; x < V_ClassicRight(); x++) {
         patch_t* p = x + scrolled < 320 ? p1 : p2;
         const int col =
             x + scrolled < 320 ? x + scrolled + middle(p1) : x + scrolled - 320 + middle(p2);
-        const int column = x + WIDESCREENDELTA;
-        if (col >= 0 && col < SHORT(p->width)) {
-            F_DrawPatchCol(column, p, col);
-            continue;
-        }
+        const int column = V_ClassicX(x);
+        // (Black first: above and below the picture too, a frame taller
+        // than the classic screen.)
         for (int y = 0; y < SCREENHEIGHT; ++y)
             screens[0][y * SCREENPITCH + column] = black;
+        if (col >= 0 && col < SHORT(p->width))
+            F_DrawPatchCol(column, p, col);
     }
 
     if (finalecount < 1130)

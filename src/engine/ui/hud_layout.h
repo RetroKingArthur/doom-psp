@@ -45,6 +45,9 @@ struct HudPlaces
     int dataTop = 0;
     // The first row under the messages at the frame's top.
     int underMessages = 0;
+    // The left of the messages, the chat line and the automap's title: the
+    // frame's edge, as Doom's at 4:3 (not the classic screen's, centred).
+    int textLeft = 0;
 };
 HudPlaces HUD_Places();
 
