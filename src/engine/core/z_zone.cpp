@@ -88,11 +88,11 @@ constexpr int kMaxRegions = 16;
 static Region g_regions[kMaxRegions];
 static int g_regionCount = 0;
 static int g_regionBytes = 0;
-static void* g_fence = &g_fence; // (a fence's owner: itself)
+static char g_fenceMark; // (a fence's owner: its address)
 
 static bool isFence(const memblock_t* b)
 {
-    return b->user == reinterpret_cast<void**>(&g_fence);
+    return b->user == reinterpret_cast<void**>(&g_fenceMark);
 }
 
 static bool inRegion(const void* p)
@@ -276,7 +276,7 @@ static bool growZone(int wanted)
     memblock_t* const last = blockAt(first, static_cast<std::size_t>(usable - kFence));
     for (memblock_t* fence : {first, last}) {
         fence->size = kFence;
-        fence->user = reinterpret_cast<void**>(&g_fence);
+        fence->user = reinterpret_cast<void**>(&g_fenceMark);
         fence->tag = PU_STATIC;
         fence->id = ZONEID;
     }
