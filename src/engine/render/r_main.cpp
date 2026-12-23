@@ -42,7 +42,7 @@
 #include "core/z_zone.h"
 #include "render/v_video.h"
 #include "render/v_buttons.h"
-#include "render/r_distance.h"
+#include "render/r_quality.h"
 #include "render/r_local.h"
 #include "render/r_renderer.h"
 #include "render/r_interp.h"
@@ -526,6 +526,11 @@ static int setblocks;
 static int setdetail;
 
 
+void R_ApplyViewSettings()
+{
+    R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
+}
+
 void R_SetViewSize(int blocks, int detail)
 {
     R_EditView().setsizeneeded = true;
@@ -573,7 +578,8 @@ void R_ExecuteSetViewSize()
 
     // (DETAIL is this renderer's: the weapon over the hardware's scene, drawn
     // here too, stays at its full width.)
-    detailshift = R_HardwareDraws() ? 0 : setdetail;
+    // (AUTO's DETAIL LOW too: render/r_quality.)
+    detailshift = R_HardwareDraws() ? 0 : (setdetail || R_Quality().lowDetail ? 1 : 0);
     R_EditView().viewwidth = R_EditView().scaledviewwidth >> detailshift;
     // In the columns drawn, as viewwidth.
     const int nonwide = R_View().nonwidewidth >> detailshift;
@@ -662,7 +668,7 @@ void R_Init()
     // viewwidth / viewheight / detailLevel are set by the defaults
     I_Printf("\nR_InitTables");
 
-    R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
+    R_ApplyViewSettings();
     R_InitPlanes();
     I_Printf("\nR_InitPlanes");
     R_InitLightTables();
@@ -805,7 +811,7 @@ lighttable_t* R_FadeLight(lighttable_t* lit, fixed_t depth)
 // beyond is not drawn).
 static void R_SetupDistance()
 {
-    const float distance = R_FrameDrawDistance();
+    const float distance = R_FrameQuality().distance;
     viewdistance.fadeFar = static_cast<fixed_t>(distance * FRACUNIT);
     viewdistance.fadeNear = viewdistance.fadeFar / 2;
     viewdistance.cut2 = distance * distance;

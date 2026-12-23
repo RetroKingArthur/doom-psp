@@ -58,7 +58,7 @@ void openBindings(bool open);
 
 void applyViewSize()
 {
-    R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
+    R_ApplyViewSettings();
 }
 
 // GRAPHICS: the launcher's (ui/m_graphics_rows), seen at once; then, with

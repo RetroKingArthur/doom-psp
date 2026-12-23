@@ -113,6 +113,9 @@ void R_Init();
 
 // Called by M_Responder.
 void R_SetViewSize(int blocks, int detail);
+// The view's size and DETAIL as the settings have them (AUTO's DETAIL LOW
+// counted as it is made: render/r_quality), from the next frame.
+void R_ApplyViewSettings();
 
 
 } // namespace engine

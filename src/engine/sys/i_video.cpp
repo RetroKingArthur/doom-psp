@@ -6,6 +6,7 @@
 // (palette expansion, scaling) is entirely the backend's business.
 //
 #include "sys/i_video.h"
+#include "render/r_quality.h"
 
 #include "core/doomdef.h"
 #include "core/doomstat.h"
@@ -49,7 +50,7 @@ void setFrameSize(int width, int height, bool square)
         I_Error("I_ApplyVideoOptions: cannot show a %dx%d frame", SCREENWIDTH, SCREENHEIGHT);
     // The view window, the border and the status bar follow on the next
     // frame.
-    R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
+    R_ApplyViewSettings();
 }
 
 } // namespace
@@ -90,7 +91,8 @@ void I_ApplyVideoOptions()
     platform::video().configure(options);
     // (NATIVE's 2D is laid out for a game's screens: the launcher's frame
     // is WIDE's.)
-    if (mode == kScreenNative && g_gameFrame)
+    // (AUTO's SMALLER: NATIVE's software view at WIDE's frame while slow.)
+    if (mode == kScreenNative && g_gameFrame && !R_Quality().smaller)
         setFrameSize(NATIVEWIDTH, NATIVEHEIGHT, true);
     else
         setFrameSize(mode == kScreenWide || mode == kScreenNative ? WIDESCREENWIDTH : ORIGWIDTH,

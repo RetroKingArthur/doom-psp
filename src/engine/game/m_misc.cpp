@@ -193,8 +193,10 @@ const IntSetting intSettings[] = {
     {"video_crosshair_shape", &M_EditSettings().video_crosshair_shape, 0},
     {"video_interpolate", &M_EditSettings().video_interpolate, 0},
     {"video_draw_distance", &M_EditSettings().video_draw_distance, 0},
+    {"video_auto", &M_EditSettings().video_auto, 0},
     {"video_auto_fps", &M_EditSettings().video_auto_fps, 25},
-    {"video_auto_limit", &M_EditSettings().video_auto_limit, 2},
+    {"video_auto_detail", &M_EditSettings().video_auto_detail, 1},
+    {"video_auto_smaller", &M_EditSettings().video_auto_smaller, 0},
     {"video_hardware", &M_EditSettings().video_hardware, 1},
     {"video_show_fps", &M_EditSettings().video_show_fps, 0},
     {"video_hw_test", &M_EditSettings().video_hw_test, 0},
@@ -354,6 +356,7 @@ void M_LoadDefaults()
     file->readExact(text.data(), text.size());
     savedDefaults = text;
 
+    int autoLimit = 2; // (video_auto_limit, an older build's: below)
     size_t pos = 0;
     while (pos < text.size()) {
         size_t eol = text.find('\n', pos);
@@ -369,7 +372,19 @@ void M_LoadDefaults()
         if (valueStart == std::string::npos)
             continue;
         size_t valueEnd = line.find_last_not_of(" \t\r");
-        ApplySetting(line.substr(0, nameEnd), line.substr(valueStart, valueEnd - valueStart + 1));
+        const std::string name = line.substr(0, nameEnd);
+        const std::string value = line.substr(valueStart, valueEnd - valueStart + 1);
+        if (name == "video_auto_limit")
+            autoLimit = static_cast<int>(std::strtol(value.c_str(), nullptr, 0));
+        ApplySetting(name, value);
+    }
+    // DRAW DISTANCE AUTO, before AUTO was a row of its own: AUTO on, at its
+    // DOWN TO's distance (FAR to NEAR), its DETAIL step not taken (it had
+    // none).
+    if (M_Settings().video_draw_distance == 4) {
+        M_EditSettings().video_auto = 1;
+        M_EditSettings().video_auto_detail = 0;
+        M_EditSettings().video_draw_distance = std::clamp(autoLimit, 1, 3);
     }
     // The settings it lacks (a newer build's): the launcher's installation adds them.
     auto has = [&text](const char* name) {

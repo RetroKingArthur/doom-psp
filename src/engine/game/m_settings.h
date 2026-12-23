@@ -60,12 +60,19 @@ struct Settings
     int video_interpolate = 0;
     // GRAPHICS: DRAW DISTANCE: 0 FULL (all of it, as Doom), 1 FAR, 2 MEDIUM,
     // 3 NEAR: the view stops there, fading to black before it, whichever
-    // renderer draws it (render/r_distance); 4 AUTO: FULL until the frame rate falls
-    // below video_auto_fps, then nearer as far as video_auto_limit (1 FAR
-    // to 3 NEAR) as long as it stays low. Drawing only.
+    // renderer draws it; with AUTO, the nearest AUTO goes (FULL: not nearer).
+    // (4, AUTO before AUTO was a row of its own: read as AUTO on, at
+    // video_auto_limit's distance: M_LoadDefaults.)
     int video_draw_distance = 0;
+    // GRAPHICS: AUTO (render/r_quality): the frame rate it keeps
+    // (video_auto_fps) by steps taken while below it: DETAIL LOW
+    // (video_auto_detail), nearer (to DRAW DISTANCE), SMALLER
+    // (video_auto_smaller: NATIVE's software view at WIDE's frame). Drawing
+    // only.
+    int video_auto = 0;
     int video_auto_fps = 25;
-    int video_auto_limit = 2;
+    int video_auto_detail = 1;
+    int video_auto_smaller = 0;
     int video_hardware = 1; // 3D view on the graphics hardware
     int video_show_fps = 0;
     int video_hw_test = 0; // hardware renderer test modes (r_hw.cpp)

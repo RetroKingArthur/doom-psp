@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "render/hw/hw_scene.h"
-#include "render/r_distance.h"
+#include "render/r_quality.h"
 #include "core/per_game.h"
 
 #include "render/hw/hw_geometry.h"
@@ -1159,7 +1159,8 @@ void drawScene(player_t* player)
     camera.vramTextures = hwTest() != HwTest::NoVram;
     // GRAPHICS: DRAW DISTANCE (a renderer that fades by the distance): the
     // walk stops at it, the fog black by it, from half way.
-    const float distance = renderer->fogsByDistance() ? R_FrameDrawDistance() : 0.0f;
+    const ViewQuality& quality = R_FrameQuality();
+    const float distance = renderer->fogsByDistance() ? quality.distance : 0.0f;
     g_frame.drawDistance2 = distance * distance;
     camera.fogNear = distance * 0.5f;
     camera.fogFar = distance;

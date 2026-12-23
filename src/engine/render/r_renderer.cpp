@@ -59,7 +59,7 @@ void R_LevelLoaded()
 {
     forBoth([](ViewRenderer& r) { r.levelLoaded(); });
     // (A level too big for the hardware is drawn in software, with DETAIL.)
-    R_SetViewSize(M_Settings().screenblocks, M_Settings().detailLevel);
+    R_ApplyViewSettings();
 }
 
 void R_TextureChanged(int texture)
