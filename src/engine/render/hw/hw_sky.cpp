@@ -51,9 +51,11 @@ void drawSkyLayer(const CachedImage* image, angle_t skyangle, bool flip, const S
     const auto leftColumn = static_cast<float>((flip ? ~left : left) >> ANGLETOSKYSHIFT);
     const float rightColumn = flip ? leftColumn + viewColumns : leftColumn - viewColumns;
     const float xscale = toFloat(layer.xscale);
-    // Rows: texturemid at the view centre, scaled like the software sky.
-    const float scale = static_cast<float>(ORIGWIDTH) / static_cast<float>(R_View().nonwidewidth) *
-                        toFloat(layer.yscale);
+    // Rows: texturemid at the view centre, scaled like the software sky
+    // (pspriteyiscale: NATIVE's square pixels take 1.2 times as many rows;
+    // by the width alone, the taller view began above the texture's top and
+    // the chip wrapped its bottom, the mountains, over it).
+    const float scale = toFloat(pspriteyiscale) * toFloat(layer.yscale);
     const float centre = static_cast<float>(R_View().viewheight) / 2;
     const float mid = toFloat(layer.mid + layer.yoffset);
     const float top = mid - centre * scale;
