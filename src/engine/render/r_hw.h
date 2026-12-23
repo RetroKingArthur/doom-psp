@@ -26,6 +26,10 @@ ViewRenderer& R_HardwareRenderer();
 // Whether the hardware draws the views now: the setting is on, the platform
 // has a renderer and the level's geometry fits.
 bool R_HardwareDraws();
+// Before a frame drawn in hardware: its scene's memory taken (where the
+// zone gives it); false, none: the level drawn in software. (Given back
+// with the level, or as SOFTWARE is chosen.)
+bool R_HardwareReady();
 // The setting is on and the platform has a renderer, but this level's
 // geometry did not fit: it is drawn in software.
 bool R_HardwareTooBig();

@@ -421,6 +421,13 @@ class Renderer3D
 public:
     virtual ~Renderer3D() = default;
 
+    // The scene's working memory (the chip's lists and vertices) where the
+    // renderer takes it from the game: its bytes (0: it has its own), given
+    // 64-byte aligned before the first scene; null lets it go (waiting until
+    // the chip is done with it). Never while a scene is drawn.
+    virtual std::size_t sceneMemoryBytes() { return 0; }
+    virtual void setSceneMemory(void* /*memory*/) {}
+
     // Starts a scene: clears the view window. `transparentIndex` is the
     // palette index that is transparent in masked textures and in the
     // indexed frame drawn over the scene.

@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <new>
 #include <cstring>
 #include <vector>
 
@@ -37,7 +38,11 @@ constexpr int kMaxVertices = 64;
 // scene that needs more (Legacy of Rust MAP13's open view: some 20,000)
 // starts it again once the GE has drawn what was sent (record).
 constexpr int kArenaVertices = 16384;
-alignas(64) Vertex3D g_arena[kArenaVertices];
+// (In the scene's memory, after its list: setSceneMemory.)
+Vertex3D* g_arena = nullptr;
+constexpr std::size_t kSceneMemoryBytes =
+    GuContext::kSceneListBytes + sizeof(Vertex3D) * kArenaVertices;
+bool g_ownSceneMemory = false;
 
 // The order polygons are sent in within a window: sky masks first (they
 // must come before what lies behind them), translucent ones last.
@@ -203,6 +208,33 @@ void setIdentity(ScePspFMatrix4& m)
 }
 
 } // namespace
+
+std::size_t PspRenderer3D::sceneMemoryBytes()
+{
+    if (!g_ownSceneMemory && roomy_ && roomy_()) {
+        // (Its own, from the heap, for good: once.)
+        void* const memory = ::operator new(kSceneMemoryBytes, std::align_val_t(64), std::nothrow);
+        if (memory) {
+            setSceneMemory(memory);
+            g_ownSceneMemory = true;
+        }
+    }
+    return g_ownSceneMemory ? 0 : kSceneMemoryBytes;
+}
+
+void PspRenderer3D::setSceneMemory(void* memory)
+{
+    if (g_ownSceneMemory)
+        return;
+    auto& gu = GuContext::instance();
+    if (!memory)
+        gu.waitScenesDone(); // (the GE may still read the last scene from it)
+    gu.setSceneList(memory);
+    g_arena =
+        memory
+            ? reinterpret_cast<Vertex3D*>(static_cast<char*>(memory) + GuContext::kSceneListBytes)
+            : nullptr;
+}
 
 void PspRenderer3D::beginScene(const platform::Camera3D& camera, int transparentIndex)
 {

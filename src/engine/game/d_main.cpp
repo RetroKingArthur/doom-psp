@@ -37,6 +37,7 @@
 #include <strings.h>
 #include <vector>
 
+#include "core/m_memory.h"
 #include "platform/Platform.h"
 #include "core/per_game.h"
 #include "game/g_demo.h"
@@ -250,8 +251,23 @@ static bool displayUnchanged()
 
 static void D_DrawCrosshair();
 
+static bool g_drawing = false;
+
+bool D_Drawing()
+{
+    return g_drawing;
+}
+
 static void D_Display()
 {
+    const MemScope owner(MemOwner::Render);
+    struct Drawing
+    {
+        Drawing() { g_drawing = true; }
+        ~Drawing() { g_drawing = false; }
+        Drawing(const Drawing&) = delete;
+        Drawing& operator=(const Drawing&) = delete;
+    } const drawing;
     // A screenshot about to be taken: Doom's message not in it (the last
     // one's "saved" with it).
     if (platform::video().screenshotWanted())
@@ -930,6 +946,9 @@ static const char* D_StartupBanner()
 //
 void D_DoomMain(const Launch& launch)
 {
+    // (The game's own C++ heap blocks: its levels' and parts' have scopes
+    // of their own; the launcher's, its own when it runs again.)
+    const MemScope owner(MemOwner::Game);
     int p;
     char file[256];
 
@@ -1062,6 +1081,7 @@ void D_DoomMain(const Launch& launch)
     // the emulator has free (a real PSP-1000-sized one's zone: 13312 KiB).
     // (For good, as the memory is not there: not a game's.)
     if (M_CheckParm("-psp1000")) {
+        const MemScope owner(MemOwner::Other);
         static std::vector<char> held;
         held.resize(std::size_t{28} * 1024 * 1024 + std::size_t{4480} * 1024);
         I_Printf("Z_Init: %zu KiB held, as a real PSP-1000\n", held.size() / 1024);

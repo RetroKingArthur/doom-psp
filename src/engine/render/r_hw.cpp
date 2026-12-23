@@ -4,6 +4,8 @@
 // through (r_renderer.h). Its parts are in render/hw (hw_common.h lists
 // them). See r_hw.h.
 //
+#include "sys/i_system.h"
+#include "game/d_main.h"
 #include "render/r_hw.h"
 #include "game/g_session.h"
 #include "core/per_game.h"
@@ -28,6 +30,7 @@
 #include "wad/w_wad.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -77,7 +80,8 @@ public:
     void init() override;
     // Builds the level's geometry and its first images.
     void levelLoaded() override;
-    void levelFreed() override { releaseGeometry(); }
+    // Its geometry and scene memory let go (they may be in the zone).
+    void levelFreed() override;
     // The texture's image is converted again when next drawn.
     void textureChanged(int texture) override;
 
@@ -105,11 +109,73 @@ ViewRenderer& R_HardwareRenderer()
     return renderer;
 }
 
+// The 3D renderer's scene memory where it takes it from the game (a 32 MB
+// PSP's: 1.4 MB): from the zone while the hardware draws a level, given back
+// with it, so a level drawn in software has it for the cache. (A game's:
+// the zone goes with it.)
+void* g_sceneBlock = nullptr;
+constexpr int kSceneReserve = 512 * 1024; // (left to the level after it)
+
+bool takeSceneMemory()
+{
+    platform::Renderer3D* const renderer = platform::renderer3d();
+    const std::size_t bytes = renderer ? renderer->sceneMemoryBytes() : 0;
+    if (!bytes || g_sceneBlock)
+        return true;
+    g_sceneBlock = Z_TryMalloc(static_cast<int>(bytes) + 64, kSceneReserve);
+    if (!g_sceneBlock) {
+        I_Printf("hw: no room in the zone for the scene's %zu KiB: drawn in software\n",
+                 bytes / 1024);
+        return false;
+    }
+    const auto at = (reinterpret_cast<std::uintptr_t>(g_sceneBlock) + 63) & ~std::uintptr_t{63};
+    renderer->setSceneMemory(reinterpret_cast<void*>(at));
+    I_Printf("hw: the scene's %zu KiB taken from the zone\n", bytes / 1024);
+    return true;
+}
+
+void giveSceneMemory()
+{
+    if (!g_sceneBlock)
+        return;
+    platform::renderer3d()->setSceneMemory(nullptr); // (once the chip is done with it)
+    Z_Free(g_sceneBlock);
+    g_sceneBlock = nullptr;
+}
+
+// This level drawn in software after all (as one too big for the memory).
+void drawInSoftware()
+{
+    giveSceneMemory();
+    releaseGeometry();
+    g_geometryTooBig = true;
+}
+
+// A memory saver (Z_AddRelief), when the zone is full: the level's
+// geometry freed, the level drawn in software as one too big for the memory
+// (the next level tries the hardware again). Not while a frame is drawn or
+// the geometry built: they read it.
+bool relieveGeometry()
+{
+    if (!g_geometryValid || g_geometryTooBig || D_Drawing())
+        return false;
+    drawInSoftware();
+    I_Printf("memory saver: the level's geometry let go, the level drawn in software\n");
+    return true;
+}
+
+void HardwareRenderer::levelFreed()
+{
+    giveSceneMemory();
+    releaseGeometry();
+}
+
 void HardwareRenderer::init()
 {
     chooseTransparentIndex();
     initScene();
     initImages();
+    Z_AddRelief(20, relieveGeometry); // (after the SoundFont's: it slows the game)
 }
 
 int R_HardwareKeptLevels(const std::string& game)
@@ -148,6 +214,8 @@ void HardwareRenderer::levelLoaded()
     auto& clock = platform::system();
     const std::uint64_t start = clock.microseconds();
     buildGeometry();
+    if (!g_geometryTooBig && !takeSceneMemory())
+        drawInSoftware();
     if (g_geometryTooBig)
         return;
 
@@ -266,6 +334,14 @@ bool R_HardwareTooBig()
     return R_HardwareChosen() && g_geometryTooBig && G_Session().gamestate == GS_LEVEL;
 }
 
+bool R_HardwareReady()
+{
+    if (takeSceneMemory())
+        return true;
+    drawInSoftware();
+    return false;
+}
+
 bool R_HardwareDraws()
 {
     // -hardware keeps hardware rendering on in a logging run (tests of the
@@ -294,7 +370,9 @@ void HardwareRenderer::beginFrame(bool draws)
 {
     if (!draws)
         g_frameHasScene = false;
-    g_shadeOpacity = -1; // (this frame's own, if any, as it is drawn)
+    if (!R_HardwareChosen())
+        giveSceneMemory(); // (SOFTWARE chosen: the zone's again)
+    g_shadeOpacity = -1;   // (this frame's own, if any, as it is drawn)
     // The previous scene has been presented: its images may be purged.
     unlockImages();
     prepareHud(draws);
@@ -351,6 +429,7 @@ int R_HardwareKey()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_sceneLevel, g_levelLoads, g_shadeDrawn, g_frameHasScene, g_geometryOnly, g_shadeOpacity);
+PER_GAME(g_sceneBlock, g_sceneLevel, g_levelLoads, g_shadeDrawn, g_frameHasScene, g_geometryOnly,
+         g_shadeOpacity);
 
 } // namespace engine

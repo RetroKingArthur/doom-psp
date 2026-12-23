@@ -3,6 +3,7 @@
 // Sound interface: connects the engine's sound/music requests to the
 // portable mixer and music player, which are streamed by platform::Audio.
 //
+#include "core/m_memory.h"
 #include "sys/i_sound.h"
 #include "core/per_game.h"
 
@@ -366,13 +367,18 @@ namespace {
 std::string g_soundFontProblem;
 std::string g_soundFontTried;
 bool g_soundFontAside = false; // (I_SetSoundFontAside)
+// The memory saver let the SoundFont go: the OPL plays this game's music
+// (the next game reads it again).
+bool g_soundFontSaved = false;
+PER_GAME(g_soundFontSaved);
+bool g_applyingSynth = false; // (I_ApplyMusicSynth running)
 
 // The SoundFont the settings choose: a file's name, "*" the one built in,
 // "" none (the OPL plays).
 std::string chosenSoundFont()
 {
     const Settings& set = M_Settings();
-    if (set.snd_music != 1 || g_soundFontAside)
+    if (set.snd_music != 1 || g_soundFontAside || g_soundFontSaved)
         return "";
     std::string chosen = set.snd_soundfont;
     if (!chosen.empty() && !I_IsBuiltinSoundFont(chosen))
@@ -383,6 +389,7 @@ std::string chosenSoundFont()
 // Reads `name` (none loaded: g_soundFontName empty), the renderer's.
 void loadSoundFont(const std::string& name)
 {
+    const MemScope owner(MemOwner::Audio);
     const std::uint64_t start = platform::system().microseconds();
     std::unique_ptr<audio::SoundFontSynth> font = std::make_unique<audio::SoundFontSynth>();
     g_soundFontTried = name;
@@ -433,6 +440,9 @@ void applySynth()
 const std::string& I_SoundFontProblem()
 {
     static const std::string none;
+    static const std::string saved = "LET GO: THIS GAME NEEDED THE MEMORY";
+    if (g_soundFontSaved)
+        return saved;
     return g_soundFontTried == chosenSoundFont() ? g_soundFontProblem : none;
 }
 
@@ -440,6 +450,11 @@ void I_ApplyMusicSynth()
 {
     if (!g_audioRunning)
         return;
+    g_applyingSynth = true;
+    struct Done
+    {
+        ~Done() { g_applyingSynth = false; }
+    } const done;
     const std::string name = chosenSoundFont();
     if (name != g_soundFontName && (name.empty() || name != g_soundFontTried)) {
         // The one before freed first, all of it (the renderer lets go of it:
@@ -461,8 +476,25 @@ void I_ApplyMusicSynth()
     applySynth();
 }
 
+namespace {
+// A memory saver (Z_AddRelief), when the zone is full: the SoundFont let go
+// (its samples' memory back to the heap, the zone grows into it), the OPL
+// playing the music until the game is left.
+bool relieveSoundFont()
+{
+    if (!g_audioRunning || g_soundFontName.empty() || g_applyingSynth)
+        return false;
+    I_Printf("memory saver: the SoundFont %s let go, the OPL plays the music\n",
+             g_soundFontName.c_str());
+    g_soundFontSaved = true;
+    I_ApplyMusicSynth();
+    return true;
+}
+} // namespace
+
 void I_SetSoundFontAside(bool aside)
 {
+    Z_AddRelief(10, relieveSoundFont); // (once: as a game's zone is made)
     g_soundFontAside = aside;
     I_ApplyMusicSynth();
 }
@@ -515,6 +547,7 @@ MusicPlayer::ScorePtr convertSong(const std::uint8_t* data, std::size_t length)
 
 int I_RegisterSong(void* data, int length)
 {
+    const MemScope owner(MemOwner::Audio);
     // Converted here, then the renderer's.
     auto score =
         convertSong(static_cast<const std::uint8_t*>(data), static_cast<std::size_t>(length));

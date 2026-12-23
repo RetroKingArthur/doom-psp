@@ -16,9 +16,12 @@
 
 #include "core/z_zone.h"
 
+#include <algorithm>
 #include <climits>
 #include <cstddef>
+#include <cstring>
 #include <new>
+#include <type_traits>
 #include <vector>
 
 namespace engine {
@@ -64,5 +67,51 @@ struct ZoneAllocator
 
 template <typename T>
 using ZoneVector = std::vector<T, ZoneAllocator<T>>;
+
+// A buffer a frame grows as it needs more (the software renderer's planes
+// and wall clips: up to a MB on NATIVE), always in the zone: Z_Malloc makes
+// room for it as it does for the game (its cache purged, the zone grown,
+// its memory savers), where the heap beside it may not have the room in one
+// piece (a 32 MB PSP's: 700 KB, std::bad_alloc). A game's: release it
+// before the zone goes (PER_GAME_REMADE).
+template <typename T>
+class ZoneBuffer
+{
+    static_assert(std::is_trivially_copyable_v<T>);
+
+public:
+    ZoneBuffer() = default;
+    ZoneBuffer(const ZoneBuffer&) = delete;
+    ZoneBuffer& operator=(const ZoneBuffer&) = delete;
+    ~ZoneBuffer() { release(); }
+
+    T* data() const { return data_; }
+    std::size_t size() const { return size_; }
+    // `count` of them, the first `keep` kept (none: the old let go first, so
+    // its room is the new one's).
+    void resize(std::size_t count, std::size_t keep)
+    {
+        if (keep == 0)
+            release();
+        T* const grown =
+            static_cast<T*>(Z_Malloc(static_cast<int>(count * sizeof(T)), PU_STATIC, nullptr));
+        if (keep)
+            std::memcpy(grown, data_, std::min(keep, size_) * sizeof(T));
+        release();
+        data_ = grown;
+        size_ = count;
+    }
+    void release()
+    {
+        if (data_ && Z_Contains(data_)) // (not after the zone is gone: the program's end)
+            Z_Free(data_);
+        data_ = nullptr;
+        size_ = 0;
+    }
+
+private:
+    T* data_ = nullptr;
+    std::size_t size_ = 0;
+};
 
 } // namespace engine
