@@ -23,8 +23,9 @@ This repository contains no game files. Use the WADs from your own copy of DOOM,
   game with that pack and those mods, with the same saves. Its BACKGROUND in the launcher: its
   game's title, another game's or a pack's, or a PNG of yours in `PSP/PSPDOOM/backgrounds/`.
 - **Smooth 3D:** the world is drawn at the PSP's full resolution, with lighting that fades
-  smoothly with distance. Choose 4:3, WIDE or FULL, and 35 or 60 frames a second; GAMMA
-  brightens a darker screen (the PSP-1000's). The original 1993 renderer is one switch away.
+  smoothly with distance. Choose 4:3, WIDE, NATIVE (the PSP's own 480x272 pixels, sharp, not
+  scaled) or FULL, and 35 or 60 frames a second; GAMMA brightens a darker screen (the
+  PSP-1000's). The original 1993 renderer is one switch away.
 - **Music and sound:** SETTINGS > SOUND > MUSIC. The built-in SoundFont (HL1MGM), General MIDI on
   recorded instruments; OPL2, the Sound Blaster's FM chip played the way DOOM played it; or
   DMXOPL3, the OPL3 with DMXOPL3's instruments. Any `.sf2` SoundFont or `.op2` OPL bank you put
