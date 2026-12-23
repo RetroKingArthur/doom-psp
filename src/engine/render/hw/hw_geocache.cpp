@@ -21,7 +21,7 @@ constexpr std::uint32_t kCacheVersion = 3;        // 3: the packed pieces, seg f
 // older build's files are then deleted (d_cache), not read. tools/cachetest.sh
 // (verify) fails until it is raised and the new geometry blessed
 // (tests/cache/golden.txt).
-constexpr std::uint64_t kGeometryVersion = 0xb01e8ed6b22e0dd3ULL;
+constexpr std::uint64_t kGeometryVersion = 0xb01e8ed6b22e0dd4ULL;
 
 static_assert(std::is_trivially_copyable_v<Point> &&
               std::is_trivially_copyable_v<SubsectorGeometry> &&

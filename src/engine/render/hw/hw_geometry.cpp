@@ -632,9 +632,12 @@ void joinNearTwins()
         std::int64_t cell;
         EdgeKey edge;
     };
+    // (y's 32 bits as they are: through a signed number, a negative one's
+    // conversion to unsigned is not defined.)
     auto cellOf = [](float x, float y) {
+        const auto row = static_cast<std::int32_t>(std::floor(y));
         return (static_cast<std::int64_t>(std::floor(x)) << 32) ^
-               static_cast<std::int64_t>(static_cast<std::uint32_t>(std::floor(y)));
+               static_cast<std::int64_t>(static_cast<std::uint32_t>(row));
     };
     std::vector<Open> open;
     for (const EdgeKey& e : edges)
