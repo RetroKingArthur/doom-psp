@@ -321,6 +321,13 @@ void buildNode(int num, const DPolygon& polygon, std::size_t depth = 0)
 // than kWeld become one point, every edge gets the corners that lie on it,
 // and each seg records the corners along it, where its walls are split.
 constexpr float kWeld = 0.02f; // map units
+// How far from an edge a corner may lie and still be put on it. Node
+// builders round: a neighbour's corner can miss the shared edge by a
+// tenth of a unit or more. Left out, the two pieces' borders differ by a
+// thin wedge neither covers; the graphics chip showed what lies behind (the
+// sky) through it, as a line of dots along the edge, the textures either
+// side not meeting. On it, the two share the same border.
+constexpr float kOnEdge = 0.5f; // map units
 
 // Points bucketed in square cells, for finding those near a place. (A
 // flat table of cells, each a list through the points in the order added:
@@ -444,13 +451,13 @@ void pointsAlong(const ZoneVector<Point>& points, const PointGrid& grid, Point a
     const float length = std::sqrt(dx * dx + dy * dy);
     if (length < 4 * kWeld)
         return;
-    grid.query(std::min(a.x, b.x) - kWeld, std::min(a.y, b.y) - kWeld, std::max(a.x, b.x) + kWeld,
-               std::max(a.y, b.y) + kWeld, [&](int index) {
+    grid.query(std::min(a.x, b.x) - kOnEdge, std::min(a.y, b.y) - kOnEdge,
+               std::max(a.x, b.x) + kOnEdge, std::max(a.y, b.y) + kOnEdge, [&](int index) {
                    const Point& p = points[index];
                    const float along = ((p.x - a.x) * dx + (p.y - a.y) * dy) / length;
                    if (along <= 2 * kWeld || along >= length - 2 * kWeld)
                        return;
-                   if (std::fabs((p.x - a.x) * dy - (p.y - a.y) * dx) / length >= kWeld)
+                   if (std::fabs((p.x - a.x) * dy - (p.y - a.y) * dx) / length >= kOnEdge)
                        return;
                    found.emplace_back(along, p);
                });
