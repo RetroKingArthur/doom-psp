@@ -236,6 +236,26 @@ static void Z_Report(int wanted)
 constexpr auto MINFRAGMENT = 64;
 
 
+// The first block of a run of free and purgeable blocks, from the zone's
+// start, `bytes` long (headers counted), or null: none.
+static memblock_t* runFor(int bytes)
+{
+    int run = 0;
+    memblock_t* first = nullptr; // (the run's)
+    for (memblock_t* b = mainzone->blocklist.next; b != &mainzone->blocklist; b = b->next) {
+        if (!takeable(b)) {
+            run = 0;
+            continue;
+        }
+        if (run == 0)
+            first = b;
+        run += b->size;
+        if (run >= bytes)
+            return first;
+    }
+    return nullptr;
+}
+
 void* Z_Malloc(int size, int tag, void* user)
 {
     int extra;
@@ -266,8 +286,21 @@ void* Z_Malloc(int size, int tag, void* user)
 
     rover = base;
     start = base->prev;
+    // The look from the rover sees only runs that begin after it: one
+    // round it, past the rover, was missed (Doom's own way: Legacy of
+    // Rust's MAP13 on 32 MB left the game, 68 KiB wanted, a run of 94 free).
+    // Once more then, from the run Z_Report counts.
+    bool again = false;
 
     do {
+        if (rover == start && !again) {
+            again = true;
+            if (memblock_t* first = runFor(size)) {
+                base = rover = first;
+                start = first->prev;
+                continue;
+            }
+        }
         if (rover == start) {
             // scanned all the way around the list
             Z_Report(size);
@@ -354,22 +387,11 @@ void* Z_TryMalloc(int size, int reserve)
     constexpr int kHeader = static_cast<int>(sizeof(memblock_t)) + 16; // (and the rounding)
     if (!mainzone || size < 0 || g_takeable - kHeader - reserve < size)
         return nullptr;
-    int run = 0;
-    memblock_t* first = nullptr; // (the run's)
-    for (memblock_t* b = mainzone->blocklist.next; b != &mainzone->blocklist; b = b->next) {
-        if (!takeable(b)) {
-            run = 0;
-            continue;
-        }
-        if (run == 0)
-            first = b;
-        run += b->size;
-        if (run >= size + kHeader) {
-            mainzone->rover = first; // (Z_Malloc looks from there: it finds it)
-            return Z_Malloc(size, PU_STATIC, nullptr);
-        }
-    }
-    return nullptr;
+    memblock_t* const first = runFor(size + kHeader);
+    if (!first)
+        return nullptr;
+    mainzone->rover = first; // (Z_Malloc looks from there: it finds it)
+    return Z_Malloc(size, PU_STATIC, nullptr);
 }
 
 
