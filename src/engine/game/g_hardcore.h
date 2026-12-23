@@ -10,14 +10,9 @@
 //
 #pragma once
 
-#include "game/g_game.h"
+#include "game/g_saveslots.h" // (its slot: kHardcoreSlot)
 
 namespace engine {
-
-// Its save's slot: past the menu's (SAVESLOTS of them).
-constexpr int kHardcoreSlot = SAVESLOTS;
-// The menu's slots and HARDCORE's.
-constexpr int kAllSaveSlots = SAVESLOTS + 1;
 
 // The game played is a hardcore run (single player, not a demo).
 bool G_Hardcore();

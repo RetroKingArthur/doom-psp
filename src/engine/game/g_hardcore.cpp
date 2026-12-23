@@ -34,15 +34,10 @@ player_t& player()
 // The run saved where it is (a level being played, its player alive).
 void save()
 {
-    if (!G_Hardcore() || g_dead || G_Session().gamestate != GS_LEVEL || !player().mo ||
-        player().playerstate == PST_DEAD)
+    if (!G_Hardcore() || g_dead || !G_CanSaveItself())
         return;
-    static const char* const kSkills[] = {"ITYTD", "HNTR", "HMP", "UV", "NM"};
-    const std::string where = G_MapName(
-        D_Game().gamemode == commercial ? 1 : G_Session().gameepisode, G_Session().gamemap);
     char description[SAVESTRINGSIZE];
-    std::snprintf(description, sizeof description, "HARDCORE %s %s", where.c_str(),
-                  kSkills[std::clamp(static_cast<int>(G_Session().gameskill), 0, 4)]);
+    std::snprintf(description, sizeof description, "HARDCORE %s", G_SavePlace().c_str());
     G_SaveNow(kHardcoreSlot, description);
     player().message = "HARDCORE: SAVED";
 }

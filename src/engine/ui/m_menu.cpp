@@ -23,6 +23,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <cstdlib>
@@ -54,6 +55,7 @@
 #include "ui/hu_stuff.h"
 
 #include "game/g_game.h"
+#include "game/g_autosave.h"
 #include "game/g_hardcore.h"
 
 #include "core/m_argv.h"
@@ -317,13 +319,15 @@ enum
     load_end
 };
 static_assert(load_end == SAVESLOTS, "menu slots must match the save slots");
-static_assert(kHardcoreSlot == load_end, "HARDCORE's row follows the slots");
 
-// (A seventh row, HARDCORE's run, while there is one.)
+// (After the menu's, the game's own while they hold a save: HARDCORE's run,
+// AUTO SAVE's; each row's slot in g_loadSlots.)
 static menuitem_t LoadMenu[] = {{1, "", M_LoadSelect, '1'}, {1, "", M_LoadSelect, '2'},
                                 {1, "", M_LoadSelect, '3'}, {1, "", M_LoadSelect, '4'},
                                 {1, "", M_LoadSelect, '5'}, {1, "", M_LoadSelect, '6'},
-                                {1, "", M_LoadSelect, '7'}};
+                                {1, "", M_LoadSelect, '7'}, {1, "", M_LoadSelect, '8'}};
+static_assert(std::size(LoadMenu) == kAllSaveSlots, "a row for each slot");
+static int g_loadSlots[kAllSaveSlots]; // [row]: its slot
 
 static menu_t LoadDef = {load_end, &MainDef, LoadMenu, M_DrawLoad, 80, 54, 0};
 
@@ -343,12 +347,16 @@ static menu_t SaveDef = {load_end, &MainDef, SaveMenu, M_DrawSave, 80, 54, 0};
 //
 static void M_ReadSaveStrings()
 {
-    LoadDef.numitems = G_SaveSlotDescription(kHardcoreSlot, savegamestrings[kHardcoreSlot])
-                           ? load_end + 1
-                           : load_end;
-    if (LoadDef.numitems > load_end)
-        LoadMenu[kHardcoreSlot].status = 1;
-    if (LoadDef.lastOn >= LoadDef.numitems) // (the run's row gone since)
+    int rows = load_end;
+    for (int slot = 0; slot < load_end; ++slot)
+        g_loadSlots[slot] = slot;
+    for (const int own : {kHardcoreSlot, kAutoSaveSlot})
+        if (G_SaveSlotDescription(own, savegamestrings[rows])) {
+            g_loadSlots[rows] = own;
+            LoadMenu[rows++].status = 1;
+        }
+    LoadDef.numitems = rows;
+    if (LoadDef.lastOn >= LoadDef.numitems) // (a row of the game's own gone since)
         LoadDef.lastOn = 0;
     for (int i = 0; i < load_end; i++) {
         if (!G_SaveSlotDescription(i, savegamestrings[i])) {
@@ -399,7 +407,7 @@ static void M_DrawSaveLoadBorder(int x, int y)
 //
 static void M_LoadSelect(int choice)
 {
-    G_LoadGame(choice);
+    G_LoadGame(g_loadSlots[choice]);
     M_ClearMenus();
 }
 
@@ -696,6 +704,7 @@ static void M_EndGameResponse(int ch)
     currentMenu->lastOn = itemOn;
     M_ClearMenus();
     G_HardcoreLeaving(); // (a run: saved as it is left)
+    G_AutoSaveLeaving(); // (AUTO SAVE: the same)
     D_StartTitle();
 }
 
@@ -755,6 +764,7 @@ static void M_QuitResponse(int ch)
         I_WaitVBL(105);
     }
     G_HardcoreLeaving(); // (a run: saved as it is left)
+    G_AutoSaveLeaving(); // (AUTO SAVE: the same)
     if (M_CheckParm("-iwad"))
         I_Quit();
     D_LeaveGame();

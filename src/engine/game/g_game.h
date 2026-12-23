@@ -92,6 +92,11 @@ constexpr int SAVESLOTS = 6;
 boolean G_SaveSlotDescription(int slot, char* out);
 // A save made at once (HARDCORE's), as the menu's is at the next tic.
 void G_SaveNow(int slot, const char* description);
+// The game's own saves (HARDCORE's, AUTO SAVE's: game/g_saveslots): whether
+// one can be made now (a level played alone, not a demo, its player alive),
+// and where, for its name ("MAP01 HMP").
+bool G_CanSaveItself();
+std::string G_SavePlace();
 // The slot is empty now (its save deleted).
 void G_SaveSlotEmptied(int slot);
 
