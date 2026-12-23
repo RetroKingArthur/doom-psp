@@ -555,3 +555,8 @@ Each section is a pull request; its lines are its commits.
 ## OPTIONS: AUTO SAVE, each game's own
 
 - OPTIONS: GAME: AUTO SAVE, each game's own, off unless chosen
+
+## Demos: RECORD DEMO in a game, played back from the launcher
+
+- Demos: RECORD DEMO in a game, the game's DEMOS played back from the launcher
+- Demos: a file's number read without atoi; the list's room made first
