@@ -957,6 +957,9 @@ void drawSubsector(int num)
             maxZ = std::max({maxZ, toFloat(back->floorheight), toFloat(back->ceilingheight)});
         }
     }
+    // (A sky ceiling, and its walls' sky, up to the sky's top: drawSeg.)
+    if (sector->ceilingpic == R_Data().skyflatnum || real->ceilingpic == R_Data().skyflatnum)
+        maxZ = std::max(maxZ, g_frame.skyTop);
     // (Its box in whole units.)
     const platform::Bounds3D bounds{
         static_cast<float>(geometry.minX), static_cast<float>(geometry.minY), minZ - 1,
