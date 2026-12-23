@@ -54,8 +54,29 @@ void setFrameSize(int width, int height, bool square)
 
 } // namespace
 
+namespace {
+bool g_held = false;    // a frame is being drawn
+bool g_pending = false; // and the options changed meanwhile
+} // namespace
+
+void I_HoldVideoOptions(bool hold)
+{
+    g_held = hold;
+    if (!hold && g_pending) {
+        g_pending = false;
+        I_ApplyVideoOptions();
+    }
+}
+
 void I_ApplyVideoOptions()
 {
+    if (g_held) {
+        // (Its size changed under the view being drawn, the view drew past
+        // the frame's rows: R_DrawColumn's crash on the PSP, SCREEN turned
+        // quickly while a slow frame was drawn.)
+        g_pending = true;
+        return;
+    }
     const int mode = M_Settings().video_keep_aspect;
     platform::VideoOptions options;
     // 4:3 is shown pillarboxed; FULL stretches the classic frame and WIDE

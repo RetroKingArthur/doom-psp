@@ -601,7 +601,11 @@ static void D_DoomLoop()
 
         // Update display, next frame, with current state.
         const std::uint64_t displayStart = platform::system().microseconds();
-        D_Display();
+        {
+            // (A SCREEN chosen as it is drawn applies after it.)
+            const I_VideoOptionsHeld held;
+            D_Display();
+        }
         PERF_AddDisplayMicros(platform::system().microseconds() - displayStart);
         // A frame the player acts on: loading is over (I_BusyBegin).
         if (!I_BusyActive())
