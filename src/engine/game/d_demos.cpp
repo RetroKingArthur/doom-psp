@@ -26,10 +26,13 @@ int numberOf(const std::string& file)
         upper += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     if (upper.size() != 12 || upper.compare(0, 4, "DEMO") != 0 || upper.compare(8, 4, ".LMP") != 0)
         return 0;
-    for (int i = 4; i < 8; ++i)
-        if (!std::isdigit(static_cast<unsigned char>(upper[static_cast<std::size_t>(i)])))
+    int number = 0;
+    for (std::size_t i = 4; i < 8; ++i) {
+        if (!std::isdigit(static_cast<unsigned char>(upper[i])))
             return 0;
-    return std::atoi(upper.substr(4, 4).c_str());
+        number = number * 10 + (upper[i] - '0');
+    }
+    return number;
 }
 
 } // namespace
@@ -72,6 +75,7 @@ std::vector<DemoFile> DD_List(const std::string& game)
     std::sort(found.begin(), found.end(),
               [](const auto& a, const auto& b) { return a.first > b.first; });
     std::vector<DemoFile> demos;
+    demos.reserve(found.size());
     for (auto& [number, demo] : found)
         demos.push_back(std::move(demo));
     return demos;
