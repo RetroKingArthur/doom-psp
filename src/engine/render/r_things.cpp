@@ -570,8 +570,11 @@ static void R_ProjectSprite(mobj_t* thing)
         if (index >= MAXLIGHTSCALE)
             index = MAXLIGHTSCALE - 1;
 
-        vis->colormap = R_Rebase(spritelights[index], R_SectorColormap(thing->subsector->sector),
-                                 R_Data().colormaps);
+        lighttable_t* lit = spritelights[index];
+        if (viewdistance.fadeFar) [[unlikely]]
+            lit = R_FadeLight(lit, tz);
+        vis->colormap =
+            R_Rebase(lit, R_SectorColormap(thing->subsector->sector), R_Data().colormaps);
     }
 }
 

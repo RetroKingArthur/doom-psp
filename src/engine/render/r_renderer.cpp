@@ -67,6 +67,13 @@ void R_TextureChanged(int texture)
     forBoth([texture](ViewRenderer& r) { r.textureChanged(texture); });
 }
 
+ViewDrawer R_ViewDrawer()
+{
+    if (R_HardwareDraws())
+        return ViewDrawer::Hardware;
+    return R_HardwareTooBig() ? ViewDrawer::SoftwareForMemory : ViewDrawer::Software;
+}
+
 int R_SeeThroughIndex()
 {
     return R_HardwareDraws() ? R_HardwareKey() : -1;

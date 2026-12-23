@@ -5,6 +5,7 @@
 // them). See r_hw.h.
 //
 #include "render/r_hw.h"
+#include "game/g_session.h"
 #include "core/per_game.h"
 
 #include "render/hw/hw_geocache.h"
@@ -126,7 +127,7 @@ void HardwareRenderer::levelLoaded()
             buildGeometry();
         return;
     }
-    if (!M_Settings().video_hardware || !platform::renderer3d())
+    if (!R_HardwareChosen())
         return;
     // Now, while the level loads, rather than on the first frame drawn in
     // hardware (after the screen wipe, where it showed as a pause): the
@@ -243,13 +244,22 @@ void HardwareRenderer::levelLoaded()
         I_Printf("hw: image digest %08x\n", static_cast<unsigned>(madeImageDigest()));
 }
 
+bool R_HardwareChosen()
+{
+    return M_Settings().video_hardware && platform::renderer3d() != nullptr;
+}
+
+bool R_HardwareTooBig()
+{
+    return R_HardwareChosen() && g_geometryTooBig && G_Session().gamestate == GS_LEVEL;
+}
+
 bool R_HardwareDraws()
 {
     // -hardware keeps hardware rendering on in a logging run (tests of the
     // hardware path compare only the game-logic hashes).
     const bool forced = M_CheckParm("-hardware") != 0;
-    return M_Settings().video_hardware && platform::renderer3d() != nullptr && !g_geometryTooBig &&
-           (forced || !SL_NeedsSoftwareFrames());
+    return R_HardwareChosen() && !g_geometryTooBig && (forced || !SL_NeedsSoftwareFrames());
 }
 
 void HardwareRenderer::prepareWipe(player_t* player)

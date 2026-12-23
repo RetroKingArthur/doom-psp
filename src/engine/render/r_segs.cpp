@@ -172,7 +172,10 @@ void R_RenderMaskedSegRange(drawseg_t* ds, int x1, int x2)
                 if (index >= MAXLIGHTSCALE)
                     index = MAXLIGHTSCALE - 1;
 
-                dc.colormap = R_Rebase(walllights[index], wallColormap, R_Data().colormaps);
+                lighttable_t* lit = walllights[index];
+                if (viewdistance.fadeFar) [[unlikely]]
+                    lit = R_FadeLight(lit, FixedDiv(R_View().projection, spryscale));
+                dc.colormap = R_Rebase(lit, wallColormap, R_Data().colormaps);
             }
 
             sprtopscreen = centeryfrac - FixedMul(dc.texturemid, spryscale);
@@ -318,7 +321,10 @@ static void R_RenderSegLoop()
                 if (index >= MAXLIGHTSCALE)
                     index = MAXLIGHTSCALE - 1;
 
-                dc.colormap = R_Rebase(walllights[index], wallColormap, R_Data().colormaps);
+                lighttable_t* lit = walllights[index];
+                if (viewdistance.fadeFar) [[unlikely]]
+                    lit = R_FadeLight(lit, FixedDiv(R_View().projection, rw_scale));
+                dc.colormap = R_Rebase(lit, wallColormap, R_Data().colormaps);
                 dc.x = rw_x;
                 dc.iscale = 0xffffffffu / (unsigned)rw_scale;
             }

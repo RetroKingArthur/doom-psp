@@ -3,6 +3,8 @@
 
 #include "game/m_settings.h"
 #include "platform/Platform.h"
+#include "render/r_distance.h"
+#include "render/r_renderer.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -39,22 +41,17 @@ int autoFpsIndex(int fps)
     return best;
 }
 
-// (Without the graphics hardware's, as in the host build, it stays at
-// SOFTWARE.)
-bool hardwareDraws()
-{
-    return platform::renderer3d() && M_Settings().video_hardware;
-}
-
+// The rows of what draws the view now (render/r_renderer: the hardware's
+// level too big for the memory is drawn in software, with its DETAIL).
 std::vector<GraphicsRow> rowsNow()
 {
     std::vector<GraphicsRow> rows{GraphicsRow::Screen, GraphicsRow::Smoothing, GraphicsRow::Gamma,
                                   GraphicsRow::Renderer};
-    if (!hardwareDraws())
+    if (R_ViewDrawer() != ViewDrawer::Hardware)
         rows.push_back(GraphicsRow::Detail);
     rows.insert(rows.end(), {GraphicsRow::FrameRate, GraphicsRow::ShowFps});
     // (Last: the rows above keep their places.)
-    if (hardwareDraws() && platform::renderer3d()->fogsByDistance()) {
+    if (R_DrawDistanceWorks()) {
         rows.push_back(GraphicsRow::DrawDistance);
         if (M_Settings().video_draw_distance == 4)
             rows.insert(rows.end(), {GraphicsRow::AutoBelow, GraphicsRow::AutoDownTo});
@@ -81,10 +78,12 @@ SettingRow describe(GraphicsRow row)
                 "BRIGHTENS A DARK SCREEN (A PSP-1000'S)"};
     }
     case GraphicsRow::Renderer: {
-        const bool hardware = hardwareDraws();
+        const bool hardware = R_HardwareChosen();
         return {"RENDERER", hardware ? "HARDWARE" : "SOFTWARE",
-                hardware ? "DRAWN BY THE PSP'S GRAPHICS CHIP: FASTER"
-                         : "DRAWN AS DOOM DID: SLOWER"};
+                R_ViewDrawer() == ViewDrawer::SoftwareForMemory
+                    ? "THIS LEVEL IN SOFTWARE: TOO BIG FOR THE MEMORY"
+                : hardware ? "DRAWN BY THE PSP'S GRAPHICS CHIP: FASTER"
+                           : "DRAWN AS DOOM DID: SLOWER"};
     }
     case GraphicsRow::Detail:
         return {"DETAIL", set.detailLevel ? "LOW" : "HIGH", "LOW: WIDER PIXELS, FASTER", true};

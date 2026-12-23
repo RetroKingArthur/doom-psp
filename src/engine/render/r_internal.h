@@ -45,6 +45,23 @@ extern fixed_t pspriteyiscale;
 // r_segs.cpp
 extern lighttable_t** walllights;
 
+// r_main.cpp: GRAPHICS: DRAW DISTANCE (render/r_distance) as this renderer
+// draws it this frame: the walk stops at fadeFar (R_BoxBeyondDistance),
+// the light darkens to the darkest colour map from fadeNear (R_FadeLight)
+// on; fadeFar 0: all of it, as Doom (nothing asked of either).
+struct ViewDistance
+{
+    fixed_t fadeNear = 0;
+    fixed_t fadeFar = 0;
+    float cut2 = 0; // fadeFar squared, in map units
+};
+extern ViewDistance viewdistance;
+// A node's box lies wholly farther from the eye than the view goes.
+bool R_BoxBeyondDistance(const fixed_t* box);
+// `lit` (a row of the colour maps) at `depth` (ahead of the eye): darker
+// from fadeNear, the darkest at fadeFar.
+lighttable_t* R_FadeLight(lighttable_t* lit, fixed_t depth);
+
 // r_draw.cpp
 extern ColumnDrawState dc;
 extern SpanDrawState span;
