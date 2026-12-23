@@ -82,15 +82,22 @@ void put32(std::vector<unsigned char>& to, std::uint32_t v)
 // A chunk: its length, type, data and CRC.
 bool chunk(platform::File& file, const char* type, const unsigned char* data, std::size_t size)
 {
-    std::vector<unsigned char> head;
-    put32(head, static_cast<std::uint32_t>(size));
-    head.insert(head.end(), type, type + 4);
+    // (One write a chunk: its length, type, data and CRC together; three
+    // small ones each were three Memory Stick writes.)
+    std::vector<unsigned char> whole(size + 12);
+    auto at = [&whole](std::size_t offset, std::uint32_t v) {
+        for (int i = 0; i < 4; ++i)
+            whole[offset + static_cast<std::size_t>(i)] =
+                static_cast<unsigned char>(v >> (24 - 8 * i));
+    };
+    at(0, static_cast<std::uint32_t>(size));
+    std::memcpy(whole.data() + 4, type, 4);
+    if (size)
+        std::memcpy(whole.data() + 8, data, size);
     uLong crc = crc32(0, reinterpret_cast<const Bytef*>(type), 4);
     crc = crc32(crc, data, static_cast<uInt>(size));
-    std::vector<unsigned char> tail;
-    put32(tail, static_cast<std::uint32_t>(crc));
-    return file.write(head.data(), head.size()) == head.size() && file.write(data, size) == size &&
-           file.write(tail.data(), 4) == 4;
+    at(size + 8, static_cast<std::uint32_t>(crc));
+    return file.write(whole.data(), whole.size()) == whole.size();
 }
 
 // The picture as a PNG (RGB, a row at a time: little memory).
@@ -108,8 +115,10 @@ bool writePng(const std::string& path, const std::uint32_t* pixels)
         !chunk(*file, "IHDR", header.data(), header.size()))
         return false;
     z_stream z{};
-    // (Small: 64 KB of memory for it.)
-    if (deflateInit2(&z, 6, Z_DEFLATED, 13, 6, Z_DEFAULT_STRATEGY) != Z_OK)
+    // (Small: 64 KB of memory for it. Level 1: a little bigger, a fraction
+    // of the time; the thread runs while the game waits, little in a busy
+    // view.)
+    if (deflateInit2(&z, 1, Z_DEFLATED, 13, 6, Z_DEFAULT_STRATEGY) != Z_OK)
         return false;
     std::vector<unsigned char> row(1 + kWidth * 3), out(32 * 1024);
     bool ok = true;
@@ -279,6 +288,13 @@ void captured()
     sceKernelDcacheInvalidateRange(g_pixels, static_cast<unsigned>(kStride * kHeight * 4));
     g_stage = Stage::Saving;
     sceKernelSignalSema(g_go, 1);
+}
+
+void giveTime()
+{
+    constexpr unsigned kGiveMicros = 4000;
+    if (g_stage == Stage::Saving)
+        sceKernelDelayThread(kGiveMicros);
 }
 
 std::string news()
