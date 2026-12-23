@@ -4,7 +4,9 @@
 
 #include "core/doomdef.h"
 #include "platform/Platform.h"
+#include "render/v_sheet.h"
 #include "render/v_video.h"
+#include "sys/i_system.h"
 
 #include <algorithm>
 #include <cmath>
@@ -33,199 +35,76 @@ int V_NearestColour(const byte* pal, int r, int g, int b)
 
 namespace {
 
-// The colours, as palette indices (before V_PatchRemap).
-struct Colours
+// Each glyph's picture in the sprite sheet (art/ui.png, render/v_sheet),
+// found once.
+const Sprite& sprite(PadGlyph g, bool large)
 {
-    byte blue, red, pink, green; // Cross, Circle, Square, Triangle
-    byte shadow;                 // under the symbols, as the font's
-    byte white;
-    byte plastic, plasticLight, plasticDark; // the shoulder, Start and Select buttons
-    byte pad;                                // the d-pad's arms not meant
-};
-
-// For the palette last asked about (the launcher changes it with the game
-// chosen; a game keeps one).
-const Colours& coloursFor(const byte* pal)
-{
-    static Colours colours;
-    static byte palette[768];
-    static bool known = false;
-    PER_GAME(colours, palette, known);
-    if (known && std::memcmp(palette, pal, sizeof(palette)) == 0)
-        return colours;
-    std::memcpy(palette, pal, sizeof(palette));
-    known = true;
-    auto index = [&](int r, int g, int b) {
-        return static_cast<byte>(V_NearestColour(pal, r, g, b));
+    struct Pictures
+    {
+        const Sprite* cross;
+        const Sprite* circle;
+        const Sprite* square;
+        const Sprite* triangle;
+        const Sprite* shoulder[2][2]; // [right][large]
+        const Sprite* start;
+        const Sprite* select;
+        const Sprite* pad[6]; // up, down, left, right, left/right, up/down
     };
-    // The PlayStation's own: a blue cross, a red circle, a pink square, a
-    // green triangle.
-    colours.blue = index(100, 150, 255);
-    colours.red = index(255, 102, 102);
-    colours.pink = index(230, 130, 200);
-    colours.green = index(60, 200, 140);
-    colours.shadow = index(0, 0, 0);
-    colours.white = index(255, 255, 255);
-    colours.plastic = index(85, 85, 85);
-    colours.plasticLight = index(150, 150, 150);
-    colours.plasticDark = index(35, 35, 35);
-    colours.pad = index(50, 50, 50);
-    return colours;
-}
-
-void plot(int x, int y, byte colour)
-{
-    if (x >= 0 && x < SCREENWIDTH && y >= 0 && y < SCREENHEIGHT)
-        screens[0][y * SCREENPITCH + x] = V_PatchRemap()[colour];
-}
-
-// A 7x7 picture: 'X' in `colour`, with a shadow a pixel down and right.
-void drawSymbol(int x, int y, const char* const rows[kButtonHeight], byte colour, byte shadow)
-{
-    for (int pass = 0; pass < 2; ++pass)
-        for (int r = 0; r < kButtonHeight; ++r)
-            for (int c = 0; c < kButtonHeight; ++c)
-                if (rows[r][c] == 'X')
-                    plot(x + c + 1 - pass, y + r + 1 - pass, pass ? colour : shadow);
-}
-
-// The d-pad: a cross of arms, those in `lit` white (bits: up, down, left,
-// right).
-void drawPad(int x, int y, unsigned lit, const Colours& k)
-{
-    for (int pass = 0; pass < 2; ++pass)
-        for (int r = 0; r < kButtonHeight; ++r)
-            for (int c = 0; c < kButtonHeight; ++c) {
-                const bool across = r >= 2 && r <= 4;
-                const bool along = c >= 2 && c <= 4;
-                if (!across && !along)
-                    continue;
-                unsigned arm = 0;
-                if (r < 2)
-                    arm = 1;
-                else if (r > 4)
-                    arm = 2;
-                else if (c < 2)
-                    arm = 4;
-                else if (c > 4)
-                    arm = 8;
-                const byte colour = (arm & lit) ? k.white : k.pad;
-                plot(x + c + 1 - pass, y + r + 1 - pass, pass ? colour : k.shadow);
-            }
-}
-
-// The letters on the shoulder buttons, small (4x5) and large (5x7).
-const char* const kSmallL[] = {"X...", "X...", "X...", "X...", "XXXX"};
-const char* const kSmallR[] = {"XXX.", "X..X", "XXX.", "X.X.", "X..X"};
-const char* const kLargeL[] = {"X....", "X....", "X....", "X....", "X....", "X....", "XXXXX"};
-const char* const kLargeR[] = {"XXXX.", "X...X", "X...X", "XXXX.", "X.X..", "X..X.", "X...X"};
-
-struct Shoulder
-{
-    int width, height, radius, rise; // rise: how far above the text's top
-    int letterWidth, letterHeight;
-};
-constexpr Shoulder kSmall{11, 9, 3, 1, 4, 5};
-constexpr Shoulder kLarge{18, 11, 6, 2, 5, 7};
-
-// A shoulder button: grey plastic, its outer top corner rounded the way the
-// console's are (top-left for L, top-right for R), lit along the top and
-// the rounded side, shadowed below, its letter in white.
-void drawShoulder(int x, int y, bool left, bool large, const Colours& k)
-{
-    const Shoulder& s = large ? kLarge : kSmall;
-    const int top = y - s.rise;
-    const auto radius = static_cast<float>(s.radius);
-    for (int row = 0; row < s.height; ++row) {
-        // How far the rounded corner cuts into this row.
-        int cut = 0;
-        if (row < s.radius) {
-            const float dy = radius - (static_cast<float>(row) + 0.5f);
-            cut = static_cast<int>(
-                std::lround(radius - std::sqrt(std::max(0.0f, radius * radius - dy * dy))));
-        }
-        // The other corners: a pixel off.
-        const bool topOrBottom = row == 0 || row == s.height - 1;
-        const int from = left ? cut : (topOrBottom ? 1 : 0);
-        const int to = left ? s.width - (topOrBottom ? 1 : 0) : s.width - cut;
-        for (int col = from; col < to; ++col) {
-            const bool outerSide = left ? col == from : col == to - 1;
-            byte colour = k.plastic;
-            if (row == s.height - 1)
-                colour = k.plasticDark;
-            else if (row == 0 || outerSide)
-                colour = k.plasticLight;
-            plot(x + col, top + row, colour);
-        }
+    static const Pictures pictures = [] {
+        auto need = [](const char* name) {
+            const Sprite* s = V_Sprite(name);
+            if (!s)
+                I_Error("V_DrawButton: art/ui.txt has no %s", name);
+            return s;
+        };
+        Pictures p{};
+        p.cross = need("button.cross");
+        p.circle = need("button.circle");
+        p.square = need("button.square");
+        p.triangle = need("button.triangle");
+        p.shoulder[0][0] = need("shoulder.l.small");
+        p.shoulder[0][1] = need("shoulder.l.large");
+        p.shoulder[1][0] = need("shoulder.r.small");
+        p.shoulder[1][1] = need("shoulder.r.large");
+        p.start = need("key.start");
+        p.select = need("key.select");
+        const char* const pads[] = {"pad.up",    "pad.down",      "pad.left",
+                                    "pad.right", "pad.leftright", "pad.updown"};
+        for (int i = 0; i < 6; ++i)
+            p.pad[i] = need(pads[i]);
+        return p;
+    }();
+    switch (g) {
+    case PadGlyph::Cross:
+        return *pictures.cross;
+    case PadGlyph::Circle:
+        return *pictures.circle;
+    case PadGlyph::Square:
+        return *pictures.square;
+    case PadGlyph::Triangle:
+        return *pictures.triangle;
+    case PadGlyph::L:
+        return *pictures.shoulder[0][large ? 1 : 0];
+    case PadGlyph::R:
+        return *pictures.shoulder[1][large ? 1 : 0];
+    case PadGlyph::Start:
+        return *pictures.start;
+    case PadGlyph::Select:
+        return *pictures.select;
+    case PadGlyph::Up:
+        return *pictures.pad[0];
+    case PadGlyph::Down:
+        return *pictures.pad[1];
+    case PadGlyph::Left:
+        return *pictures.pad[2];
+    case PadGlyph::Right:
+        return *pictures.pad[3];
+    case PadGlyph::LeftRight:
+        return *pictures.pad[4];
+    case PadGlyph::UpDown:
+        break;
     }
-    const char* const* letter = large ? (left ? kLargeL : kLargeR) : (left ? kSmallL : kSmallR);
-    // Centred, a pixel towards the square side (the rounded one is busier).
-    const int lx = x + (s.width - s.letterWidth) / 2 + (left ? 1 : 0);
-    const int ly = top + (s.height - s.letterHeight) / 2;
-    for (int r = 0; r < s.letterHeight; ++r)
-        for (int c = 0; c < s.letterWidth; ++c)
-            if (letter[r][c] == 'X')
-                plot(lx + c, ly + r, k.white);
-}
-
-// Start and Select: small grey keys with their names on them, as PSP
-// games show them (a tiny 3x5 font, the letters they need).
-const char* tinyLetter(char c)
-{
-    switch (c) {
-    case 'S':
-        return "XXXX..XXX..XXXX";
-    case 'T':
-        return "XXX.X..X..X..X.";
-    case 'A':
-        return ".X.X.XXXXX.XX.X";
-    case 'R':
-        return "XX.X.XXX.X.XX.X";
-    case 'E':
-        return "XXXX..XX.X..XXX";
-    case 'L':
-        return "X..X..X..X..XXX";
-    case 'C':
-        return "XXXX..X..X..XXX";
-    default:
-        return "...............";
-    }
-}
-
-const char* keyName(PadGlyph g)
-{
-    return g == PadGlyph::Start ? "START" : "SELECT";
-}
-
-int keyWidth(PadGlyph g)
-{
-    return static_cast<int>(std::strlen(keyName(g))) * 4 + 3;
-}
-
-void drawKey(int x, int y, PadGlyph g, const Colours& k)
-{
-    const int width = keyWidth(g);
-    for (int row = 0; row < kButtonHeight; ++row)
-        for (int col = 0; col < width; ++col) {
-            const bool corner =
-                (row == 0 || row == kButtonHeight - 1) && (col == 0 || col == width - 1);
-            if (corner)
-                continue;
-            byte colour = k.plastic;
-            if (row == 0)
-                colour = k.plasticLight;
-            else if (row == kButtonHeight - 1)
-                colour = k.plasticDark;
-            plot(x + col, y + row, colour);
-        }
-    int lx = x + 2;
-    for (const char* c = keyName(g); *c; ++c, lx += 4) {
-        const char* bits = tinyLetter(*c);
-        for (int r = 0; r < 5; ++r)
-            for (int col = 0; col < 3; ++col)
-                if (bits[r * 3 + col] == 'X')
-                    plot(lx + col, y + 1 + r, k.white);
-    }
+    return *pictures.pad[5];
 }
 
 } // namespace
@@ -248,13 +127,14 @@ PadGlyph V_BackButton()
 
 int V_ButtonAdvance(char c, bool large)
 {
-    switch (static_cast<PadGlyph>(c)) {
+    const auto g = static_cast<PadGlyph>(c);
+    switch (g) {
     case PadGlyph::L:
     case PadGlyph::R:
-        return (large ? kLarge.width : kSmall.width) + 1;
+        return sprite(g, large).width + 1;
     case PadGlyph::Start:
     case PadGlyph::Select:
-        return keyWidth(static_cast<PadGlyph>(c)) + 2;
+        return sprite(g, large).width + 2;
     default:
         return kButtonHeight + 2; // the symbol, its shadow and a gap
     }
@@ -264,55 +144,12 @@ void V_DrawButton(int x, int y, char c, const byte* playpal, bool large)
 {
     if (!V_IsButtonChar(c) || !playpal)
         return;
-    const Colours& k = coloursFor(playpal);
-    static const char* const kCross[] = {"X.....X", "XX...XX", ".XX.XX.", "..XXX..",
-                                         ".XX.XX.", "XX...XX", "X.....X"};
-    static const char* const kCircle[] = {"..XXX..", ".X...X.", "X.....X", "X.....X",
-                                          "X.....X", ".X...X.", "..XXX.."};
-    static const char* const kSquare[] = {"XXXXXXX", "X.....X", "X.....X", "X.....X",
-                                          "X.....X", "X.....X", "XXXXXXX"};
-    static const char* const kTriangle[] = {"...X...", "..X.X..", "..X.X..", ".X...X.",
-                                            ".X...X.", "X.....X", "XXXXXXX"};
-    switch (static_cast<PadGlyph>(c)) {
-    case PadGlyph::Cross:
-        drawSymbol(x, y, kCross, k.blue, k.shadow);
-        break;
-    case PadGlyph::Circle:
-        drawSymbol(x, y, kCircle, k.red, k.shadow);
-        break;
-    case PadGlyph::Square:
-        drawSymbol(x, y, kSquare, k.pink, k.shadow);
-        break;
-    case PadGlyph::Triangle:
-        drawSymbol(x, y, kTriangle, k.green, k.shadow);
-        break;
-    case PadGlyph::L:
-    case PadGlyph::R:
-        drawShoulder(x, y, static_cast<PadGlyph>(c) == PadGlyph::L, large, k);
-        break;
-    case PadGlyph::Start:
-    case PadGlyph::Select:
-        drawKey(x, y, static_cast<PadGlyph>(c), k);
-        break;
-    case PadGlyph::Up:
-        drawPad(x, y, 1, k);
-        break;
-    case PadGlyph::Down:
-        drawPad(x, y, 2, k);
-        break;
-    case PadGlyph::Left:
-        drawPad(x, y, 4, k);
-        break;
-    case PadGlyph::Right:
-        drawPad(x, y, 8, k);
-        break;
-    case PadGlyph::LeftRight:
-        drawPad(x, y, 4 | 8, k);
-        break;
-    case PadGlyph::UpDown:
-        drawPad(x, y, 1 | 2, k);
-        break;
-    }
+    const auto g = static_cast<PadGlyph>(c);
+    const Sprite& s = sprite(g, large);
+    // (The shoulder buttons stand taller than the text: as far above it as
+    // below.)
+    const int rise = (g == PadGlyph::L || g == PadGlyph::R) ? (s.height - kButtonHeight) / 2 : 0;
+    V_DrawSprite(screens[0], x, y - rise, s, playpal, V_PatchRemap());
     V_MarkRect(std::max(0, x), std::max(0, y - 2), V_ButtonAdvance(c, large), kButtonHeight + 4);
 }
 
