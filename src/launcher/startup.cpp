@@ -90,7 +90,12 @@ Launch L_Choose(Installation& installation)
 
     // Which build wrote the log (logs from the Memory Stick, read later, are
     // told apart by it).
-    I_Printf("PSP DOOM %s, built %s %s\n", DOOM_PSP_VERSION, __DATE__, __TIME__);
+#ifdef DOOM_SMALL_COLD
+    const char* const note = " (small cold code: -Os)"; // (CMakeLists: DOOM_SMALL_COLD)
+#else
+    const char* const note = "";
+#endif
+    I_Printf("PSP DOOM %s%s, built %s %s\n", DOOM_PSP_VERSION, note, __DATE__, __TIME__);
     I_Printf("V_Init: allocate screens.\n");
     V_Init();
 
