@@ -53,6 +53,18 @@ bool g_shadeDrawn = false;
 
 // The indexed frame's view window holds the key (a scene was drawn).
 bool g_frameHasScene = false;
+// The shade index's opacity in the frame (its weapon's partial
+// invisibility, the minimap's dimmed round): -1, none. Kept for a wipe's
+// steps, which show that frame over scenes drawn again (redrawUnderWipe):
+// told again each step, else the screen shows the shade's own colour, a
+// light one (the minimap white while a level melted in).
+int g_shadeOpacity = -1;
+
+void useShade(int opacity)
+{
+    g_shadeOpacity = opacity;
+    platform::renderer3d()->setShadeIndex(g_shade, opacity);
+}
 // Levels loaded so far, and the one the last scene showed.
 int g_levelLoads = 0;
 int g_sceneLevel = -1;
@@ -282,6 +294,7 @@ void HardwareRenderer::beginFrame(bool draws)
 {
     if (!draws)
         g_frameHasScene = false;
+    g_shadeOpacity = -1; // (this frame's own, if any, as it is drawn)
     // The previous scene has been presented: its images may be purged.
     unlockImages();
     prepareHud(draws);
@@ -309,16 +322,19 @@ void HardwareRenderer::drawView(player_t* player)
         R_DrawPlayerSprites();
         fuzzcolfunc = fuzz;
         if (g_shadeDrawn)
-            platform::renderer3d()->setShadeIndex(g_shade, kSpectreOpacity);
+            useShade(kSpectreOpacity);
     }
     g_frameHasScene = true;
 }
 
 void HardwareRenderer::redrawUnderWipe(player_t* player)
 {
+    const int shade = g_shadeOpacity; // (the frame melting in: its shade again)
     beginFrame(true);
     drawScene(player);
     g_frameHasScene = true;
+    if (shade >= 0)
+        useShade(shade);
 }
 
 void R_HardwareDimScene(byte* dim, int opacity)
@@ -326,7 +342,7 @@ void R_HardwareDimScene(byte* dim, int opacity)
     if (!g_frameHasScene)
         return;
     dim[g_key] = dim[g_shade] = static_cast<byte>(g_shade);
-    platform::renderer3d()->setShadeIndex(g_shade, opacity);
+    useShade(opacity);
 }
 
 int R_HardwareKey()
@@ -335,6 +351,6 @@ int R_HardwareKey()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_sceneLevel, g_levelLoads, g_shadeDrawn, g_frameHasScene, g_geometryOnly);
+PER_GAME(g_sceneLevel, g_levelLoads, g_shadeDrawn, g_frameHasScene, g_geometryOnly, g_shadeOpacity);
 
 } // namespace engine
