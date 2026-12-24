@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace engine::art {
@@ -71,7 +72,7 @@ void draw(byte* frame, int x, int y, const Sprite& sprite, int columns, Colour c
 namespace {
 
 // The sheet `png` holds, made the one drawn from; or why not ("" it was).
-std::string use(const assets::Bytes& png)
+std::string_view use(const assets::Bytes& png)
 {
     PngImage image;
     if (!png || !M_DecodePng(png.data, png.size, image))
@@ -122,17 +123,19 @@ void init()
     bool replaced = false;
     const assets::Bytes png = assets::read("ui.png", storage, &replaced);
     if (replaced) {
-        const std::string why = use(png);
+        const std::string_view why = use(png);
         if (why.empty()) {
             I_Printf("art: %s used\n", assets::replacementPath("ui.png").c_str());
             return;
         }
-        I_Printf("art: %s not used (%s): the built-in one\n",
-                 assets::replacementPath("ui.png").c_str(), why.c_str());
+        I_Printf("art: %s not used (%.*s): the built-in one\n",
+                 assets::replacementPath("ui.png").c_str(), static_cast<int>(why.size()),
+                 why.data());
     }
-    const std::string why = use(assets::builtin("ui.png"));
+    const std::string_view why = use(assets::builtin("ui.png"));
     if (!why.empty())
-        I_Error("art::init: the built-in art/ui.png: %s", why.c_str());
+        I_Error("art::init: the built-in art/ui.png: %.*s", static_cast<int>(why.size()),
+                why.data());
 }
 
 void draw(byte* frame, int x, int y, const Sprite& sprite, const byte* playpal, const byte* remap,

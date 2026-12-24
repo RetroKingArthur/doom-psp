@@ -347,14 +347,14 @@ std::vector<std::string> I_SoundFonts()
 #define BUILTIN_SOUNDFONT_NAME ""
 #endif
 
-std::string I_BuiltinSoundFont()
+std::string_view I_BuiltinSoundFont()
 {
     return assets::builtin("soundfont.sf2") ? BUILTIN_SOUNDFONT_NAME : "";
 }
 
 bool I_IsBuiltinSoundFont(const std::string& file)
 {
-    const std::string name = I_BuiltinSoundFont();
+    const std::string name{I_BuiltinSoundFont()};
     return !name.empty() && file.size() == name.size() + 4 && // (".sf2")
            std::equal(name.begin(), name.end(), file.begin(), [](char a, char b) {
                return std::toupper(static_cast<unsigned char>(a)) ==
@@ -420,7 +420,8 @@ void loadSoundFont(const std::string& name)
     const auto ms = static_cast<unsigned>((platform::system().microseconds() - start) / 1000);
     if (font)
         I_Printf("SoundFont: %s read, %u KB, in %u ms\n",
-                 name == "*" ? ("the one built in, " + I_BuiltinSoundFont()).c_str() : name.c_str(),
+                 name == "*" ? ("the one built in, " + std::string(I_BuiltinSoundFont())).c_str()
+                             : name.c_str(),
                  static_cast<unsigned>(font->bytes() / 1024), ms);
     else
         I_Printf("SoundFont: %s not read: %s\n", name.c_str(), g_soundFontProblem.c_str());
