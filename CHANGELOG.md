@@ -615,3 +615,7 @@ Each section is a pull request; its lines are its commits.
 - Assets: our own files in one place (core/a_assets), the player's own first
 - Settings: MESSAGES and CROSSHAIR in LAYOUT only (MESSAGES was shown twice)
 - Art and sound: reasons and the built-in SoundFont's name as string views
+
+## Release 1.13.1: VERSION, the site's changelog
+
+- Release 1.13.1: VERSION, the site's changelog
