@@ -6,6 +6,7 @@
 // from the WAD files: the palette, the dimming colour map, the title
 // picture and the menu font of the selected entry's game.
 //
+#include "render/v_art.h"
 #include "core/m_memory.h"
 #include "launcher/launcher.h"
 #include "core/per_game.h"
@@ -485,43 +486,12 @@ auto Launcher::drawFooter(const Look& look, const Footer& f) -> void
 
 auto Launcher::drawPencil(const Look& look, int x, int y) -> int
 {
-    // . nothing, k dark (outline), y yellow (body), p pink (eraser),
-    // w wood, g grey (tip).
-    static const char* const kRows[] = {
-        "......kkk",  ".....kpppk", "....kyyykk", "...kyyyk..", "..kyyyk...",
-        ".kwyyk....", "kgwwk.....", "kgk.......", "kk........",
-    };
-    const auto& pal = look.playpal;
-    if (pal.size() < 768)
+    // Its picture in the sprite sheet (art/ui.png), a pixel above the text.
+    const engine::art::Sprite& pencil = engine::art::sprites::icons::pencil;
+    if (look.playpal.size() < 768)
         return 0;
-    auto colour = [&pal](char c) -> int {
-        switch (c) {
-        case 'k':
-            return nearest(pal, 20, 20, 20);
-        case 'y':
-            return nearest(pal, 240, 200, 40);
-        case 'p':
-            return nearest(pal, 230, 120, 140);
-        case 'w':
-            return nearest(pal, 220, 170, 110);
-        case 'g':
-            return nearest(pal, 120, 120, 120);
-        default:
-            return -1;
-        }
-    };
-    int width = 0;
-    for (int row = 0; row < 9; ++row) {
-        const std::string line = kRows[row];
-        width = std::max(width, static_cast<int>(line.size()));
-        for (int col = 0; col < static_cast<int>(line.size()); ++col) {
-            const int c = colour(line[static_cast<std::size_t>(col)]);
-            const int px = x + col, py = y + row - 1;
-            if (c >= 0 && px >= 0 && px < SCREENWIDTH && py >= 0 && py < SCREENHEIGHT)
-                screens[0][py * SCREENPITCH + px] = static_cast<std::uint8_t>(c);
-        }
-    }
-    return width;
+    engine::art::draw(screens[0], x, y - 1, pencil, look.playpal.data());
+    return pencil.width;
 }
 
 auto Launcher::draw() -> void

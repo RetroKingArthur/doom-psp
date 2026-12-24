@@ -3,6 +3,7 @@
 // Sound interface: connects the engine's sound/music requests to the
 // portable mixer and music player, which are streamed by platform::Audio.
 //
+#include "core/a_assets.h"
 #include "core/m_memory.h"
 #include "sys/i_sound.h"
 #include "core/per_game.h"
@@ -340,15 +341,20 @@ std::vector<std::string> I_SoundFonts()
     return soundFiles(".sf2");
 }
 
-std::string I_BuiltinSoundFont()
+// The SoundFont built in (core/a_assets: the PSP's, cmake/Assets.cmake),
+// SETTINGS calling it by its file's name in capitals.
+#ifndef BUILTIN_SOUNDFONT_NAME
+#define BUILTIN_SOUNDFONT_NAME ""
+#endif
+
+std::string_view I_BuiltinSoundFont()
 {
-    const platform::Audio::Data builtIn = platform::audio().builtinSoundFont();
-    return builtIn.data ? builtIn.name : "";
+    return assets::builtin("soundfont.sf2") ? BUILTIN_SOUNDFONT_NAME : "";
 }
 
 bool I_IsBuiltinSoundFont(const std::string& file)
 {
-    const std::string name = I_BuiltinSoundFont();
+    const std::string name{I_BuiltinSoundFont()};
     return !name.empty() && file.size() == name.size() + 4 && // (".sf2")
            std::equal(name.begin(), name.end(), file.begin(), [](char a, char b) {
                return std::toupper(static_cast<unsigned char>(a)) ==
@@ -395,8 +401,8 @@ void loadSoundFont(const std::string& name)
     g_soundFontTried = name;
     g_soundFontProblem.clear();
     if (name == "*") {
-        const platform::Audio::Data builtIn = platform::audio().builtinSoundFont();
-        if (!font->loadInPlace(builtIn.data, builtIn.bytes, g_outputRate)) {
+        const assets::Bytes builtIn = assets::builtin("soundfont.sf2");
+        if (!font->loadInPlace(builtIn.data, builtIn.size, g_outputRate)) {
             g_soundFontProblem = font->outOfMemory() ? "NO MEMORY LEFT FOR IT IN THIS GAME"
                                                      : "THE ONE BUILT IN DID NOT LOAD";
             font.reset();
@@ -414,7 +420,8 @@ void loadSoundFont(const std::string& name)
     const auto ms = static_cast<unsigned>((platform::system().microseconds() - start) / 1000);
     if (font)
         I_Printf("SoundFont: %s read, %u KB, in %u ms\n",
-                 name == "*" ? ("the one built in, " + I_BuiltinSoundFont()).c_str() : name.c_str(),
+                 name == "*" ? ("the one built in, " + std::string(I_BuiltinSoundFont())).c_str()
+                             : name.c_str(),
                  static_cast<unsigned>(font->bytes() / 1024), ms);
     else
         I_Printf("SoundFont: %s not read: %s\n", name.c_str(), g_soundFontProblem.c_str());

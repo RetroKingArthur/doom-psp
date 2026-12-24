@@ -109,7 +109,8 @@ SettingRow M_DescribeSoundRow(SoundRow row)
     case SoundRow::Music: {
         const MusicChoice choice = musicChosen();
         return {"MUSIC",
-                choice.music && choice.what.empty() ? I_BuiltinSoundFont() : shownName(choice.what),
+                choice.music && choice.what.empty() ? std::string(I_BuiltinSoundFont())
+                                                    : shownName(choice.what),
                 musicNote(), false};
     }
     case SoundRow::Reverb:

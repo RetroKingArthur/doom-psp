@@ -18,6 +18,10 @@ int M_HudSize();
 // The rows there are now, from the top.
 std::vector<SettingRow> M_DescribeLayoutRows();
 
+// The row (0: the top) is MESSAGES: in a game, M_ToggleMessages changes it
+// (with its message).
+bool M_LayoutRowIsMessages(int row);
+
 // A row's (0: the top) value after (turn 1) or before (-1). (In a game it
 // shows once R_SetViewSize has run.)
 void M_ChangeLayoutRow(int row, int turn);

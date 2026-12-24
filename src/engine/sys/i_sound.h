@@ -27,6 +27,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace engine {
@@ -105,7 +106,7 @@ std::string I_SoundFontDirectory();
 std::vector<std::string> I_SoundFonts();
 // The SoundFont built in: its name in capitals ("" none); and whether
 // `file` is that one (by name: it is not read, the built-in one plays).
-std::string I_BuiltinSoundFont();
+std::string_view I_BuiltinSoundFont();
 bool I_IsBuiltinSoundFont(const std::string& file);
 std::vector<std::string> I_OplBanks();
 // Why the SoundFont chosen does not play ("" when it does, or is not read

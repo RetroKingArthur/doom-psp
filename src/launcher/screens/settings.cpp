@@ -257,7 +257,7 @@ auto Launcher::drawSettings(const Look& look) -> void
     if (screen_ == Screen::Settings) {
         const std::string heading = "SETTINGS";
         drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
-        drawTabBar(look, {"GAME", "GRAPHICS", "SOUND", "CONTROLS", "LAYOUT", "LAUNCHER", "DEBUG"},
+        drawTabBar(look, {"GRAPHICS", "SOUND", "CONTROLS", "LAYOUT", "LAUNCHER", "DEBUG"},
                    settingsTab_);
         const std::vector<SettingRow> rows = settingsRows();
         V_DrawSettingRows(rows, setting_, kListTop, fontOn(look));
@@ -317,7 +317,7 @@ auto Launcher::drawSettings(const Look& look) -> void
 }
 
 // SETTINGS' tab shown: its rows. (The game's settings page has those up to
-// GAME too.)
+// LAYOUT too, and GAME, its own.)
 auto Launcher::settingsRows() -> std::vector<SettingRow>
 {
     const auto onOff = [](int value) { return value ? "ON" : "OFF"; };
@@ -330,8 +330,6 @@ auto Launcher::settingsRows() -> std::vector<SettingRow>
         return M_DescribeControlRows();
     case kLayoutTab:
         return M_DescribeLayoutRows();
-    case kGameTab:
-        return M_DescribeGameRows();
     case kLauncherTab:
         return {{"MUSIC", onOff(M_Settings().launcher_music), "MUSIC IN THE LAUNCHER: ON OR OFF"},
                 {"MUSIC FROM", musicName(), "A WAD YOU HAVE WITH SONGS (EACH SET ONCE)"},
@@ -373,9 +371,6 @@ auto Launcher::changeSetting(int index, int turn) -> void
         return;
     case kLayoutTab:
         M_ChangeLayoutRow(index, turn);
-        return;
-    case kGameTab:
-        M_ChangeGameRow(index, turn);
         return;
     case kLauncherTab: // (settingsRows' order)
         if (index == 0) {

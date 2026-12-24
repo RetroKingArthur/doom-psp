@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "render/v_art.h"
 #include "program/program.h"
 
 #include "core/m_argv.h"
@@ -15,6 +16,7 @@ void run(int argc, char** argv, NextArguments next)
     // Once: long reads keep the loading wheel turning, and the files the
     // program needs are there.
     platform::fileSystem().setReadWait(&engine::I_BusyTick);
+    engine::art::init(); // (before the first loading wheel: its letters)
     engine::M_SetArgs(argc, argv);
     engine::Installation installation;
     installation.checkFiles();
