@@ -606,3 +606,11 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.13.0: VERSION, the site's changelog
 
 - Release 1.13.0: VERSION, the site's changelog
+
+## UI art in a sprite sheet; MESSAGES and CROSSHAIR in LAYOUT
+
+- UI art in a sprite sheet: art/ui.png built in; the buttons drawn from it
+- UI art: the crosshairs, the loading letters, the star and the pencil from the sheet
+- UI art: sprites named as constants (art::sprites::buttons::cross), no lookups
+- Assets: our own files in one place (core/a_assets), the player's own first
+- Settings: MESSAGES and CROSSHAIR in LAYOUT only (MESSAGES was shown twice)
