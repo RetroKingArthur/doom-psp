@@ -295,6 +295,11 @@
 <section id="changelog" class="feature">
   <h2><span class="px px-gold">Changelog</span></h2>
   <div class="copy wide">
+    <h3 class="version"><span class="px px-gold">1.13.1</span></h3>
+    <ul class="rows">
+      <li><b>MESSAGES and CROSSHAIR in LAYOUT:</b> both settings are now under OPTIONS → LAYOUT, with the rest of what is shown on the screen. MESSAGES is no longer listed twice in a game's settings, and the launcher's SETTINGS no longer has a GAME tab.</li>
+      <li><b>The interface's art in one picture:</b> the button icons, the crosshairs, the loading letters, the stars and the pencil come from one built-in picture, not from code. They look exactly as before. To change them, put your own <code>ui.png</code> in <code>PSP/GAME/DOOM/ART/</code>; a picture the game can't use is skipped and the built-in one is drawn.</li>
+    </ul>
     <h3 class="version"><span class="px px-gold">1.13.0</span></h3>
     <ul class="rows">
       <li><b>Big maps on 32 MB, smooth again:</b> on a PSP with 32 MB (a PSP-1000, or a later model with its extra memory switched off), big maps no longer read the Memory Stick all the time. Legacy of Rust MAP13 plays at about 30 frames a second at its start, where 1.12.0 managed 23 to 25. The program takes 2.2 MB less memory (the launcher and menus built smaller, the hardware renderer's buffers made only while it draws), so more of a level stays in memory.</li>
