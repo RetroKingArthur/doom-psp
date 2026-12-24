@@ -15,7 +15,6 @@
 #include "game/g_hardcore.h"
 #include "ui/m_bindings.h"
 #include "ui/m_control_rows.h"
-#include "ui/m_game_rows.h"
 #include "ui/m_graphics_rows.h"
 #include "ui/m_layout_rows.h"
 #include "game/m_misc.h"
@@ -118,7 +117,10 @@ void changeSound(int index, int turn)
 
 void changeLayout(int index, int turn)
 {
-    M_ChangeLayoutRow(index, turn);
+    if (M_LayoutRowIsMessages(index))
+        M_ToggleMessages(); // (with its message)
+    else
+        M_ChangeLayoutRow(index, turn);
     applyViewSize();
 }
 
@@ -135,8 +137,8 @@ void changeControls(int index, int turn)
 }
 
 // GAME: a level to start a new game at (not in a network game nor a demo),
-// the cheats (in a level played alone), the launcher's (ui/m_game_rows),
-// ending it. LEVEL and CHEATS open a popup (V_Popup): the level's skill, the
+// the cheats (in a level played alone), auto save, a demo recorded, ending
+// it. LEVEL and CHEATS open a popup (V_Popup): the level's skill, the
 // cheats to have; nothing changes until it is confirmed. What changes them
 // is the game's (g_game).
 enum class GameRow
@@ -145,8 +147,7 @@ enum class GameRow
     Cheats,
     AutoSave, // this game's own (game/g_autosave), not in a network game
     Record,   // RECORD DEMO / STOP RECORDING (game/g_demo), in a level played alone
-    Shared,   // the first of ui/m_game_rows'
-    End = Shared + 100,
+    End,
 };
 std::size_t g_level = 0; // the LEVEL chosen, of G_Levels()
 int g_skill = sk_medium;
@@ -187,16 +188,12 @@ std::vector<GameRow> gameRowsNow()
     if (G_DemoRecording() || (!G_Session().netgame && !G_DemoPlayback() && !G_Hardcore() &&
                               G_Session().gamestate == GS_LEVEL))
         rows.push_back(GameRow::Record);
-    for (std::size_t i = 0; i < M_DescribeGameRows().size(); ++i)
-        rows.push_back(
-            static_cast<GameRow>(static_cast<int>(GameRow::Shared) + static_cast<int>(i)));
     rows.push_back(GameRow::End);
     return rows;
 }
 
 std::vector<SettingRow> gameRows()
 {
-    const std::vector<SettingRow> shared = M_DescribeGameRows();
     std::vector<SettingRow> rows;
     for (const GameRow row : gameRowsNow()) {
         switch (row) {
@@ -234,9 +231,6 @@ std::vector<SettingRow> gameRows()
             rows.push_back(end);
             break;
         }
-        default:
-            rows.push_back(shared[static_cast<std::size_t>(static_cast<int>(row) -
-                                                           static_cast<int>(GameRow::Shared))]);
         }
     }
     return rows;
@@ -274,13 +268,6 @@ void changeGame(int index, int turn)
     case GameRow::End:
         M_EndGame();
         return;
-    default: {
-        const int shared = static_cast<int>(row) - static_cast<int>(GameRow::Shared);
-        if (shared == kMessagesRow)
-            M_ToggleMessages();
-        else
-            M_ChangeGameRow(shared, turn);
-    }
     }
 }
 

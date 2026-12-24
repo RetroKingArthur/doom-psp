@@ -35,7 +35,6 @@
 #include "game/m_quickchat.h"
 #include "game/m_misc.h"
 #include "ui/m_control_rows.h"
-#include "ui/m_game_rows.h"
 #include "ui/m_graphics_rows.h"
 #include "ui/m_layout_rows.h"
 #include "game/m_settings.h"
@@ -1012,10 +1011,10 @@ private:
     Screen screen_ = Screen::List;
     int option_ = 0;  // the OPTIONS row chosen
     int setting_ = 0; // the row chosen, of its tab's
-    // SETTINGS' tabs: the game's settings page's, then the launcher's own.
+    // SETTINGS' tabs: the game's settings page's (but GAME, the game's own),
+    // then the launcher's own.
     enum
     {
-        kGameTab,
         kGraphicsTab,
         kSoundTab,
         kControlsTab,

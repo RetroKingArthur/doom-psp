@@ -76,7 +76,6 @@
 #include "sys/i_net.h"
 
 #include "platform/Platform.h"
-#include "ui/m_game_rows.h"
 #include "game/m_settings.h"
 #include "game/d_options.h"
 #include "game/g_session.h"
@@ -682,7 +681,7 @@ static void M_Episode(int choice)
 //
 void M_ToggleMessages()
 {
-    M_ChangeGameRow(kMessagesRow, 1);
+    M_EditSettings().showMessages = !M_Settings().showMessages;
 
     if (!M_Settings().showMessages)
         players[G_Session().consoleplayer].message = MSGOFF;

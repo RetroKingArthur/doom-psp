@@ -21,7 +21,9 @@ enum class LayoutRow
     MapSize,  // its size and shape, while it shows
     MapShape,
     MapZoom,
-    Messages, // what you pick up, shown at the top (GAME's MESSAGES, here too)
+    Messages,       // what you pick up, shown at the top left
+    Crosshair,      // OFF, or its colour
+    CrosshairShape, // its shape, while there is one
 };
 
 
@@ -45,7 +47,9 @@ std::vector<LayoutRow> rowsNow()
     rows.push_back(LayoutRow::Minimap);
     if (M_Settings().minimap != kMinimapOff)
         rows.insert(rows.end(), {LayoutRow::MapSize, LayoutRow::MapShape, LayoutRow::MapZoom});
-    rows.push_back(LayoutRow::Messages);
+    rows.insert(rows.end(), {LayoutRow::Messages, LayoutRow::Crosshair});
+    if (M_Settings().video_crosshair > 0)
+        rows.push_back(LayoutRow::CrosshairShape);
     return rows;
 }
 
@@ -92,6 +96,12 @@ SettingRow describe(LayoutRow row)
     case LayoutRow::Messages:
         return {"MESSAGES", M_Settings().showMessages ? "ON" : "OFF",
                 "WHAT YOU PICK UP, AT THE TOP LEFT"};
+    case LayoutRow::Crosshair:
+        return {"CROSSHAIR", M_CrosshairName(M_Settings().video_crosshair),
+                "A MARK WHERE YOU AIM: OFF, OR ITS COLOUR"};
+    case LayoutRow::CrosshairShape:
+        return {"SHAPE", M_CrosshairShapeName(M_Settings().video_crosshair_shape), "THE MARK'S",
+                true};
     }
     return {};
 }
@@ -101,6 +111,11 @@ SettingRow describe(LayoutRow row)
 int M_HudSize()
 {
     return std::min(M_Settings().hud_size, hudSizeMost());
+}
+
+bool M_LayoutRowIsMessages(int row)
+{
+    return rowsNow()[static_cast<std::size_t>(row)] == LayoutRow::Messages;
 }
 
 std::vector<SettingRow> M_DescribeLayoutRows()
@@ -150,6 +165,14 @@ void M_ChangeLayoutRow(int row, int turn)
         break;
     case LayoutRow::Messages:
         set.showMessages = !set.showMessages;
+        break;
+    case LayoutRow::Crosshair:
+        set.video_crosshair =
+            (set.video_crosshair + (turn > 0 ? 1 : kCrosshairChoices - 1)) % kCrosshairChoices;
+        break;
+    case LayoutRow::CrosshairShape:
+        set.video_crosshair_shape =
+            (set.video_crosshair_shape + (turn > 0 ? 1 : kCrosshairShapes - 1)) % kCrosshairShapes;
         break;
     }
 }
