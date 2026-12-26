@@ -13,11 +13,9 @@ auto Launcher::netRows() const -> std::vector<NetRow>
         return {kNetPlayers, kNetMode, kNetSkill, kNetMap};
     // (Bots play deathmatch only: none in co-op.)
     const bool bots = net_.mode != 0;
-    if (net_.host && net_.offline && !bots)
-        return {kNetConnection, kNetMode, kNetSkill, kNetMap};
+    // (BOTS: offline, deathmatch or altdeath; no CONNECTION to choose.)
     if (net_.host && net_.offline)
-        return {kNetConnection, kNetMode, kNetSkill, kNetMap,
-                kNetBot2,       kNetBot3, kNetBot4,  kNetBotSkill};
+        return {kNetMode, kNetSkill, kNetMap, kNetBot2, kNetBot3, kNetBot4, kNetBotSkill};
     if (net_.host) {
         // Hosting: bots in the places but the last (a person's to take).
         // (A saved game continued has its own skill and level.)
@@ -64,16 +62,26 @@ auto Launcher::setJoinTab(int tab) -> void
     netRow_ = tab == kTabList ? net_.address : 0;
 }
 
-auto Launcher::openMultiplayer(bool host) -> void
+auto Launcher::openMultiplayer(bool host, bool offline) -> void
 {
     screen_ = Screen::Multiplayer;
     net_.host = host;
+    net_.offline = host && offline;
     netRow_ = 0;
     wifiChangedAt_ = 0;
     servers_.load();
     net_.address = std::clamp(net_.address, 0, std::max(0, static_cast<int>(servers_.size()) - 1));
     adding_ = false;
-    net_.wifi = joinTab() != kTabAdHoc;
+    net_.wifi = !net_.offline && joinTab() != kTabAdHoc;
+    if (net_.offline) {
+        // (Bots play deathmatch.)
+        if (net_.mode == 0)
+            net_.mode = 1;
+    } else if (host) {
+        // (Hosting over a network: the last place left for a person.)
+        for (int slot = net_.players - 1; slot < MAXPLAYERS; ++slot)
+            net_.bots[slot] = 0;
+    }
     if (!host) {
         // An address typed before (ONLINE's MANUAL, now LIST's
         // ADD A SERVER): kept as a server.
@@ -105,18 +113,8 @@ auto Launcher::changeNet(NetRow row, int turn) -> void
     };
     switch (row) {
     case kNetConnection: {
-        // AD-HOC, WI-FI, OFFLINE (bots), around.
-        const int now = net_.offline ? 2 : net_.wifi ? 1 : 0;
-        const int next = cycle(now, 0, 2);
-        const bool wifi = next == 1;
-        net_.offline = next == 2;
-        // (Offline is a game with bots, and bots play deathmatch.)
-        if (net_.offline && net_.mode == 0)
-            net_.mode = 1;
-        // (Hosting over a network: the last place left for a person.)
-        if (!net_.offline)
-            for (int slot = net_.players - 1; slot < MAXPLAYERS; ++slot)
-                net_.bots[slot] = 0;
+        // AD-HOC or WI-FI (offline: BOTS, a screen of its own).
+        const bool wifi = !net_.wifi;
         if (wifi != net_.wifi) {
             net_.wifi = wifi;
             // (Wi-Fi AUTO: the remembered network begun once CONNECTION
@@ -176,7 +174,8 @@ auto Launcher::changeNet(NetRow row, int turn) -> void
                 net_.bots[slot] = 0;
         break;
     case kNetMode:
-        net_.mode = cycle(net_.mode, 0, 2);
+        // (BOTS: deathmatch or altdeath, the bots' modes.)
+        net_.mode = cycle(net_.mode, net_.offline ? 1 : 0, 2);
         break;
     case kNetSkill:
         net_.skill = cycle(net_.skill, 0, 4);
@@ -250,7 +249,7 @@ auto Launcher::drawMultiplayer(const Look& look, const std::string& ok, const st
     }
     const CatalogEntry& e = entry();
     const bool setUp = !setUpServer_.empty();
-    const std::string heading = setUp ? "SET UP THE GAME" : "HOST A GAME";
+    const std::string heading = setUp ? "SET UP THE GAME" : net_.offline ? "BOTS" : "HOST A GAME";
     drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const std::string game =
         fit(look, D_EntryTitle(e) + (e.version.empty() ? "" : " (" + e.version + ")"),
@@ -267,7 +266,7 @@ auto Launcher::drawMultiplayer(const Look& look, const std::string& ok, const st
         switch (row) {
         case kNetConnection:
             label = "CONNECTION";
-            value = net_.offline ? "OFFLINE" : net_.wifi ? "WI-FI" : "AD-HOC";
+            value = net_.wifi ? "WI-FI" : "AD-HOC";
             break;
         case kNetBot2:
         case kNetBot3:
@@ -544,7 +543,7 @@ auto Launcher::handleMultiplayer(const Input& in) -> const CatalogEntry*
         setUpServer_.clear();
         screen_ = Screen::Found;
     } else if (!joining && in.back) {
-        // (HOST A GAME: back to the game's DETAILS)
+        // (HOST A GAME, BOTS: back to the game's DETAILS)
         I_WifiCancel(); // (no network game after all)
         wifiChangedAt_ = 0;
         openDetails();
