@@ -170,7 +170,8 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
                       preparing_ ? Tone::Gold : Tone::Grey,
                       // (No CHANGE: the footer has no room, and the
                       // values' < > say it.)
-                      {{PadGlyph::Square, e.needs ? "" : "HOST"},
+                      {{V_ConfirmButton(), e.needs ? "" : "BOTS"},
+                       {PadGlyph::Square, e.needs ? "" : "HOST"},
                        {PadGlyph::Triangle, e.needs ? "" : "CACHE"},
                        {V_BackButton(), "BACK"},
                        {PadGlyph::Start, e.needs ? "" : "PLAY"}}});
@@ -367,7 +368,8 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
 {
     // A game's DETAILS: START plays it (Cross not: pressed twice
     // from the list, it would start the game), Square hosts
-    // it (HOST A GAME: a network game, or offline with bots),
+    // it (HOST A GAME: a network game), Cross its BOTS (offline with
+    // bots),
     // Triangle makes its CACHE (what is kept already and still
     // of these files skipped, what changed made again; never
     // cleared: the LIMIT lets the oldest go). (Cross prepared
@@ -423,6 +425,9 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
     } else if (in.down(platform::PadButton::West) && !entry().needs &&
                detailsPage_ != kDetailsDemos) { // (there: DELETE)
         openMultiplayer(true);
+        sound("DSPISTOL");
+    } else if (in.down(in.confirm) && !entry().needs && detailsPage_ == kDetailsGame) {
+        openMultiplayer(true, true); // BOTS: offline, with bots
         sound("DSPISTOL");
     }
     return nullptr;

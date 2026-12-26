@@ -340,8 +340,9 @@ private:
     void openDetails();
 
     // ONLINE (joining), or HOST A GAME of the chosen game (from its
-    // DETAILS: ad-hoc or over Wi-Fi as ONLINE's tab last used).
-    void openMultiplayer(bool host);
+    // DETAILS: ad-hoc or over Wi-Fi as ONLINE's tab last used), or its BOTS
+    // (offline: no network, bots in the other places).
+    void openMultiplayer(bool host, bool offline = false);
 
     // --- SERVERS: saved servers, by name -------------------------------------
 
