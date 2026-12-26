@@ -215,7 +215,7 @@ bool sees(const player_t& p, const mobj_t* other)
     const bool hurtBy = p.attacker == other && p.damagecount > 0;
     if (skill().viewDegrees < 180 && !hurtBy) {
         const auto off =
-            static_cast<int>(R_PointToAngle2(self->x, self->y, other->x, other->y) - self->angle);
+            static_cast<int>(R_AngleFromTo(self->x, self->y, other->x, other->y) - self->angle);
         const auto away = static_cast<angle_t>(off < 0 ? -off : off);
         if (away > ANG45 / 45 * static_cast<angle_t>(skill().viewDegrees))
             return false;
@@ -687,7 +687,7 @@ bool dodge(Bot& bot, const mobj_t* mo, angle_t facing, ticcmd_t* cmd)
         if (!bot.dodges)
             return false;
         // Across the flight, to the side the player is already on.
-        const angle_t flight = R_PointToAngle2(0, 0, missile->momx, missile->momy);
+        const angle_t flight = R_AngleFromTo(0, 0, missile->momx, missile->momy);
         bot.dodgeHeading = flight + (cross >= 0 ? ANG90 : ANG270);
         bot.dodgeUntil = bot.clock + TICRATE / 3;
         moveTowards(facing, bot.dodgeHeading, cmd);
@@ -701,7 +701,7 @@ void fight(int slot, Bot& bot, const mobj_t* enemy, ticcmd_t* cmd)
     const player_t& p = players[slot];
     const mobj_t* mo = p.mo;
     const fixed_t dist = distance(mo, enemy->x, enemy->y);
-    const angle_t want = R_PointToAngle2(mo->x, mo->y, enemy->x, enemy->y);
+    const angle_t want = R_AngleFromTo(mo->x, mo->y, enemy->x, enemy->y);
     // Where it aims: the enemy (ahead of it, with a slow weapon, at the
     // best skill), off by its skill's error.
     fixed_t aimX = enemy->x;
@@ -717,8 +717,8 @@ void fight(int slot, Bot& bot, const mobj_t* enemy, ticcmd_t* cmd)
             static_cast<int>(random(bot) % static_cast<std::uint32_t>(2 * most + 1)) - most;
         bot.aimErrorUntil = bot.clock + TICRATE / 3 + static_cast<int>(random(bot) % (TICRATE / 3));
     }
-    const angle_t aim = R_PointToAngle2(mo->x, mo->y, aimX, aimY) +
-                        static_cast<angle_t>(bot.aimError) * (ANG45 / 45);
+    const angle_t aim =
+        R_AngleFromTo(mo->x, mo->y, aimX, aimY) + static_cast<angle_t>(bot.aimError) * (ANG45 / 45);
     const angle_t facing = turnTowards(mo, aim, cmd);
     const auto off = static_cast<int>(aim - facing);
     if (static_cast<angle_t>(off < 0 ? -off : off) < kFireCone)
@@ -936,7 +936,7 @@ void buildTiccmd(int slot, int tic, ticcmd_t* cmd)
         bot.goal = Bot::Goal::None;
         return;
     }
-    const angle_t heading = R_PointToAngle2(mo->x, mo->y, point.x, point.y);
+    const angle_t heading = R_AngleFromTo(mo->x, mo->y, point.x, point.y);
     const angle_t facing = turnTowards(mo, heading, cmd);
     moveTowards(facing, heading, cmd);
     dodge(bot, mo, facing, cmd);

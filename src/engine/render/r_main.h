@@ -90,6 +90,13 @@ angle_t R_PointToAngle(fixed_t x, fixed_t y);
 
 angle_t R_PointToAngle2(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2);
 
+// The angle of (x, y) from the origin, and of (x2, y2) seen from (x1, y1):
+// R_PointToAngle2's, without moving the view to (x1, y1) as it does. For code
+// that runs while a frame is drawn (the bots' commands, made in NetUpdate
+// between the view's parts: a moved view draws the rest from a bot's place).
+angle_t R_AngleOf(fixed_t x, fixed_t y);
+angle_t R_AngleFromTo(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2);
+
 fixed_t R_PointToDist(fixed_t x, fixed_t y);
 
 
