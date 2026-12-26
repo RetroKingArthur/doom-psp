@@ -74,4 +74,10 @@ fixed_t D_FrameFraction();
 // 8-bit turning, Chocolate Doom's lowres_turn).
 bool D_LowresTurn();
 
+// PREDICTION (play/p_predict): before the view is drawn, the viewer's place
+// predicted with its commands not run yet (a network game's own player,
+// with the setting on); R_InterpPredictEnd after it.
+struct player_t;
+void D_PredictView(const player_t* viewer);
+
 } // namespace engine

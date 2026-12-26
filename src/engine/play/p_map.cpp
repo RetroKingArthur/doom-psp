@@ -22,6 +22,7 @@
 //-----------------------------------------------------------------------------
 
 #include <cstdlib>
+#include <cstring>
 
 #include "core/deh_misc.h"
 #include "core/per_game.h"
@@ -31,6 +32,7 @@
 
 #include "core/doomdef.h"
 #include "play/p_local.h"
+#include "play/p_predict.h"
 #include "play/p_mbf.h"
 
 #include "sound/s_sound.h"
@@ -302,7 +304,8 @@ static boolean PIT_CheckThing(mobj_t* thing)
         thing->z + thing->height >= tmthing->z && tmthing->z + tmthing->height >= thing->z &&
         !(thing->type == MT_PAIN && tmthing->type == MT_SKULL) &&
         !(thing->type == MT_SKULL && tmthing->type == MT_PAIN)) {
-        P_DamageMobj(thing, nullptr, nullptr, thing->health);
+        if (!P_Predicting())
+            P_DamageMobj(thing, nullptr, nullptr, thing->health);
         return true;
     }
 
@@ -370,7 +373,7 @@ static boolean PIT_CheckThing(mobj_t* thing)
     // check for special pickup
     if (thing->flags & MF_SPECIAL) {
         solid = thing->flags & MF_SOLID;
-        if (tmflags & MF_PICKUP) {
+        if (tmflags & MF_PICKUP && !P_Predicting()) {
             // can remove thing
             P_TouchSpecialThing(thing, tmthing);
         }
@@ -546,7 +549,7 @@ boolean P_TryMove(mobj_t* thing, fixed_t x, fixed_t y, bool dropoff)
             side = P_PointOnLineSide(thing->x, thing->y, ld);
             oldside = P_PointOnLineSide(oldx, oldy, ld);
             if (side != oldside) {
-                if (ld->special)
+                if (ld->special && !P_Predicting())
                     P_CrossSpecialLine(ld - P_Level().lines, oldside, thing);
             }
         }
@@ -1414,6 +1417,49 @@ boolean P_ChangeSector(sector_t* sector, boolean crunch)
     return nofit;
 }
 
+// PREDICTION (play/p_predict): what the move code leaves in this file's
+// globals for the next tic (vanilla reads some of it stale), kept before a
+// prediction and put back after it.
+namespace {
+std::vector<unsigned char> g_keptMoveState;
+std::vector<line_t*> g_keptSpechit;
+#define P_MAP_MOVE_STATE(X)                                                                        \
+    X(tmbbox)                                                                                      \
+    X(tmthing)                                                                                     \
+    X(tmflags) X(tmx) X(tmy) X(floatok) X(tmfloorz) X(tmceilingz) X(tmdropoffz) X(ceilingline)     \
+        X(numspechit) X(blockline) X(g_torqueThing) X(g_torqueBox) X(bestslidefrac)                \
+            X(secondslidefrac) X(bestslideline) X(secondslideline) X(slidemo) X(tmxmove)           \
+                X(tmymove) X(linetarget) X(shootthing) X(shootz) X(la_damage) X(attackrange)       \
+                    X(aimslope) X(g_aimSkip) X(usething) X(bombsource) X(bombspot) X(bombdamage)   \
+                        X(bombdistance) X(crushchange) X(nofit)
+} // namespace
+
+void P_MapKeepMoveState()
+{
+    g_keptMoveState.clear();
+    const auto keep = [](const auto& value) {
+        const auto* bytes = reinterpret_cast<const unsigned char*>(&value);
+        g_keptMoveState.insert(g_keptMoveState.end(), bytes, bytes + sizeof(value));
+    };
+#define P_KEEP(v) keep(v);
+    P_MAP_MOVE_STATE(P_KEEP)
+#undef P_KEEP
+    g_keptSpechit = spechit;
+}
+
+void P_MapRestoreMoveState()
+{
+    std::size_t at = 0;
+    const auto restore = [&at](auto& value) {
+        std::memcpy(&value, g_keptMoveState.data() + at, sizeof(value));
+        at += sizeof(value);
+    };
+#define P_RESTORE(v) restore(v);
+    P_MAP_MOVE_STATE(P_RESTORE)
+#undef P_RESTORE
+    spechit = g_keptSpechit;
+}
+
 // A game's, gone with it (core/per_game.h).
 PER_GAME(secondslidefrac, secondslideline, linetarget, numspechit, attackrange, ceilingline,
          floatok, tmfloorz, blockline, bombdamage, bombsource, shootthing, tmceilingz, tmdropoffz,
@@ -1421,5 +1467,9 @@ PER_GAME(secondslidefrac, secondslideline, linetarget, numspechit, attackrange, 
          tmy, nofit, shootz, tmbbox, slidemo, tmflags, tmthing, tmxmove, tmymove, aimslope,
          bombspot, usething, g_aimSkip, la_damage);
 PER_GAME_REMADE([] { std::vector<line_t*>(MAXSPECIALCROSS).swap(spechit); });
+PER_GAME_REMADE([] {
+    std::vector<unsigned char>().swap(g_keptMoveState);
+    std::vector<line_t*>().swap(g_keptSpechit);
+});
 
 } // namespace engine

@@ -75,6 +75,14 @@ InterpPlace R_InterpThing(const mobj_t* thing);
 // Where a player's view is this frame (its thing's place, viewz for z).
 InterpPlace R_InterpView(const player_t* player);
 
+// PREDICTION (play/p_predict): round the view's drawing, the place a
+// player's view is predicted at, after all but the last command made and
+// after all (a frame between tics is drawn part way from one to the other).
+// Its own thing is then not drawn (the view is elsewhere).
+void R_InterpPredict(const player_t* player, const InterpPlace& before, const InterpPlace& after);
+void R_InterpPredictEnd();
+bool R_InterpHidden(const mobj_t* thing);
+
 // Where a player's weapon (psprite) is drawn this frame.
 void R_InterpPSprite(const player_t* player, int which, fixed_t& sx, fixed_t& sy);
 
