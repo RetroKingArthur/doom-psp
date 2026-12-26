@@ -719,7 +719,36 @@ boolean P_PathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags
     return P_TraverseIntercepts(trav, FRACUNIT);
 }
 
+// PREDICTION (play/p_predict): this file's globals the move code leaves,
+// kept and put back (the intercepts themselves are made anew each time).
+namespace {
+struct KeptMapUtil
+{
+    fixed_t opentop, openbottom, openrange, lowfloor;
+    divline_t trace;
+    intercept_t* intercept_p;
+    boolean earlyout;
+} g_keptMapUtil;
+} // namespace
+
+void P_MapUtilKeepMoveState()
+{
+    g_keptMapUtil = {opentop, openbottom, openrange, lowfloor, trace, intercept_p, earlyout};
+}
+
+void P_MapUtilRestoreMoveState()
+{
+    opentop = g_keptMapUtil.opentop;
+    openbottom = g_keptMapUtil.openbottom;
+    openrange = g_keptMapUtil.openrange;
+    lowfloor = g_keptMapUtil.lowfloor;
+    trace = g_keptMapUtil.trace;
+    intercept_p = g_keptMapUtil.intercept_p;
+    earlyout = g_keptMapUtil.earlyout;
+}
+
 // A game's, gone with it (core/per_game.h).
-PER_GAME(openbottom, trace, opentop, lowfloor, openrange, intercepts, intercept_p, earlyout);
+PER_GAME(g_keptMapUtil, openbottom, trace, opentop, lowfloor, openrange, intercepts, intercept_p,
+         earlyout);
 
 } // namespace engine

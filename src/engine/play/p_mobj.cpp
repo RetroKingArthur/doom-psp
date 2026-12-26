@@ -27,6 +27,7 @@
 
 #include "core/doomdef.h"
 #include "play/p_local.h"
+#include "play/p_predict.h"
 #include "play/p_scroll.h"
 #include "play/p_mbf.h"
 #include "game/g_demo.h"
@@ -224,7 +225,7 @@ static void P_XYMovement(mobj_t* mo)
         mo->momy < STOPSPEED &&
         (!player || (player->cmd.forwardmove == 0 && player->cmd.sidemove == 0))) {
         // if in a walking frame, stop moving
-        if (player && (unsigned)((player->mo->state - states) - S_PLAY_RUN1) < 4)
+        if (player && (unsigned)((player->mo->state - states) - S_PLAY_RUN1) < 4 && !P_Predicting())
             P_SetMobjState(player->mo, S_PLAY);
 
         mo->momx = 0;
@@ -337,7 +338,8 @@ static void P_ZMovement(mobj_t* mo)
                 // after hitting the ground (hard),
                 // and utter appropriate sound.
                 mo->player->deltaviewheight = mo->momz >> 3;
-                S_StartSound(mo, sfx_oof);
+                if (!P_Predicting())
+                    S_StartSound(mo, sfx_oof);
             }
             mo->momz = 0;
         }
@@ -438,6 +440,15 @@ static void P_NightmareRespawn(mobj_t* mobj)
 //
 // P_MobjThinker
 //
+// PREDICTION's step (play/p_predict): P_MobjThinker's movement alone.
+void P_MobjMoveOnly(mobj_t* mobj)
+{
+    if (mobj->momx || mobj->momy)
+        P_XYMovement(mobj);
+    if (mobj->z != mobj->floorz || mobj->momz)
+        P_ZMovement(mobj);
+}
+
 void P_MobjThinker(mobj_t* mobj)
 {
     // momentum movement

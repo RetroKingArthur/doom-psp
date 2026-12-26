@@ -368,6 +368,7 @@ static void D_Display()
         PerfScope perf(PerfSection::View);
         // FRAME RATE 60: what moves drawn part way along the last tic's
         // movement, as far as the time has gone towards the next tic.
+        D_PredictView(viewer); // (PREDICTION: a network game's own view)
         R_InterpBeginFrame(D_FrameFraction());
         // (The frame's size changed since this frame began, a SCREEN chosen
         // meanwhile: the view made for it first, else drawn for the size it
@@ -384,6 +385,7 @@ static void D_Display()
         if (viewShown)
             renderer.drawView(viewer);
         R_InterpEndFrame();
+        R_InterpPredictEnd();
     }
 
     // HUD: CORNERS or ONE LINE, the data over the view.

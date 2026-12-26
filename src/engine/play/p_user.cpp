@@ -28,6 +28,7 @@
 #include "core/d_event.h"
 
 #include "play/p_local.h"
+#include "play/p_predict.h"
 #include "game/g_demo.h"
 #include "play/p_scroll.h"
 
@@ -153,7 +154,8 @@ static void P_MovePlayer(player_t* player)
     if (cmd->sidemove && onground)
         P_Thrust(player, player->mo->angle - ANG90, cmd->sidemove * movefactor);
 
-    if ((cmd->forwardmove || cmd->sidemove) && player->mo->state == &states[S_PLAY]) {
+    if ((cmd->forwardmove || cmd->sidemove) && player->mo->state == &states[S_PLAY] &&
+        !P_Predicting()) {
         P_SetMobjState(player->mo, S_PLAY_RUN1);
     }
 }
@@ -343,6 +345,41 @@ void P_PlayerThink(player_t* player)
             player->fixedcolormap = 0;
     } else
         player->fixedcolormap = 0;
+}
+
+// PREDICTION's step (play/p_predict): P_PlayerThink's movement alone, a
+// live player's (the chainsaw's lunge, the thrust and turn, the view's
+// height); its weapon, use, sector and counters are the game's.
+void P_PlayerMoveOnly(player_t* player)
+{
+    if (player->cheats & CF_NOCLIP)
+        player->mo->flags |= MF_NOCLIP;
+    else
+        player->mo->flags &= ~MF_NOCLIP;
+    ticcmd_t* cmd = &player->cmd;
+    if (player->mo->flags & MF_JUSTATTACKED) {
+        cmd->angleturn = 0;
+        cmd->forwardmove = 0xc800 / 512;
+        cmd->sidemove = 0;
+        player->mo->flags &= ~MF_JUSTATTACKED;
+    }
+    if (player->mo->reactiontime)
+        player->mo->reactiontime--;
+    else
+        P_MovePlayer(player);
+    P_CalcHeight(player);
+}
+
+// (P_CalcHeight reads it as the last P_MovePlayer left it, a tic later
+// after a teleport: kept round a prediction.)
+boolean P_Onground()
+{
+    return onground;
+}
+
+void P_SetOnground(boolean value)
+{
+    onground = value;
 }
 
 // A game's, gone with it (core/per_game.h).

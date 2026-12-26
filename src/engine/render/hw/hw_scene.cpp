@@ -762,6 +762,8 @@ const byte* spriteRemap(const mobj_t* thing)
 
 void drawSprite(const mobj_t* thing, int lightnum)
 {
+    if (R_InterpHidden(thing))
+        return; // (your own, the view predicted elsewhere)
     // (Between tics, FRAME RATE 60: part way along the last tic's move.)
     const InterpPlace place = R_InterpThing(thing);
     const float tx = toFloat(place.x);

@@ -107,6 +107,18 @@ constexpr int MAXSPECIALCROSS = 8;
 
 void P_MobjThinker(mobj_t* mobj);
 
+// PREDICTION (play/p_predict): the movement alone of P_PlayerThink and
+// P_MobjThinker; p_user's onground, and the move code's globals
+// (p_map, p_maputl), kept and put back round a prediction.
+void P_PlayerMoveOnly(player_t* player);
+void P_MobjMoveOnly(mobj_t* mobj);
+boolean P_Onground();
+void P_SetOnground(boolean value);
+void P_MapKeepMoveState();
+void P_MapRestoreMoveState();
+void P_MapUtilKeepMoveState();
+void P_MapUtilRestoreMoveState();
+
 // The things changed (one added, removed, freed; its side, MF_FRIEND, or
 // whether it counts as a kill changed): lists made from them all are made
 // again. P_ThingsGeneration moves with each.

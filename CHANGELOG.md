@@ -637,3 +637,9 @@ Each section is a pull request; its lines are its commits.
 ## Release 1.14.0: VERSION, the site's changelog
 
 - Release 1.14.0: VERSION, the site's changelog
+
+## Network: PREDICTION, your own moves shown at once
+
+- Network: PREDICTION, your own moves shown at once, not a ping late
+- Prediction: the move code's globals kept in a typed struct (no byte copies)
+- Prediction: the kept globals' members named kept_* (GCC: a member may not change a name's meaning)

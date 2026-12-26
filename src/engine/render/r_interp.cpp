@@ -280,8 +280,40 @@ InterpPlace R_InterpThing(const mobj_t* thing)
             lerp(thing->drawfromz, thing->z), lerpAngle(thing->drawfromangle, thing->angle)};
 }
 
+namespace {
+// The view predicted this frame (no player: none).
+struct Predicted
+{
+    const player_t* player = nullptr;
+    InterpPlace before{}, after{};
+} g_predicted;
+} // namespace
+
+void R_InterpPredict(const player_t* player, const InterpPlace& before, const InterpPlace& after)
+{
+    g_predicted = {player, before, after};
+}
+
+void R_InterpPredictEnd()
+{
+    g_predicted = {};
+}
+
+bool R_InterpHidden(const mobj_t* thing)
+{
+    return g_predicted.player && g_predicted.player->mo == thing;
+}
+
 InterpPlace R_InterpView(const player_t* player)
 {
+    if (g_predicted.player == player) {
+        const InterpPlace& from = g_predicted.before;
+        const InterpPlace& to = g_predicted.after;
+        if (!g_active || jumped(from.x, to.x) || jumped(from.y, to.y) || jumped(from.z, to.z))
+            return to;
+        return {lerp(from.x, to.x), lerp(from.y, to.y), lerp(from.z, to.z),
+                lerpAngle(from.angle, to.angle)};
+    }
     const mobj_t* mo = player->mo;
     const PlayerFrom& from = g_players[player - players];
     if (!follows(mo) || from.mo != mo || jumped(from.viewz, player->viewz))
@@ -303,7 +335,8 @@ void R_InterpPSprite(const player_t* player, int which, fixed_t& sx, fixed_t& sy
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_fraction, g_levelLoads, g_offsetFrom, g_sectorFrom, g_scrolledSides, g_storedLeveltime,
-         g_storedLevelLoads, g_tic, g_swaps, g_active, g_stored, g_players, g_swapped);
+PER_GAME(g_predicted, g_fraction, g_levelLoads, g_offsetFrom, g_sectorFrom, g_scrolledSides,
+         g_storedLeveltime, g_storedLevelLoads, g_tic, g_swaps, g_active, g_stored, g_players,
+         g_swapped);
 
 } // namespace engine

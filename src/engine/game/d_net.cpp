@@ -23,7 +23,9 @@
 #include "game/g_demo.h"
 #include "game/g_game.h"
 #include "game/g_session.h"
+#include "game/m_settings.h"
 #include "net/net_structs.h"
+#include "play/p_predict.h"
 #include "platform/Platform.h"
 #include "render/r_interp.h"
 #include "sys/i_net.h"
@@ -165,6 +167,10 @@ bool drawsBetweenTics()
 
 char g_exitmsg[80];
 
+// PREDICTION's frames, and the most commands ahead since last logged.
+int g_predictFrames = 0;
+int g_predictMost = 0;
+
 // A player is no longer in the commands: it left (or its connection was
 // lost).
 void playerQuitGame(int player)
@@ -182,6 +188,32 @@ void playerQuitGame(int player)
 bool D_LowresTurn()
 {
     return g_lowresTurn;
+}
+
+void D_PredictView(const player_t* viewer)
+{
+    // PREDICTION: in a network game, this player's commands made and not
+    // run yet (oldest first), its own view only.
+    constexpr int kMost = 16;
+    if (!g_connected || D_Net().ticdup != 1 || !M_Settings().net_prediction || G_DemoPlayback() ||
+        viewer != &players[g_localplayer])
+        return;
+    ticcmd_t cmds[kMost];
+    int count = 0;
+    for (int tic = G_Session().gametic; tic < D_Net().maketic && count < kMost; ++tic)
+        cmds[count++] = g_ticdata[tic % BACKUPTICS].cmds[g_localplayer];
+    PredictedPlace before{}, after{};
+    if (!P_PredictPlayer(&players[g_localplayer], cmds, count, before, after))
+        return;
+    R_InterpPredict(viewer, {before.x, before.y, before.viewz, before.angle},
+                    {after.x, after.y, after.viewz, after.angle});
+    // (Logged now and then: how far ahead it has been.)
+    g_predictMost = std::max(g_predictMost, count);
+    if (++g_predictFrames % 350 == 0) {
+        I_Printf("prediction: %d frames predicted, up to %d commands ahead\n", g_predictFrames,
+                 g_predictMost);
+        g_predictMost = 0;
+    }
 }
 
 fixed_t D_FrameFraction()
@@ -458,7 +490,7 @@ void TryRunTics()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_lasttime, g_skiptics, g_connected, g_lowresTurn, g_localplayer, g_exitmsg, g_newSync,
-         g_recvtic, g_ticdata, net_internal::g_net);
+PER_GAME(g_predictFrames, g_predictMost, g_lasttime, g_skiptics, g_connected, g_lowresTurn,
+         g_localplayer, g_exitmsg, g_newSync, g_recvtic, g_ticdata, net_internal::g_net);
 
 } // namespace engine

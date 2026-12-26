@@ -471,6 +471,8 @@ static void R_ProjectSprite(mobj_t* thing)
 
     fixed_t iscale;
 
+    if (R_InterpHidden(thing))
+        return; // (your own, the view predicted elsewhere)
     // (Between tics, FRAME RATE 60: part way along the last tic's move.)
     const InterpPlace place = R_InterpThing(thing);
 
