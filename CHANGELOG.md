@@ -628,3 +628,8 @@ Each section is a pull request; its lines are its commits.
 
 - CONTROLS: DEAD ZONE, how far the stick moves before it counts (0-50%, 22% as before)
 - Input: the dead zone logged as it is applied
+
+## DETAILS: BOTS, an offline game with bots
+
+- DETAILS: ✕ BOTS, an offline game with bots; HOST's CONNECTION AD-HOC or WI-FI
+- Site: the BOTS screen in the bots' screenshot
