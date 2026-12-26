@@ -21,8 +21,10 @@
 //
 //-----------------------------------------------------------------------------
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <type_traits>
 
 #include "core/deh_misc.h"
 #include "core/per_game.h"
@@ -1421,27 +1423,69 @@ boolean P_ChangeSector(sector_t* sector, boolean crunch)
 // globals for the next tic (vanilla reads some of it stale), kept before a
 // prediction and put back after it.
 namespace {
-std::vector<unsigned char> g_keptMoveState;
+// clang-format off
+#define P_MAP_MOVE_STATE(X) \
+    X(tmbbox) \
+    X(tmthing) \
+    X(tmflags) \
+    X(tmx) \
+    X(tmy) \
+    X(floatok) \
+    X(tmfloorz) \
+    X(tmceilingz) \
+    X(tmdropoffz) \
+    X(ceilingline) \
+    X(numspechit) \
+    X(blockline) \
+    X(g_torqueThing) \
+    X(g_torqueBox) \
+    X(bestslidefrac) \
+    X(secondslidefrac) \
+    X(bestslideline) \
+    X(secondslideline) \
+    X(slidemo) \
+    X(tmxmove) \
+    X(tmymove) \
+    X(linetarget) \
+    X(shootthing) \
+    X(shootz) \
+    X(la_damage) \
+    X(attackrange) \
+    X(aimslope) \
+    X(g_aimSkip) \
+    X(usething) \
+    X(bombsource) \
+    X(bombspot) \
+    X(bombdamage) \
+    X(bombdistance) \
+    X(crushchange) \
+    X(nofit)
+// clang-format on
+
+template <class T>
+void copyOver(T& to, const T& from)
+{
+    to = from;
+}
+
+template <class T, std::size_t N>
+void copyOver(T (&to)[N], const T (&from)[N])
+{
+    std::copy(from, from + N, to);
+}
+
+struct KeptMove
+{
+#define P_MEMBER(v) std::remove_cv_t<decltype(v)> v; // NOLINT(bugprone-macro-parentheses): a name
+    P_MAP_MOVE_STATE(P_MEMBER)
+#undef P_MEMBER
+} g_keptMove;
 std::vector<line_t*> g_keptSpechit;
-#define P_MAP_MOVE_STATE(X)                                                                        \
-    X(tmbbox)                                                                                      \
-    X(tmthing)                                                                                     \
-    X(tmflags) X(tmx) X(tmy) X(floatok) X(tmfloorz) X(tmceilingz) X(tmdropoffz) X(ceilingline)     \
-        X(numspechit) X(blockline) X(g_torqueThing) X(g_torqueBox) X(bestslidefrac)                \
-            X(secondslidefrac) X(bestslideline) X(secondslideline) X(slidemo) X(tmxmove)           \
-                X(tmymove) X(linetarget) X(shootthing) X(shootz) X(la_damage) X(attackrange)       \
-                    X(aimslope) X(g_aimSkip) X(usething) X(bombsource) X(bombspot) X(bombdamage)   \
-                        X(bombdistance) X(crushchange) X(nofit)
 } // namespace
 
 void P_MapKeepMoveState()
 {
-    g_keptMoveState.clear();
-    const auto keep = [](const auto& value) {
-        const auto* bytes = reinterpret_cast<const unsigned char*>(&value);
-        g_keptMoveState.insert(g_keptMoveState.end(), bytes, bytes + sizeof(value));
-    };
-#define P_KEEP(v) keep(v);
+#define P_KEEP(v) copyOver(g_keptMove.v, v);
     P_MAP_MOVE_STATE(P_KEEP)
 #undef P_KEEP
     g_keptSpechit = spechit;
@@ -1449,12 +1493,7 @@ void P_MapKeepMoveState()
 
 void P_MapRestoreMoveState()
 {
-    std::size_t at = 0;
-    const auto restore = [&at](auto& value) {
-        std::memcpy(&value, g_keptMoveState.data() + at, sizeof(value));
-        at += sizeof(value);
-    };
-#define P_RESTORE(v) restore(v);
+#define P_RESTORE(v) copyOver(v, g_keptMove.v);
     P_MAP_MOVE_STATE(P_RESTORE)
 #undef P_RESTORE
     spechit = g_keptSpechit;
@@ -1467,9 +1506,7 @@ PER_GAME(secondslidefrac, secondslideline, linetarget, numspechit, attackrange, 
          tmy, nofit, shootz, tmbbox, slidemo, tmflags, tmthing, tmxmove, tmymove, aimslope,
          bombspot, usething, g_aimSkip, la_damage);
 PER_GAME_REMADE([] { std::vector<line_t*>(MAXSPECIALCROSS).swap(spechit); });
-PER_GAME_REMADE([] {
-    std::vector<unsigned char>().swap(g_keptMoveState);
-    std::vector<line_t*>().swap(g_keptSpechit);
-});
+PER_GAME(g_keptMove);
+PER_GAME_REMADE([] { std::vector<line_t*>().swap(g_keptSpechit); });
 
 } // namespace engine
