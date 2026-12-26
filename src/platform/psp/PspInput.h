@@ -18,9 +18,8 @@ public:
     bool editText(std::string_view title, std::string& text, std::size_t maxLength,
                   TextKind kind) override;
 
-    // Radial dead zone as a fraction of full deflection. PSP analog nubs
-    // rarely rest at centre, so this is hardware calibration, not policy.
-    void setDeadZone(float fraction) { deadZone_ = fraction; }
+    // (PSP analog nubs rarely rest at centre: DEAD ZONE, sys/i_input.)
+    void setDeadZone(float fraction) override { deadZone_ = fraction; }
 
 private:
     float deadZone_ = 0.22f;
