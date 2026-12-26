@@ -13,7 +13,7 @@
 namespace engine {
 
 std::vector<SettingRow> M_DescribeControlRows();
-constexpr int kKeyBindingsRow = 3;
+constexpr int kKeyBindingsRow = 4;
 
 // A row's (0: the top) value after (turn 1) or before (-1).
 void M_ChangeControlRow(int row, int turn);

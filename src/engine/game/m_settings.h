@@ -180,6 +180,7 @@ struct Settings
     };
     int joy_turn_sensitivity = 100; // percent
     int joy_move_sensitivity = 100; // percent
+    int joy_dead_zone = 22;         // DEAD ZONE: the stick's push ignored round its centre, percent
     int always_run = 1;
     int joy_stick_mode = 0; // STICK: 0 MOVE + TURN, 1 MOVE + STRAFE, 2 OFF (M_StickName)
 
@@ -276,7 +277,8 @@ inline const char* M_CrosshairName(int choice)
 // has it applied the same, the launcher's as the game's.
 enum class SettingGroup
 {
-    Video, // SCREEN, SMOOTHING, GAMMA, FRAME RATE: I_ApplyVideoOptions
+    Video,    // SCREEN, SMOOTHING, GAMMA, FRAME RATE: I_ApplyVideoOptions
+    Controls, // DEAD ZONE: sys/i_input
 };
 void M_ListenSettings(SettingGroup group, void (*apply)());
 void M_SettingsChanged(SettingGroup group);

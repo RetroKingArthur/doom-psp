@@ -694,6 +694,11 @@ public:
     // unsupported; `text` holds the initial value on entry.
     virtual bool editText(std::string_view title, std::string& text, std::size_t maxLength,
                           TextKind kind = TextKind::Any) = 0;
+
+    // The stick's push, as a fraction of its full push, that counts as none
+    // (round its centre); past it the stick goes from 0 to 1 smoothly. A
+    // platform without a stick ignores it.
+    virtual void setDeadZone(float fraction) { (void)fraction; }
 };
 
 // ---------------------------------------------------------------------------

@@ -15,8 +15,10 @@ enum
     kAlwaysRun,
     kTurnSpeed, // the stick's and the buttons'
     kMoveSpeed, // the stick's
+    kDeadZone,  // the stick's push ignored round its centre
 };
-static_assert(kKeyBindingsRow == kMoveSpeed + 1);
+static_assert(kKeyBindingsRow == kDeadZone + 1);
+constexpr int kDeadZoneStep = 2, kDeadZoneMost = 50; // (percent)
 
 } // namespace
 
@@ -28,7 +30,9 @@ std::vector<SettingRow> M_DescribeControlRows()
          set.always_run ? "THE RUN BUTTON WALKS" : "THE RUN BUTTON RUNS"},
         {"TURN SPEED", std::to_string(set.joy_turn_sensitivity) + "%",
          "WITH THE STICK AND THE BUTTONS"},
-        {"MOVE SPEED", std::to_string(set.joy_move_sensitivity) + "%", "WITH THE STICK"}};
+        {"MOVE SPEED", std::to_string(set.joy_move_sensitivity) + "%", "WITH THE STICK"},
+        {"DEAD ZONE", std::to_string(set.joy_dead_zone) + "%",
+         "HOW FAR THE STICK MOVES BEFORE IT COUNTS"}};
     SettingRow bindings{"KEY BINDINGS", "", "WHAT EACH BUTTON DOES, AND THE PRESETS"};
     bindings.action = "OPEN";
     rows.push_back(bindings);
@@ -47,6 +51,11 @@ void M_ChangeControlRow(int row, int turn)
         step(set.joy_turn_sensitivity);
     else if (row == kMoveSpeed)
         step(set.joy_move_sensitivity);
+    else if (row == kDeadZone) {
+        set.joy_dead_zone = std::clamp(
+            set.joy_dead_zone + (turn > 0 ? kDeadZoneStep : -kDeadZoneStep), 0, kDeadZoneMost);
+        M_SettingsChanged(SettingGroup::Controls);
+    }
 }
 
 } // namespace engine

@@ -9,6 +9,7 @@
 #include "ui/m_menu.h"
 #include "game/g_session.h"
 #include "game/m_settings.h"
+#include "sys/i_system.h"
 
 #include <cmath>
 #include <cstdint>
@@ -294,9 +295,21 @@ void handleGameStick(const PadState& pad)
 } // namespace
 
 
+namespace {
+
+void applyControls()
+{
+    platform::input().setDeadZone(static_cast<float>(M_Settings().joy_dead_zone) / 100.0f);
+    I_Printf("input: dead zone %d%%\n", M_Settings().joy_dead_zone);
+}
+
+} // namespace
+
 void I_InitInput()
 {
-    // The pad itself is initialised by the platform at boot.
+    // (The pad itself is initialised by the platform at boot.)
+    applyControls();
+    M_ListenSettings(SettingGroup::Controls, applyControls);
 }
 
 void I_PollInput()
