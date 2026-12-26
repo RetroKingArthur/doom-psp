@@ -623,3 +623,8 @@ Each section is a pull request; its lines are its commits.
 ## Bots: aim without moving the view (bot matches no longer drawn doubled)
 
 - Bots: aim without moving the view (a bot match no longer draws doubled)
+
+## CONTROLS: DEAD ZONE for the analog stick
+
+- CONTROLS: DEAD ZONE, how far the stick moves before it counts (0-50%, 22% as before)
+- Input: the dead zone logged as it is applied
