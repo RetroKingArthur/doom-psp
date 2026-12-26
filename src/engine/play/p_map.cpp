@@ -1476,7 +1476,7 @@ void copyOver(T (&to)[N], const T (&from)[N])
 
 struct KeptMove
 {
-#define P_MEMBER(v) std::remove_cv_t<decltype(v)> v; // NOLINT(bugprone-macro-parentheses): a name
+#define P_MEMBER(v) std::remove_cv_t<decltype(v)> kept_##v;
     P_MAP_MOVE_STATE(P_MEMBER)
 #undef P_MEMBER
 } g_keptMove;
@@ -1485,7 +1485,7 @@ std::vector<line_t*> g_keptSpechit;
 
 void P_MapKeepMoveState()
 {
-#define P_KEEP(v) copyOver(g_keptMove.v, v);
+#define P_KEEP(v) copyOver(g_keptMove.kept_##v, v);
     P_MAP_MOVE_STATE(P_KEEP)
 #undef P_KEEP
     g_keptSpechit = spechit;
@@ -1493,7 +1493,7 @@ void P_MapKeepMoveState()
 
 void P_MapRestoreMoveState()
 {
-#define P_RESTORE(v) copyOver(v, g_keptMove.v);
+#define P_RESTORE(v) copyOver(v, g_keptMove.kept_##v);
     P_MAP_MOVE_STATE(P_RESTORE)
 #undef P_RESTORE
     spechit = g_keptSpechit;
