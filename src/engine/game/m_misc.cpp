@@ -238,6 +238,7 @@ const IntSetting intSettings[] = {
     {"pad_select", &M_EditSettings().pad_bindings[11], KEY_TAB},
     {"joy_turn_sensitivity", &M_EditSettings().joy_turn_sensitivity, 100},
     {"joy_move_sensitivity", &M_EditSettings().joy_move_sensitivity, 100},
+    {"joy_dead_zone", &M_EditSettings().joy_dead_zone, 22},
     {"always_run", &M_EditSettings().always_run, 1},
     {"joy_stick_mode", &M_EditSettings().joy_stick_mode, 0},
 };

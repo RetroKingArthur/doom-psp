@@ -15,6 +15,8 @@
 namespace engine {
 
 
+// Starts applying the controls' settings (DEAD ZONE), now and as they change;
+// again once a game's settings are read.
 void I_InitInput();
 void I_PollInput();
 

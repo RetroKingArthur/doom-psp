@@ -14,6 +14,7 @@
 #include "game/d_synclog.h"
 #include "game/m_misc.h"
 #include "game/m_settings.h"
+#include "sys/i_input.h"
 #include "launcher/install/installation.h"
 #include "launcher/arguments.h"
 #include "launcher/launcher.h"
@@ -100,6 +101,7 @@ Launch L_Choose(Installation& installation)
     installation.checkSettings();
     Validation().checkSettings();
     platform::system().setLogging(M_Settings().debug_logging != 0);
+    I_InitInput(); // (DEAD ZONE, in the launcher too)
     D_DiagStart(); // (LOGGING: the machine, the settings)
 
     I_Printf("start: began at %llu ms, settings read %d ms later\n",
