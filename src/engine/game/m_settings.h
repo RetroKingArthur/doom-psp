@@ -182,8 +182,7 @@ struct Settings
     int joy_move_sensitivity = 100; // percent
     int joy_dead_zone = 22;         // DEAD ZONE: the stick's push ignored round its centre, percent
     int always_run = 1;
-    int joy_stick_mode = 0;    // STICK: 0 MOVE + TURN, 1 MOVE + STRAFE, 2 OFF (M_StickName)
-    int joy_turn_response = 0; // TURN RESPONSE: 0 SMOOTH, 1 BALANCED, 2 DIRECT (M_TurnResponseName)
+    int joy_stick_mode = 0; // STICK: 0 MOVE + TURN, 1 MOVE + STRAFE, 2 OFF (M_StickName)
 
     // Chat macros (multiplayer)
     const char* chat_macros[10] = {
@@ -222,19 +221,6 @@ inline const char* M_StickName(int mode)
 {
     static const char* const kNames[kStickChoices] = {"MOVE + TURN", "MOVE + STRAFE", "OFF"};
     return kNames[mode >= 0 && mode < kStickChoices ? mode : 0];
-}
-
-// TURN RESPONSE's choices (joy_turn_response): how the stick's turning
-// grows with its push. SMOOTH: as its square (slow near the centre, precise);
-// BALANCED: as its power 1.5; DIRECT: as the push itself.
-constexpr int kTurnSmooth = 0;
-constexpr int kTurnBalanced = 1;
-constexpr int kTurnDirect = 2;
-constexpr int kTurnResponses = 3;
-inline const char* M_TurnResponseName(int response)
-{
-    static const char* const kNames[kTurnResponses] = {"SMOOTH", "BALANCED", "DIRECT"};
-    return kNames[response >= 0 && response < kTurnResponses ? response : 0];
 }
 
 // HUD's choices (screenblocks, Doom's two largest view sizes): the status

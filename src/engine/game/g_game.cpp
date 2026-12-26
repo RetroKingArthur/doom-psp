@@ -20,7 +20,6 @@
 //-----------------------------------------------------------------------------
 
 
-#include <cmath>
 #include <cstdio>
 #include <algorithm>
 #include <iterator>
@@ -225,16 +224,10 @@ static int G_AnalogAxis(int axis, int fullspeed, int sensitivity)
     return (int)(((long long)axis * fullspeed * sensitivity) / (32767LL * 100));
 }
 
-// (TURN RESPONSE: the push's square, its power 1.5, or itself; the sign kept.)
-static int G_AnalogTurn(int axis, int fullspeed, int sensitivity, int response)
+static int G_AnalogTurn(int axis, int fullspeed, int sensitivity)
 {
     const long long a = axis;
-    const long long size = a < 0 ? -a : a;
-    long long curved = a;
-    if (response == kTurnSmooth)
-        curved = a * size / 32767;
-    else if (response == kTurnBalanced)
-        curved = a * static_cast<long long>(std::sqrt(static_cast<double>(size * 32767))) / 32767;
+    const long long curved = (a * (a < 0 ? -a : a)) / 32767; // sign-preserving square
     return (int)((curved * fullspeed * sensitivity) / (32767LL * 100));
 }
 
@@ -404,9 +397,9 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     if (stickStrafes) {
         side += G_AnalogAxis(stickX, sidemove[speed], M_Settings().joy_move_sensitivity);
     } else {
-        // Full speed at the rim; nearer the centre as TURN RESPONSE says.
-        cmd->angleturn -= G_AnalogTurn(stickX, angleturn[speed], M_Settings().joy_turn_sensitivity,
-                                       M_Settings().joy_turn_response);
+        // Analog turning uses a squared response curve: precise aiming near
+        // the centre, full speed at the rim.
+        cmd->angleturn -= G_AnalogTurn(stickX, angleturn[speed], M_Settings().joy_turn_sensitivity);
     }
 
     if (gamekeydown[M_Settings().key_up]) {
