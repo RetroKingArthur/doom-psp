@@ -633,3 +633,7 @@ Each section is a pull request; its lines are its commits.
 
 - DETAILS: ✕ BOTS, an offline game with bots; HOST's CONNECTION AD-HOC or WI-FI
 - Site: the BOTS screen in the bots' screenshot
+
+## Release 1.14.0: VERSION, the site's changelog
+
+- Release 1.14.0: VERSION, the site's changelog
