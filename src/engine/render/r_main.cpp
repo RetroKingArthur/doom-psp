@@ -255,9 +255,16 @@ int R_PointOnSegSide(fixed_t x, fixed_t y, seg_t* line)
 
 angle_t R_PointToAngle(fixed_t x, fixed_t y)
 {
-    x -= R_View().view.x;
-    y -= R_View().view.y;
+    return R_AngleOf(x - R_View().view.x, y - R_View().view.y);
+}
 
+angle_t R_AngleFromTo(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2)
+{
+    return R_AngleOf(x2 - x1, y2 - y1);
+}
+
+angle_t R_AngleOf(fixed_t x, fixed_t y)
+{
     if ((!x) && (!y))
         return 0;
 
