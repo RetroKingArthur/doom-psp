@@ -137,6 +137,7 @@ const std::vector<SettingRule>& settingRules()
         {"joy_turn_sensitivity", 50, 200},
         {"joy_move_sensitivity", 50, 200},
         {"joy_dead_zone", 0, 50},
+        {"joy_turn_response", 0, 2},
         {"always_run", 0, 1},
         {"weapon_select_button", -1, platform::kPadButtonCount - 1},
         {"weapon_select_prev", 0, platform::kPadButtonCount - 1},
