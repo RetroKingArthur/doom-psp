@@ -84,17 +84,29 @@ void I_ApplyVideoOptions()
     platform::VideoOptions options;
     // 4:3 is shown pillarboxed; FULL stretches the classic frame and WIDE
     // fills the display with a wider one.
-    options.keepAspect = mode == 1;
+    options.keepAspect = mode == 1 && g_gameFrame;
     options.smooth = M_Settings().video_smooth != 0;
     // Frames come with the tics, 35 a second: not paced by the display.
     // FRAME RATE 60 draws them between the tics too, as often as the
     // display shows them: paced by it.
     options.vsync = M_Settings().video_interpolate != 0;
     platform::video().configure(options);
-    // (NATIVE's 2D is laid out for a game's screens: the launcher's frame
-    // is WIDE's.)
+    // The launcher's frame is the display's own whatever SCREEN is (SCREEN
+    // is a game's): its size at the largest whole-number scale that leaves
+    // NATIVE's room at least, the backend showing it at that scale (its
+    // art that many pixels each: sharp on any display).
     // (AUTO's SMALLER: NATIVE's software view at WIDE's frame while slow.)
-    if (mode == kScreenNative && g_gameFrame && !R_Quality().smaller)
+    if (!g_gameFrame) {
+        int width = NATIVEWIDTH;
+        int height = NATIVEHEIGHT;
+        platform::video().displaySize(width, height);
+        const int scale = std::max(1, std::min(width / NATIVEWIDTH, height / NATIVEHEIGHT));
+        // (The frame no bigger than MAXSCREENWIDTH x MAXSCREENHEIGHT, NATIVE's
+        // for now: a display with more room than a whole multiple of it, its
+        // middle.)
+        setFrameSize(std::clamp(width / scale, NATIVEWIDTH, MAXSCREENWIDTH),
+                     std::clamp(height / scale, NATIVEHEIGHT, MAXSCREENHEIGHT), true);
+    } else if (mode == kScreenNative && !R_Quality().smaller)
         setFrameSize(NATIVEWIDTH, NATIVEHEIGHT, true);
     else
         setFrameSize(mode == kScreenWide || mode == kScreenNative ? WIDESCREENWIDTH : ORIGWIDTH,

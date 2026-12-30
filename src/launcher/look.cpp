@@ -240,14 +240,17 @@ void drawBackground(const Look& look)
 {
     byte* const screen = screens[0];
     std::memset(screen, 0, SCREENPITCH * SCREENHEIGHT);
-    if (look.picture.size() == ORIGWIDTH * SCREENHEIGHT) {
-        // A raw classic screen, centred (black beside it in widescreen).
-        for (int y = 0; y < SCREENHEIGHT; ++y)
-            std::memcpy(screen + y * SCREENPITCH + WIDESCREENDELTA, &look.picture[y * ORIGWIDTH],
-                        ORIGWIDTH);
+    if (look.picture.size() == ORIGWIDTH * ORIGHEIGHT) {
+        // A raw classic screen, centred (black round it in a wider or
+        // taller frame).
+        for (int y = 0; y < ORIGHEIGHT; ++y)
+            std::memcpy(screen + (y + TALLSCREENDELTA) * SCREENPITCH + WIDESCREENDELTA,
+                        &look.picture[y * ORIGWIDTH], ORIGWIDTH);
     } else if (look.picture.size() >= 8) {
-        // A patch, centred: of a widescreen one (2024 re-release), the middle.
-        drawPatch(look.picture, (SCREENWIDTH - s16(&look.picture[0])) / 2, 0, nullptr);
+        // A patch, centred: of a widescreen one (2024 re-release), the
+        // middle; a PNG's (pngPicture), the frame's height.
+        drawPatch(look.picture, (SCREENWIDTH - s16(&look.picture[0])) / 2,
+                  (SCREENHEIGHT - s16(&look.picture[2])) / 2, nullptr);
     }
     // Dimmed evenly, so the text reads over it (colour map rows: 0 full
     // brightness, 31 darkest).
