@@ -127,7 +127,8 @@ void VitaVideo::present(const std::uint8_t* pixels)
     Gxm& gxm = Gxm::instance();
     if (!gxm.started() || width_ == 0)
         return;
-    gxm.beginFrame();
+    gxm.beginFrame(); // (begun already, under a 3D scene)
+    gxm.use2D();
     stats_.gpuWaitMicros = gxm.lastWaitMicros();
 
     // This frame's copy of the frame and its palette, in the ring.
@@ -142,6 +143,9 @@ void VitaVideo::present(const std::uint8_t* pixels)
     const int layerKey = layerKey_, shadeIndex = shadeIndex_, shadeOpacity = shadeOpacity_;
     layer_ = nullptr;
     shadeIndex_ = -1;
+    // A 3D scene under the frame (drawn this frame, the screen cleared).
+    const int overlayKey = overlayKey_;
+    overlayKey_ = -1;
     const int scale = viewLayerScale(width_, height_);
     if (!texels || !palette) {
         gxm.clear(0xff000000u);
@@ -173,11 +177,16 @@ void VitaVideo::present(const std::uint8_t* pixels)
             sceGxmTextureSetPalette(&view, layerPalette);
             sceGxmTextureSetMinFilter(&view, SCE_GXM_TEXTURE_FILTER_POINT);
             sceGxmTextureSetMagFilter(&view, SCE_GXM_TEXTURE_FILTER_POINT);
-            gxm.drawTexture(view, 0, 0, Gxm::kWidth, Gxm::kHeight, 0, 0, 1, 1, false);
-            palette[layerKey] &= 0x00ffffffu;
-            if (shadeIndex >= 0 && shadeIndex != layerKey)
-                palette[shadeIndex] = static_cast<std::uint32_t>(shadeOpacity) << 24;
+            gxm.drawTexture(view, 0, 0, Gxm::kWidth, Gxm::kHeight, 0, 0, 1, 1, Gxm::Draw2D::Opaque);
         }
+    }
+    // Under the frame, a layer or a scene: its key lets it through, its
+    // shade darkens it.
+    const int seeThrough = layered ? layerKey : overlayKey;
+    if (seeThrough >= 0 && seeThrough < 256) {
+        palette[seeThrough] &= 0x00ffffffu;
+        if (shadeIndex >= 0 && shadeIndex < 256 && shadeIndex != seeThrough)
+            palette[shadeIndex] = static_cast<std::uint32_t>(shadeOpacity) << 24;
     }
 
     SceGxmTexture frame;
@@ -201,7 +210,8 @@ void VitaVideo::present(const std::uint8_t* pixels)
     const int toX = part ? (Gxm::kWidth - toW) / 2 : dstX_;
     const int toY = part ? 0 : dstY_;
 
-    bool pictureDrawn = layered; // (the layer fills the screen)
+    // (The layer fills the screen; a scene cleared it.)
+    bool pictureDrawn = layered || overlayKey >= 0;
     if (behind) {
         const int behindStride = textureStride(behindWidth_);
         auto* const picture = static_cast<std::uint32_t*>(
@@ -219,7 +229,8 @@ void VitaVideo::present(const std::uint8_t* pixels)
             sceGxmTextureSetUAddrMode(&texture, SCE_GXM_TEXTURE_ADDR_CLAMP);
             sceGxmTextureSetVAddrMode(&texture, SCE_GXM_TEXTURE_ADDR_CLAMP);
             gxm.drawTexture(texture, 0, 0, Gxm::kWidth, Gxm::kHeight, 0, 0,
-                            static_cast<float>(behindWidth_) / behindStride, 1, false);
+                            static_cast<float>(behindWidth_) / behindStride, 1,
+                            Gxm::Draw2D::Opaque);
             pictureDrawn = true;
         }
     }
@@ -230,7 +241,8 @@ void VitaVideo::present(const std::uint8_t* pixels)
                     static_cast<float>(toW), static_cast<float>(toH),
                     static_cast<float>(fromX) / stride, static_cast<float>(fromY) / height_,
                     static_cast<float>(fromX + fromW) / stride,
-                    static_cast<float>(fromY + fromH) / height_, pictureDrawn);
+                    static_cast<float>(fromY + fromH) / height_,
+                    pictureDrawn ? Gxm::Draw2D::Blended : Gxm::Draw2D::Opaque);
     gxm.endFrame(options_.vsync);
 }
 

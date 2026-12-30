@@ -3,12 +3,12 @@
 // Vita entry point: wires the Vita's backends into the platform registry
 // and hands control to the engine.
 //
-// Not yet here: sound (silent for now), the network, the hardware 3D view
-// (the software one draws).
+// Not yet here: sound (silent for now), the network.
 //
 #include "Gxm.h"
 #include "VitaFileSystem.h"
 #include "VitaInput.h"
+#include "VitaRenderer3D.h"
 #include "VitaSaveStorage.h"
 #include "VitaSystem.h"
 #include "VitaVideo.h"
@@ -20,7 +20,7 @@
 // The C heap: the game's zone (VitaSystem) and all else. (The Vita gives a
 // game far more; the graphics' memory is apart.)
 extern "C" {
-unsigned int _newlib_heap_size_user = 192u * 1024 * 1024;
+unsigned int _newlib_heap_size_user = 128u * 1024 * 1024;
 }
 
 namespace {
@@ -41,6 +41,7 @@ int main(int argc, char** argv)
     static vita::VitaSystem system;
     static vita::VitaFileSystem fileSystem;
     static vita::VitaVideo video;
+    static vita::VitaRenderer3D renderer3d(video);
     static SilentAudio audio;
     static vita::VitaInput input;
     static vita::VitaSaveStorage saveStorage(fileSystem);
@@ -60,6 +61,7 @@ int main(int argc, char** argv)
     services.audio = &audio;
     services.input = &input;
     services.saveStorage = &saveStorage;
+    services.renderer3d = &renderer3d;
     platform::install(services);
 
     program::run(argc, argv);

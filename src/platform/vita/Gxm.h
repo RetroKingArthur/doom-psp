@@ -66,14 +66,31 @@ public:
     void* frameAlloc(std::size_t bytes, std::size_t align = 16);
     // Video memory kept (until the program ends), for textures.
     void* videoAlloc(std::size_t bytes, std::size_t align = 256);
+    // A block of its own the GPU reads (video memory, else main memory),
+    // kept: a pool its owner divides (the 3D view's textures).
+    void* mapBlock(std::size_t bytes);
+    // Frames begun so far (what the GPU may still read: the last kFrames').
+    unsigned frameNumber() const { return frameNumber_; }
 
     // The whole screen in one colour (0xAABBGGRR): a frame's first draw.
     void clear(std::uint32_t color);
+    // A rectangle in one colour (pixels).
+    void fill(float x, float y, float w, float h, std::uint32_t color);
+    // How a 2D texture is drawn: over what is there, blended by its alpha,
+    // or its see-through texels (alpha 0) left out.
+    enum class Draw2D
+    {
+        Opaque,
+        Blended,
+        Masked,
+    };
     // A rectangle of a texture (u0..u1 x v0..v1, 0..1) drawn at x, y, w, h
-    // on the screen (pixels). `blend`: see-through texels let what is
-    // behind through.
+    // on the screen (pixels).
     void drawTexture(const SceGxmTexture& texture, float x, float y, float w, float h, float u0,
-                     float v0, float u1, float v1, bool blend);
+                     float v0, float u1, float v1, Draw2D how);
+    // The 2D's state again (after a 3D scene): the whole screen's viewport,
+    // no depth test, the stencil left alone.
+    void use2D();
 
     // A program from Cg source, compiled (or read from the card) and
     // registered with the patcher. nullptr, and the log says why, if it
@@ -132,6 +149,7 @@ private:
     SceGxmVertexProgram* textureVertex_ = nullptr;
     SceGxmFragmentProgram* textureOpaque_ = nullptr;
     SceGxmFragmentProgram* textureBlended_ = nullptr;
+    SceGxmFragmentProgram* textureMasked_ = nullptr;
     std::uint16_t* quadIndices_ = nullptr; // 0 1 2 3, a strip
 };
 

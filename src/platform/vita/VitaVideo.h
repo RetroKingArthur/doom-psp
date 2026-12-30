@@ -30,6 +30,20 @@ public:
     void setViewLayer(const std::uint8_t* pixels, int pitch, int key) override;
     void setViewShade(int index, int opacity) override;
 
+    // Where the frame lands on the screen (a 3D scene's window is scaled as
+    // it is).
+    struct Layout
+    {
+        int srcWidth, srcHeight; // the frame
+        int x, y, width, height; // on the screen
+    };
+    Layout layout() const { return {width_, height_, dstX_, dstY_, dstW_, dstH_}; }
+    // For the next present(): a 3D scene this frame drew under it, the
+    // frame's `key` index see-through (VitaRenderer3D).
+    void setOverlayKey(int key) { overlayKey_ = key; }
+    // The frame's palette (0xAABBGGRR, 256 entries).
+    const std::uint32_t* palette() const { return palette_; }
+
 private:
     void computeLayout();
 
@@ -48,6 +62,7 @@ private:
     const std::uint8_t* layer_ = nullptr;
     int layerPitch_ = 0, layerKey_ = -1;
     int shadeIndex_ = -1, shadeOpacity_ = 0;
+    int overlayKey_ = -1;
 
     alignas(64) std::uint32_t palette_[256] = {}; // 0xAABBGGRR
     PresentStats stats_;

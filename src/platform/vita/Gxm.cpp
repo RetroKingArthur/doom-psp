@@ -25,9 +25,10 @@ namespace {
 constexpr SceKernelMemBlockType kMainUncached = SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_NC_RW;
 constexpr SceKernelMemBlockType kVideoMemory = SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW;
 
-// A frame's part of the ring: its vertices, its frame's texture (960x544 at
-// most), palettes, a picture behind (512x512 in full colour).
-constexpr std::size_t kPartBytes = 4u * 1024 * 1024;
+// A frame's part of the ring: its vertices (a 3D scene's: tens of thousands
+// of polygons on a big map), its frame's texture and a view layer (960x544),
+// palettes, a picture behind (512x512 in full colour).
+constexpr std::size_t kPartBytes = 12u * 1024 * 1024;
 // Video memory kept, for textures (the hardware view's, later).
 constexpr std::size_t kVideoPoolBytes = 16u * 1024 * 1024;
 // The shader patcher's own memory.
@@ -142,6 +143,15 @@ constexpr char kTextureFragment[] = R"(
 float4 main(float2 vTexcoord : TEXCOORD0, uniform sampler2D uTexture) : COLOR
 {
 	return tex2D(uTexture, vTexcoord);
+}
+)";
+constexpr char kTextureMaskedFragment[] = R"(
+float4 main(float2 vTexcoord : TEXCOORD0, uniform sampler2D uTexture) : COLOR
+{
+	float4 c = tex2D(uTexture, vTexcoord);
+	if (c.a < 0.5)
+		discard;
+	return c;
 }
 )";
 
@@ -359,7 +369,8 @@ void Gxm::createPrograms()
     const SceGxmShaderPatcherId colorF = program("color_f", kColorFragment);
     const SceGxmShaderPatcherId textureV = program("texture_v", kTextureVertex);
     const SceGxmShaderPatcherId textureF = program("texture_f", kTextureFragment);
-    if (!colorV || !colorF || !textureV || !textureF)
+    const SceGxmShaderPatcherId maskedF = program("texture_masked_f", kTextureMaskedFragment);
+    if (!colorV || !colorF || !textureV || !textureF || !maskedF)
         return;
 
     const SceGxmProgram* const colorVp = sceGxmShaderPatcherGetProgramFromId(colorV);
@@ -419,6 +430,9 @@ void Gxm::createPrograms()
         sceGxmShaderPatcherCreateFragmentProgram(
             patcher_, textureF, SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4, SCE_GXM_MULTISAMPLE_NONE,
             &blend, textureVp, &textureBlended_);
+        sceGxmShaderPatcherCreateFragmentProgram(
+            patcher_, maskedF, SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4, SCE_GXM_MULTISAMPLE_NONE,
+            nullptr, textureVp, &textureMasked_);
     }
 }
 
@@ -429,6 +443,13 @@ void* Gxm::frameAlloc(std::size_t bytes, std::size_t align)
         return nullptr;
     partUsed_ = at + bytes;
     return ring_ + static_cast<std::size_t>(part_) * partBytes_ + at;
+}
+
+void* Gxm::mapBlock(std::size_t bytes)
+{
+    if (void* block = gpuAlloc(kVideoMemory, bytes, SCE_GXM_MEMORY_ATTRIB_READ))
+        return block;
+    return gpuAlloc(kMainUncached, bytes, SCE_GXM_MEMORY_ATTRIB_READ);
 }
 
 void* Gxm::videoAlloc(std::size_t bytes, std::size_t align)
@@ -457,11 +478,21 @@ void Gxm::beginFrame()
     partUsed_ = 0;
     sceGxmBeginScene(context_, 0, renderTarget_, nullptr, nullptr, syncs_[back_], &surfaces_[back_],
                      &depth_);
-    // The 2D: no depth test, nothing culled.
-    sceGxmSetFrontDepthFunc(context_, SCE_GXM_DEPTH_FUNC_ALWAYS);
-    sceGxmSetFrontDepthWriteEnable(context_, SCE_GXM_DEPTH_WRITE_DISABLED);
     sceGxmSetCullMode(context_, SCE_GXM_CULL_NONE);
     inFrame_ = true;
+    use2D();
+}
+
+void Gxm::use2D()
+{
+    if (!inFrame_)
+        return;
+    sceGxmSetViewport(context_, kWidth / 2.0f, kWidth / 2.0f, kHeight / 2.0f, -kHeight / 2.0f, 0.5f,
+                      0.5f);
+    sceGxmSetFrontDepthFunc(context_, SCE_GXM_DEPTH_FUNC_ALWAYS);
+    sceGxmSetFrontDepthWriteEnable(context_, SCE_GXM_DEPTH_WRITE_DISABLED);
+    sceGxmSetFrontStencilFunc(context_, SCE_GXM_STENCIL_FUNC_ALWAYS, SCE_GXM_STENCIL_OP_KEEP,
+                              SCE_GXM_STENCIL_OP_KEEP, SCE_GXM_STENCIL_OP_KEEP, 0xff, 0xff);
 }
 
 void Gxm::endFrame(bool vsync, bool dialog)
@@ -495,13 +526,17 @@ void Gxm::endFrame(bool vsync, bool dialog)
 
 void Gxm::clear(std::uint32_t color)
 {
+    fill(0, 0, kWidth, kHeight, color);
+}
+
+void Gxm::fill(float x, float y, float w, float h, std::uint32_t color)
+{
     if (!inFrame_ || !colorVertex_ || !colorFragment_)
         return;
     auto* const corners = static_cast<float*>(frameAlloc(8 * sizeof(float)));
     if (!corners)
         return;
-    const float w = kWidth, h = kHeight;
-    const float xy[8] = {0, 0, w, 0, 0, h, w, h};
+    const float xy[8] = {x, y, x + w, y, x, y + h, x + w, y + h};
     std::memcpy(corners, xy, sizeof xy);
     sceGxmSetVertexProgram(context_, colorVertex_);
     sceGxmSetFragmentProgram(context_, colorFragment_);
@@ -516,9 +551,11 @@ void Gxm::clear(std::uint32_t color)
 }
 
 void Gxm::drawTexture(const SceGxmTexture& texture, float x, float y, float w, float h, float u0,
-                      float v0, float u1, float v1, bool blend)
+                      float v0, float u1, float v1, Draw2D how)
 {
-    SceGxmFragmentProgram* const fragment = blend ? textureBlended_ : textureOpaque_;
+    SceGxmFragmentProgram* const fragment = how == Draw2D::Blended  ? textureBlended_
+                                            : how == Draw2D::Masked ? textureMasked_
+                                                                    : textureOpaque_;
     if (!inFrame_ || !textureVertex_ || !fragment)
         return;
     auto* const corners = static_cast<TexturedVertex*>(frameAlloc(4 * sizeof(TexturedVertex)));

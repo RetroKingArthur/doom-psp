@@ -20,6 +20,7 @@ add_executable(doom_vita
     src/platform/vita/Gxm.cpp
     src/platform/vita/VitaFileSystem.cpp
     src/platform/vita/VitaInput.cpp
+    src/platform/vita/VitaRenderer3D.cpp
     src/platform/vita/VitaSaveStorage.cpp
     src/platform/vita/VitaSystem.cpp
     src/platform/vita/VitaVideo.cpp
