@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "VitaSystem.h"
 
-#include "VitaGpu.h"
+#include "Gxm.h"
 
 #include <psp2/apputil.h>
 #include <psp2/common_dialog.h>
@@ -93,7 +93,7 @@ std::vector<std::string> VitaSystem::systemFacts()
 
 bool VitaSystem::messageBox(const char* text, bool yesNo)
 {
-    gpu::init();
+    Gxm::instance().init();
     SceMsgDialogUserMessageParam message{};
     message.buttonType = yesNo ? SCE_MSG_DIALOG_BUTTON_TYPE_YESNO : SCE_MSG_DIALOG_BUTTON_TYPE_OK;
     message.msg = reinterpret_cast<const SceChar8*>(text);
@@ -103,7 +103,8 @@ bool VitaSystem::messageBox(const char* text, bool yesNo)
     param.userMsgParam = &message;
     if (sceMsgDialogInit(&param) < 0)
         return false;
-    gpu::runDialog([] { return sceMsgDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING; });
+    Gxm::instance().runDialog(
+        [] { return sceMsgDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING; });
     SceMsgDialogResult result{};
     sceMsgDialogGetResult(&result);
     sceMsgDialogTerm();

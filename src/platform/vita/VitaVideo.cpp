@@ -1,87 +1,58 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "VitaVideo.h"
 
-#include "VitaGpu.h"
+#include "Gxm.h"
 
-#include <psp2/kernel/processmgr.h>
-#include <vita2d.h>
-
-#include <algorithm>
 #include <cstring>
+#include <string>
 
 namespace vita {
 
 namespace {
-constexpr int kBehindSize = 512; // drawBehind's pictures: at most 512 x 512
-} // namespace
 
-VitaVideo::~VitaVideo()
+constexpr int kBehindSize = 512; // drawBehind's pictures: at most 512 x 512
+
+// A linear texture's rows: a multiple of 8 texels.
+int textureStride(int width)
 {
-    shutdown();
+    return (width + 7) & ~7;
 }
+
+} // namespace
 
 void VitaVideo::configure(const platform::VideoOptions& options)
 {
     options_ = options;
-    vita2d_set_vblank_wait(options_.vsync ? 1 : 0);
-    if (frame_) {
-        const SceGxmTextureFilter filter =
-            options_.smooth ? SCE_GXM_TEXTURE_FILTER_LINEAR : SCE_GXM_TEXTURE_FILTER_POINT;
-        vita2d_texture_set_filters(frame_, filter, filter);
-    }
     computeLayout();
 }
 
 bool VitaVideo::init(int width, int height, int pitch)
 {
-    gpu::init();
-    vita2d_set_vblank_wait(options_.vsync ? 1 : 0);
+    Gxm& gxm = Gxm::instance();
+    gxm.init();
+    if (!gxm.started() || !gxm.ready())
+        platform::system().fatalError(
+            ("The Vita's GPU did not start: " +
+             (gxm.error().empty() ? std::string("its programs") : gxm.error()))
+                .c_str());
     return resize(width, height, pitch);
 }
 
 bool VitaVideo::resize(int width, int height, int pitch)
 {
-    if (width <= 0 || height <= 0 || pitch < width)
-        return false;
-    if (frame_ && width == width_ && height == height_) {
-        pitch_ = pitch;
-        return true;
-    }
-    freeTextures();
-    frame_ = vita2d_create_empty_texture_format(static_cast<unsigned>(width),
-                                                static_cast<unsigned>(height),
-                                                SCE_GXM_TEXTURE_FORMAT_P8_ABGR);
-    if (!frame_)
+    if (width <= 0 || height <= 0 || pitch < width || width > Gxm::kWidth || height > Gxm::kHeight)
         return false;
     width_ = width;
     height_ = height;
     pitch_ = pitch;
-    configure(options_); // (the new texture's filter, the layout)
+    computeLayout();
     return true;
-}
-
-void VitaVideo::freeTextures()
-{
-    if (!frame_ && !behind_)
-        return;
-    // (Not while the GPU may still read them.)
-    vita2d_wait_rendering_done();
-    if (frame_)
-        vita2d_free_texture(frame_);
-    if (behind_)
-        vita2d_free_texture(behind_);
-    frame_ = behind_ = nullptr;
-}
-
-void VitaVideo::shutdown()
-{
-    freeTextures();
 }
 
 void VitaVideo::computeLayout()
 {
-    constexpr int sw = gpu::kScreenWidth;
-    constexpr int sh = gpu::kScreenHeight;
+    constexpr int sw = Gxm::kWidth;
+    constexpr int sh = Gxm::kHeight;
     if (options_.keepAspect) {
         // Doom's 320x200 at 4:3 (its pixels taller than wide).
         dstH_ = sh;
@@ -119,74 +90,93 @@ bool VitaVideo::drawBehind(const std::uint32_t* pixels, int width, int height, i
     if (!pixels || width <= 0 || height <= 0 || width > kBehindSize || height > kBehindSize ||
         key < 0 || key > 255)
         return false;
-    if (!behind_) {
-        behind_ = vita2d_create_empty_texture(kBehindSize, kBehindSize);
-        if (!behind_)
-            return false;
-        vita2d_texture_set_filters(behind_, SCE_GXM_TEXTURE_FILTER_LINEAR,
-                                   SCE_GXM_TEXTURE_FILTER_LINEAR);
-    }
-    // (Copied now: the frame before is drawn, the texture free. The
-    // caller's pixels need not outlive this call.)
-    vita2d_wait_rendering_done();
-    auto* const to = static_cast<std::uint32_t*>(vita2d_texture_get_datap(behind_));
-    const unsigned toStride = vita2d_texture_get_stride(behind_) / 4;
-    for (int y = 0; y < height; ++y)
-        std::memcpy(to + y * toStride, pixels + y * stride, static_cast<std::size_t>(width) * 4);
+    // (Read at the next present, as the PSP's: the caller keeps it till then.)
+    behind_ = pixels;
     behindWidth_ = width;
     behindHeight_ = height;
+    behindStride_ = stride;
     behindKey_ = key;
-    behindPending_ = true;
     return true;
 }
 
 void VitaVideo::present(const std::uint8_t* pixels)
 {
-    if (!frame_)
+    Gxm& gxm = Gxm::instance();
+    if (!gxm.started() || width_ == 0)
         return;
-    // The texture is written while the GPU draws nothing from it: the frame
-    // before finished first (a quad or two: soon).
-    const std::uint64_t waitStart = sceKernelGetProcessTimeWide();
-    vita2d_wait_rendering_done();
-    stats_.gpuWaitMicros = static_cast<std::uint32_t>(sceKernelGetProcessTimeWide() - waitStart);
+    gxm.beginFrame();
+    stats_.gpuWaitMicros = gxm.lastWaitMicros();
 
-    auto* const to = static_cast<std::uint8_t*>(vita2d_texture_get_datap(frame_));
-    const unsigned toStride = vita2d_texture_get_stride(frame_);
+    // This frame's copy of the frame and its palette, in the ring.
+    const int stride = textureStride(width_);
+    auto* const texels =
+        static_cast<std::uint8_t*>(gxm.frameAlloc(static_cast<std::size_t>(stride) * height_, 16));
+    auto* const palette = static_cast<std::uint32_t*>(gxm.frameAlloc(sizeof palette_, 64));
+    const std::uint32_t* const behind = behind_;
+    behind_ = nullptr;
+    if (!texels || !palette) {
+        gxm.clear(0xff000000u);
+        gxm.endFrame(options_.vsync);
+        return;
+    }
     for (int y = 0; y < height_; ++y)
-        std::memcpy(to + y * toStride, pixels + y * pitch_, static_cast<std::size_t>(width_));
-
-    const bool behind = behindPending_;
-    behindPending_ = false;
-    auto* const palette = static_cast<std::uint32_t*>(vita2d_texture_get_palette(frame_));
+        std::memcpy(texels + y * stride, pixels + y * pitch_, static_cast<std::size_t>(width_));
     std::memcpy(palette, palette_, sizeof palette_);
     if (behind) // (its key see-through: the picture shows there)
         palette[behindKey_] &= 0x00ffffffu;
+
+    SceGxmTexture frame;
+    sceGxmTextureInitLinear(&frame, texels, SCE_GXM_TEXTURE_FORMAT_P8_ABGR,
+                            static_cast<unsigned>(stride), static_cast<unsigned>(height_), 0);
+    sceGxmTextureSetPalette(&frame, palette);
+    const SceGxmTextureFilter filter =
+        options_.smooth ? SCE_GXM_TEXTURE_FILTER_LINEAR : SCE_GXM_TEXTURE_FILTER_POINT;
+    sceGxmTextureSetMinFilter(&frame, filter);
+    sceGxmTextureSetMagFilter(&frame, filter);
+    sceGxmTextureSetUAddrMode(&frame, SCE_GXM_TEXTURE_ADDR_CLAMP);
+    sceGxmTextureSetVAddrMode(&frame, SCE_GXM_TEXTURE_ADDR_CLAMP);
 
     // What of the frame is shown, and where (showPart: a part of it, at the
     // screen's height at 4:3).
     const bool part = partW_ > 0 && partX_ + partW_ <= width_ && partY_ + partH_ <= height_;
     const int fromX = part ? partX_ : 0, fromY = part ? partY_ : 0;
     const int fromW = part ? partW_ : width_, fromH = part ? partH_ : height_;
-    const int toH = part ? gpu::kScreenHeight : dstH_;
-    const int toW = part ? (gpu::kScreenHeight * 4 + 1) / 3 : dstW_;
-    const int toX = part ? (gpu::kScreenWidth - toW) / 2 : dstX_;
+    const int toH = part ? Gxm::kHeight : dstH_;
+    const int toW = part ? (Gxm::kHeight * 4 + 1) / 3 : dstW_;
+    const int toX = part ? (Gxm::kWidth - toW) / 2 : dstX_;
     const int toY = part ? 0 : dstY_;
 
-    vita2d_start_drawing();
-    vita2d_clear_screen();
-    if (behind)
-        vita2d_draw_texture_part_scale(
-            behind_, 0, 0, 0, 0, static_cast<float>(behindWidth_),
-            static_cast<float>(behindHeight_),
-            static_cast<float>(gpu::kScreenWidth) / static_cast<float>(behindWidth_),
-            static_cast<float>(gpu::kScreenHeight) / static_cast<float>(behindHeight_));
-    vita2d_draw_texture_part_scale(frame_, static_cast<float>(toX), static_cast<float>(toY),
-                                   static_cast<float>(fromX), static_cast<float>(fromY),
-                                   static_cast<float>(fromW), static_cast<float>(fromH),
-                                   static_cast<float>(toW) / static_cast<float>(fromW),
-                                   static_cast<float>(toH) / static_cast<float>(fromH));
-    vita2d_end_drawing();
-    vita2d_swap_buffers();
+    bool pictureDrawn = false;
+    if (behind) {
+        const int behindStride = textureStride(behindWidth_);
+        auto* const picture = static_cast<std::uint32_t*>(
+            gxm.frameAlloc(static_cast<std::size_t>(behindStride) * behindHeight_ * 4, 16));
+        if (picture) {
+            for (int y = 0; y < behindHeight_; ++y)
+                std::memcpy(picture + y * behindStride, behind + y * behindStride_,
+                            static_cast<std::size_t>(behindWidth_) * 4);
+            SceGxmTexture texture;
+            sceGxmTextureInitLinear(&texture, picture, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR,
+                                    static_cast<unsigned>(behindStride),
+                                    static_cast<unsigned>(behindHeight_), 0);
+            sceGxmTextureSetMinFilter(&texture, SCE_GXM_TEXTURE_FILTER_LINEAR);
+            sceGxmTextureSetMagFilter(&texture, SCE_GXM_TEXTURE_FILTER_LINEAR);
+            sceGxmTextureSetUAddrMode(&texture, SCE_GXM_TEXTURE_ADDR_CLAMP);
+            sceGxmTextureSetVAddrMode(&texture, SCE_GXM_TEXTURE_ADDR_CLAMP);
+            gxm.drawTexture(texture, 0, 0, Gxm::kWidth, Gxm::kHeight, 0, 0,
+                            static_cast<float>(behindWidth_) / behindStride, 1, false);
+            pictureDrawn = true;
+        }
+    }
+    // (Borders to blank, unless a picture fills the screen.)
+    if (!pictureDrawn && (toW != Gxm::kWidth || toH != Gxm::kHeight))
+        gxm.clear(0xff000000u);
+    gxm.drawTexture(frame, static_cast<float>(toX), static_cast<float>(toY),
+                    static_cast<float>(toW), static_cast<float>(toH),
+                    static_cast<float>(fromX) / stride, static_cast<float>(fromY) / height_,
+                    static_cast<float>(fromX + fromW) / stride,
+                    static_cast<float>(fromY + fromH) / height_, pictureDrawn);
+    gxm.endFrame(options_.vsync);
 }
 
 } // namespace vita
