@@ -643,3 +643,7 @@ Each section is a pull request; its lines are its commits.
 - Network: PREDICTION, your own moves shown at once, not a ping late
 - Prediction: the move code's globals kept in a typed struct (no byte copies)
 - Prediction: the kept globals' members named kept_* (GCC: a member may not change a name's meaning)
+
+## PS Vita: a native build (DOOM.vpk), playable with no sound yet
+
+- PS Vita: a native build (DOOM.vpk), playable with no sound yet
