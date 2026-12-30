@@ -184,6 +184,7 @@ bool VitaRenderer3D::TexturePool::evict(std::size_t bytes)
         const Entry& entry = entries_[pixels];
         release(entry.offset, entry.bytes);
         entries_.erase(pixels);
+        ++changes_;
         for (const auto& [offset, size] : free_)
             if (size >= bytes)
                 return true;
@@ -206,6 +207,7 @@ VitaRenderer3D::TexturePool::write(const platform::Texture3D& texture)
     if (const auto it = entries_.find(texture.pixels); it != entries_.end()) {
         retired_.push_back({it->second.offset, it->second.bytes, frame_});
         entries_.erase(it);
+        ++changes_;
     }
     const std::size_t bytes =
         (static_cast<std::size_t>(texture.width) * texture.height + kPoolAlign - 1) &
@@ -324,6 +326,8 @@ void VitaRenderer3D::beginScene(const platform::Camera3D& camera, int transparen
     skyMark_ = 0;
     light_ = -1;
     paletteCount_ = 0;
+    lastRemap_ = nullptr;
+    lastPalette_ = nullptr;
     white_ = nullptr;
     windowCount_ = 0;
     windowVertices_ = nullptr;
@@ -331,6 +335,7 @@ void VitaRenderer3D::beginScene(const platform::Camera3D& camera, int transparen
     windowRoom_ = 0;
     boundsOutside_ = false;
     boundProgram_ = nullptr;
+    bound_.valid = false;
 
     // The view window on the screen, scaled as the frame is.
     const VitaVideo::Layout l = video_.layout();
@@ -396,6 +401,7 @@ void VitaRenderer3D::use3D()
                         static_cast<unsigned>(viewY_), static_cast<unsigned>(viewX_ + viewW_ - 1),
                         static_cast<unsigned>(viewY_ + viewH_ - 1));
     boundProgram_ = nullptr;
+    bound_.valid = false;
 }
 
 void VitaRenderer3D::setShadeIndex(int index, int opacity)
@@ -404,6 +410,16 @@ void VitaRenderer3D::setShadeIndex(int index, int opacity)
 }
 
 const std::uint32_t* VitaRenderer3D::paletteFor(const std::uint8_t* remap)
+{
+    if (lastPalette_ && remap == lastRemap_)
+        return lastPalette_;
+    const std::uint32_t* const entries = findPalette(remap);
+    lastRemap_ = remap;
+    lastPalette_ = entries;
+    return entries;
+}
+
+const std::uint32_t* VitaRenderer3D::findPalette(const std::uint8_t* remap)
 {
     for (int i = 0; i < paletteCount_; ++i)
         if (palettes_[i].remap == remap)
@@ -488,12 +504,18 @@ void VitaRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D ble
     if (blend != Blend3D::DepthOnly) {
         if (!texture.pixels)
             return;
-        TexturePool::Entry* found = pool_.find(texture.pixels);
+        // (The polygons before's as a rule: walls and floors come in runs.)
+        TexturePool::Entry* found = texture.pixels == lastPixels_ && pool_.changes() == lastChanges_
+                                        ? lastEntry_
+                                        : pool_.find(texture.pixels);
         if (!found)
             found = pool_.write(texture); // (not told of it: copied now)
         if (!found)
             return;
         found->used = Gxm::instance().frameNumber();
+        lastPixels_ = texture.pixels;
+        lastEntry_ = found;
+        lastChanges_ = pool_.changes();
         entry = found;
     }
     if (Vertex3D* v = record(entry, blend, count))
@@ -546,24 +568,45 @@ void VitaRenderer3D::bindDraw(const Draw& draw)
     const float light[4] = {draw.light >= 0 ? draw.light : -1.0e6f, 0.0f, 0.0f, 0.0f};
     sceGxmSetUniformDataF(uniforms, uniformLight_, 0, 4, light);
 
-    sceGxmSetFrontDepthFunc(context, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
-    sceGxmSetFrontDepthWriteEnable(context, blend == Blend3D::Translucent || blend == Blend3D::Fog
-                                                ? SCE_GXM_DEPTH_WRITE_DISABLED
-                                                : SCE_GXM_DEPTH_WRITE_ENABLED);
+    // (The state below set only when it changes: draws in a row mostly
+    // differ in their texture or light alone.)
+    if (!bound_.valid) {
+        sceGxmSetFrontDepthFunc(context, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
+        bound_.valid = true;
+        bound_.depthWrite = -1;
+        bound_.stencil = -1;
+        bound_.texture = nullptr;
+        bound_.palette = nullptr;
+    }
+    const int depthWrite = blend == Blend3D::Translucent || blend == Blend3D::Fog ? 0 : 1;
+    if (bound_.depthWrite != depthWrite) {
+        sceGxmSetFrontDepthWriteEnable(context, depthWrite ? SCE_GXM_DEPTH_WRITE_ENABLED
+                                                           : SCE_GXM_DEPTH_WRITE_DISABLED);
+        bound_.depthWrite = depthWrite;
+    }
     // The stencil: a fog pass only where nothing fogged a pixel since it
     // was drawn (counting up); else what is drawn takes its sky mark (0:
     // none, a sky's mark cleared where something covers it).
-    if (blend == Blend3D::Fog) {
-        sceGxmSetFrontStencilRef(context, 0);
-        sceGxmSetFrontStencilFunc(context, SCE_GXM_STENCIL_FUNC_EQUAL, SCE_GXM_STENCIL_OP_KEEP,
-                                  SCE_GXM_STENCIL_OP_KEEP, SCE_GXM_STENCIL_OP_INCR, 0xff, 0xff);
-    } else {
-        sceGxmSetFrontStencilRef(context, static_cast<unsigned>(draw.mark) << 4);
-        sceGxmSetFrontStencilFunc(context, SCE_GXM_STENCIL_FUNC_ALWAYS, SCE_GXM_STENCIL_OP_KEEP,
-                                  SCE_GXM_STENCIL_OP_KEEP, SCE_GXM_STENCIL_OP_REPLACE, 0xff, 0xff);
+    const int stencil = blend == Blend3D::Fog ? 16 : draw.mark;
+    if (bound_.stencil != stencil) {
+        if (blend == Blend3D::Fog) {
+            sceGxmSetFrontStencilRef(context, 0);
+            sceGxmSetFrontStencilFunc(context, SCE_GXM_STENCIL_FUNC_EQUAL, SCE_GXM_STENCIL_OP_KEEP,
+                                      SCE_GXM_STENCIL_OP_KEEP, SCE_GXM_STENCIL_OP_INCR, 0xff, 0xff);
+        } else {
+            sceGxmSetFrontStencilRef(context, static_cast<unsigned>(draw.mark) << 4);
+            sceGxmSetFrontStencilFunc(context, SCE_GXM_STENCIL_FUNC_ALWAYS, SCE_GXM_STENCIL_OP_KEEP,
+                                      SCE_GXM_STENCIL_OP_KEEP, SCE_GXM_STENCIL_OP_REPLACE, 0xff,
+                                      0xff);
+        }
+        bound_.stencil = stencil;
     }
     if (blend == Blend3D::DepthOnly || !draw.texture)
         return;
+    if (bound_.texture == draw.texture && bound_.palette == draw.palette)
+        return;
+    bound_.texture = draw.texture;
+    bound_.palette = draw.palette;
     SceGxmTexture texture;
     sceGxmTextureInitLinear(&texture, draw.texture->data, SCE_GXM_TEXTURE_FORMAT_P8_ABGR,
                             static_cast<unsigned>(draw.texture->width),
@@ -582,19 +625,38 @@ void VitaRenderer3D::flushWindow()
         return;
     const platform::PhaseScope phase(platform::Phase::Send);
     Gxm& gxm = Gxm::instance();
-    // By blend, then texture, then palette; the order recorded kept among
-    // equals (std::stable_sort).
+    // By blend, then texture, then palette, light and mark; the order
+    // recorded kept among equals (its place the last of the key). Each
+    // draw's key made once, compared as plain numbers.
+    struct Key
+    {
+        std::uint64_t blendTexture; // blend rank, texture
+        std::uint64_t paletteLight; // palette, light's bits
+        std::uint32_t markPlace;    // mark, place in the window
+        bool operator<(const Key& o) const
+        {
+            if (blendTexture != o.blendTexture)
+                return blendTexture < o.blendTexture;
+            if (paletteLight != o.paletteLight)
+                return paletteLight < o.paletteLight;
+            return markPlace < o.markPlace;
+        }
+    };
+    static std::array<Key, kWindowDraws> keys;
+    for (int i = 0; i < windowCount_; ++i) {
+        const Draw& d = window_[i];
+        std::uint32_t light = 0;
+        std::memcpy(&light, &d.light, sizeof light);
+        keys[i] = {static_cast<std::uint64_t>(blendRank(static_cast<Blend3D>(d.blend))) << 32 |
+                       static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(d.texture)),
+                   static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(d.palette)) << 32 |
+                       light,
+                   static_cast<std::uint32_t>(d.mark) << 16 | static_cast<std::uint32_t>(i)};
+    }
+    std::sort(keys.begin(), keys.begin() + windowCount_);
     std::array<std::uint16_t, kWindowDraws> order;
     for (int i = 0; i < windowCount_; ++i)
-        order[i] = static_cast<std::uint16_t>(i);
-    auto key = [this](int i) {
-        const Draw& d = window_[i];
-        return std::make_tuple(blendRank(static_cast<Blend3D>(d.blend)),
-                               reinterpret_cast<std::uintptr_t>(d.texture),
-                               reinterpret_cast<std::uintptr_t>(d.palette), d.light, d.mark);
-    };
-    std::stable_sort(order.begin(), order.begin() + windowCount_,
-                     [&key](int a, int b) { return key(a) < key(b); });
+        order[i] = static_cast<std::uint16_t>(keys[i].markPlace & 0xffff);
 
     int triangles = 0;
     for (int i = 0; i < windowCount_; ++i)
