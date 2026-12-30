@@ -36,6 +36,8 @@ public:
     void sample(bool on) override;
     bool startAnimation(void (*frame)(), int periodMs) override;
     void stopAnimation() override;
+    bool startOnCore(void (*job)(void*), void* arg) override;
+    void finishOnCore() override;
     int today() const override;
     void log(const char* message) override;
     void flushLog() override;
@@ -45,6 +47,14 @@ private:
     // core of its own (the game's stays undisturbed).
     static int samplerEntry(unsigned int args, void* argp);
     int samplerThread_ = -1;
+
+    // startOnCore's: a thread on the third core for the program's run,
+    // given a job at a time (start, then done).
+    static int coreEntry(unsigned int args, void* argp);
+    int coreThread_ = -1, coreStart_ = -1, coreDone_ = -1;
+    bool coreTried_ = false;
+    void (*coreJob_)(void*) = nullptr;
+    void* coreArg_ = nullptr;
     volatile bool samplerStop_ = false;
 
     // startAnimation's: its thread (-1: none), on a core of its own, what

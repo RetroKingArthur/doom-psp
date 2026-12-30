@@ -21,6 +21,7 @@
 #include "play/p_rules.h"
 
 #include <array>
+#include <atomic>
 #include <cassert>
 #include <climits>
 #include <cstddef>
@@ -166,11 +167,16 @@ float g_reach = 1.1f;
 // Where each direction lies across the view, in columns (as viewangletox,
 // over the wider view), unrounded: FINEANGLES / 2 directions and the one
 // past the last.
+// (At the file's level, not in the function: registered for PER_GAME at
+// the start, not first used by the walk while the builder registers its
+// own.)
+std::array<float, FINEANGLES / 2 + 1> g_angleColumns;
+angle_t g_angleColumnsFor = 0;
+
 const std::array<float, FINEANGLES / 2 + 1>& angleColumns()
 {
-    static std::array<float, FINEANGLES / 2 + 1> columns;
-    static angle_t builtFor = 0;
-    PER_GAME(columns, builtFor);
+    auto& columns = g_angleColumns;
+    angle_t& builtFor = g_angleColumnsFor;
     if (builtFor != g_wide) {
         builtFor = g_wide;
         constexpr float kRadians = 6.28318530718f / 4294967296.0f;
@@ -1048,20 +1054,29 @@ private:
     int saved_ = -1;
 };
 
-void drawSubsector(int num)
+// A subsector seen by the walk: its own part drawn first (beginRoom: its
+// colormap, box, floor and ceiling), then each of its segs to be drawn
+// (drawRoomSeg), then its sector's things (endRoom).
+struct Room
+{
+    const subsector_t* sub;
+    sector_t* real;
+    const sector_t* sector; // as the view sees it (Boom's deep water: R_FakeFlat)
+    int floorlight, ceilinglight;
+};
+
+// `temp`: room for its sector as seen (kept while the room is drawn).
+Room beginRoom(int num, sector_t* temp)
 {
     WalkScope rooms(kPartRooms);
-    ++g_subsectorsDrawn;
     const subsector_t& sub = P_Level().subsectors[num];
     sector_t* const real = sub.sector;
-    sector_t* sector = real;
+    const sector_t* sector = real;
     // Boom maps: as the view sees it (deep water), its planes' lights.
     int floorlight = real->lightlevel;
     int ceilinglight = real->lightlevel;
-    if (P_Rules().boom) {
-        static sector_t temp;
-        sector = R_FakeFlat(real, &temp, &floorlight, &ceilinglight, false);
-    }
+    if (P_Rules().boom)
+        sector = R_FakeFlat(real, temp, &floorlight, &ceilinglight, false);
 
     // Its colormap: an ID24 tint, or the view's (Boom's 242).
     g_frame.remap = colormapRemap(R_SectorColormap(real));
@@ -1099,68 +1114,217 @@ void drawSubsector(int num)
         drawPlane(geometry, sector, false, floorlight);
         drawPlane(geometry, sector, true, ceilinglight);
     }
+    return {&sub, real, sector, floorlight, ceilinglight};
+}
 
-    WalkScope walls(kPartWalls);
-    for (int i = 0; i < sub.numlines; ++i) {
-        const seg_t& seg = P_Level().segs[sub.firstline + i];
-        // Its sectors as the view sees them (deep water: R_FakeFlat), each
-        // worked out once: the front is the subsector's own as a rule.
-        platform::setPhase(platform::Phase::WallSectors);
-        const sector_t* front = seg.frontsector;
-        const sector_t* back = seg.backsector;
-        if (P_Rules().boom) {
-            static sector_t frontTemp;
-            static sector_t backTemp;
-            front = front == real
-                        ? sector
-                        : R_FakeFlat(seg.frontsector, &frontTemp, nullptr, nullptr, false);
-            if (back)
-                back = R_FakeFlat(seg.backsector, &backTemp, nullptr, nullptr, true);
-        }
-        float x1;
-        float x2;
-        const bool occlusion = hwTest() != HwTest::NoOcclusion;
-        platform::setPhase(platform::Phase::WallAngle);
-        const angle_t to1 = vertexAngle(seg.v1);
-        const angle_t to2 = vertexAngle(seg.v2);
-        platform::setPhase(platform::Phase::WallSpan);
-        if (!columnSpanOf(to1, to2, x1, x2)) {
-            // Doom's angle test puts it outside its view, which is narrower
-            // than the hardware's: draw it if it reaches the hardware view,
-            // without letting it hide anything.
-            if (segInView(seg))
-                drawSeg(seg, front, back);
-            continue;
-        }
-        if (occlusion && columnsHidden(x1, x2))
-            continue;
-        // Seen, so the automap shows it: as R_StoreWallRange marks it for
-        // the software view, only walls in Doom's view and not hidden.
-        // (Written only when not set yet: a line written every frame is
-        // memory to write back every frame.)
-        platform::setPhase(platform::Phase::Walls);
-        if (!(seg.linedef->flags & ML_MAPPED))
-            seg.linedef->flags |= ML_MAPPED;
-        drawSeg(seg, front, back);
-        if (occlusion && (!back || back->ceilingheight <= sector->floorheight ||
-                          back->floorheight >= sector->ceilingheight)) {
-            platform::setPhase(platform::Phase::WallSpan);
-            markColumnsSolid(x1, x2);
-        }
-        platform::setPhase(platform::Phase::Walls);
+// A seg's sectors as the view sees them (deep water: R_FakeFlat), into
+// the temps given: the front is the room's own as a rule.
+void seenSectors(const Room& room, const seg_t& seg, sector_t* frontTemp, sector_t* backTemp,
+                 const sector_t*& front, const sector_t*& back)
+{
+    platform::setPhase(platform::Phase::WallSectors);
+    front = seg.frontsector;
+    back = seg.backsector;
+    if (P_Rules().boom) {
+        front = front == room.real
+                    ? room.sector
+                    : R_FakeFlat(seg.frontsector, frontTemp, nullptr, nullptr, false);
+        if (back)
+            back = R_FakeFlat(seg.backsector, backTemp, nullptr, nullptr, true);
     }
+}
+
+// A seg drawn; `seen` (in Doom's view, not only the hardware's): the
+// automap shows its line from now on.
+void drawRoomSeg(const seg_t& seg, const sector_t* front, const sector_t* back, bool seen)
+{
+    // (As R_StoreWallRange marks it for the software view. Written only
+    // when not set yet: a line written every frame is memory to write back
+    // every frame.)
+    platform::setPhase(platform::Phase::Walls);
+    if (seen && !(seg.linedef->flags & ML_MAPPED))
+        seg.linedef->flags |= ML_MAPPED;
+    drawSeg(seg, front, back);
+}
+
+void endRoom(const Room& room)
+{
     g_frame.renderer->setBounds(nullptr); // things reach beyond the subsector
 
     // Things, once per sector per frame.
     WalkScope things(kPartThings);
+    sector_t* const real = room.real;
     if (real->validcount != R_ValidCount()) {
         real->validcount = R_ValidCount();
         // (Boom: between the floor and ceiling lights.)
-        const int light = P_Rules().boom ? (floorlight + ceilinglight) / 2 : sector->lightlevel;
+        const int light =
+            P_Rules().boom ? (room.floorlight + room.ceilinglight) / 2 : room.sector->lightlevel;
         const int lightnum = (light >> LIGHTSEGSHIFT) + g_frame.extralight;
         for (const mobj_t* thing = real->thinglist; thing; thing = thing->snext)
             drawSprite(thing, lightnum);
     }
+}
+
+// Which of a seg's columns the walk sees, and whether it is drawn: false,
+// not drawn (hidden, or outside every view); `seen` false: drawn without
+// hiding anything (outside Doom's view, inside the hardware's).
+bool segVisible(const seg_t& seg, float& x1, float& x2, bool& seen)
+{
+    const bool occlusion = hwTest() != HwTest::NoOcclusion;
+    platform::setPhase(platform::Phase::WallAngle);
+    const angle_t to1 = vertexAngle(seg.v1);
+    const angle_t to2 = vertexAngle(seg.v2);
+    platform::setPhase(platform::Phase::WallSpan);
+    if (!columnSpanOf(to1, to2, x1, x2)) {
+        // Doom's angle test puts it outside its view, which is narrower
+        // than the hardware's: draw it if it reaches the hardware view,
+        // without letting it hide anything.
+        seen = false;
+        return segInView(seg);
+    }
+    seen = true;
+    return !(occlusion && columnsHidden(x1, x2));
+}
+
+// A seg drawn hides what is behind it (as R_AddLine's solid walls).
+void segHides(const seg_t& seg, const sector_t* sector, const sector_t* back, float x1, float x2)
+{
+    if (hwTest() != HwTest::NoOcclusion && (!back || back->ceilingheight <= sector->floorheight ||
+                                            back->floorheight >= sector->ceilingheight)) {
+        platform::setPhase(platform::Phase::WallSpan);
+        markColumnsSolid(x1, x2);
+    }
+}
+
+// The sectors as seen, drawSubsector's and the builder's (buildJob), and
+// the walk's (visitSubsector): each side its own.
+sector_t g_drawTemp, g_drawFrontTemp, g_drawBackTemp;
+sector_t g_walkTemp, g_walkBackTemp;
+
+void drawSubsector(int num)
+{
+    ++g_subsectorsDrawn;
+    sector_t& temp = g_drawTemp;
+    sector_t& frontTemp = g_drawFrontTemp;
+    sector_t& backTemp = g_drawBackTemp;
+    const Room room = beginRoom(num, &temp);
+    {
+        WalkScope walls(kPartWalls);
+        for (int i = 0; i < room.sub->numlines; ++i) {
+            const seg_t& seg = P_Level().segs[room.sub->firstline + i];
+            const sector_t* front;
+            const sector_t* back;
+            seenSectors(room, seg, &frontTemp, &backTemp, front, back);
+            float x1;
+            float x2;
+            bool seen;
+            if (!segVisible(seg, x1, x2, seen))
+                continue;
+            drawRoomSeg(seg, front, back, seen);
+            if (seen)
+                segHides(seg, room.sector, back, x1, x2);
+            platform::setPhase(platform::Phase::Walls);
+        }
+    }
+    endRoom(room);
+}
+
+// ---------------------------------------------------------------------------
+// The builder: the walk on this core, the drawing on another
+// ---------------------------------------------------------------------------
+
+// Where the platform has another core (System::startOnCore), the walk only
+// decides which subsectors and segs are seen (and what they hide), queued
+// as it goes; the builder there draws them in the same order, as
+// drawSubsector would (the renderer given the same, call for call). The
+// game does not run meanwhile: what both read stays as it is. Each side
+// has its own temps for the sectors as seen.
+struct SceneJob
+{
+    int subsector;
+    int firstSeg; // in g_jobSegs
+    int segCount;
+};
+constexpr std::uint32_t kSegNotSeen = 1u << 31; // (in g_jobSegs: drawn, not seen by Doom)
+std::vector<SceneJob> g_jobs;                   // room for every subsector (one job each a frame)
+std::vector<std::uint32_t> g_jobSegs;           // room for every seg
+int g_jobCount = 0, g_jobSegCount = 0;          // (the walk's)
+std::atomic<int> g_jobsReady{0};                // jobs the builder may take
+std::atomic<bool> g_walkDone{false};
+bool g_building = false; // this frame's subsectors built on the other core
+
+void visitSubsector(int num)
+{
+    ++g_subsectorsDrawn;
+    sector_t& temp = g_walkTemp;
+    sector_t& backTemp = g_walkBackTemp;
+    const subsector_t& sub = P_Level().subsectors[num];
+    sector_t* const real = sub.sector;
+    // (What a seg hides is worked out with the sectors as seen.)
+    const sector_t* sector =
+        P_Rules().boom ? R_FakeFlat(real, &temp, nullptr, nullptr, false) : real;
+    SceneJob& job = g_jobs[static_cast<std::size_t>(g_jobCount)];
+    job.subsector = num;
+    job.firstSeg = g_jobSegCount;
+    for (int i = 0; i < sub.numlines; ++i) {
+        const int index = sub.firstline + i;
+        const seg_t& seg = P_Level().segs[index];
+        float x1;
+        float x2;
+        bool seen;
+        if (!segVisible(seg, x1, x2, seen))
+            continue;
+        g_jobSegs[static_cast<std::size_t>(g_jobSegCount++)] =
+            static_cast<std::uint32_t>(index) | (seen ? 0 : kSegNotSeen);
+        if (!seen)
+            continue;
+        const sector_t* back = seg.backsector;
+        if (back && P_Rules().boom)
+            back = R_FakeFlat(seg.backsector, &backTemp, nullptr, nullptr, true);
+        segHides(seg, sector, back, x1, x2);
+    }
+    job.segCount = g_jobSegCount - job.firstSeg;
+    g_jobsReady.store(++g_jobCount, std::memory_order_release);
+}
+
+void buildJob(const SceneJob& job)
+{
+    sector_t& temp = g_drawTemp;
+    sector_t& frontTemp = g_drawFrontTemp;
+    sector_t& backTemp = g_drawBackTemp;
+    const Room room = beginRoom(job.subsector, &temp);
+    for (int i = 0; i < job.segCount; ++i) {
+        const std::uint32_t entry = g_jobSegs[static_cast<std::size_t>(job.firstSeg + i)];
+        const seg_t& seg = P_Level().segs[entry & ~kSegNotSeen];
+        const sector_t* front;
+        const sector_t* back;
+        seenSectors(room, seg, &frontTemp, &backTemp, front, back);
+        drawRoomSeg(seg, front, back, (entry & kSegNotSeen) == 0);
+    }
+    endRoom(room);
+}
+
+// The builder's: the jobs as the walk queues them, until it is done.
+void buildScene(void* /*arg*/)
+{
+    int next = 0;
+    for (;;) {
+        const int ready = g_jobsReady.load(std::memory_order_acquire);
+        while (next < ready)
+            buildJob(g_jobs[static_cast<std::size_t>(next++)]);
+        if (g_walkDone.load(std::memory_order_acquire) &&
+            next == g_jobsReady.load(std::memory_order_acquire))
+            return;
+    }
+}
+
+// The walk's subsector: drawn here, or queued for the builder.
+void seeSubsector(int num)
+{
+    if (g_building)
+        visitSubsector(num);
+    else
+        drawSubsector(num);
 }
 
 // Front to back; nodes whose bounding box lies outside the view are skipped.
@@ -1213,7 +1377,7 @@ void drawNode(int num)
             return;
         num = static_cast<int>(node.children[side ^ 1]);
     }
-    drawSubsector(num == -1 ? 0 : num & ~NF_SUBSECTOR);
+    seeSubsector(num == -1 ? 0 : num & ~NF_SUBSECTOR);
 }
 
 } // namespace
@@ -1339,10 +1503,24 @@ void drawScene(player_t* player)
     g_walk.mark = clock.microseconds();
     g_walk.part = kPartTree;
     platform::setPhase(platform::Phase::Tree);
+    // The subsectors built on another core where there is one (not under
+    // HW TEST PROFILE: its clocks are this core's).
+    g_jobs.resize(static_cast<std::size_t>(P_Level().subsectors.size()) + 1);
+    g_jobSegs.resize(static_cast<std::size_t>(P_Level().segs.size()));
+    g_jobCount = 0;
+    g_jobSegCount = 0;
+    g_jobsReady.store(0, std::memory_order_relaxed);
+    g_walkDone.store(false, std::memory_order_release);
+    g_building = !g_walk.on && platform::system().startOnCore(buildScene, nullptr);
     if (P_Level().nodes.size() == 0)
-        drawSubsector(0);
+        seeSubsector(0);
     else
         drawNode(P_Level().nodes.size() - 1);
+    if (g_building) {
+        g_walkDone.store(true, std::memory_order_release);
+        platform::system().finishOnCore();
+        g_building = false;
+    }
     if (g_walk.on)
         walkSwitch(kPartSky);
     // (The sky has the view's colormap again.)
@@ -1399,6 +1577,9 @@ void drawScene(player_t* player)
 }
 
 // A game's, gone with it (core/per_game.h).
+PER_GAME(g_angleColumns, g_angleColumnsFor);
+PER_GAME(g_jobs, g_jobSegs, g_jobCount, g_jobSegCount, g_building, g_drawTemp, g_drawFrontTemp,
+         g_drawBackTemp, g_walkTemp, g_walkBackTemp);
 PER_GAME(g_reach, g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten,
          g_planeFalloff, g_solid, g_combinedRemaps, g_subsectorsDrawn, g_planeFalloffReady, g_walk,
          g_wide, g_frame);
