@@ -703,3 +703,8 @@ Each section is a pull request; its lines are its commits.
 ## Vita: the light in the vertices, not a batch's
 
 - Vita: each polygon's light carried in its vertices (polygons in different light drawn in one batch, no light uniform per draw)
+
+## Vita: the 3D view's batches drawn by a thread on core 1
+
+- Vita: a full window of draws handed to a thread on core 1 (sorted, indexed, sent to the GPU) while the next is filled
+- Vita: translucent draws kept in their order within a window (no window of their own each)

@@ -24,8 +24,10 @@
 #include "../Platform.h"
 
 #include <psp2/gxm.h>
+#include <psp2/kernel/threadmgr.h>
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -131,6 +133,15 @@ private:
     const std::uint32_t* whitePalette();
     GpuVertex* record(const TexturePool::Entry* texture, platform::Blend3D blend, int count);
     void flushWindow();
+    // The render thread (core 1): the windows handed to it drawn in order
+    // while the next is filled here (flushWindow). The GPU's context is the
+    // thread's while a window is with it: used here only after drain().
+    struct Window;
+    void drawWindow(Window& w);
+    void startRenderThread();
+    static int renderEntry(SceSize args, void* argp);
+    void waitFor(unsigned number); // until window `number` is drawn
+    void drain();                  // the window handed on, every window drawn
     void bindDraw(const Draw& draw);
     void use3D();
 
@@ -174,8 +185,24 @@ private:
     // windowVertices_ (kWindowVertices at most).
     static constexpr int kWindowDraws = 1024;
     static constexpr int kWindowVertices = 8192;
-    std::array<Draw, kWindowDraws> window_{};
+    struct Window
+    {
+        std::array<Draw, kWindowDraws> draws{};
+        int count = 0;
+        GpuVertex* vertices = nullptr;
+        std::uint16_t* indices = nullptr; // room for its triangles' (flushWindow's)
+        unsigned number = 0;              // handed on as (0: never)
+    };
+    std::array<Window, 2> windows_{};
+    int filling_ = 0;
+    Draw* window_ = windows_[0].draws.data(); // the one filled
     int windowCount_ = 0;
+    int windowTriangles_ = 0;
+    SceUID renderThread_ = -1, readySema_ = -1, doneSema_ = -1;
+    bool renderTried_ = false;
+    unsigned handed_ = 0;           // windows handed on
+    std::atomic<unsigned> done_{0}; // and drawn (the thread's)
+    int batchesDrawn_ = 0;          // (the thread's; takeStats after endScene)
     GpuVertex* windowVertices_ = nullptr;
     int windowUsed_ = 0;
     int windowRoom_ = 0; // vertices the block has from windowVertices_ on

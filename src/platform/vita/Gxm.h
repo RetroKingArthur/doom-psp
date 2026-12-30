@@ -99,6 +99,8 @@ public:
 
     // Frames with only the system's dialog, until `open` is false.
     void runDialog(const std::function<bool()>& open);
+    // A line for the log (the engine's, once it is set).
+    void log(const char* message) const;
 
     // What the last beginFrame waited for the GPU (microseconds).
     std::uint32_t lastWaitMicros() const { return waitMicros_; }
@@ -136,7 +138,6 @@ private:
     std::uint32_t waitMicros_ = 0;
     const char* shaderFolder_ = "";
     void (*log_)(const char*) = nullptr;
-    void log(const char* message) const;
     // A failure: logged and kept for error().
     void fail(const std::string& message);
     std::string error_;
