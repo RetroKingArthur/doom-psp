@@ -886,6 +886,7 @@ void R_DrawViewBorder()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_bloodTables, translationtables, dc, span, fuzzpos, ylookup, columnofs);
+PER_GAME(g_bloodTables, translationtables, dc, span, fuzzpos, ylookup, columnofs, g_viewBuffer,
+         g_viewLayer);
 
 } // namespace engine
