@@ -3,6 +3,8 @@
 
 #include "Gxm.h"
 
+#include <psp2/kernel/processmgr.h>
+
 #include <cstring>
 #include <string>
 
@@ -130,6 +132,13 @@ void VitaVideo::present(const std::uint8_t* pixels)
     gxm.beginFrame(); // (begun already, under a 3D scene)
     gxm.use2D();
     stats_.gpuWaitMicros = gxm.lastWaitMicros();
+    // The game running: the system not to suspend for want of a button
+    // press (a demo, an intermission, a timedemo played to its end). Once
+    // a second or so; the screen still dims and goes off as set.
+    if (++framesSinceTick_ >= 30) {
+        framesSinceTick_ = 0;
+        sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND);
+    }
 
     // This frame's copy of the frame and its palette, in the ring.
     const int stride = textureStride(width_);

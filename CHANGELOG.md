@@ -684,3 +684,7 @@ Each section is a pull request; its lines are its commits.
 ## Vita: Boom's coloured fog again under the GPU's light
 
 - Vita: the fog pass darkened by the GPU's light (white vertices had left it no fog)
+
+## Vita: no suspend while the game runs with no button pressed
+
+- Vita: the system told the game runs (a demo, an intermission, a timedemo did not keep it awake)
