@@ -647,3 +647,7 @@ Each section is a pull request; its lines are its commits.
 ## PS Vita: a native build (DOOM.vpk), playable with no sound yet
 
 - PS Vita: a native build (DOOM.vpk), playable with no sound yet
+
+## Vita: our own GXM context in place of libvita2d, frames never waited for
+
+- Vita: our own GXM context in place of libvita2d, frames never waited for
