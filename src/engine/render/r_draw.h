@@ -92,6 +92,20 @@ void R_DrawSpanLow();
 
 void R_InitBuffer(int width, int height);
 
+// The status bar's rows at the frame's bottom.
+constexpr int SBARHEIGHT = 32;
+
+// Where the software view is drawn: the frame, or (VIEWSCALE above 1) a
+// view layer of its own, VIEWSCALE times the frame each way.
+struct ViewBuffer
+{
+    byte* pixels = nullptr;
+    int width = 0, height = 0, pitch = 0;
+};
+// Made for the frame and VIEWSCALE now (R_ExecuteSetViewSize).
+void R_SetViewBuffer();
+const ViewBuffer& R_ViewBuffer();
+
 
 // Initialize color translation tables,
 //  for player rendering etc.

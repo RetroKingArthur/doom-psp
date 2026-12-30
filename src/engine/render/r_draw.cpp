@@ -42,6 +42,8 @@
 #include "render/r_internal.h"
 #include "render/r_hw.h"
 
+#include <vector>
+
 namespace engine {
 
 
@@ -49,8 +51,6 @@ namespace engine {
 constexpr auto MAXWIDTH = 1120;
 constexpr auto MAXHEIGHT = 832;
 
-// status bar height at bottom of screen
-constexpr auto SBARHEIGHT = 32;
 
 //
 // All drawing to the view buffer is accomplished in this file.
@@ -64,6 +64,19 @@ constexpr auto SBARHEIGHT = 32;
 
 static byte* ylookup[MAXHEIGHT];
 static int columnofs[MAXWIDTH];
+
+// Where the view is drawn (R_SetViewBuffer): the frame, or a view layer.
+static ViewBuffer g_viewBuffer;
+
+// Its rows' pitch: the frame's as it is now at VIEWSCALE 1 (as Doom read
+// it, though the frame may have changed since the view was set up), else
+// the layer's.
+static inline int viewPitch()
+{
+    return VIEWSCALE > 1 ? g_viewBuffer.pitch : SCREENPITCH;
+}
+// A view layer's pixels (none while the view is drawn in the frame).
+static std::vector<byte> g_viewLayer;
 
 // Color tables for different players,
 //  translate a limited part to another
@@ -94,14 +107,14 @@ void R_DrawColumn()
     fixed_t fracstep;
 
     count = dc.yh - dc.yl;
-    const int pitch = SCREENPITCH; // (not reread per pixel)
+    const int pitch = viewPitch(); // (not reread per pixel)
 
     // Zero length, column does not exceed a pixel.
     if (count < 0)
         return;
 
 #ifdef RANGECHECK
-    if ((unsigned)dc.x >= SCREENWIDTH || dc.yl < 0 || dc.yh >= SCREENHEIGHT)
+    if ((unsigned)dc.x >= R_ViewBuffer().width || dc.yl < 0 || dc.yh >= R_ViewBuffer().height)
         I_Error("R_DrawColumn: %i to %i at %i", dc.yl, dc.yh, dc.x);
 #endif
 
@@ -158,7 +171,7 @@ void R_DrawColumn()
 void R_DrawTLColumn()
 {
     const int count = dc.yh - dc.yl;
-    const int pitch = SCREENPITCH; // (not reread per pixel)
+    const int pitch = viewPitch(); // (not reread per pixel)
     if (count < 0)
         return;
     byte* dest = ylookup[dc.yl] + columnofs[dc.x];
@@ -175,7 +188,7 @@ void R_DrawTLColumn()
 void R_DrawTLColumnLow()
 {
     const int count = dc.yh - dc.yl;
-    const int pitch = SCREENPITCH; // (not reread per pixel)
+    const int pitch = viewPitch(); // (not reread per pixel)
     if (count < 0)
         return;
     const int x = dc.x << 1; // (dc.x stays: see R_DrawColumnLow)
@@ -208,14 +221,14 @@ void R_DrawColumnLow()
     fixed_t fracstep;
 
     count = dc.yh - dc.yl;
-    const int pitch = SCREENPITCH; // (not reread per pixel)
+    const int pitch = viewPitch(); // (not reread per pixel)
 
     // Zero length.
     if (count < 0)
         return;
 
 #ifdef RANGECHECK
-    if ((unsigned)dc.x >= SCREENWIDTH || dc.yl < 0 || dc.yh >= SCREENHEIGHT) {
+    if ((unsigned)dc.x >= R_ViewBuffer().width || dc.yl < 0 || dc.yh >= R_ViewBuffer().height) {
         I_Error("R_DrawColumn: %i to %i at %i", dc.yl, dc.yh, dc.x);
     }
     //	dccount++;
@@ -283,7 +296,7 @@ void R_DrawFuzzColumn()
         dc.yh = R_View().viewheight - 2;
 
     count = dc.yh - dc.yl;
-    const int pitch = SCREENPITCH; // (not reread per pixel)
+    const int pitch = viewPitch(); // (not reread per pixel)
 
     // Zero length.
     if (count < 0)
@@ -291,7 +304,7 @@ void R_DrawFuzzColumn()
 
 
 #ifdef RANGECHECK
-    if ((unsigned)dc.x >= SCREENWIDTH || dc.yl < 0 || dc.yh >= SCREENHEIGHT) {
+    if ((unsigned)dc.x >= R_ViewBuffer().width || dc.yl < 0 || dc.yh >= R_ViewBuffer().height) {
         I_Error("R_DrawFuzzColumn: %i to %i at %i", dc.yl, dc.yh, dc.x);
     }
 #endif
@@ -371,12 +384,12 @@ void R_DrawShadeColumn(byte index)
     if (dc.yl > dc.yh)
         return;
 #ifdef RANGECHECK
-    if ((unsigned)dc.x >= SCREENWIDTH || dc.yl < 0 || dc.yh >= SCREENHEIGHT)
+    if ((unsigned)dc.x >= R_ViewBuffer().width || dc.yl < 0 || dc.yh >= R_ViewBuffer().height)
         I_Error("R_DrawShadeColumn: %i to %i at %i", dc.yl, dc.yh, dc.x);
 #endif
     const int wide = 1 << detailshift; // (low detail: two pixels a column)
     byte* dest = ylookup[dc.yl] + columnofs[dc.x << detailshift];
-    const int pitch = SCREENPITCH;
+    const int pitch = viewPitch();
     for (int count = dc.yh - dc.yl; count >= 0; --count) {
         std::fill_n(dest, wide, index);
         dest += pitch;
@@ -403,12 +416,12 @@ void R_DrawTranslatedColumn()
     fixed_t fracstep;
 
     count = dc.yh - dc.yl;
-    const int pitch = SCREENPITCH; // (not reread per pixel)
+    const int pitch = viewPitch(); // (not reread per pixel)
     if (count < 0)
         return;
 
 #ifdef RANGECHECK
-    if ((unsigned)dc.x >= SCREENWIDTH || dc.yl < 0 || dc.yh >= SCREENHEIGHT) {
+    if ((unsigned)dc.x >= R_ViewBuffer().width || dc.yl < 0 || dc.yh >= R_ViewBuffer().height) {
         I_Error("R_DrawColumn: %i to %i at %i", dc.yl, dc.yh, dc.x);
     }
 
@@ -603,15 +616,16 @@ SpanDrawState span;
 [[noreturn]] static void spanOffFrame(const char* drawer, int x1, int x2, int y)
 {
     I_Error("%s: %i to %i at %i (frame %ix%i, view %ix%i, detail %i, %s)", drawer, x1, x2, y,
-            SCREENWIDTH, SCREENHEIGHT, R_View().viewwidth, R_View().viewheight, detailshift,
-            R_HardwareDraws() ? "hardware" : "software");
+            R_ViewBuffer().width, R_ViewBuffer().height, R_View().viewwidth, R_View().viewheight,
+            detailshift, R_HardwareDraws() ? "hardware" : "software");
 }
 
 // Whether the span is on the frame (read once: what is checked is told).
 static void checkSpan(const char* drawer)
 {
     const int x1 = span.x1, x2 = span.x2, y = span.y;
-    if (x2 < x1 || x1 < 0 || x2 >= SCREENWIDTH || static_cast<unsigned>(y) > SCREENHEIGHT)
+    if (x2 < x1 || x1 < 0 || x2 >= R_ViewBuffer().width ||
+        static_cast<unsigned>(y) > R_ViewBuffer().height)
         spanOffFrame(drawer, x1, x2, y);
 }
 #endif
@@ -729,26 +743,31 @@ void R_DrawSpanLow()
 //
 void R_InitBuffer(int width, int height)
 {
-    int i;
-
-    // Handle resize,
-    //  e.g. smaller view windows
-    //  with border and/or status bar.
-    R_EditView().viewwindowx = (SCREENWIDTH - width) >> 1;
-
-    // Column offset. For windows.
-    for (i = 0; i < width; i++)
+    // (The window: R_ExecuteSetViewSize's, in the view buffer.)
+    for (int i = 0; i < width; i++)
         columnofs[i] = R_View().viewwindowx + i;
+    for (int i = 0; i < height; i++)
+        ylookup[i] = g_viewBuffer.pixels + (i + R_View().viewwindowy) * g_viewBuffer.pitch;
+}
 
-    // Samw with base row offset.
-    if (width == SCREENWIDTH)
-        R_EditView().viewwindowy = 0;
-    else
-        R_EditView().viewwindowy = (SCREENHEIGHT - SBARHEIGHT - height) >> 1;
+void R_SetViewBuffer()
+{
+    if (VIEWSCALE <= 1) {
+        g_viewBuffer = {screens[0], SCREENWIDTH, SCREENHEIGHT, SCREENPITCH};
+        std::vector<byte>().swap(g_viewLayer); // (its memory too)
+        return;
+    }
+    const int width = SCREENWIDTH * VIEWSCALE, height = SCREENHEIGHT * VIEWSCALE;
+    g_viewLayer.resize(static_cast<std::size_t>(width) * height);
+    g_viewBuffer = {g_viewLayer.data(), width, height, width};
+}
 
-    // Preclaculate all row offsets.
-    for (i = 0; i < height; i++)
-        ylookup[i] = screens[0] + (i + R_View().viewwindowy) * SCREENPITCH;
+const ViewBuffer& R_ViewBuffer()
+{
+    // (The frame: as it is now.)
+    if (VIEWSCALE <= 1)
+        g_viewBuffer = {screens[0], SCREENWIDTH, SCREENHEIGHT, SCREENPITCH};
+    return g_viewBuffer;
 }
 
 
@@ -780,7 +799,7 @@ void R_FillBackScreen()
     int y;
     patch_t* patch;
 
-    if (R_View().scaledviewwidth == SCREENWIDTH)
+    if (R_View().framewidth == SCREENWIDTH)
         return;
 
     R_TileBorderFlat(screens[1], SCREENHEIGHT - SBARHEIGHT);
@@ -790,22 +809,22 @@ void R_FillBackScreen()
     auto draw = [](int px, int py, patch_t* p) {
         V_DrawPatch(px - WIDESCREENDELTA, py - TALLSCREENDELTA, 1, p);
     };
-    const int left = R_View().viewwindowx;
-    const int right = left + R_View().scaledviewwidth;
-    const int top = R_View().viewwindowy;
-    const int bottom = top + R_View().viewheight;
+    const int left = R_View().framex;
+    const int right = left + R_View().framewidth;
+    const int top = R_View().framey;
+    const int bottom = top + R_View().frameheight;
 
     patch = W_CacheLumpNameAs<patch_t>("brdr_t", PU_CACHE);
-    for (x = 0; x < R_View().scaledviewwidth; x += 8)
+    for (x = 0; x < R_View().framewidth; x += 8)
         draw(left + x, top - 8, patch);
     patch = W_CacheLumpNameAs<patch_t>("brdr_b", PU_CACHE);
-    for (x = 0; x < R_View().scaledviewwidth; x += 8)
+    for (x = 0; x < R_View().framewidth; x += 8)
         draw(left + x, bottom, patch);
     patch = W_CacheLumpNameAs<patch_t>("brdr_l", PU_CACHE);
-    for (y = 0; y < R_View().viewheight; y += 8)
+    for (y = 0; y < R_View().frameheight; y += 8)
         draw(left - 8, top + y, patch);
     patch = W_CacheLumpNameAs<patch_t>("brdr_r", PU_CACHE);
-    for (y = 0; y < R_View().viewheight; y += 8)
+    for (y = 0; y < R_View().frameheight; y += 8)
         draw(right, top + y, patch);
 
     // Draw beveled edge.
@@ -843,18 +862,18 @@ void R_DrawViewBorder()
     int ofs;
     int i;
 
-    if (R_View().scaledviewwidth == SCREENWIDTH)
+    if (R_View().framewidth == SCREENWIDTH)
         return;
 
-    top = ((SCREENHEIGHT - SBARHEIGHT) - R_View().viewheight) / 2;
-    side = (SCREENWIDTH - R_View().scaledviewwidth) / 2;
+    top = ((SCREENHEIGHT - SBARHEIGHT) - R_View().frameheight) / 2;
+    side = (SCREENWIDTH - R_View().framewidth) / 2;
 
     // The rows above and below the view whole, its sides between: a row at a
     // time (rows are SCREENPITCH apart, past what is shown: no wrapping
     // round from one row's right side to the next's left).
     for (i = 0; i < SCREENHEIGHT - SBARHEIGHT; i++) {
         ofs = i * SCREENPITCH;
-        if (i < top || i >= top + R_View().viewheight) {
+        if (i < top || i >= top + R_View().frameheight) {
             R_VideoErase(ofs, SCREENWIDTH);
         } else {
             R_VideoErase(ofs, side);

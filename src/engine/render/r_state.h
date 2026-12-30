@@ -94,7 +94,17 @@ struct ViewState
 // R_EditView(); the rest of the engine reads it through R_View().
 struct RenderView
 {
-    // View window, in the frame's pixels (r_draw.cpp).
+    // The view's window in the frame, in its pixels: where the 2D around
+    // it goes (the border, the status bar's space, the HUD), and the window
+    // a backend shows a view drawn elsewhere in (the hardware's, a view
+    // layer's). Its size: the whole width and height, detail aside.
+    int framex = 0;
+    int framey = 0;
+    int framewidth = 0;
+    int frameheight = 0;
+
+    // View window, in the view buffer's pixels (r_draw.cpp: the frame's, or
+    // VIEWSCALE times them in a view layer).
     int viewwidth = 0; // in columns drawn (half at low detail)
     int scaledviewwidth = 0;
     // The window's width on the classic 320 screen: what Doom's 90 degree

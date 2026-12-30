@@ -149,6 +149,18 @@ inline int WIDESCREENDELTA = 0;
 constexpr int ORIGHEIGHT = 200;
 constexpr int MAXSCREENHEIGHT = NATIVEHEIGHT;
 inline int SCREENHEIGHT = ORIGHEIGHT;
+// The software view drawn at a multiple of the frame's size, in a buffer of
+// its own shown under the frame (a backend's view layer: the Vita's NATIVE
+// view at its screen's 960x544 under the 480x272 frame, the 2D in the frame
+// as on the PSP). 1: the view in the frame itself. The most a platform's
+// build allows: DOOM_MAX_VIEW_SCALE (the renderer's tables are that big).
+#ifndef DOOM_MAX_VIEW_SCALE
+#define DOOM_MAX_VIEW_SCALE 1
+#endif
+constexpr int MAXVIEWSCALE = DOOM_MAX_VIEW_SCALE;
+constexpr int MAXVIEWWIDTH = MAXSCREENWIDTH * MAXVIEWSCALE;
+constexpr int MAXVIEWHEIGHT = MAXSCREENHEIGHT * MAXVIEWSCALE;
+inline int VIEWSCALE = 1;
 // Where the classic screen's row 0 is in the frame (NATIVE: the 2D in the
 // middle, as WIDESCREENDELTA puts it across).
 inline int TALLSCREENDELTA = 0;
