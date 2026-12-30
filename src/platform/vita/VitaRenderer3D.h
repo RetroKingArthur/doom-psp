@@ -77,6 +77,8 @@ private:
         // is free again.
         void collect(unsigned frame);
         std::size_t heldBytes() const { return held_; }
+        // Counts copies let go (an Entry* from before may be gone).
+        unsigned changes() const { return changes_; }
 
     private:
         bool allocate(std::size_t bytes, std::size_t& offset);
@@ -95,6 +97,7 @@ private:
         };
         std::vector<Retired> retired_;
         unsigned frame_ = 0;
+        unsigned changes_ = 0;
     };
 
     struct Plane
@@ -114,6 +117,7 @@ private:
 
     bool makePrograms();
     const std::uint32_t* paletteFor(const std::uint8_t* remap);
+    const std::uint32_t* findPalette(const std::uint8_t* remap);
     const std::uint32_t* whitePalette();
     platform::Vertex3D* record(const TexturePool::Entry* texture, platform::Blend3D blend,
                                int count);
@@ -150,10 +154,16 @@ private:
     std::array<Palette, 32> palettes_{};
     int paletteCount_ = 0;
     const std::uint32_t* white_ = nullptr;
+    // The last polygon's texture copy and palette (most come in runs).
+    const std::uint8_t* lastPixels_ = nullptr;
+    TexturePool::Entry* lastEntry_ = nullptr;
+    unsigned lastChanges_ = 0;
+    const std::uint8_t* lastRemap_ = nullptr;
+    const std::uint32_t* lastPalette_ = nullptr;
 
     // The window: polygons recorded, their vertices in the ring from
     // windowVertices_ (kWindowVertices at most).
-    static constexpr int kWindowDraws = 256;
+    static constexpr int kWindowDraws = 1024;
     static constexpr int kWindowVertices = 8192;
     std::array<Draw, kWindowDraws> window_{};
     int windowCount_ = 0;
@@ -163,6 +173,16 @@ private:
 
     // Bound since the last draw of another kind (nullptr: none).
     const void* boundProgram_ = nullptr;
+    // The draw state set since (bindDraw; valid false: none known).
+    struct Bound
+    {
+        bool valid = false;
+        int depthWrite = -1;
+        int stencil = -1; // a mark, 16: a fog pass's
+        const TexturePool::Entry* texture = nullptr;
+        const std::uint32_t* palette = nullptr;
+    };
+    Bound bound_;
 
     // The programs: one vertex program, a fragment program per blend.
     SceGxmVertexProgram* vertex_ = nullptr;
