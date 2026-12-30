@@ -561,7 +561,7 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
     }
 }
 
-// A depth-only wall marked as another sky's (see skyMark).
+// A depth-only wall marked as its sky's (see skyMark).
 void drawSkyWall(const WallPoints& wall, float zlow, float zhigh, int mark)
 {
     g_frame.renderer->setSkyMark(mark);
@@ -653,13 +653,11 @@ void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
     const float worldhigh = toFloat(back->ceilingheight);
     const float worldlow = toFloat(back->floorheight);
 
-    // Both ceilings are sky: no upper wall, the sky continues. (Another sky
-    // than the main one fills the gap with its mark, as the main one shows
-    // there by itself.)
+    // Both ceilings are sky: no upper wall, the sky continues (its mark
+    // fills the gap).
     if (front->ceilingpic == R_Data().skyflatnum && back->ceilingpic == R_Data().skyflatnum) {
         if (worldhigh < worldtop)
-            if (const int mark = skyMark(skyKeyOf(seg.frontsector, front, true)))
-                drawSkyWall(wall, worldhigh, worldtop, mark);
+            drawSkyWall(wall, worldhigh, worldtop, skyMark(skyKeyOf(seg.frontsector, front, true)));
         worldtop = worldhigh;
     }
 
@@ -734,7 +732,7 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
         texture = flatImage(pic)->texture;
     const Blend3D blend = sky ? Blend3D::DepthOnly : Blend3D::Opaque;
     const int lightnum = (light >> LIGHTSEGSHIFT) + g_frame.extralight;
-    // Another sky than the main one: its surface marks the stencil.
+    // A sky: its surface marks the stencil.
     const int mark = sky ? skyMark(skyKeyOf(g_frame.realSector, sector, ceiling)) : 0;
     g_frame.renderer->setSkyMark(mark);
 
@@ -1338,12 +1336,8 @@ void drawScene(player_t* player)
     g_walk = {};
     g_walk.on = hwTest() == HwTest::Profile;
     g_walk.mark = clock.microseconds();
-    g_walk.part = kPartSky;
-    platform::setPhase(platform::Phase::Sky);
-    drawSky();
+    g_walk.part = kPartTree;
     platform::setPhase(platform::Phase::Tree);
-    if (g_walk.on)
-        walkSwitch(kPartTree);
     if (P_Level().nodes.size() == 0)
         drawSubsector(0);
     else
@@ -1354,7 +1348,7 @@ void drawScene(player_t* player)
     g_frame.renderer->setRemap(
         g_frame.remap = R_FrameColormap() == R_Data().colormaps ? nullptr : R_FrameColormap());
     platform::setPhase(platform::Phase::Sky);
-    drawOtherSkies();
+    drawSkies();
     platform::setPhase(platform::Phase::Setup);
     if (g_walk.on)
         walkSwitch(kPartTree);
