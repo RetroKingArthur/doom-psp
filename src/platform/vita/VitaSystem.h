@@ -32,11 +32,18 @@ public:
     bool askYesNo(const char* question) override;
     [[noreturn]] void exit() override;
     void noteActivity() override;
+    void sample(bool on) override;
     int today() const override;
     void log(const char* message) override;
     void flushLog() override;
 
 private:
+    // HW TEST SAMPLE: counts profilePhase some 5,000 times a second, on a
+    // core of its own (the game's stays undisturbed).
+    static int samplerEntry(unsigned int args, void* argp);
+    int samplerThread_ = -1;
+    volatile bool samplerStop_ = false;
+
     // A message box: true if YES was chosen (yesNo), else when closed.
     bool messageBox(const char* text, bool yesNo);
 
