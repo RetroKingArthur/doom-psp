@@ -672,3 +672,7 @@ Each section is a pull request; its lines are its commits.
 - Hardware view: with the GPU's light, white vertices and no floor grid (far fewer polygons)
 - Hardware view: a floor of many corners stored as fans (no corner limit overrun)
 - Vita: the light in the shader (the software view's light by distance, per pixel); the main thread's stack 4 MiB
+
+## Hardware view: things as high as in software, not lifted onto the floor
+
+- Hardware view: things as high as in software; a picture's part below the floor laid on the floor, not lifted

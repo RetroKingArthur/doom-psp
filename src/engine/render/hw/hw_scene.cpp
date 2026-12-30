@@ -138,6 +138,9 @@ struct DeferredSprite
     Vertex3D vertices[4];
     float depth = 0;  // drawn far to near
     float light = -1; // its light (lightsByDistance: setLight)
+    // A thing's picture below its floor, laid on the floor (drawSprite).
+    bool hasStrip = false;
+    Vertex3D strip[4];
 };
 std::vector<DeferredSprite> g_translucent;
 
@@ -857,16 +860,30 @@ void drawSprite(const mobj_t* thing, int lightnum)
     float top = toFloat(place.z + spritetopoffset[lump]);
     float bottom = top - static_cast<float>(image->height);
     // Many pictures reach a few pixels below the thing's feet (a monster's,
-    // an item's base). The software renderer draws them over the floor; here
-    // the floor's depth would cut them off, so a thing standing on its
-    // sector's floor is lifted until its picture's bottom is on it, as GL
-    // ports do. (Not over Boom's deep water, whose visible floor is another
-    // sector's.)
+    // an item's base). The software renderer draws them over the floor, the
+    // thing where it is; here the floor's depth would cut that part off. So
+    // for a thing standing on its sector's floor, seen from above it, the
+    // part below the floor is laid on the floor: each of its corners moved
+    // along the line from the eye until it is just above the floor, where
+    // it shows on the same pixels (the thing as high as in software), and
+    // the floor no longer hides it (what stands in front still does). Seen
+    // from below the floor (the part behind the floor's edge anyway), the
+    // thing is lifted until its picture's bottom is on the floor, as GL
+    // ports do. (Neither over Boom's deep water, whose visible floor is
+    // another sector's.)
     const sector_t* sector = thing->subsector->sector;
     const float floor = toFloat(sector->floorheight);
+    constexpr float kAboveFloor = 0.5f; // (above the floor's own depth)
+    bool strip = false;
+    float stripTop = 0;
     if (bottom < floor && sector->heightsec < 0 && std::fabs(toFloat(place.z) - floor) < 1.0f) {
-        top += floor - bottom;
-        bottom = floor;
+        if (g_frame.ez > floor + kAboveFloor + 1.0f) {
+            strip = true;
+            stripTop = floor;
+        } else {
+            top += floor - bottom;
+            bottom = floor;
+        }
     }
     const float uMax = static_cast<float>(image->width) / static_cast<float>(image->texture.width);
     const float vMax =
@@ -899,12 +916,31 @@ void drawSprite(const mobj_t* thing, int lightnum)
     if (translucent)
         color = (color & 0xffffffu) | 0xa8000000u;
 
-    DeferredSprite sprite{
-        image->texture,
-        spriteRemap(thing),
-        {vertex(uLeft, 0, color, lx, ly, top), vertex(uRight, 0, color, rx, ry, top),
-         vertex(uRight, vMax, color, rx, ry, bottom), vertex(uLeft, vMax, color, lx, ly, bottom)}};
+    // (With a strip: the picture above the floor, then the strip below it.)
+    const float split = strip ? stripTop : bottom;
+    const float vSplit = strip ? vMax * (top - split) / (top - bottom) : vMax;
+    DeferredSprite sprite{image->texture,
+                          spriteRemap(thing),
+                          {vertex(uLeft, 0, color, lx, ly, top),
+                           vertex(uRight, 0, color, rx, ry, top),
+                           vertex(uRight, vSplit, color, rx, ry, split),
+                           vertex(uLeft, vSplit, color, lx, ly, split)}};
     sprite.light = light;
+    if (strip) {
+        // A point on the line from the eye, at the height just above the
+        // floor: the same place on the screen, nearer.
+        const float plane = floor + kAboveFloor;
+        auto laid = [&](float u, float v, float x, float y, float z) {
+            const float t = (plane - g_frame.ez) / (z - g_frame.ez);
+            return vertex(u, v, color, g_frame.ex + t * (x - g_frame.ex),
+                          g_frame.ey + t * (y - g_frame.ey), plane);
+        };
+        sprite.hasStrip = true;
+        sprite.strip[0] = laid(uLeft, vSplit, lx, ly, split);
+        sprite.strip[1] = laid(uRight, vSplit, rx, ry, split);
+        sprite.strip[2] = laid(uRight, vMax, rx, ry, bottom);
+        sprite.strip[3] = laid(uLeft, vMax, lx, ly, bottom);
+    }
     if (shadow || translucent) {
         sprite.depth = depth;
         g_translucent.push_back(sprite);
@@ -914,9 +950,14 @@ void drawSprite(const mobj_t* thing, int lightnum)
     if (g_frame.gpuLight)
         g_frame.renderer->setLight(sprite.light);
     g_frame.renderer->drawPolygon(sprite.texture, Blend3D::Masked, sprite.vertices, 4);
+    if (sprite.hasStrip)
+        g_frame.renderer->drawPolygon(sprite.texture, Blend3D::Masked, sprite.strip, 4);
     if (const std::uint32_t fade =
-            g_frame.fixedRemap ? 0 : fadeColor(R_SectorColormap(thing->subsector->sector)))
+            g_frame.fixedRemap ? 0 : fadeColor(R_SectorColormap(thing->subsector->sector))) {
         drawFog(fade, sprite.texture, sprite.vertices, 4);
+        if (sprite.hasStrip)
+            drawFog(fade, sprite.texture, sprite.strip, 4);
+    }
     g_frame.renderer->setRemap(g_frame.remap);
 }
 
@@ -1327,6 +1368,8 @@ void drawScene(player_t* player)
         if (g_frame.gpuLight)
             g_frame.renderer->setLight(sprite.light);
         g_frame.renderer->drawPolygon(sprite.texture, Blend3D::Translucent, sprite.vertices, 4);
+        if (sprite.hasStrip)
+            g_frame.renderer->drawPolygon(sprite.texture, Blend3D::Translucent, sprite.strip, 4);
     }
     g_translucent.clear();
     const std::uint64_t submitStart = clock.microseconds();
