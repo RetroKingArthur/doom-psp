@@ -66,6 +66,7 @@ private:
 
     alignas(64) std::uint32_t palette_[256] = {}; // 0xAABBGGRR
     PresentStats stats_;
+    int framesSinceTick_ = 0; // (present: the system told the game runs)
 };
 
 } // namespace vita

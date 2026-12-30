@@ -680,3 +680,7 @@ Each section is a pull request; its lines are its commits.
 ## Hardware view: a sky drawn only where its surfaces show (none indoors)
 
 - Hardware view: the main sky marked as the others are, drawn after the scene where it shows; a view with no sky draws none
+
+## Vita: no suspend while the game runs with no button pressed
+
+- Vita: the system told the game runs (a demo, an intermission, a timedemo did not keep it awake)
