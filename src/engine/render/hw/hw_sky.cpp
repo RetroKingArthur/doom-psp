@@ -31,9 +31,18 @@ int mainSkyKey()
     return g_skyTexture >= 0 ? -(g_skyTexture + 1) : 0;
 }
 
-// This frame's other skies: their keys, by mark (1 to 15).
-std::array<int, 16> g_otherSkies;
-int g_otherSkyCount = 0;
+// This frame's skies: their keys, by mark (1 to 15).
+std::array<int, 16> g_skies;
+int g_skyCount = 0;
+
+// The mark of `key` this frame, or 0: none yet.
+int markOf(int key)
+{
+    for (int i = 1; i <= g_skyCount; ++i)
+        if (g_skies[i] == key)
+            return i;
+    return 0;
+}
 
 void drawSkyLayer(const CachedImage* image, angle_t skyangle, bool flip, const SkyLayer& layer,
                   int mark)
@@ -101,7 +110,7 @@ void drawSkyOf(int key, int mark)
 
 void startSkies()
 {
-    g_otherSkyCount = 0;
+    g_skyCount = 0;
 }
 
 void chooseMainSky()
@@ -138,33 +147,23 @@ int skyKeyOf(const sector_t* real, const sector_t* seen, bool ceiling)
 
 int skyMark(int key)
 {
-    // (DRAW DISTANCE: the main sky marked as the others are, drawn only
-    // where its surfaces show: past the view's end, black.)
-    if (key == mainSkyKey() && g_frame.drawDistance2 == 0)
-        return 0;
-    for (int i = 1; i <= g_otherSkyCount; ++i)
-        if (g_otherSkies[i] == key)
-            return i;
-    if (g_otherSkyCount == 15)
-        return 0;
-    g_otherSkies[++g_otherSkyCount] = key;
-    return g_otherSkyCount;
+    if (const int mark = markOf(key))
+        return mark;
+    // (Room is kept for the main sky: past it, the others show as it.)
+    const int main = mainSkyKey();
+    if (key != main && g_skyCount >= (markOf(main) ? 15 : 14))
+        return skyMark(main);
+    g_skies[++g_skyCount] = key;
+    return g_skyCount;
 }
 
-void drawSky()
+void drawSkies()
 {
-    if (g_frame.drawDistance2 != 0)
-        return; // (DRAW DISTANCE: by its mark, with the others: skyMark)
-    drawSkyOf(mainSkyKey(), 0);
-}
-
-void drawOtherSkies()
-{
-    for (int mark = 1; mark <= g_otherSkyCount; ++mark)
-        drawSkyOf(g_otherSkies[mark], mark);
+    for (int mark = 1; mark <= g_skyCount; ++mark)
+        drawSkyOf(g_skies[mark], mark);
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_otherSkies, g_skyTexture, g_otherSkyCount, g_skyLine);
+PER_GAME(g_skies, g_skyTexture, g_skyCount, g_skyLine);
 
 } // namespace engine::hw

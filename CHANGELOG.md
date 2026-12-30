@@ -676,3 +676,7 @@ Each section is a pull request; its lines are its commits.
 ## Hardware view: things as high as in software, not lifted onto the floor
 
 - Hardware view: things as high as in software; a picture's part below the floor laid on the floor, not lifted
+
+## Hardware view: a sky drawn only where its surfaces show (none indoors)
+
+- Hardware view: the main sky marked as the others are, drawn after the scene where it shows; a view with no sky draws none
