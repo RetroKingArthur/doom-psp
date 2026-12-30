@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Vita entry point: wires the Vita's backends into the platform registry
+// and hands control to the engine.
+//
+// Not yet here: sound (silent for now), the network, the hardware 3D view
+// (the software one draws).
+//
+#include "VitaFileSystem.h"
+#include "VitaInput.h"
+#include "VitaSaveStorage.h"
+#include "VitaSystem.h"
+#include "VitaVideo.h"
+
+#include "program/program.h"
+
+// The C heap: the game's zone (VitaSystem) and all else. (The Vita gives a
+// game far more; the graphics' memory is apart.)
+extern "C" {
+unsigned int _newlib_heap_size_user = 192u * 1024 * 1024;
+}
+
+namespace {
+
+// No sound yet: the engine plays silence.
+class SilentAudio final : public platform::Audio
+{
+public:
+    bool start(platform::AudioSource&, int) override { return false; }
+    void stop() override {}
+    int sampleRate() const override { return 44100; }
+};
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    static vita::VitaSystem system;
+    static vita::VitaFileSystem fileSystem;
+    static vita::VitaVideo video;
+    static SilentAudio audio;
+    static vita::VitaInput input;
+    static vita::VitaSaveStorage saveStorage(fileSystem);
+
+    system.boot();
+    input.init();
+    system.setLogFolder(fileSystem.saveDirectory() + "DEBUG/");
+
+    platform::Services services;
+    services.system = &system;
+    services.fileSystem = &fileSystem;
+    services.video = &video;
+    services.audio = &audio;
+    services.input = &input;
+    services.saveStorage = &saveStorage;
+    platform::install(services);
+
+    program::run(argc, argv);
+}

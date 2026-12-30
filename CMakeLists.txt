@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.16)
 # PSP build (EBOOT.PBP), with the PSP toolchain wrapper:
 #   psp-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build -j
+# The PS Vita build (DOOM.vpk): cmake/Vita.cmake.
 # The version: the VERSION file's (X.Y.Z; a release is tagged with it).
 file(STRINGS ${CMAKE_SOURCE_DIR}/VERSION DOOM_PSP_VERSION LIMIT_COUNT 1)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/VERSION)
@@ -90,8 +91,8 @@ target_include_directories(doom_engine SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_
 # DMXOPL3 (third_party/dmxopl, MIT): an OPL instrument bank, built in (a header).
 target_include_directories(doom_engine SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/dmxopl)
 # zlib: PNG pictures (core/m_png: players' icons). The PSP toolchain's
-# libz, else the system's.
-if(PLATFORM_PSP)
+# libz (or vitasdk's), else the system's.
+if(PLATFORM_PSP OR VITA)
     target_link_libraries(doom_engine PUBLIC z)
 else()
     find_package(ZLIB REQUIRED)
@@ -99,8 +100,13 @@ else()
 endif()
 
 
+if(VITA)
+    include(${CMAKE_SOURCE_DIR}/cmake/Vita.cmake)
+    return()
+endif()
 if(NOT PLATFORM_PSP)
-    message(FATAL_ERROR "DOOM for PSP is built with the PSP toolchain: psp-cmake -S . -B build")
+    message(FATAL_ERROR "DOOM for PSP is built with the PSP toolchain: psp-cmake -S . -B build "
+                        "(or vitasdk's for the Vita: cmake/Vita.cmake)")
 endif()
 
 # ---------------------------------------------------------------------------
