@@ -19,6 +19,9 @@ using platform::Vertex3D;
 // and sprites, with room to spare.
 constexpr std::size_t kPoolBytes = 48u * 1024 * 1024;
 constexpr std::size_t kPoolAlign = 64;
+// Kept vertices' pool: a big level's walls and floors (Legacy of Rust's
+// MAP13: some 2 MB), with room for what moves to be built again.
+constexpr std::size_t kKeptBytes = 16u * 1024 * 1024;
 
 // The 3D view's shaders. The vertex: Vertex3D as it is (u, v, colour,
 // position); the camera's matrix as four rows; DRAW DISTANCE's fog as a
@@ -237,6 +240,70 @@ void VitaRenderer3D::TexturePool::collect(unsigned frame)
 }
 
 // ---------------------------------------------------------------------------
+// The kept vertices' pool
+// ---------------------------------------------------------------------------
+
+bool VitaRenderer3D::KeptPool::init()
+{
+    base_ = static_cast<Vertex3D*>(Gxm::instance().mapBlock(kKeptBytes));
+    units_ = base_ ? static_cast<std::uint32_t>(kKeptBytes / (sizeof(Vertex3D) * kUnit)) : 0;
+    used_ = 0;
+    return base_ != nullptr;
+}
+
+Vertex3D* VitaRenderer3D::KeptPool::take(int count)
+{
+    if (!base_ || restarting_ || count <= 0)
+        return nullptr;
+    const auto units = static_cast<std::uint32_t>((count + kUnit - 1) / kUnit);
+    std::uint32_t at = 0;
+    if (const auto it = free_.find(units); it != free_.end() && !it->second.empty()) {
+        at = it->second.back();
+        it->second.pop_back();
+    } else if (used_ + units <= units_) {
+        at = used_;
+        used_ += units;
+    } else {
+        return nullptr;
+    }
+    return base_ + static_cast<std::size_t>(at) * kUnit;
+}
+
+void VitaRenderer3D::KeptPool::release(const Vertex3D* kept, int count, unsigned frame)
+{
+    if (!base_ || !kept || restarting_)
+        return; // (all let go already)
+    const auto at = static_cast<std::uint32_t>((kept - base_) / kUnit);
+    const auto units = static_cast<std::uint32_t>((count + kUnit - 1) / kUnit);
+    retired_.push_back({at, units, frame});
+}
+
+void VitaRenderer3D::KeptPool::releaseAll(unsigned frame)
+{
+    free_.clear();
+    retired_.clear();
+    restarting_ = true;
+    restartFrame_ = frame;
+}
+
+void VitaRenderer3D::KeptPool::collect(unsigned frame)
+{
+    frame_ = frame;
+    if (restarting_ && restartFrame_ + Gxm::kFrames <= frame) {
+        restarting_ = false;
+        used_ = 0;
+    }
+    std::size_t left = 0;
+    for (const Retired& r : retired_) {
+        if (r.frame + Gxm::kFrames <= frame)
+            free_[r.units].push_back(r.at);
+        else
+            retired_[left++] = r;
+    }
+    retired_.resize(left);
+}
+
+// ---------------------------------------------------------------------------
 // The renderer
 // ---------------------------------------------------------------------------
 
@@ -264,6 +331,11 @@ bool VitaRenderer3D::makePrograms()
     stream.indexSource = SCE_GXM_INDEX_SOURCE_INDEX_16BIT;
     if (sceGxmShaderPatcherCreateVertexProgram(gxm.patcher(), vertexId, attributes, 3, &stream, 1,
                                                &vertex_) < 0)
+        return false;
+    // (Kept vertices: by 32-bit indices into their pool.)
+    stream.indexSource = SCE_GXM_INDEX_SOURCE_INDEX_32BIT;
+    if (sceGxmShaderPatcherCreateVertexProgram(gxm.patcher(), vertexId, attributes, 3, &stream, 1,
+                                               &keptVertex_) < 0)
         return false;
     const char* const rowNames[4] = {"uRowX", "uRowY", "uRowZ", "uRowW"};
     for (int i = 0; i < 4; ++i)
@@ -310,11 +382,13 @@ void VitaRenderer3D::beginScene(const platform::Camera3D& camera, int transparen
     if (!programsTried_) {
         programsTried_ = true;
         poolReady_ = pool_.init() && makePrograms();
+        keptReady_ = poolReady_ && kept_.init();
     }
     if (!poolReady_)
         return;
     gxm.beginFrame();
     pool_.collect(gxm.frameNumber());
+    kept_.collect(gxm.frameNumber());
     sceneOpen_ = true;
     sceneFull_ = false;
     key_ = transparentIndex & 0xff;
@@ -329,6 +403,7 @@ void VitaRenderer3D::beginScene(const platform::Camera3D& camera, int transparen
     windowRoom_ = 0;
     boundsOutside_ = false;
     boundProgram_ = nullptr;
+    boundVertex_ = nullptr;
 
     // The view window on the screen, scaled as the frame is.
     const VitaVideo::Layout l = video_.layout();
@@ -394,6 +469,7 @@ void VitaRenderer3D::use3D()
                         static_cast<unsigned>(viewY_), static_cast<unsigned>(viewX_ + viewW_ - 1),
                         static_cast<unsigned>(viewY_ + viewH_ - 1));
     boundProgram_ = nullptr;
+    boundVertex_ = nullptr;
 }
 
 void VitaRenderer3D::setShadeIndex(int index, int opacity)
@@ -453,23 +529,50 @@ Vertex3D* VitaRenderer3D::record(const TexturePool::Entry* texture, Blend3D blen
             return nullptr;
         }
     }
+    if (!addDraw(texture, blend, false, static_cast<std::uint32_t>(windowUsed_), count))
+        return nullptr;
+    Vertex3D* const v = windowVertices_ + windowUsed_;
+    windowUsed_ += count;
+    return v;
+}
+
+bool VitaRenderer3D::addDraw(const TexturePool::Entry* texture, Blend3D blend, bool kept,
+                             std::uint32_t first, int count)
+{
     const std::uint32_t* palette = blend == Blend3D::DepthOnly ? nullptr
                                    : blend == Blend3D::Fog     ? whitePalette()
                                                                : paletteFor(remap_);
     if (blend != Blend3D::DepthOnly && !palette)
-        return nullptr;
+        return false;
     window_[windowCount_++] = {texture,
                                palette,
                                static_cast<std::uint8_t>(blend),
                                blend == Blend3D::DepthOnly ? skyMark_ : std::uint8_t{0},
-                               static_cast<std::uint16_t>(windowUsed_),
+                               kept,
                                static_cast<std::uint16_t>(count),
+                               first,
                                blend == Blend3D::Fog || blend == Blend3D::DepthOnly ? -1.0f
                                                                                     : light_};
-    Vertex3D* const v = windowVertices_ + windowUsed_;
-    windowUsed_ += count;
     stats_.vertices += count;
-    return v;
+    return true;
+}
+
+const VitaRenderer3D::TexturePool::Entry*
+VitaRenderer3D::textureFor(const platform::Texture3D& texture, Blend3D blend, bool& ok)
+{
+    ok = blend == Blend3D::DepthOnly;
+    if (ok)
+        return nullptr;
+    if (!texture.pixels)
+        return nullptr;
+    TexturePool::Entry* found = pool_.find(texture.pixels);
+    if (!found)
+        found = pool_.write(texture); // (not told of it: copied now)
+    if (!found)
+        return nullptr;
+    found->used = Gxm::instance().frameNumber();
+    ok = true;
+    return found;
 }
 
 void VitaRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D blend,
@@ -482,20 +585,48 @@ void VitaRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D ble
         ++stats_.dropped;
         return;
     }
-    const TexturePool::Entry* entry = nullptr;
-    if (blend != Blend3D::DepthOnly) {
-        if (!texture.pixels)
-            return;
-        TexturePool::Entry* found = pool_.find(texture.pixels);
-        if (!found)
-            found = pool_.write(texture); // (not told of it: copied now)
-        if (!found)
-            return;
-        found->used = Gxm::instance().frameNumber();
-        entry = found;
-    }
+    bool ok = false;
+    const TexturePool::Entry* entry = textureFor(texture, blend, ok);
+    if (!ok)
+        return;
     if (Vertex3D* v = record(entry, blend, count))
         std::memcpy(v, vertices, static_cast<std::size_t>(count) * sizeof(Vertex3D));
+    if (blend == Blend3D::Translucent)
+        flushWindow(); // (blended in the order given)
+}
+
+Vertex3D* VitaRenderer3D::keepVertices(int count)
+{
+    return keptReady_ ? kept_.take(count) : nullptr;
+}
+
+void VitaRenderer3D::releaseKept(Vertex3D* kept, int count)
+{
+    kept_.release(kept, count, Gxm::instance().frameNumber());
+}
+
+void VitaRenderer3D::releaseAllKept()
+{
+    kept_.releaseAll(Gxm::instance().frameNumber());
+}
+
+void VitaRenderer3D::drawKept(const platform::Texture3D& texture, Blend3D blend,
+                              const Vertex3D* kept, int count)
+{
+    if (!sceneOpen_ || sceneFull_ || count < 3 || count > 0xffff || !kept)
+        return;
+    ++stats_.polygons;
+    if (boundsOutside_) {
+        ++stats_.dropped;
+        return;
+    }
+    bool ok = false;
+    const TexturePool::Entry* entry = textureFor(texture, blend, ok);
+    if (!ok)
+        return;
+    if (windowCount_ == kWindowDraws)
+        flushWindow();
+    addDraw(entry, blend, true, static_cast<std::uint32_t>(kept - kept_.base()), count);
     if (blend == Blend3D::Translucent)
         flushWindow(); // (blended in the order given)
 }
@@ -527,8 +658,10 @@ void VitaRenderer3D::bindDraw(const Draw& draw)
                                            : blend == Blend3D::Translucent ? translucent_
                                            : blend == Blend3D::Fog         ? fogPass_
                                                                            : depthOnly_;
-    if (boundProgram_ != program) {
-        sceGxmSetVertexProgram(context, vertex_);
+    SceGxmVertexProgram* const vertex = draw.kept ? keptVertex_ : vertex_;
+    if (boundVertex_ != vertex || boundProgram_ != program) {
+        sceGxmSetVertexProgram(context, vertex);
+        boundVertex_ = vertex;
         sceGxmSetFragmentProgram(context, program);
         boundProgram_ = program;
     }
@@ -583,48 +716,69 @@ void VitaRenderer3D::flushWindow()
     std::array<std::uint16_t, kWindowDraws> order;
     for (int i = 0; i < windowCount_; ++i)
         order[i] = static_cast<std::uint16_t>(i);
+    // (Kept or not apart: their vertices in other memory.)
     auto key = [this](int i) {
         const Draw& d = window_[i];
-        return std::make_tuple(blendRank(static_cast<Blend3D>(d.blend)),
+        return std::make_tuple(blendRank(static_cast<Blend3D>(d.blend)), d.kept,
                                reinterpret_cast<std::uintptr_t>(d.texture),
                                reinterpret_cast<std::uintptr_t>(d.palette), d.light, d.mark);
     };
     std::stable_sort(order.begin(), order.begin() + windowCount_,
                      [&key](int a, int b) { return key(a) < key(b); });
 
+    // The window's vertices by 16-bit indices, the kept pool's by 32-bit.
     int triangles = 0;
+    int keptTriangles = 0;
     for (int i = 0; i < windowCount_; ++i)
-        triangles += window_[i].count - 2;
+        (window_[i].kept ? keptTriangles : triangles) += window_[i].count - 2;
     auto* indices = static_cast<std::uint16_t*>(
         gxm.frameAlloc(static_cast<std::size_t>(3 * triangles) * sizeof(std::uint16_t), 16));
-    if (!indices) {
+    auto* keptIndices = static_cast<std::uint32_t*>(
+        gxm.frameAlloc(static_cast<std::size_t>(3 * keptTriangles) * sizeof(std::uint32_t), 16));
+    if ((triangles && !indices) || (keptTriangles && !keptIndices)) {
         sceneFull_ = true;
         windowCount_ = 0;
         return;
     }
-    sceGxmSetVertexStream(gxm.context(), 0, windowVertices_);
     // Polygons drawn alike next to each other: one triangle list, their
     // fans' triangles in order.
     int n = 0;
+    int keptN = 0;
+    const void* stream = nullptr;
     for (int i = 0; i < windowCount_;) {
         const Draw& d = window_[order[i]];
         int j = i;
-        const int start = n;
+        const int start = d.kept ? keptN : n;
         while (j < windowCount_) {
             const Draw& e = window_[order[j]];
-            if (e.blend != d.blend || e.texture != d.texture || e.palette != d.palette ||
-                e.light != d.light || e.mark != d.mark)
+            if (e.blend != d.blend || e.kept != d.kept || e.texture != d.texture ||
+                e.palette != d.palette || e.light != d.light || e.mark != d.mark)
                 break;
             for (int t = 1; t + 1 < e.count; ++t) {
-                indices[n++] = e.first;
-                indices[n++] = static_cast<std::uint16_t>(e.first + t);
-                indices[n++] = static_cast<std::uint16_t>(e.first + t + 1);
+                if (e.kept) {
+                    keptIndices[keptN++] = e.first;
+                    keptIndices[keptN++] = e.first + static_cast<std::uint32_t>(t);
+                    keptIndices[keptN++] = e.first + static_cast<std::uint32_t>(t + 1);
+                } else {
+                    indices[n++] = static_cast<std::uint16_t>(e.first);
+                    indices[n++] = static_cast<std::uint16_t>(e.first + t);
+                    indices[n++] = static_cast<std::uint16_t>(e.first + t + 1);
+                }
             }
             ++j;
         }
+        const void* const from = d.kept ? static_cast<const void*>(kept_.base()) : windowVertices_;
+        if (stream != from) {
+            sceGxmSetVertexStream(gxm.context(), 0, from);
+            stream = from;
+        }
         bindDraw(d);
-        sceGxmDraw(gxm.context(), SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16,
-                   indices + start, static_cast<unsigned>(n - start));
+        if (d.kept)
+            sceGxmDraw(gxm.context(), SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U32,
+                       keptIndices + start, static_cast<unsigned>(keptN - start));
+        else
+            sceGxmDraw(gxm.context(), SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16,
+                       indices + start, static_cast<unsigned>(n - start));
         if (j - i > 1)
             ++stats_.batches;
         i = j;

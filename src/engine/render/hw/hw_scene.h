@@ -31,6 +31,9 @@ struct Frame
     // The renderer lights by distance itself (Renderer3D::lightsByDistance):
     // polygons white, their light given by setLight.
     bool gpuLight = false;
+    // Walls and floors drawn from vertices the renderer keeps
+    // (Renderer3D::keepsVertices, with gpuLight).
+    bool keep = false;
 };
 
 extern Frame g_frame;
@@ -40,6 +43,10 @@ void initScene();
 
 // The scene: the hardware-drawn part of the view.
 void drawScene(player_t* player);
+
+// Lets the vertices kept for the level's walls and floors go (before its
+// geometry is: a level's end).
+void releaseKeptGeometry();
 
 // Half the view's width as an angle: 45 degrees on the classic screen,
 // more in widescreen (the same scale, a wider view).

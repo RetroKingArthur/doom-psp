@@ -4,6 +4,7 @@
 #include "core/per_game.h"
 
 #include "render/hw/hw_geocache.h"
+#include "render/hw/hw_scene.h"
 #include "core/m_argv.h"
 #include "core/m_bbox.h"
 #include "game/d_cache.h"
@@ -964,6 +965,7 @@ void buildGeometryUnchecked()
 // Frees the level geometry's memory (not only empties it).
 void releaseGeometry()
 {
+    releaseKeptGeometry(); // (built from it)
     g_geometryValid = false;
     DC_FinishWrites(); // (the last level's still being written from them)
     ZoneVector<Point>().swap(g_points);

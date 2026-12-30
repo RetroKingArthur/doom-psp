@@ -16,6 +16,9 @@
 //    (lightsByDistance: the engine gives each polygon's starting colormap,
 //    its corners white, the level not cut up to light them), times the
 //    vertex colour and the texel; DRAW DISTANCE's fog by the view depth.
+//  * Kept vertices (keepVertices): the level's walls and floors written
+//    once into a pool of GPU memory and drawn from there (32-bit indices
+//    into it), not copied each frame.
 //  * Sky marks and fog passes in the stencil, as the PSP's.
 //
 #pragma once
@@ -54,6 +57,12 @@ public:
     bool fogsByDistance() const override { return true; }
     bool lightsByDistance() const override { return true; }
     void setLight(float startmap) override { light_ = startmap; }
+    bool keepsVertices() const override { return keptReady_; }
+    platform::Vertex3D* keepVertices(int count) override;
+    void releaseKept(platform::Vertex3D* kept, int count) override;
+    void releaseAllKept() override;
+    void drawKept(const platform::Texture3D& texture, platform::Blend3D blend,
+                  const platform::Vertex3D* kept, int count) override;
     Stats takeStats() override;
 
 private:
@@ -97,6 +106,37 @@ private:
         unsigned frame_ = 0;
     };
 
+    // Kept vertices, in one block of GPU memory, in units of four: a piece
+    // let go is used again for one as long once the GPU is done with it;
+    // all let go at once (a level's end), the pool starts over then.
+    class KeptPool
+    {
+    public:
+        bool init();
+        platform::Vertex3D* take(int count);
+        void release(const platform::Vertex3D* kept, int count, unsigned frame);
+        void releaseAll(unsigned frame);
+        // At a frame's start (see TexturePool::collect).
+        void collect(unsigned frame);
+        const platform::Vertex3D* base() const { return base_; }
+
+    private:
+        static constexpr int kUnit = 4; // vertices
+        platform::Vertex3D* base_ = nullptr;
+        std::uint32_t units_ = 0, used_ = 0; // in all; taken from the start
+        // Pieces free again, by their length: their first units.
+        std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> free_;
+        struct Retired
+        {
+            std::uint32_t at, units;
+            unsigned frame;
+        };
+        std::vector<Retired> retired_;
+        bool restarting_ = false; // (all let go: none taken until the GPU is done)
+        unsigned restartFrame_ = 0;
+        unsigned frame_ = 0;
+    };
+
     struct Plane
     {
         float x, y, z, d; // inside when x*px + y*py + z*pz + d >= 0
@@ -108,8 +148,10 @@ private:
         const std::uint32_t* palette;
         std::uint8_t blend;
         std::uint8_t mark;
-        std::uint16_t first, count; // its vertices, from the window's first
-        float light;                // its light (setLight; below 0: none)
+        bool kept;           // its vertices kept (first: in the kept pool), else the window's
+        std::uint16_t count; // its vertices, from first
+        std::uint32_t first;
+        float light; // its light (setLight; below 0: none)
     };
 
     bool makePrograms();
@@ -117,6 +159,12 @@ private:
     const std::uint32_t* whitePalette();
     platform::Vertex3D* record(const TexturePool::Entry* texture, platform::Blend3D blend,
                                int count);
+    // The texture's copy for a polygon drawn with it (ok false: not drawn).
+    const TexturePool::Entry* textureFor(const platform::Texture3D& texture,
+                                         platform::Blend3D blend, bool& ok);
+    // A polygon into the window: its palette and the state set now.
+    bool addDraw(const TexturePool::Entry* texture, platform::Blend3D blend, bool kept,
+                 std::uint32_t first, int count);
     void flushWindow();
     void bindDraw(const Draw& draw);
     void use3D();
@@ -124,6 +172,8 @@ private:
     VitaVideo& video_;
     TexturePool pool_;
     bool poolReady_ = false;
+    KeptPool kept_;
+    bool keptReady_ = false;
     bool programsTried_ = false;
     bool sceneOpen_ = false;
     bool sceneFull_ = false;
@@ -163,9 +213,11 @@ private:
 
     // Bound since the last draw of another kind (nullptr: none).
     const void* boundProgram_ = nullptr;
+    const void* boundVertex_ = nullptr;
 
     // The programs: one vertex program, a fragment program per blend.
     SceGxmVertexProgram* vertex_ = nullptr;
+    SceGxmVertexProgram* keptVertex_ = nullptr; // (32-bit indices)
     const SceGxmProgram* vertexGxp_ = nullptr;
     const SceGxmProgramParameter* uniformRows_[4] = {};
     const SceGxmProgramParameter* uniformFog_ = nullptr;

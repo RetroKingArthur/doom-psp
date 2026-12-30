@@ -509,6 +509,33 @@ public:
     // colormap, a fog pass's colour).
     virtual void setLight(float startmap) { (void)startmap; }
 
+    // Kept vertices: memory of the renderer's own that stays across frames,
+    // which the engine writes polygons into once (a level's walls and
+    // floors) and draws from in place each frame (drawKept), not copied
+    // again. Only with lightsByDistance (vertices that do not change with
+    // the view).
+    virtual bool keepsVertices() const { return false; }
+    // Room for `count` vertices, the engine's to write until it lets them
+    // go (releaseKept, or releaseAllKept); nullptr: no room (now).
+    virtual Vertex3D* keepVertices(int count)
+    {
+        (void)count;
+        return nullptr;
+    }
+    // Lets kept vertices go: freed once the hardware no longer reads them.
+    virtual void releaseKept(Vertex3D* kept, int count)
+    {
+        (void)kept;
+        (void)count;
+    }
+    // Lets every kept vertex go (a level's end).
+    virtual void releaseAllKept() {}
+    // drawPolygon from kept vertices (`count` of them from `kept`).
+    virtual void drawKept(const Texture3D& texture, Blend3D blend, const Vertex3D* kept, int count)
+    {
+        drawPolygon(texture, blend, kept, count);
+    }
+
     // A promise about the following polygons, until the next call: all
     // their vertices lie inside this box (nullptr: no promise). The backend
     // can test the view once for the box instead of for every polygon.

@@ -463,20 +463,53 @@ Vertex3D vertex(float u, float v, std::uint32_t color, float x, float y, float z
 
 // A seg's points from v1 to v2: its ends and the floor corners along it,
 // with each point's distance from v1 (the texture column it shows), and
-// each point's light: worked out at the first wall section drawn, once for
-// the seg's upper, lower and middle sections (each section lit every inner
-// point twice, as the end of one piece and the start of the next).
+// each point's light: worked out at the first wall section built (prepare,
+// light), once for the seg's sections (each section lit every inner point
+// twice, as the end of one piece and the start of the next). A section
+// drawn from kept vertices needs none of it.
+std::vector<Point> g_wallPoints;
+std::vector<float> g_wallAlong;
+std::vector<std::uint32_t> g_wallColors;
+
 struct WallPoints
 {
-    const Point* points;
-    const float* along;
-    int count;
+    const seg_t* seg;
     int lightnum;
-    std::uint32_t* colors;
+    mutable const Point* points = nullptr;
+    mutable const float* along = nullptr;
+    mutable std::uint32_t* colors = nullptr;
+    mutable int count = 0;
     mutable bool lit = false;
+
+    void prepare() const
+    {
+        if (points)
+            return;
+        const platform::PhaseScope phase(platform::Phase::WallPoints);
+        const Point a{toFloat(seg->v1->x), toFloat(seg->v1->y)};
+        const Point b{toFloat(seg->v2->x), toFloat(seg->v2->y)};
+        g_wallPoints.clear();
+        g_wallPoints.push_back(a);
+        const auto index = static_cast<int>(seg - P_Level().segs);
+        g_wallPoints.insert(g_wallPoints.end(), g_segPoints.begin() + segPointsFirst(index),
+                            g_segPoints.begin() + segPointsFirst(index + 1));
+        g_wallPoints.push_back(b);
+        g_wallAlong.resize(g_wallPoints.size());
+        for (std::size_t i = 0; i < g_wallPoints.size(); ++i) {
+            const float dx = g_wallPoints[i].x - a.x;
+            const float dy = g_wallPoints[i].y - a.y;
+            g_wallAlong[i] = std::sqrt(dx * dx + dy * dy);
+        }
+        g_wallColors.resize(g_wallPoints.size());
+        points = g_wallPoints.data();
+        along = g_wallAlong.data();
+        colors = g_wallColors.data();
+        count = static_cast<int>(g_wallPoints.size());
+    }
 
     void light() const
     {
+        prepare();
         if (lit)
             return;
         const platform::PhaseScope phase(platform::Phase::WallLight);
@@ -487,21 +520,104 @@ struct WallPoints
     }
 };
 
-// A wall section from zlow to zhigh along the seg's points. `u0` is the
-// texture column at the first, `rowAtTop` the texture row at zhigh. Split
-// at the points (shared with the floors, and close enough for lighting)
-// and, for textures whose height is not a power of two, at each vertical
-// repeat (the hardware can only repeat power-of-two images).
-void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zlow, float zhigh,
-              float rowAtTop)
+// ---------------------------------------------------------------------------
+// Kept vertices (Renderer3D::keepsVertices)
+// ---------------------------------------------------------------------------
+
+// A floor's, or a wall section's, polygons in the renderer's memory with
+// what they were built from: drawn from there while that stays the same,
+// built anew when it changes (a door, a lift, a scrolling texture).
+struct KeptPlane
 {
-    // Translucent (Boom's 260): two thirds the texture, drawn after the
-    // solid geometry.
-    const std::uint32_t alpha = blend == Blend3D::Translucent ? 0xa8000000u : 0xff000000u;
-    if (zhigh <= zlow || tex <= 0)
-        return;
-    platform::setPhase(platform::Phase::WallImage);
-    const CachedImage* image = wallImage(tex);
+    Vertex3D* vertices = nullptr;
+    int count = 0;
+    float z = 0, xoffs = 0, yoffs = 0;
+    angle_t rotation = 0;
+    bool plain = false;
+
+    bool sameAs(const KeptPlane& o) const
+    {
+        return z == o.z && xoffs == o.xoffs && yoffs == o.yoffs && rotation == o.rotation &&
+               plain == o.plain;
+    }
+};
+struct KeptWall
+{
+    Vertex3D* vertices = nullptr;
+    int count = 0;
+    float zlow = 0, zhigh = 0, u0 = 0, row = 0;
+    // Its texture's sizes (0: a sky's, depth only).
+    int width = 0, height = 0, imageHeight = 0;
+
+    bool sameAs(const KeptWall& o) const
+    {
+        return zlow == o.zlow && zhigh == o.zhigh && u0 == o.u0 && row == o.row &&
+               width == o.width && height == o.height && imageHeight == o.imageHeight;
+    }
+};
+enum WallSection
+{
+    kUpper,
+    kLower,
+    kMiddle,
+    kSkyAbove, // a sky ceiling's wall, up to the sky's top
+    kSkyGap,   // between two sky ceilings
+    kWallSections
+};
+std::vector<KeptPlane> g_keptPlanes;                          // [subsector * 2 + ceiling]
+std::vector<std::array<KeptWall, kWallSections>> g_keptWalls; // [seg]
+std::vector<Vertex3D> g_keptScratch; // polygons built, before they are kept
+
+// Kept vertices drawn this frame (the renderer keeps them, the light is
+// the GPU's, no fog pass: their vertices do not change with the view).
+bool keeping()
+{
+    return g_frame.keep && !g_frame.fade;
+}
+
+template <typename Kept>
+void letGo(Kept& kept)
+{
+    if (kept.vertices)
+        g_frame.renderer->releaseKept(kept.vertices, kept.count);
+    kept.vertices = nullptr;
+    kept.count = 0;
+}
+
+// Kept vertices built from what `built` holds.
+template <typename Kept>
+bool current(const Kept& kept, const Kept& built)
+{
+    return kept.vertices && kept.sameAs(built);
+}
+
+// Keeps g_keptScratch's vertices, built from what `built` holds, in place
+// of the ones before. false: no room (none kept).
+template <typename Kept>
+bool keepScratch(Kept& kept, const Kept& built)
+{
+    letGo(kept);
+    const auto count = static_cast<int>(g_keptScratch.size());
+    Vertex3D* const vertices = count > 0 ? g_frame.renderer->keepVertices(count) : nullptr;
+    if (!vertices)
+        return false;
+    std::memcpy(vertices, g_keptScratch.data(), g_keptScratch.size() * sizeof(Vertex3D));
+    kept = built;
+    kept.vertices = vertices;
+    kept.count = count;
+    return true;
+}
+
+// A wall section's quads from zlow to zhigh along the seg's points. `u0` is
+// the texture column at the first, `rowAtTop` the texture row at zhigh.
+// Split at the points (shared with the floors, and close enough for
+// lighting) and, for textures whose height is not a power of two, at each
+// vertical repeat (the hardware can only repeat power-of-two images).
+// f(quad) for each, in order.
+template <typename F>
+void forEachWallQuad(const CachedImage* image, const WallPoints& wall, float u0, float zlow,
+                     float zhigh, float rowAtTop, std::uint32_t alpha, F&& f)
+{
     // The texture's sizes are powers of two: times one over them is the
     // same as divided by them (one rounding of the same value), in a
     // fraction of a divide's time.
@@ -512,11 +628,6 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
     const auto h = static_cast<float>(image->height);
     const bool repeatsNatively = image->height == image->texture.height;
     wall.light();
-    const platform::PhaseScope phase(platform::Phase::WallBuild);
-    const float light = g_frame.gpuLight ? startmapOf(wall.lightnum) : -1.0f;
-    if (g_frame.gpuLight)
-        g_frame.renderer->setLight(light);
-
     for (int i = 0; i + 1 < wall.count; ++i) {
         const Point p0 = wall.points[i];
         const Point p1 = wall.points[i + 1];
@@ -532,17 +643,7 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
                 vertex(ub, vbottom, cb, p1.x, p1.y, zbottom),
                 vertex(ua, vbottom, ca, p0.x, p0.y, zbottom),
             };
-            if (blend == Blend3D::Translucent) {
-                DeferredSprite deferred{image->texture, g_frame.remap, {}, 0};
-                std::copy(std::begin(quad), std::end(quad), deferred.vertices);
-                deferred.light = light;
-                deferred.depth = depthOf((p0.x + p1.x) / 2, (p0.y + p1.y) / 2);
-                g_translucent.push_back(deferred);
-                return;
-            }
-            g_frame.renderer->drawPolygon(image->texture, blend, quad, 4);
-            if (g_frame.fade)
-                drawFog(g_frame.fade, image->texture, quad, 4);
+            f(quad, (p0.x + p1.x) / 2, (p0.y + p1.y) / 2);
         };
 
         if (repeatsNatively) {
@@ -561,21 +662,105 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
     }
 }
 
+// Draws a wall section (see forEachWallQuad); with `kept`, from kept
+// vertices when it can (keeping).
+void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zlow, float zhigh,
+              float rowAtTop, KeptWall* kept = nullptr)
+{
+    // Translucent (Boom's 260): two thirds the texture, drawn after the
+    // solid geometry.
+    const std::uint32_t alpha = blend == Blend3D::Translucent ? 0xa8000000u : 0xff000000u;
+    if (zhigh <= zlow || tex <= 0)
+        return;
+    platform::setPhase(platform::Phase::WallImage);
+    const CachedImage* image = wallImage(tex);
+    const platform::PhaseScope phase(platform::Phase::WallBuild);
+    const float light = g_frame.gpuLight ? startmapOf(wall.lightnum) : -1.0f;
+    if (g_frame.gpuLight)
+        g_frame.renderer->setLight(light);
+
+    if (kept && blend != Blend3D::Translucent && keeping()) {
+        KeptWall built;
+        built.zlow = zlow;
+        built.zhigh = zhigh;
+        built.u0 = u0;
+        built.row = rowAtTop;
+        built.width = image->texture.width;
+        built.height = image->texture.height;
+        built.imageHeight = image->height;
+        bool ready = current(*kept, built);
+        if (!ready) {
+            g_keptScratch.clear();
+            forEachWallQuad(image, wall, u0, zlow, zhigh, rowAtTop, alpha,
+                            [](const Vertex3D* quad, float, float) {
+                                g_keptScratch.insert(g_keptScratch.end(), quad, quad + 4);
+                            });
+            ready = keepScratch(*kept, built);
+        }
+        if (ready) {
+            for (int i = 0; i + 4 <= kept->count; i += 4)
+                g_frame.renderer->drawKept(image->texture, blend, kept->vertices + i, 4);
+            return;
+        }
+    }
+
+    forEachWallQuad(image, wall, u0, zlow, zhigh, rowAtTop, alpha,
+                    [&](const Vertex3D* quad, float midX, float midY) {
+                        if (blend == Blend3D::Translucent) {
+                            DeferredSprite deferred{image->texture, g_frame.remap, {}, 0};
+                            std::copy(quad, quad + 4, deferred.vertices);
+                            deferred.light = light;
+                            deferred.depth = depthOf(midX, midY);
+                            g_translucent.push_back(deferred);
+                            return;
+                        }
+                        g_frame.renderer->drawPolygon(image->texture, blend, quad, 4);
+                        if (g_frame.fade)
+                            drawFog(g_frame.fade, image->texture, quad, 4);
+                    });
+}
+
 // A depth-only wall marked as its sky's (see skyMark).
-void drawSkyWall(const WallPoints& wall, float zlow, float zhigh, int mark)
+void drawSkyWall(const WallPoints& wall, float zlow, float zhigh, int mark,
+                 KeptWall* kept = nullptr)
 {
     g_frame.renderer->setSkyMark(mark);
-    for (int i = 0; i + 1 < wall.count; ++i) {
-        const Point p0 = wall.points[i];
-        const Point p1 = wall.points[i + 1];
-        const Vertex3D quad[4] = {
-            vertex(0, 0, 0xffffffffu, p0.x, p0.y, zhigh),
-            vertex(0, 0, 0xffffffffu, p1.x, p1.y, zhigh),
-            vertex(0, 0, 0xffffffffu, p1.x, p1.y, zlow),
-            vertex(0, 0, 0xffffffffu, p0.x, p0.y, zlow),
-        };
-        g_frame.renderer->drawPolygon({}, Blend3D::DepthOnly, quad, 4);
+    auto forEachQuad = [&](auto&& f) {
+        wall.prepare();
+        for (int i = 0; i + 1 < wall.count; ++i) {
+            const Point p0 = wall.points[i];
+            const Point p1 = wall.points[i + 1];
+            const Vertex3D quad[4] = {
+                vertex(0, 0, 0xffffffffu, p0.x, p0.y, zhigh),
+                vertex(0, 0, 0xffffffffu, p1.x, p1.y, zhigh),
+                vertex(0, 0, 0xffffffffu, p1.x, p1.y, zlow),
+                vertex(0, 0, 0xffffffffu, p0.x, p0.y, zlow),
+            };
+            f(quad);
+        }
+    };
+    if (kept && keeping()) {
+        KeptWall built;
+        built.zlow = zlow;
+        built.zhigh = zhigh;
+        bool ready = current(*kept, built);
+        if (!ready) {
+            g_keptScratch.clear();
+            forEachQuad([](const Vertex3D* quad) {
+                g_keptScratch.insert(g_keptScratch.end(), quad, quad + 4);
+            });
+            ready = keepScratch(*kept, built);
+        }
+        if (ready) {
+            for (int i = 0; i + 4 <= kept->count; i += 4)
+                g_frame.renderer->drawKept({}, Blend3D::DepthOnly, kept->vertices + i, 4);
+            g_frame.renderer->setSkyMark(0);
+            return;
+        }
     }
+    forEachQuad([](const Vertex3D* quad) {
+        g_frame.renderer->drawPolygon({}, Blend3D::DepthOnly, quad, 4);
+    });
     g_frame.renderer->setSkyMark(0);
 }
 
@@ -591,25 +776,6 @@ void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
     if (side >= 0)
         return;
 
-    platform::setPhase(platform::Phase::WallPoints);
-    static std::vector<Point> points;
-    PER_GAME(points);
-    points.clear();
-    points.push_back(a);
-    const auto index = static_cast<std::size_t>(&seg - P_Level().segs);
-    points.insert(points.end(), g_segPoints.begin() + segPointsFirst(static_cast<int>(index)),
-                  g_segPoints.begin() + segPointsFirst(static_cast<int>(index) + 1));
-    points.push_back(b);
-    // Once per seg rather than per wall section (upper, lower and middle).
-    static std::vector<float> along;
-    PER_GAME(along);
-    along.resize(points.size());
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        const float dx = points[i].x - a.x;
-        const float dy = points[i].y - a.y;
-        along[i] = std::sqrt(dx * dx + dy * dy);
-    }
-
     platform::setPhase(platform::Phase::WallSectors);
     const line_t* line = seg.linedef;
     const side_t* sidedef = seg.sidedef;
@@ -619,11 +785,12 @@ void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
         lightnum--;
     else if (seg.v1->x == seg.v2->x)
         lightnum++;
-    static std::vector<std::uint32_t> colors;
-    PER_GAME(colors);
-    colors.resize(points.size());
-    const WallPoints wall{points.data(), along.data(), static_cast<int>(points.size()), lightnum,
-                          colors.data()};
+    const WallPoints wall{&seg, lightnum};
+    // Its kept sections (keeping).
+    KeptWall* const kept =
+        g_keptWalls.empty() ? nullptr
+                            : g_keptWalls[static_cast<std::size_t>(&seg - P_Level().segs)].data();
+    auto section = [kept](WallSection which) { return kept ? kept + which : nullptr; };
 
     const float u0 = toFloat(seg.offset + sidedef->textureoffset);
     const float rowoffset = toFloat(sidedef->rowoffset);
@@ -638,15 +805,16 @@ void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
     // plane while that was drawn at the courtyard's height).
     if (front->ceilingpic == R_Data().skyflatnum &&
         (!back || back->ceilingpic != R_Data().skyflatnum))
-        drawSkyWall(wall, worldtop, g_frame.skyTop,
-                    skyMark(skyKeyOf(seg.frontsector, front, true)));
+        drawSkyWall(wall, worldtop, g_frame.skyTop, skyMark(skyKeyOf(seg.frontsector, front, true)),
+                    section(kSkyAbove));
 
     if (!back) {
         const int tex = R_Data().texturetranslation[sidedef->midtexture];
         const float ref = (line->flags & ML_DONTPEGBOTTOM)
                               ? worldbottom + static_cast<float>(R_TextureHeight(tex))
                               : worldtop;
-        drawWall(tex, Blend3D::Opaque, wall, u0, worldbottom, worldtop, ref - worldtop + rowoffset);
+        drawWall(tex, Blend3D::Opaque, wall, u0, worldbottom, worldtop, ref - worldtop + rowoffset,
+                 section(kMiddle));
         return;
     }
 
@@ -657,7 +825,8 @@ void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
     // fills the gap).
     if (front->ceilingpic == R_Data().skyflatnum && back->ceilingpic == R_Data().skyflatnum) {
         if (worldhigh < worldtop)
-            drawSkyWall(wall, worldhigh, worldtop, skyMark(skyKeyOf(seg.frontsector, front, true)));
+            drawSkyWall(wall, worldhigh, worldtop, skyMark(skyKeyOf(seg.frontsector, front, true)),
+                        section(kSkyGap));
         worldtop = worldhigh;
     }
 
@@ -666,12 +835,14 @@ void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
         const float ref = (line->flags & ML_DONTPEGTOP)
                               ? worldtop
                               : worldhigh + static_cast<float>(R_TextureHeight(tex));
-        drawWall(tex, Blend3D::Opaque, wall, u0, worldhigh, worldtop, ref - worldtop + rowoffset);
+        drawWall(tex, Blend3D::Opaque, wall, u0, worldhigh, worldtop, ref - worldtop + rowoffset,
+                 section(kUpper));
     }
     if (worldlow > worldbottom) {
         const int tex = R_Data().texturetranslation[sidedef->bottomtexture];
         const float ref = (line->flags & ML_DONTPEGBOTTOM) ? worldtop : worldlow;
-        drawWall(tex, Blend3D::Opaque, wall, u0, worldbottom, worldlow, ref - worldlow + rowoffset);
+        drawWall(tex, Blend3D::Opaque, wall, u0, worldbottom, worldlow, ref - worldlow + rowoffset,
+                 section(kLower));
     }
     if (sidedef->midtexture) {
         // Masked middle texture: one texture height, inside the opening.
@@ -684,7 +855,7 @@ void drawSeg(const seg_t& seg, const sector_t* front, const sector_t* back)
         const float zlow = std::max(openBottom, ref - h);
         const Blend3D blend =
             P_Rules().boom && line->translucent ? Blend3D::Translucent : Blend3D::Masked;
-        drawWall(tex, blend, wall, u0, zlow, zhigh, ref - zhigh);
+        drawWall(tex, blend, wall, u0, zlow, zhigh, ref - zhigh, section(kMiddle));
     }
 }
 
@@ -745,34 +916,63 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
 
     platform::setPhase(platform::Phase::FloorBuild);
     Vertex3D vertices[kMaxPolygonVertices];
+    // Drawn from kept vertices (keeping): corner(p) each corner's vertex,
+    // when what they are built from changed. false: not kept.
+    auto drawKeptPlane = [&](auto&& corner) {
+        if (!keeping() || g_keptPlanes.empty())
+            return false;
+        const auto index = static_cast<std::size_t>(&geometry - g_subsectorGeometry.data()) * 2 +
+                           (ceiling ? 1 : 0);
+        KeptPlane& kept = g_keptPlanes[index];
+        const KeptPlane built{nullptr, 0, z, xoffs, yoffs, rotation, plain};
+        if (!current(kept, built)) {
+            g_keptScratch.clear();
+            forEachPiece(geometry, [&](const Point* corners, int count) {
+                for (int k = 0; k < count; ++k)
+                    g_keptScratch.push_back(corner(corners[k]));
+            });
+            if (!keepScratch(kept, built))
+                return false;
+        }
+        const Vertex3D* from = kept.vertices;
+        forEachPiece(geometry, [&](const Point*, int count) {
+            g_frame.renderer->drawKept(texture, blend, from, count);
+            from += count;
+        });
+        return true;
+    };
     if (sky) {
         // Depth only: no texture or light (the hardware draws no colour).
-        forEachPiece(geometry, [&](const Point* corners, int count) {
-            for (int k = 0; k < count; ++k)
-                vertices[k] = vertex(0, 0, 0xffffffffu, corners[k].x, corners[k].y, z);
-            g_frame.renderer->drawPolygon(texture, blend, vertices, count);
-        });
+        auto corner = [z](const Point& p) { return vertex(0, 0, 0xffffffffu, p.x, p.y, z); };
+        if (!drawKeptPlane(corner))
+            forEachPiece(geometry, [&](const Point* corners, int count) {
+                for (int k = 0; k < count; ++k)
+                    vertices[k] = corner(corners[k]);
+                g_frame.renderer->drawPolygon(texture, blend, vertices, count);
+            });
         g_frame.renderer->setSkyMark(0);
         return;
     }
     if (g_frame.gpuLight) {
         // (Lit by the renderer: the corners white, the light given.)
         g_frame.renderer->setLight(startmapOf(lightnum));
-        forEachPiece(geometry, [&](const Point* corners, int count) {
-            for (int k = 0; k < count; ++k) {
-                const Point& p = corners[k];
-                float u = plain ? 0.0f : (p.x + xoffs) / 64.0f;
-                float v = plain ? 0.0f : (yoffs - p.y) / 64.0f;
-                if (rotation && !plain) {
-                    u = (p.x * rc - p.y * rs + xoffs) / 64.0f;
-                    v = (yoffs - (p.x * rs + p.y * rc)) / 64.0f;
-                }
-                vertices[k] = vertex(u, v, 0xffffffffu, p.x, p.y, z);
+        auto corner = [&](const Point& p) {
+            float u = plain ? 0.0f : (p.x + xoffs) / 64.0f;
+            float v = plain ? 0.0f : (yoffs - p.y) / 64.0f;
+            if (rotation && !plain) {
+                u = (p.x * rc - p.y * rs + xoffs) / 64.0f;
+                v = (yoffs - (p.x * rs + p.y * rc)) / 64.0f;
             }
-            g_frame.renderer->drawPolygon(texture, blend, vertices, count);
-            if (g_frame.fade)
-                drawFog(g_frame.fade, texture, vertices, count);
-        });
+            return vertex(u, v, 0xffffffffu, p.x, p.y, z);
+        };
+        if (!drawKeptPlane(corner))
+            forEachPiece(geometry, [&](const Point* corners, int count) {
+                for (int k = 0; k < count; ++k)
+                    vertices[k] = corner(corners[k]);
+                g_frame.renderer->drawPolygon(texture, blend, vertices, count);
+                if (g_frame.fade)
+                    drawFog(g_frame.fade, texture, vertices, count);
+            });
         g_frame.renderer->setSkyMark(0);
         return;
     }
@@ -1319,6 +1519,12 @@ void drawScene(player_t* player)
     renderer->beginScene(camera, g_key);
     if (hwTest() == HwTest::NoDraw)
         g_frame.renderer = &g_nullRenderer;
+    // Kept walls and floors: a slot for each section of the level's.
+    g_frame.keep = g_frame.gpuLight && g_frame.renderer == renderer && renderer->keepsVertices();
+    if (g_frame.keep) {
+        g_keptPlanes.resize(g_subsectorGeometry.size() * 2);
+        g_keptWalls.resize(static_cast<std::size_t>(P_Level().segs.size()));
+    }
     if (hwTest() == HwTest::PlainFloors && !g_plainWritten) {
         renderer->textureWritten({g_plainPixels, 16, 16}, false);
         g_plainWritten = true;
@@ -1397,7 +1603,17 @@ void drawScene(player_t* player)
     PERF_AddHwFrame(frame);
 }
 
+void releaseKeptGeometry()
+{
+    if (!g_keptPlanes.empty() || !g_keptWalls.empty())
+        if (platform::Renderer3D* renderer = platform::renderer3d())
+            renderer->releaseAllKept();
+    std::vector<KeptPlane>().swap(g_keptPlanes);
+    std::vector<std::array<KeptWall, kWallSections>>().swap(g_keptWalls);
+}
+
 // A game's, gone with it (core/per_game.h).
+PER_GAME(g_wallPoints, g_wallAlong, g_wallColors, g_keptPlanes, g_keptWalls, g_keptScratch);
 PER_GAME(g_reach, g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten,
          g_planeFalloff, g_solid, g_combinedRemaps, g_subsectorsDrawn, g_planeFalloffReady, g_walk,
          g_wide, g_frame);
