@@ -660,3 +660,8 @@ Each section is a pull request; its lines are its commits.
 ## Vita: the hardware 3D view on the GPU (GXM), at the screen's 960x544
 
 - Vita: the hardware 3D view on the GPU (GXM), at the screen's 960x544
+
+## Hardware view: hidden walls by exact spans, not whole columns (no slivers of sky)
+
+- Renderer: the view buffer and its layer a game's (PER_GAME)
+- Hardware view: hidden walls by exact spans, not whole columns (no slivers of sky)
