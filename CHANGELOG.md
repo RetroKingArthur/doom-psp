@@ -680,3 +680,8 @@ Each section is a pull request; its lines are its commits.
 ## Hardware view: a sky drawn only where its surfaces show (none indoors)
 
 - Hardware view: the main sky marked as the others are, drawn after the scene where it shows; a view with no sky draws none
+
+## Vita: HW TEST SAMPLE, and the renderer's own parts in it
+
+- Vita: HW TEST SAMPLE's sampler (a thread on a core of its own, the phase counted some 5,000 times a second)
+- Vita: the renderer's parts marked (test, emit, send), as the PSP's
