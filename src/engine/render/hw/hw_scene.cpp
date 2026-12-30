@@ -109,14 +109,15 @@ std::uint32_t fogColor(std::uint32_t fade, std::uint32_t color)
 }
 
 // Draws the fog pass over a polygon just drawn, opaque or masked (see
-// fadeColor).
+// fadeColor). (A renderer that lights by distance: the whole fade colour,
+// which it darkens as the light given, setLight, leaves a pixel lit.)
 void drawFog(std::uint32_t fade, const Texture3D& texture, const Vertex3D* vertices, int count)
 {
     const platform::PhaseScope phase(platform::Phase::Fog);
     Vertex3D fogged[kMaxPolygonVertices];
     for (int i = 0; i < count; ++i) {
         fogged[i] = vertices[i];
-        fogged[i].color = fogColor(fade, vertices[i].color);
+        fogged[i].color = fogColor(fade, g_frame.gpuLight ? 0xff000000u : vertices[i].color);
     }
     g_frame.renderer->drawPolygon(texture, Blend3D::Fog, fogged, count);
 }
