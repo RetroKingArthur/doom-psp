@@ -28,6 +28,9 @@ struct Frame
     // GRAPHICS: DRAW DISTANCE, this frame: how far the walk goes, squared
     // (0: all the way).
     float drawDistance2 = 0;
+    // The renderer lights by distance itself (Renderer3D::lightsByDistance):
+    // polygons white, their light given by setLight.
+    bool gpuLight = false;
 };
 
 extern Frame g_frame;

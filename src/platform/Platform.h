@@ -496,6 +496,19 @@ public:
     // fogFar): GRAPHICS: DRAW DISTANCE needs it.
     virtual bool fogsByDistance() const { return false; }
 
+    // Whether it works out Doom's diminishing light itself, at each pixel
+    // from its distance (colormap = startmap - 1280 / depth, its brightness
+    // (32 - colormap) / 32). Then the engine gives each polygon's light by
+    // setLight, its vertices white (or as they are: a tint, a shadow's
+    // alpha), and does not cut the level's polygons up to light their
+    // corners.
+    virtual bool lightsByDistance() const { return false; }
+    // The following polygons' light (lightsByDistance): Doom's starting
+    // colormap (0 bright to 31 dark, before the distance's falloff), or
+    // below 0: none, the vertex colours as they are (full bright, a fixed
+    // colormap, a fog pass's colour).
+    virtual void setLight(float startmap) { (void)startmap; }
+
     // A promise about the following polygons, until the next call: all
     // their vertices lie inside this box (nullptr: no promise). The backend
     // can test the view once for the box instead of for every polygon.

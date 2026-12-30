@@ -26,39 +26,43 @@ constexpr std::size_t kPoolAlign = 64;
 constexpr char kWorldVertex[] = R"(
 void main(float2 aTexcoord, float4 aColor, float3 aPosition,
           uniform float4 uRowX, uniform float4 uRowY, uniform float4 uRowZ, uniform float4 uRowW,
-          uniform float4 uFog,
+          uniform float4 uFog, uniform float4 uLight,
           out float4 oPosition : POSITION,
           out float2 oTexcoord : TEXCOORD0,
           out float4 oColor : COLOR,
-          out float oFog : TEXCOORD1)
+          out float oFog : TEXCOORD1,
+          out float2 oLight : TEXCOORD2)
 {
 	float4 p = float4(aPosition, 1.0);
 	oPosition = float4(dot(uRowX, p), dot(uRowY, p), dot(uRowZ, p), dot(uRowW, p));
 	oTexcoord = aTexcoord;
 	oColor = aColor;
 	oFog = 1.0 - saturate((oPosition.w - uFog.x) * uFog.y) * uFog.z;
+	oLight = float2(uLight.x, oPosition.w);
 }
 )";
 // Opaque: the texel times the light.
 constexpr char kWorldFragment[] = R"(
 float4 main(float2 vTexcoord : TEXCOORD0, float4 vColor : COLOR, float vFog : TEXCOORD1,
-            uniform sampler2D uTexture) : COLOR
+            float2 vLight : TEXCOORD2, uniform sampler2D uTexture) : COLOR
 {
 	float4 c = tex2D(uTexture, vTexcoord) * vColor;
-	c.rgb = c.rgb * vFog;
+	float level = clamp(vLight.x - 1280.0 / max(vLight.y, 1.0), 0.0, 31.0);
+	c.rgb = c.rgb * ((1.0 - level * (1.0 / 32.0)) * vFog);
 	return c;
 }
 )";
 // Masked and translucent: the see-through texels left out.
 constexpr char kMaskedFragment[] = R"(
 float4 main(float2 vTexcoord : TEXCOORD0, float4 vColor : COLOR, float vFog : TEXCOORD1,
-            uniform sampler2D uTexture) : COLOR
+            float2 vLight : TEXCOORD2, uniform sampler2D uTexture) : COLOR
 {
 	float4 t = tex2D(uTexture, vTexcoord);
 	if (t.a < 0.5)
 		discard;
 	float4 c = t * vColor;
-	c.rgb = c.rgb * vFog;
+	float level = clamp(vLight.x - 1280.0 / max(vLight.y, 1.0), 0.0, 31.0);
+	c.rgb = c.rgb * ((1.0 - level * (1.0 / 32.0)) * vFog);
 	return c;
 }
 )";
@@ -265,6 +269,7 @@ bool VitaRenderer3D::makePrograms()
     for (int i = 0; i < 4; ++i)
         uniformRows_[i] = sceGxmProgramFindParameterByName(vertexGxp_, rowNames[i]);
     uniformFog_ = sceGxmProgramFindParameterByName(vertexGxp_, "uFog");
+    uniformLight_ = sceGxmProgramFindParameterByName(vertexGxp_, "uLight");
 
     auto fragment = [&](SceGxmShaderPatcherId id, const SceGxmBlendInfo* blend,
                         SceGxmFragmentProgram** out) {
@@ -296,6 +301,7 @@ bool VitaRenderer3D::makePrograms()
            fragment(depthId, &none, &depthOnly_);
 }
 
+
 void VitaRenderer3D::beginScene(const platform::Camera3D& camera, int transparentIndex)
 {
     Gxm& gxm = Gxm::instance();
@@ -314,6 +320,7 @@ void VitaRenderer3D::beginScene(const platform::Camera3D& camera, int transparen
     key_ = transparentIndex & 0xff;
     remap_ = nullptr;
     skyMark_ = 0;
+    light_ = -1;
     paletteCount_ = 0;
     white_ = nullptr;
     windowCount_ = 0;
@@ -456,7 +463,9 @@ Vertex3D* VitaRenderer3D::record(const TexturePool::Entry* texture, Blend3D blen
                                static_cast<std::uint8_t>(blend),
                                blend == Blend3D::DepthOnly ? skyMark_ : std::uint8_t{0},
                                static_cast<std::uint16_t>(windowUsed_),
-                               static_cast<std::uint16_t>(count)};
+                               static_cast<std::uint16_t>(count),
+                               blend == Blend3D::Fog || blend == Blend3D::DepthOnly ? -1.0f
+                                                                                    : light_};
     Vertex3D* const v = windowVertices_ + windowUsed_;
     windowUsed_ += count;
     stats_.vertices += count;
@@ -528,6 +537,11 @@ void VitaRenderer3D::bindDraw(const Draw& draw)
     for (int i = 0; i < 4; ++i)
         sceGxmSetUniformDataF(uniforms, uniformRows_[i], 0, 4, rows_[i]);
     sceGxmSetUniformDataF(uniforms, uniformFog_, 0, 4, fog_);
+    // Doom's light by the distance (setLight): its starting colormap; none
+    // (the vertex colours as they are): one far below any (the shader's
+    // clamp makes it full bright).
+    const float light[4] = {draw.light >= 0 ? draw.light : -1.0e6f, 0.0f, 0.0f, 0.0f};
+    sceGxmSetUniformDataF(uniforms, uniformLight_, 0, 4, light);
 
     sceGxmSetFrontDepthFunc(context, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
     sceGxmSetFrontDepthWriteEnable(context, blend == Blend3D::Translucent || blend == Blend3D::Fog
@@ -573,7 +587,7 @@ void VitaRenderer3D::flushWindow()
         const Draw& d = window_[i];
         return std::make_tuple(blendRank(static_cast<Blend3D>(d.blend)),
                                reinterpret_cast<std::uintptr_t>(d.texture),
-                               reinterpret_cast<std::uintptr_t>(d.palette), d.mark);
+                               reinterpret_cast<std::uintptr_t>(d.palette), d.light, d.mark);
     };
     std::stable_sort(order.begin(), order.begin() + windowCount_,
                      [&key](int a, int b) { return key(a) < key(b); });
@@ -599,7 +613,7 @@ void VitaRenderer3D::flushWindow()
         while (j < windowCount_) {
             const Draw& e = window_[order[j]];
             if (e.blend != d.blend || e.texture != d.texture || e.palette != d.palette ||
-                e.mark != d.mark)
+                e.light != d.light || e.mark != d.mark)
                 break;
             for (int t = 1; t + 1 < e.count; ++t) {
                 indices[n++] = e.first;

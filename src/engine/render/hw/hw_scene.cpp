@@ -136,7 +136,8 @@ struct DeferredSprite
     Texture3D texture;
     const byte* remap;
     Vertex3D vertices[4];
-    float depth = 0; // drawn far to near
+    float depth = 0;  // drawn far to near
+    float light = -1; // its light (lightsByDistance: setLight)
 };
 std::vector<DeferredSprite> g_translucent;
 
@@ -301,6 +302,14 @@ std::uint32_t lightColorOf(int lightnum, float falloff)
 std::uint32_t lightColor(int lightnum, float depth)
 {
     return lightColorOf(lightnum, lightFalloff(depth));
+}
+
+// A renderer that lights by distance: the light it is given (setLight),
+// none (below 0) for a fixed colormap.
+float startmapOf(int lightnum)
+{
+    const LightBase base = lightBaseOf(lightnum);
+    return base.fixed ? -1.0f : base.startmap;
 }
 
 // ---------------------------------------------------------------------------
@@ -469,7 +478,8 @@ struct WallPoints
             return;
         const platform::PhaseScope phase(platform::Phase::WallLight);
         for (int i = 0; i < count; ++i)
-            colors[i] = lightColor(lightnum, depthOf(points[i].x, points[i].y));
+            colors[i] = g_frame.gpuLight ? 0xffffffffu
+                                         : lightColor(lightnum, depthOf(points[i].x, points[i].y));
         lit = true;
     }
 };
@@ -500,6 +510,9 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
     const bool repeatsNatively = image->height == image->texture.height;
     wall.light();
     const platform::PhaseScope phase(platform::Phase::WallBuild);
+    const float light = g_frame.gpuLight ? startmapOf(wall.lightnum) : -1.0f;
+    if (g_frame.gpuLight)
+        g_frame.renderer->setLight(light);
 
     for (int i = 0; i + 1 < wall.count; ++i) {
         const Point p0 = wall.points[i];
@@ -519,6 +532,7 @@ void drawWall(int tex, Blend3D blend, const WallPoints& wall, float u0, float zl
             if (blend == Blend3D::Translucent) {
                 DeferredSprite deferred{image->texture, g_frame.remap, {}, 0};
                 std::copy(std::begin(quad), std::end(quad), deferred.vertices);
+                deferred.light = light;
                 deferred.depth = depthOf((p0.x + p1.x) / 2, (p0.y + p1.y) / 2);
                 g_translucent.push_back(deferred);
                 return;
@@ -740,6 +754,27 @@ void drawPlane(const SubsectorGeometry& geometry, const sector_t* sector, bool c
         g_frame.renderer->setSkyMark(0);
         return;
     }
+    if (g_frame.gpuLight) {
+        // (Lit by the renderer: the corners white, the light given.)
+        g_frame.renderer->setLight(startmapOf(lightnum));
+        forEachPiece(geometry, [&](const Point* corners, int count) {
+            for (int k = 0; k < count; ++k) {
+                const Point& p = corners[k];
+                float u = plain ? 0.0f : (p.x + xoffs) / 64.0f;
+                float v = plain ? 0.0f : (yoffs - p.y) / 64.0f;
+                if (rotation && !plain) {
+                    u = (p.x * rc - p.y * rs + xoffs) / 64.0f;
+                    v = (yoffs - (p.x * rs + p.y * rc)) / 64.0f;
+                }
+                vertices[k] = vertex(u, v, 0xffffffffu, p.x, p.y, z);
+            }
+            g_frame.renderer->drawPolygon(texture, blend, vertices, count);
+            if (g_frame.fade)
+                drawFog(g_frame.fade, texture, vertices, count);
+        });
+        g_frame.renderer->setSkyMark(0);
+        return;
+    }
     if (!g_planeFalloffReady) {
         const platform::PhaseScope lightPhase(platform::Phase::FloorLight);
         g_planeFalloff.clear();
@@ -851,11 +886,15 @@ void drawSprite(const mobj_t* thing, int lightnum)
     const bool translucent =
         !shadow && ((thing->flags & MF_TRANSLUCENT) || thing->state->tranmap >= 0);
     std::uint32_t color;
+    float light = -1; // (lightsByDistance: none, as it is)
     if (shadow)
         color = 0x60000000u; // dark, partly transparent
     else if (thing->frame & FF_FULLBRIGHT)
         color = 0xffffffffu;
-    else
+    else if (g_frame.gpuLight) {
+        color = 0xffffffffu;
+        light = startmapOf(lightnum);
+    } else
         color = lightColor(lightnum, depth);
     if (translucent)
         color = (color & 0xffffffu) | 0xa8000000u;
@@ -865,12 +904,15 @@ void drawSprite(const mobj_t* thing, int lightnum)
         spriteRemap(thing),
         {vertex(uLeft, 0, color, lx, ly, top), vertex(uRight, 0, color, rx, ry, top),
          vertex(uRight, vMax, color, rx, ry, bottom), vertex(uLeft, vMax, color, lx, ly, bottom)}};
+    sprite.light = light;
     if (shadow || translucent) {
         sprite.depth = depth;
         g_translucent.push_back(sprite);
         return;
     }
     g_frame.renderer->setRemap(sprite.remap);
+    if (g_frame.gpuLight)
+        g_frame.renderer->setLight(sprite.light);
     g_frame.renderer->drawPolygon(sprite.texture, Blend3D::Masked, sprite.vertices, 4);
     if (const std::uint32_t fade =
             g_frame.fixedRemap ? 0 : fadeColor(R_SectorColormap(thing->subsector->sector)))
@@ -1178,6 +1220,7 @@ void drawScene(player_t* player)
 
     const float angle = static_cast<float>(R_View().view.angle) * (6.28318530718f / 4294967296.0f);
     g_frame.renderer = renderer;
+    g_frame.gpuLight = renderer->lightsByDistance();
     g_frame.ex = toFloat(R_View().view.x);
     g_frame.ey = toFloat(R_View().view.y);
     g_frame.ez = toFloat(R_View().view.z);
@@ -1281,6 +1324,8 @@ void drawScene(player_t* player)
         [](const DeferredSprite& a, const DeferredSprite& b) { return a.depth > b.depth; });
     for (const DeferredSprite& sprite : g_translucent) {
         g_frame.renderer->setRemap(sprite.remap);
+        if (g_frame.gpuLight)
+            g_frame.renderer->setLight(sprite.light);
         g_frame.renderer->drawPolygon(sprite.texture, Blend3D::Translucent, sprite.vertices, 4);
     }
     g_translucent.clear();

@@ -665,3 +665,10 @@ Each section is a pull request; its lines are its commits.
 
 - Renderer: the view buffer and its layer a game's (PER_GAME)
 - Hardware view: hidden walls by exact spans, not whole columns (no slivers of sky)
+
+## Hardware view: light by distance on the GPU (Vita), floors no longer cut into bands
+
+- Renderer3D: lightsByDistance / setLight, a draw's light level worked out per pixel by its depth
+- Hardware view: with the GPU's light, white vertices and no floor grid (far fewer polygons)
+- Hardware view: a floor of many corners stored as fans (no corner limit overrun)
+- Vita: the light in the shader (the software view's light by distance, per pixel); the main thread's stack 4 MiB
