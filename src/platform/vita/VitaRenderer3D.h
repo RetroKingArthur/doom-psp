@@ -12,8 +12,10 @@
 //    windows and drawn grouped by blend, texture and palette, one indexed
 //    triangle list a group. The GPU clips; the CPU only tests the boxes the
 //    engine promises (setBounds) against the view.
-//  * Light is the vertex colour times the texel; DRAW DISTANCE's fog the
-//    vertex shader's, by the view depth.
+//  * Light: Doom's diminishing light worked out at each pixel from its depth
+//    (lightsByDistance: the engine gives each polygon's starting colormap,
+//    its corners white, the level not cut up to light them), times the
+//    vertex colour and the texel; DRAW DISTANCE's fog by the view depth.
 //  * Sky marks and fog passes in the stencil, as the PSP's.
 //
 #pragma once
@@ -50,6 +52,8 @@ public:
     void setShadeIndex(int index, int opacity) override;
     void textureWritten(const platform::Texture3D& texture, bool inBlocks) override;
     bool fogsByDistance() const override { return true; }
+    bool lightsByDistance() const override { return true; }
+    void setLight(float startmap) override { light_ = startmap; }
     Stats takeStats() override;
 
 private:
@@ -105,6 +109,7 @@ private:
         std::uint8_t blend;
         std::uint8_t mark;
         std::uint16_t first, count; // its vertices, from the window's first
+        float light;                // its light (setLight; below 0: none)
     };
 
     bool makePrograms();
@@ -126,6 +131,7 @@ private:
     int key_ = 0;
     const std::uint8_t* remap_ = nullptr;
     std::uint8_t skyMark_ = 0;
+    float light_ = -1; // setLight's
 
     // The view window on the screen, and the camera's transform: rows of
     // the matrix from world to clip space (x, y, z, w), the fog's terms.
@@ -163,6 +169,7 @@ private:
     const SceGxmProgram* vertexGxp_ = nullptr;
     const SceGxmProgramParameter* uniformRows_[4] = {};
     const SceGxmProgramParameter* uniformFog_ = nullptr;
+    const SceGxmProgramParameter* uniformLight_ = nullptr;
     SceGxmFragmentProgram* opaque_ = nullptr;
     SceGxmFragmentProgram* masked_ = nullptr;
     SceGxmFragmentProgram* translucent_ = nullptr;

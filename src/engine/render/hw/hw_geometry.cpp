@@ -221,11 +221,20 @@ void clipPolygon(const DPolygon& in, DPoint o, DPoint d, DPolygon* front, DPolyg
 
 void storePiece(const DPolygon& polygon)
 {
-    if (polygon.size() < 3 || polygon.size() > kMaxPolygonVertices)
+    if (polygon.size() < 3)
         return;
-    g_pieces.push_back({static_cast<int>(g_points.size()), static_cast<int>(polygon.size())});
-    for (const DPoint& p : polygon)
-        g_points.push_back({p.fx, p.fy});
+    // (More corners than a polygon may have: a convex polygon's fan, in
+    // pieces that share its first corner. Only uncut floors are so big:
+    // lightsByDistance.)
+    const int count = static_cast<int>(polygon.size());
+    for (int first = 1; first + 1 < count; first += kMaxPolygonVertices - 2) {
+        const int last = std::min(first + kMaxPolygonVertices - 2, count - 1);
+        g_pieces.push_back({static_cast<int>(g_points.size()), last - first + 2});
+        g_points.push_back({polygon[0].fx, polygon[0].fy});
+        for (int i = first; i <= last; ++i)
+            g_points.push_back(
+                {polygon[static_cast<std::size_t>(i)].fx, polygon[static_cast<std::size_t>(i)].fy});
+    }
 }
 
 // Splits along the light grid on one axis, then hands the parts on.

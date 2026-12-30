@@ -21,6 +21,10 @@
 // game far more; the graphics' memory is apart.)
 extern "C" {
 unsigned int _newlib_heap_size_user = 128u * 1024 * 1024;
+// The main thread's stack (the system's default is small): the engine's
+// own, as the PSP's 512 KiB and more (the hardware view's geometry, built
+// at a level's start, keeps whole floors on it).
+unsigned int sceUserMainThreadStackSize = 4u * 1024 * 1024;
 }
 
 namespace {
