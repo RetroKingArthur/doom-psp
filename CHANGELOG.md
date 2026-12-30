@@ -651,3 +651,8 @@ Each section is a pull request; its lines are its commits.
 ## Vita: our own GXM context in place of libvita2d, frames never waited for
 
 - Vita: our own GXM context in place of libvita2d, frames never waited for
+
+## Vita: NATIVE's software view at the screen's 960x544
+
+- Renderer: the view's own buffer and its window in the frame apart (VIEWSCALE)
+- Vita: NATIVE's software view at the screen's 960x544, in a layer under the frame
