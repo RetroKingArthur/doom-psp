@@ -665,3 +665,7 @@ Each section is a pull request; its lines are its commits.
 
 - Renderer: the view buffer and its layer a game's (PER_GAME)
 - Hardware view: hidden walls by exact spans, not whole columns (no slivers of sky)
+
+## Hardware view: a sky drawn only where its surfaces show (none indoors)
+
+- Hardware view: the main sky marked as the others are, drawn after the scene where it shows; a view with no sky draws none
