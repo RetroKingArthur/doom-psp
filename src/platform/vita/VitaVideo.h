@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The engine's 8-bit frame on the Vita's 960x544 screen: copied into a
-// paletted texture (P8), the GPU looking its colours up, scaling and
-// smoothing it. A palette change (a damage flash, gamma) is 1 KiB written.
-//
-// The frames are the PSP's (320x200, 432x200 wide, 480x272 NATIVE: twice
-// over to the screen, nothing lost).
+// The engine's 8-bit frame on the Vita's 960x544 screen (Gxm): each frame
+// copied into its part of the GPU's ring as a paletted texture (P8), the
+// GPU looking its colours up, scaling and smoothing it. The CPU writes the
+// next frame's copy while the GPU still draws this one: nothing waits.
 //
 #pragma once
 
@@ -13,19 +11,15 @@
 
 #include <cstdint>
 
-struct vita2d_texture;
-
 namespace vita {
 
 class VitaVideo final : public platform::Video
 {
 public:
-    ~VitaVideo() override;
-
     void configure(const platform::VideoOptions& options) override;
     bool init(int width, int height, int pitch) override;
     bool resize(int width, int height, int pitch) override;
-    void shutdown() override;
+    void shutdown() override {}
     void setPalette(const platform::Rgb* colors) override;
     void present(const std::uint8_t* pixels) override;
     void showPart(int x, int y, int width, int height) override;
@@ -35,7 +29,6 @@ public:
 
 private:
     void computeLayout();
-    void freeTextures();
 
     platform::VideoOptions options_{};
     int width_ = 0, height_ = 0, pitch_ = 0;
@@ -44,13 +37,11 @@ private:
     // showPart's rectangle of the frame (partW_ 0: the whole).
     int partX_ = 0, partY_ = 0, partW_ = 0, partH_ = 0;
 
-    vita2d_texture* frame_ = nullptr;
-    // drawBehind's picture (512 x 512, full colour), for the next frame.
-    vita2d_texture* behind_ = nullptr;
-    int behindWidth_ = 0, behindHeight_ = 0, behindKey_ = -1;
-    bool behindPending_ = false;
+    // drawBehind's picture, for the next frame (0xAABBGGRR).
+    const std::uint32_t* behind_ = nullptr;
+    int behindWidth_ = 0, behindHeight_ = 0, behindStride_ = 0, behindKey_ = -1;
 
-    std::uint32_t palette_[256] = {}; // 0xAABBGGRR, as the texture's
+    alignas(64) std::uint32_t palette_[256] = {}; // 0xAABBGGRR
     PresentStats stats_;
 };
 

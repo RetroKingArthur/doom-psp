@@ -2,7 +2,7 @@
 #   cmake -S . -B build-vita -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake \
 #         -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build-vita -j
-# vitasdk's libraries: vdpm install zlib libvita2d.
+# vitasdk's libraries: vdpm install zlib vgx (its libvcg compiles the shaders).
 #
 # Included by CMakeLists.txt once the engine (doom_engine) is defined.
 
@@ -14,8 +14,8 @@ target_compile_options(doom_engine PUBLIC -fsigned-char)
 
 add_executable(doom_vita
     src/platform/vita/main.cpp
+    src/platform/vita/Gxm.cpp
     src/platform/vita/VitaFileSystem.cpp
-    src/platform/vita/VitaGpu.cpp
     src/platform/vita/VitaInput.cpp
     src/platform/vita/VitaSaveStorage.cpp
     src/platform/vita/VitaSystem.cpp
@@ -25,8 +25,7 @@ target_compile_options(doom_vita PRIVATE -Wall -Wextra)
 target_link_options(doom_vita PRIVATE -Wl,-Map=${CMAKE_BINARY_DIR}/doom_vita.map)
 target_link_libraries(doom_vita PRIVATE
     doom_engine
-    vita2d png jpeg freetype bz2 z m
-    SceAppMgr_stub
+    vcg z m
     SceAppUtil_stub
     SceCommonDialog_stub
     SceCtrl_stub

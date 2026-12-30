@@ -6,6 +6,7 @@
 // Not yet here: sound (silent for now), the network, the hardware 3D view
 // (the software one draws).
 //
+#include "Gxm.h"
 #include "VitaFileSystem.h"
 #include "VitaInput.h"
 #include "VitaSaveStorage.h"
@@ -13,6 +14,8 @@
 #include "VitaVideo.h"
 
 #include "program/program.h"
+
+#include <string>
 
 // The C heap: the game's zone (VitaSystem) and all else. (The Vita gives a
 // game far more; the graphics' memory is apart.)
@@ -45,6 +48,10 @@ int main(int argc, char** argv)
     system.boot();
     input.init();
     system.setLogFolder(fileSystem.saveDirectory() + "DEBUG/");
+    // The GPU's messages in the log, its compiled shaders kept on the card.
+    static const std::string shaders = fileSystem.saveDirectory() + "SHADERS/";
+    vita::Gxm::instance().setShaderFolder(shaders.c_str());
+    vita::Gxm::instance().setLog([](const char* message) { system.log(message); });
 
     platform::Services services;
     services.system = &system;

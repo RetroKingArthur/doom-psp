@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "VitaInput.h"
 
-#include "VitaGpu.h"
+#include "Gxm.h"
 
 #include <psp2/apputil.h>
 #include <psp2/ctrl.h>
@@ -114,7 +114,8 @@ bool VitaInput::editText(std::string_view title, std::string& text, std::size_t 
     if (sceImeDialogInit(&param) < 0)
         return false;
 
-    gpu::runDialog([] { return sceImeDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING; });
+    Gxm::instance().runDialog(
+        [] { return sceImeDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING; });
 
     SceImeDialogResult result{};
     sceImeDialogGetResult(&result);
