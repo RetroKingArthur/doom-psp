@@ -144,6 +144,37 @@ void VitaSystem::exit()
     std::abort();
 }
 
+int VitaSystem::samplerEntry(unsigned int /*args*/, void* argp)
+{
+    VitaSystem& self = **static_cast<VitaSystem**>(argp);
+    while (!self.samplerStop_) {
+        sceKernelDelayThread(200);
+        ++platform::profileSamples[platform::profilePhase %
+                                   static_cast<int>(platform::Phase::Count)];
+    }
+    return sceKernelExitDeleteThread(0);
+}
+
+void VitaSystem::sample(bool on)
+{
+    if (on == (samplerThread_ >= 0))
+        return;
+    if (!on) {
+        samplerStop_ = true;
+        sceKernelWaitThreadEnd(samplerThread_, nullptr, nullptr);
+        samplerThread_ = -1;
+        return;
+    }
+    samplerStop_ = false;
+    const SceUID thread = sceKernelCreateThread("doom_sampler", samplerEntry, 0x10000100, 4096, 0,
+                                                SCE_KERNEL_CPU_MASK_USER_2, nullptr);
+    if (thread < 0)
+        return;
+    samplerThread_ = thread;
+    VitaSystem* self = this;
+    sceKernelStartThread(thread, sizeof self, &self);
+}
+
 void VitaSystem::noteActivity()
 {
     sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);

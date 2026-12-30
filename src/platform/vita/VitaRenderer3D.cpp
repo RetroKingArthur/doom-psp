@@ -476,6 +476,7 @@ Vertex3D* VitaRenderer3D::record(const TexturePool::Entry* texture, Blend3D blen
 void VitaRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D blend,
                                  const Vertex3D* vertices, int count)
 {
+    const platform::PhaseScope phase(platform::Phase::Emit);
     if (!sceneOpen_ || count < 3 || count > kWindowVertices)
         return;
     ++stats_.polygons;
@@ -503,6 +504,7 @@ void VitaRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D ble
 
 void VitaRenderer3D::setBounds(const platform::Bounds3D* bounds)
 {
+    const platform::PhaseScope phase(platform::Phase::Test);
     boundsOutside_ = false;
     if (!sceneOpen_ || !bounds)
         return;
@@ -578,6 +580,7 @@ void VitaRenderer3D::flushWindow()
 {
     if (windowCount_ == 0)
         return;
+    const platform::PhaseScope phase(platform::Phase::Send);
     Gxm& gxm = Gxm::instance();
     // By blend, then texture, then palette; the order recorded kept among
     // equals (std::stable_sort).

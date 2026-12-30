@@ -688,3 +688,8 @@ Each section is a pull request; its lines are its commits.
 ## Vita: no suspend while the game runs with no button pressed
 
 - Vita: the system told the game runs (a demo, an intermission, a timedemo did not keep it awake)
+
+## Vita: HW TEST SAMPLE, and the renderer's own parts in it
+
+- Vita: HW TEST SAMPLE's sampler (a thread on a core of its own, the phase counted some 5,000 times a second)
+- Vita: the renderer's parts marked (test, emit, send), as the PSP's
