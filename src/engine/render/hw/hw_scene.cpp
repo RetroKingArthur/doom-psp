@@ -158,10 +158,12 @@ angle_t g_wide = ANG45 + ANG45 / 45; // set for each frame (drawScene)
 // side). Set for each frame (drawScene).
 float g_reach = 1.1f;
 
-// The column of each direction (as viewangletox, over the wider view).
-const std::array<std::int16_t, FINEANGLES / 2>& angleColumns()
+// Where each direction lies across the view, in columns (as viewangletox,
+// over the wider view), unrounded: FINEANGLES / 2 directions and the one
+// past the last.
+const std::array<float, FINEANGLES / 2 + 1>& angleColumns()
 {
-    static std::array<std::int16_t, FINEANGLES / 2> columns;
+    static std::array<float, FINEANGLES / 2 + 1> columns;
     static angle_t builtFor = 0;
     PER_GAME(columns, builtFor);
     if (builtFor != g_wide) {
@@ -169,24 +171,43 @@ const std::array<std::int16_t, FINEANGLES / 2>& angleColumns()
         constexpr float kRadians = 6.28318530718f / 4294967296.0f;
         const float wide = static_cast<float>(g_wide) * kRadians;
         const float edge = std::tan(wide);
-        for (int i = 0; i < FINEANGLES / 2; ++i) {
+        for (int i = 0; i <= FINEANGLES / 2; ++i) {
             const auto angle =
                 static_cast<int>((static_cast<angle_t>(i) << ANGLETOFINESHIFT) - ANG90);
             const float r = std::clamp(static_cast<float>(angle) * kRadians, -wide, wide);
-            const float x = kColumns * 0.5f * (1.0f - std::tan(r) / edge);
-            columns[i] = static_cast<std::int16_t>(
-                std::clamp(static_cast<int>(std::lround(x)), 0, kColumns));
+            columns[i] = std::clamp(kColumns * 0.5f * (1.0f - std::tan(r) / edge), 0.0f,
+                                    static_cast<float>(kColumns));
         }
     }
     return columns;
 }
 
-// The view columns [x1, x2) between the directions to two map points (a
-// left of b when facing them): R_AddLine's angle clipping, with Doom's
-// angles and a column table (integer lookups, unlike atan2/tan). False when
-// the span lies outside the view or faces away (180 degrees or more).
+// A direction's place across the view (its angle from the view's, plus
+// ANG90: 0 to ANG180), between the table's two nearest entries: the same
+// angle the same place, to a small part of a column.
+float columnAt(angle_t fromRight)
+{
+    // The view's edges exactly (the table's entries fall either side of
+    // them: a span clipped at the left edge began at 0.045, and nothing
+    // reaching that edge was ever hidden).
+    if (fromRight >= ANG90 + g_wide)
+        return 0.0f;
+    if (fromRight <= ANG90 - g_wide)
+        return static_cast<float>(kColumns);
+    const auto& columns = angleColumns();
+    const angle_t index = fromRight >> ANGLETOFINESHIFT;
+    const float part = static_cast<float>(fromRight & ((1u << ANGLETOFINESHIFT) - 1)) /
+                       static_cast<float>(1u << ANGLETOFINESHIFT);
+    return columns[index] + (columns[index + 1] - columns[index]) * part;
+}
+
+// The view's span [x1, x2) between the directions to two map points (a
+// left of b when facing them), in columns, unrounded: R_AddLine's angle
+// clipping, with Doom's angles and a column table (lookups, unlike
+// atan2/tan). False when the span lies outside the view or faces away (180
+// degrees or more).
 // (From the angles to the two points: R_PointToAngle.)
-bool columnSpanOf(angle_t to1, angle_t to2, int& x1, int& x2)
+bool columnSpanOf(angle_t to1, angle_t to2, float& x1, float& x2)
 {
     angle_t angle1 = to1 - R_View().view.angle;
     angle_t angle2 = to2 - R_View().view.angle;
@@ -207,9 +228,8 @@ bool columnSpanOf(angle_t to1, angle_t to2, int& x1, int& x2)
             return false; // off the right edge
         angle2 = -g_wide;
     }
-    const auto& columns = angleColumns();
-    x1 = columns[(angle1 + ANG90) >> ANGLETOFINESHIFT];
-    x2 = columns[(angle2 + ANG90) >> ANGLETOFINESHIFT];
+    x1 = columnAt(angle1 + ANG90);
+    x2 = columnAt(angle2 + ANG90);
     return true;
 }
 
@@ -289,33 +309,51 @@ std::uint32_t lightColor(int lightnum, float depth)
 //
 // The view is walked front to back, so once a solid wall (one-sided, or a
 // closed door) covers part of the view, nothing further away can show there:
-// Doom's visibility rule (R_AddLine, R_CheckBBox) on a row of columns across
-// the hardware view (kColumns, see angleColumns). A span is
-// tested a column wider on each side than it rounded to, so rounding can only
-// let extra geometry through, never hide visible geometry. Solid spans are
-// marked exactly: marked a column narrower instead, two walls meeting at a
-// corner left a two-column crack that hid nothing behind it, and every room
-// has such corners.
+// Doom's visibility rule (R_AddLine, R_CheckBBox, its solidsegs) across the
+// hardware view, in columns (kColumns, see angleColumns) but not rounded to
+// them: what solid walls cover is kept as spans, joined where they touch
+// (walls meeting at a corner share its vertex, so their ends are the same
+// number: no crack between them). A span is hidden only inside one of them.
+// (Rounded to whole columns, two walls with a gap narrower than a column
+// between them both covered it, and what showed through, often the sky,
+// was culled: a flickering sliver of the background.)
 
-std::vector<char> g_solidColumns;
-
-bool columnsHidden(int x1, int x2)
+struct SolidSpan
 {
-    // A span narrower than a column still counts; one at the very edge
-    // (x1 == kColumns) is the edge column, not nothing (which counted as
-    // hidden and left a strip at the right edge of the view).
-    x1 = std::clamp(x1 - 1, 0, kColumns - 1);
-    x2 = std::clamp(x2 + 1, x1 + 1, kColumns);
-    for (int x = x1; x < x2; ++x)
-        if (!g_solidColumns[x])
-            return false;
-    return true;
+    float x1, x2;
+};
+std::vector<SolidSpan> g_solid; // in order across the view, apart
+
+// (A hair wider, the span tested: rounding can only let geometry through.)
+constexpr float kSpanMargin = 1.0f / 64;
+
+bool columnsHidden(float x1, float x2)
+{
+    x1 = std::max(x1 - kSpanMargin, 0.0f);
+    x2 = std::min(x2 + kSpanMargin, static_cast<float>(kColumns));
+    // The last solid span starting at or before x1: it alone can hold it.
+    const auto after = std::upper_bound(g_solid.begin(), g_solid.end(), x1,
+                                        [](float x, const SolidSpan& s) { return x < s.x1; });
+    return after != g_solid.begin() && std::prev(after)->x2 >= x2;
 }
 
-void markColumnsSolid(int x1, int x2)
+void markColumnsSolid(float x1, float x2)
 {
-    for (int x = std::max(x1, 0); x < std::min(x2, kColumns); ++x)
-        g_solidColumns[x] = 1;
+    x1 = std::max(x1, 0.0f);
+    x2 = std::min(x2, static_cast<float>(kColumns));
+    if (!(x2 > x1))
+        return;
+    // The spans it touches or overlaps, joined with it into one.
+    auto first = std::lower_bound(g_solid.begin(), g_solid.end(), x1,
+                                  [](const SolidSpan& s, float x) { return s.x2 < x; });
+    auto last = first;
+    while (last != g_solid.end() && last->x1 <= x2) {
+        x1 = std::min(x1, last->x1);
+        x2 = std::max(x2, last->x2);
+        ++last;
+    }
+    first = g_solid.erase(first, last);
+    g_solid.insert(first, {x1, x2});
 }
 
 // R_CheckBBox: false when the box is hidden or outside the view.
@@ -352,8 +390,8 @@ bool boxUnoccluded(const fixed_t* box)
     const angle_t to2 = R_PointToAngle(box[c[2]], box[c[3]]);
     if (to1 - to2 >= ANG180)
         return true;
-    int x1;
-    int x2;
+    float x1;
+    float x2;
     if (!columnSpanOf(to1, to2, x1, x2)) // (the same two angles)
         return false;
     return !columnsHidden(x1, x2);
@@ -997,8 +1035,8 @@ void drawSubsector(int num)
             if (back)
                 back = R_FakeFlat(seg.backsector, &backTemp, nullptr, nullptr, true);
         }
-        int x1;
-        int x2;
+        float x1;
+        float x2;
         const bool occlusion = hwTest() != HwTest::NoOcclusion;
         platform::setPhase(platform::Phase::WallAngle);
         const angle_t to1 = vertexAngle(seg.v1);
@@ -1190,7 +1228,7 @@ void drawScene(player_t* player)
     camera.fogNear = distance * 0.5f;
     camera.fogFar = distance;
 
-    g_solidColumns.assign(kColumns, 0);
+    g_solid.clear();
     ++g_angleFrame;
     if (g_vertexAngle.size() != static_cast<std::size_t>(P_Level().vertexes.size())) {
         g_vertexAngle.assign(static_cast<std::size_t>(P_Level().vertexes.size()),
@@ -1279,7 +1317,7 @@ void drawScene(player_t* player)
 
 // A game's, gone with it (core/per_game.h).
 PER_GAME(g_reach, g_angleFrame, g_plainPixels, g_translucent, g_vertexAngle, g_plainWritten,
-         g_planeFalloff, g_solidColumns, g_combinedRemaps, g_subsectorsDrawn, g_planeFalloffReady,
-         g_walk, g_wide, g_frame);
+         g_planeFalloff, g_solid, g_combinedRemaps, g_subsectorsDrawn, g_planeFalloffReady, g_walk,
+         g_wide, g_frame);
 
 } // namespace engine::hw
