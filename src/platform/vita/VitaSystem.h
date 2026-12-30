@@ -6,6 +6,7 @@
 
 #include "../Platform.h"
 
+#include <atomic>
 #include <string>
 
 namespace vita {
@@ -33,6 +34,8 @@ public:
     [[noreturn]] void exit() override;
     void noteActivity() override;
     void sample(bool on) override;
+    bool startAnimation(void (*frame)(), int periodMs) override;
+    void stopAnimation() override;
     int today() const override;
     void log(const char* message) override;
     void flushLog() override;
@@ -43,6 +46,14 @@ private:
     static int samplerEntry(unsigned int args, void* argp);
     int samplerThread_ = -1;
     volatile bool samplerStop_ = false;
+
+    // startAnimation's: its thread (-1: none), on a core of its own, what
+    // it draws, how often, and the flag that ends it.
+    static int animationEntry(unsigned int args, void* argp);
+    int animationThread_ = -1;
+    void (*animationFrame_)() = nullptr;
+    int animationPeriodUs_ = 0;
+    std::atomic<bool> animationStop_{false};
 
     // A message box: true if YES was chosen (yesNo), else when closed.
     bool messageBox(const char* text, bool yesNo);

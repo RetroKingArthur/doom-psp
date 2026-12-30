@@ -703,3 +703,7 @@ Each section is a pull request; its lines are its commits.
 ## Vita: the light in the vertices, not a batch's
 
 - Vita: each polygon's light carried in its vertices (polygons in different light drawn in one batch, no light uniform per draw)
+
+## Vita: the LOADING wheel on a thread of its own (no stalls while a level loads)
+
+- Vita: the loading wheel turned by a thread on the third core, 30 frames a second whatever the load is doing (it froze during long steps, the hardware view's geometry); a message box stops it meanwhile
