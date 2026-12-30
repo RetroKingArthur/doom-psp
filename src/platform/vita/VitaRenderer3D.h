@@ -14,7 +14,8 @@
 //    engine promises (setBounds) against the view.
 //  * Light: Doom's diminishing light worked out at each pixel from its depth
 //    (lightsByDistance: the engine gives each polygon's starting colormap,
-//    its corners white, the level not cut up to light them), times the
+//    carried in its vertices, not a batch's; its corners white, the level
+//    not cut up to light them), times the
 //    vertex colour and the texel; DRAW DISTANCE's fog by the view depth.
 //  * Sky marks and fog passes in the stencil, as the PSP's.
 //
@@ -112,15 +113,23 @@ private:
         std::uint8_t blend;
         std::uint8_t mark;
         std::uint16_t first, count; // its vertices, from the window's first
-        float light;                // its light (setLight; below 0: none)
+    };
+    // A vertex as the GPU reads it: the engine's, and its polygon's light
+    // (setLight's starting colormap; none: far below any), so that the
+    // light is no batch's (polygons in different light drawn together).
+    struct GpuVertex
+    {
+        float u, v;
+        std::uint32_t color;
+        float x, y, z;
+        float light;
     };
 
     bool makePrograms();
     const std::uint32_t* paletteFor(const std::uint8_t* remap);
     const std::uint32_t* findPalette(const std::uint8_t* remap);
     const std::uint32_t* whitePalette();
-    platform::Vertex3D* record(const TexturePool::Entry* texture, platform::Blend3D blend,
-                               int count);
+    GpuVertex* record(const TexturePool::Entry* texture, platform::Blend3D blend, int count);
     void flushWindow();
     void bindDraw(const Draw& draw);
     void use3D();
@@ -167,7 +176,7 @@ private:
     static constexpr int kWindowVertices = 8192;
     std::array<Draw, kWindowDraws> window_{};
     int windowCount_ = 0;
-    platform::Vertex3D* windowVertices_ = nullptr;
+    GpuVertex* windowVertices_ = nullptr;
     int windowUsed_ = 0;
     int windowRoom_ = 0; // vertices the block has from windowVertices_ on
 
@@ -189,7 +198,6 @@ private:
     const SceGxmProgram* vertexGxp_ = nullptr;
     const SceGxmProgramParameter* uniformRows_[4] = {};
     const SceGxmProgramParameter* uniformFog_ = nullptr;
-    const SceGxmProgramParameter* uniformLight_ = nullptr;
     SceGxmFragmentProgram* opaque_ = nullptr;
     SceGxmFragmentProgram* masked_ = nullptr;
     SceGxmFragmentProgram* translucent_ = nullptr;

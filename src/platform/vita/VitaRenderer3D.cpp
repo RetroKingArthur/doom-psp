@@ -20,13 +20,13 @@ using platform::Vertex3D;
 constexpr std::size_t kPoolBytes = 48u * 1024 * 1024;
 constexpr std::size_t kPoolAlign = 64;
 
-// The 3D view's shaders. The vertex: Vertex3D as it is (u, v, colour,
-// position); the camera's matrix as four rows; DRAW DISTANCE's fog as a
-// factor, 1 near, 0 (black) at the far end.
+// The 3D view's shaders. The vertex: GpuVertex (Vertex3D's u, v, colour,
+// position, and the polygon's light); the camera's matrix as four rows;
+// DRAW DISTANCE's fog as a factor, 1 near, 0 (black) at the far end.
 constexpr char kWorldVertex[] = R"(
-void main(float2 aTexcoord, float4 aColor, float3 aPosition,
+void main(float2 aTexcoord, float4 aColor, float3 aPosition, float aLight,
           uniform float4 uRowX, uniform float4 uRowY, uniform float4 uRowZ, uniform float4 uRowW,
-          uniform float4 uFog, uniform float4 uLight,
+          uniform float4 uFog,
           out float4 oPosition : POSITION,
           out float2 oTexcoord : TEXCOORD0,
           out float4 oColor : COLOR,
@@ -38,7 +38,7 @@ void main(float2 aTexcoord, float4 aColor, float3 aPosition,
 	oTexcoord = aTexcoord;
 	oColor = aColor;
 	oFog = 1.0 - saturate((oPosition.w - uFog.x) * uFog.y) * uFog.z;
-	oLight = float2(uLight.x, oPosition.w);
+	oLight = float2(aLight, oPosition.w);
 }
 )";
 // Opaque: the texel times the light.
@@ -256,24 +256,25 @@ bool VitaRenderer3D::makePrograms()
         return false;
     vertexGxp_ = sceGxmShaderPatcherGetProgramFromId(vertexId);
 
-    // Vertex3D: u, v (floats), colour (four bytes), x, y, z (floats).
-    const SceGxmVertexAttribute attributes[3] = {
+    // GpuVertex: u, v (floats), colour (four bytes), x, y, z, light (floats).
+    const SceGxmVertexAttribute attributes[4] = {
         attribute(vertexGxp_, "aTexcoord", 0, SCE_GXM_ATTRIBUTE_FORMAT_F32, 2),
         attribute(vertexGxp_, "aColor", 8, SCE_GXM_ATTRIBUTE_FORMAT_U8N, 4),
         attribute(vertexGxp_, "aPosition", 12, SCE_GXM_ATTRIBUTE_FORMAT_F32, 3),
+        attribute(vertexGxp_, "aLight", 24, SCE_GXM_ATTRIBUTE_FORMAT_F32, 1),
     };
-    static_assert(sizeof(Vertex3D) == 24);
+    static_assert(sizeof(Vertex3D) == 24 && sizeof(GpuVertex) == 28 &&
+                  offsetof(GpuVertex, light) == 24);
     SceGxmVertexStream stream{};
-    stream.stride = sizeof(Vertex3D);
+    stream.stride = sizeof(GpuVertex);
     stream.indexSource = SCE_GXM_INDEX_SOURCE_INDEX_16BIT;
-    if (sceGxmShaderPatcherCreateVertexProgram(gxm.patcher(), vertexId, attributes, 3, &stream, 1,
+    if (sceGxmShaderPatcherCreateVertexProgram(gxm.patcher(), vertexId, attributes, 4, &stream, 1,
                                                &vertex_) < 0)
         return false;
     const char* const rowNames[4] = {"uRowX", "uRowY", "uRowZ", "uRowW"};
     for (int i = 0; i < 4; ++i)
         uniformRows_[i] = sceGxmProgramFindParameterByName(vertexGxp_, rowNames[i]);
     uniformFog_ = sceGxmProgramFindParameterByName(vertexGxp_, "uFog");
-    uniformLight_ = sceGxmProgramFindParameterByName(vertexGxp_, "uLight");
 
     auto fragment = [&](SceGxmShaderPatcherId id, const SceGxmBlendInfo* blend,
                         SceGxmFragmentProgram** out) {
@@ -451,7 +452,8 @@ const std::uint32_t* VitaRenderer3D::whitePalette()
     return white_;
 }
 
-Vertex3D* VitaRenderer3D::record(const TexturePool::Entry* texture, Blend3D blend, int count)
+VitaRenderer3D::GpuVertex* VitaRenderer3D::record(const TexturePool::Entry* texture, Blend3D blend,
+                                                  int count)
 {
     if (sceneFull_)
         return nullptr;
@@ -462,8 +464,8 @@ Vertex3D* VitaRenderer3D::record(const TexturePool::Entry* texture, Blend3D blen
     if (windowVertices_ && windowUsed_ + count > windowRoom_)
         windowVertices_ = nullptr;
     if (!windowVertices_) {
-        windowVertices_ = static_cast<Vertex3D*>(
-            Gxm::instance().frameAlloc(kWindowVertices * sizeof(Vertex3D), 16));
+        windowVertices_ = static_cast<GpuVertex*>(
+            Gxm::instance().frameAlloc(kWindowVertices * sizeof(GpuVertex), 16));
         windowUsed_ = 0;
         windowRoom_ = windowVertices_ ? kWindowVertices : 0;
         if (!windowVertices_) {
@@ -481,9 +483,8 @@ Vertex3D* VitaRenderer3D::record(const TexturePool::Entry* texture, Blend3D blen
                                static_cast<std::uint8_t>(blend),
                                blend == Blend3D::DepthOnly ? skyMark_ : std::uint8_t{0},
                                static_cast<std::uint16_t>(windowUsed_),
-                               static_cast<std::uint16_t>(count),
-                               blend == Blend3D::DepthOnly ? -1.0f : light_};
-    Vertex3D* const v = windowVertices_ + windowUsed_;
+                               static_cast<std::uint16_t>(count)};
+    GpuVertex* const v = windowVertices_ + windowUsed_;
     windowUsed_ += count;
     stats_.vertices += count;
     return v;
@@ -518,8 +519,16 @@ void VitaRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D ble
         lastChanges_ = pool_.changes();
         entry = found;
     }
-    if (Vertex3D* v = record(entry, blend, count))
-        std::memcpy(v, vertices, static_cast<std::size_t>(count) * sizeof(Vertex3D));
+    if (GpuVertex* v = record(entry, blend, count)) {
+        // Each vertex with the polygon's light (setLight; none, a depth-only
+        // surface: one far below any, the shader's clamp full bright), so
+        // that polygons in different light still go in one batch.
+        const float light = blend != Blend3D::DepthOnly && light_ >= 0 ? light_ : -1.0e6f;
+        for (int i = 0; i < count; ++i) {
+            std::memcpy(&v[i], &vertices[i], sizeof(Vertex3D));
+            v[i].light = light;
+        }
+    }
     if (blend == Blend3D::Translucent)
         flushWindow(); // (blended in the order given)
 }
@@ -562,11 +571,6 @@ void VitaRenderer3D::bindDraw(const Draw& draw)
     for (int i = 0; i < 4; ++i)
         sceGxmSetUniformDataF(uniforms, uniformRows_[i], 0, 4, rows_[i]);
     sceGxmSetUniformDataF(uniforms, uniformFog_, 0, 4, fog_);
-    // Doom's light by the distance (setLight): its starting colormap; none
-    // (the vertex colours as they are): one far below any (the shader's
-    // clamp makes it full bright).
-    const float light[4] = {draw.light >= 0 ? draw.light : -1.0e6f, 0.0f, 0.0f, 0.0f};
-    sceGxmSetUniformDataF(uniforms, uniformLight_, 0, 4, light);
 
     // (The state below set only when it changes: draws in a row mostly
     // differ in their texture or light alone.)
@@ -625,38 +629,31 @@ void VitaRenderer3D::flushWindow()
         return;
     const platform::PhaseScope phase(platform::Phase::Send);
     Gxm& gxm = Gxm::instance();
-    // By blend, then texture, then palette, light and mark; the order
+    // By blend, then texture, then palette and mark; the order
     // recorded kept among equals (its place the last of the key). Each
     // draw's key made once, compared as plain numbers.
     struct Key
     {
         std::uint64_t blendTexture; // blend rank, texture
-        std::uint64_t paletteLight; // palette, light's bits
-        std::uint32_t markPlace;    // mark, place in the window
+        std::uint64_t paletteMark;  // palette, mark, place in the window
         bool operator<(const Key& o) const
         {
-            if (blendTexture != o.blendTexture)
-                return blendTexture < o.blendTexture;
-            if (paletteLight != o.paletteLight)
-                return paletteLight < o.paletteLight;
-            return markPlace < o.markPlace;
+            return blendTexture != o.blendTexture ? blendTexture < o.blendTexture
+                                                  : paletteMark < o.paletteMark;
         }
     };
     static std::array<Key, kWindowDraws> keys;
     for (int i = 0; i < windowCount_; ++i) {
         const Draw& d = window_[i];
-        std::uint32_t light = 0;
-        std::memcpy(&light, &d.light, sizeof light);
         keys[i] = {static_cast<std::uint64_t>(blendRank(static_cast<Blend3D>(d.blend))) << 32 |
                        static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(d.texture)),
                    static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(d.palette)) << 32 |
-                       light,
-                   static_cast<std::uint32_t>(d.mark) << 16 | static_cast<std::uint32_t>(i)};
+                       static_cast<std::uint32_t>(d.mark) << 16 | static_cast<std::uint32_t>(i)};
     }
     std::sort(keys.begin(), keys.begin() + windowCount_);
     std::array<std::uint16_t, kWindowDraws> order;
     for (int i = 0; i < windowCount_; ++i)
-        order[i] = static_cast<std::uint16_t>(keys[i].markPlace & 0xffff);
+        order[i] = static_cast<std::uint16_t>(keys[i].paletteMark & 0xffff);
 
     int triangles = 0;
     for (int i = 0; i < windowCount_; ++i)
@@ -669,6 +666,7 @@ void VitaRenderer3D::flushWindow()
         return;
     }
     sceGxmSetVertexStream(gxm.context(), 0, windowVertices_);
+    static_assert(kWindowVertices <= 0xffff); // (16-bit indices)
     // Polygons drawn alike next to each other: one triangle list, their
     // fans' triangles in order.
     int n = 0;
@@ -679,7 +677,7 @@ void VitaRenderer3D::flushWindow()
         while (j < windowCount_) {
             const Draw& e = window_[order[j]];
             if (e.blend != d.blend || e.texture != d.texture || e.palette != d.palette ||
-                e.light != d.light || e.mark != d.mark)
+                e.mark != d.mark)
                 break;
             for (int t = 1; t + 1 < e.count; ++t) {
                 indices[n++] = e.first;
