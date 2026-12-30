@@ -699,3 +699,7 @@ Each section is a pull request; its lines are its commits.
 - Vita: the last polygon's texture copy and palette used again without a search
 - Vita: a window's draws sorted by keys made once; 1024 draws a window (bigger batches)
 - Vita: the depth, stencil and texture state set only when it changes
+
+## Vita: the light in the vertices, not a batch's
+
+- Vita: each polygon's light carried in its vertices (polygons in different light drawn in one batch, no light uniform per draw)
