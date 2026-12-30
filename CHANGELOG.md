@@ -685,3 +685,9 @@ Each section is a pull request; its lines are its commits.
 
 - Vita: HW TEST SAMPLE's sampler (a thread on a core of its own, the phase counted some 5,000 times a second)
 - Vita: the renderer's parts marked (test, emit, send), as the PSP's
+
+## Vita: less of the renderer's time per polygon and per draw
+
+- Vita: the last polygon's texture copy and palette used again without a search
+- Vita: a window's draws sorted by keys made once; 1024 draws a window (bigger batches)
+- Vita: the depth, stencil and texture state set only when it changes
