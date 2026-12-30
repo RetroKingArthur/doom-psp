@@ -315,6 +315,35 @@ public:
         return false;
     }
 
+    // A view sharper than the frame: the scale (2: twice the frame's
+    // columns and rows) at which this backend shows a software view drawn
+    // in a layer of its own under a frame of this size (the Vita: NATIVE's
+    // 480x272 frame, its view at the screen's 960x544). 1: none, the view
+    // is drawn in the frame.
+    virtual int viewLayerScale(int frameWidth, int frameHeight) const
+    {
+        (void)frameWidth;
+        (void)frameHeight;
+        return 1;
+    }
+    // For the next present() only: that layer (the frame's size times the
+    // scale, rows `pitch` bytes apart, coloured by the frame's palette),
+    // shown under the frame, whose `key` index is see-through.
+    virtual void setViewLayer(const std::uint8_t* pixels, int pitch, int key)
+    {
+        (void)pixels;
+        (void)pitch;
+        (void)key;
+    }
+    // With a layer, for the next present() only: the frame's `index` shows
+    // it darkened, through black of `opacity` (of 255; a menu over the
+    // view).
+    virtual void setViewShade(int index, int opacity)
+    {
+        (void)index;
+        (void)opacity;
+    }
+
     // Asks a debugging host (an emulator) to capture what is on the
     // display, for automated tests. Does nothing elsewhere.
     virtual void captureDisplay() {}

@@ -99,6 +99,29 @@ bool VitaVideo::drawBehind(const std::uint32_t* pixels, int width, int height, i
     return true;
 }
 
+int VitaVideo::viewLayerScale(int frameWidth, int frameHeight) const
+{
+    // A frame that fits the screen a whole number of times over, as many
+    // across as down (NATIVE's 480x272: twice).
+    if (frameWidth <= 0 || frameHeight <= 0 || Gxm::kWidth % frameWidth != 0)
+        return 1;
+    const int scale = Gxm::kWidth / frameWidth;
+    return frameHeight * scale == Gxm::kHeight ? scale : 1;
+}
+
+void VitaVideo::setViewLayer(const std::uint8_t* pixels, int pitch, int key)
+{
+    layer_ = pixels;
+    layerPitch_ = pitch;
+    layerKey_ = key;
+}
+
+void VitaVideo::setViewShade(int index, int opacity)
+{
+    shadeIndex_ = index;
+    shadeOpacity_ = opacity;
+}
+
 void VitaVideo::present(const std::uint8_t* pixels)
 {
     Gxm& gxm = Gxm::instance();
@@ -114,6 +137,12 @@ void VitaVideo::present(const std::uint8_t* pixels)
     auto* const palette = static_cast<std::uint32_t*>(gxm.frameAlloc(sizeof palette_, 64));
     const std::uint32_t* const behind = behind_;
     behind_ = nullptr;
+    // A view layer (the frame's size times its scale): under the frame.
+    const std::uint8_t* const layer = layer_;
+    const int layerKey = layerKey_, shadeIndex = shadeIndex_, shadeOpacity = shadeOpacity_;
+    layer_ = nullptr;
+    shadeIndex_ = -1;
+    const int scale = viewLayerScale(width_, height_);
     if (!texels || !palette) {
         gxm.clear(0xff000000u);
         gxm.endFrame(options_.vsync);
@@ -124,6 +153,32 @@ void VitaVideo::present(const std::uint8_t* pixels)
     std::memcpy(palette, palette_, sizeof palette_);
     if (behind) // (its key see-through: the picture shows there)
         palette[behindKey_] &= 0x00ffffffu;
+    const bool layered = layer && scale > 1 && !behind;
+    if (layered) {
+        // The layer's colours are the frame's; in the frame, the key lets
+        // it through, the shade darkens it.
+        auto* const layerPalette = static_cast<std::uint32_t*>(gxm.frameAlloc(sizeof palette_, 64));
+        const int layerWidth = width_ * scale, layerHeight = height_ * scale;
+        auto* const layerTexels = static_cast<std::uint8_t*>(
+            gxm.frameAlloc(static_cast<std::size_t>(layerWidth) * layerHeight, 16));
+        if (layerPalette && layerTexels) {
+            std::memcpy(layerPalette, palette_, sizeof palette_);
+            for (int y = 0; y < layerHeight; ++y)
+                std::memcpy(layerTexels + y * layerWidth, layer + y * layerPitch_,
+                            static_cast<std::size_t>(layerWidth));
+            SceGxmTexture view;
+            sceGxmTextureInitLinear(&view, layerTexels, SCE_GXM_TEXTURE_FORMAT_P8_ABGR,
+                                    static_cast<unsigned>(layerWidth),
+                                    static_cast<unsigned>(layerHeight), 0);
+            sceGxmTextureSetPalette(&view, layerPalette);
+            sceGxmTextureSetMinFilter(&view, SCE_GXM_TEXTURE_FILTER_POINT);
+            sceGxmTextureSetMagFilter(&view, SCE_GXM_TEXTURE_FILTER_POINT);
+            gxm.drawTexture(view, 0, 0, Gxm::kWidth, Gxm::kHeight, 0, 0, 1, 1, false);
+            palette[layerKey] &= 0x00ffffffu;
+            if (shadeIndex >= 0 && shadeIndex != layerKey)
+                palette[shadeIndex] = static_cast<std::uint32_t>(shadeOpacity) << 24;
+        }
+    }
 
     SceGxmTexture frame;
     sceGxmTextureInitLinear(&frame, texels, SCE_GXM_TEXTURE_FORMAT_P8_ABGR,
@@ -146,7 +201,7 @@ void VitaVideo::present(const std::uint8_t* pixels)
     const int toX = part ? (Gxm::kWidth - toW) / 2 : dstX_;
     const int toY = part ? 0 : dstY_;
 
-    bool pictureDrawn = false;
+    bool pictureDrawn = layered; // (the layer fills the screen)
     if (behind) {
         const int behindStride = textureStride(behindWidth_);
         auto* const picture = static_cast<std::uint32_t*>(
