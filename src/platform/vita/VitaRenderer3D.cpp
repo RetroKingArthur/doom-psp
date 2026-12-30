@@ -5,7 +5,9 @@
 #include "VitaVideo.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 namespace vita {
@@ -318,6 +320,11 @@ void VitaRenderer3D::beginScene(const platform::Camera3D& camera, int transparen
     }
     if (!poolReady_)
         return;
+    // (At the first scene: the pool may have been made by textureWritten.)
+    if (!renderTried_) {
+        renderTried_ = true;
+        startRenderThread();
+    }
     gxm.beginFrame();
     pool_.collect(gxm.frameNumber());
     sceneOpen_ = true;
@@ -331,6 +338,7 @@ void VitaRenderer3D::beginScene(const platform::Camera3D& camera, int transparen
     lastPalette_ = nullptr;
     white_ = nullptr;
     windowCount_ = 0;
+    windowTriangles_ = 0;
     windowVertices_ = nullptr;
     windowUsed_ = 0;
     windowRoom_ = 0;
@@ -486,6 +494,7 @@ VitaRenderer3D::GpuVertex* VitaRenderer3D::record(const TexturePool::Entry* text
                                static_cast<std::uint16_t>(count)};
     GpuVertex* const v = windowVertices_ + windowUsed_;
     windowUsed_ += count;
+    windowTriangles_ += count - 2;
     stats_.vertices += count;
     return v;
 }
@@ -529,8 +538,6 @@ void VitaRenderer3D::drawPolygon(const platform::Texture3D& texture, Blend3D ble
             v[i].light = light;
         }
     }
-    if (blend == Blend3D::Translucent)
-        flushWindow(); // (blended in the order given)
 }
 
 void VitaRenderer3D::setBounds(const platform::Bounds3D* bounds)
@@ -623,12 +630,106 @@ void VitaRenderer3D::bindDraw(const Draw& draw)
     sceGxmSetFragmentTexture(context, 0, &texture);
 }
 
+// A full window to the GPU: handed to the render thread (core 1) with
+// room for its indices, while the next is filled here; or drawn here when
+// there is no thread.
 void VitaRenderer3D::flushWindow()
 {
     if (windowCount_ == 0)
         return;
     const platform::PhaseScope phase(platform::Phase::Send);
+    Window& w = windows_[filling_];
+    w.count = windowCount_;
+    w.vertices = windowVertices_;
+    w.indices = static_cast<std::uint16_t*>(Gxm::instance().frameAlloc(
+        static_cast<std::size_t>(3 * windowTriangles_) * sizeof(std::uint16_t), 16));
+    if (!w.indices) {
+        sceneFull_ = true; // (the frame's part of the ring: the rest dropped)
+        windowCount_ = 0;
+        windowTriangles_ = 0;
+        return;
+    }
+    if (renderThread_ >= 0) {
+        w.number = ++handed_;
+        std::atomic_thread_fence(std::memory_order_release);
+        sceKernelSignalSema(readySema_, 1);
+        filling_ ^= 1;
+        waitFor(windows_[filling_].number); // (its last turn drawn)
+        window_ = windows_[filling_].draws.data();
+    } else {
+        drawWindow(w);
+    }
+    // (The next window's vertices after these, in the same block.)
+    windowCount_ = 0;
+    windowTriangles_ = 0;
+    windowVertices_ += windowUsed_;
+    windowRoom_ -= windowUsed_;
+    windowUsed_ = 0;
+    if (windowRoom_ < 64)
+        windowVertices_ = nullptr; // (a new block at the next polygon)
+}
+
+void VitaRenderer3D::waitFor(unsigned number)
+{
+    while (done_.load(std::memory_order_acquire) < number)
+        sceKernelWaitSema(doneSema_, 1, nullptr);
+}
+
+void VitaRenderer3D::drain()
+{
+    flushWindow();
+    if (renderThread_ >= 0)
+        waitFor(handed_);
+}
+
+int VitaRenderer3D::renderEntry(SceSize /*args*/, void* argp)
+{
+    VitaRenderer3D& self = **static_cast<VitaRenderer3D**>(argp);
+    int next = 0;
+    for (;;) {
+        sceKernelWaitSema(self.readySema_, 1, nullptr);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        self.drawWindow(self.windows_[next]);
+        next ^= 1;
+        self.done_.fetch_add(1, std::memory_order_release);
+        sceKernelSignalSema(self.doneSema_, 1);
+    }
+}
+
+void VitaRenderer3D::startRenderThread()
+{
+    char line[160];
+    readySema_ = sceKernelCreateSema("doom_render_ready", 0, 0, 2, nullptr);
+    doneSema_ = sceKernelCreateSema("doom_render_done", 0, 0, 1 << 30, nullptr);
+    SceUID thread = -1;
+    int started = -1;
+    if (readySema_ >= 0 && doneSema_ >= 0) {
+        thread = sceKernelCreateThread("doom_render", renderEntry, 0x10000100, 64 * 1024, 0,
+                                       SCE_KERNEL_CPU_MASK_USER_1, nullptr);
+        VitaRenderer3D* self = this;
+        if (thread >= 0)
+            started = sceKernelStartThread(thread, sizeof self, &self);
+    }
+    if (started >= 0) {
+        renderThread_ = thread;
+        Gxm::instance().log("gxm: the 3D view's windows drawn by a thread on core 1\n");
+        return;
+    }
+    std::snprintf(line, sizeof line,
+                  "gxm: no render thread (semaphores %08x %08x, thread %08x, start %08x): the "
+                  "3D view's windows drawn here\n",
+                  static_cast<unsigned>(readySema_), static_cast<unsigned>(doneSema_),
+                  static_cast<unsigned>(thread), static_cast<unsigned>(started));
+    Gxm::instance().log(line);
+}
+
+// A window's draws sorted, their indices made and drawn (the render
+// thread's, or flushWindow's with none).
+void VitaRenderer3D::drawWindow(Window& w)
+{
     Gxm& gxm = Gxm::instance();
+    const Draw* const draws = w.draws.data();
+    const int drawCount = w.count;
     // By blend, then texture, then palette and mark; the order
     // recorded kept among equals (its place the last of the key). Each
     // draw's key made once, compared as plain numbers.
@@ -643,39 +744,37 @@ void VitaRenderer3D::flushWindow()
         }
     };
     static std::array<Key, kWindowDraws> keys;
-    for (int i = 0; i < windowCount_; ++i) {
-        const Draw& d = window_[i];
-        keys[i] = {static_cast<std::uint64_t>(blendRank(static_cast<Blend3D>(d.blend))) << 32 |
-                       static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(d.texture)),
+    for (int i = 0; i < drawCount; ++i) {
+        const Draw& d = draws[i];
+        const auto blend = static_cast<Blend3D>(d.blend);
+        const auto rank = static_cast<std::uint64_t>(blendRank(blend)) << 32;
+        // (Translucent ones blended in the order given: by their place
+        // alone, last; next to each other they still share a batch.)
+        if (blend == Blend3D::Translucent) {
+            keys[i] = {rank, static_cast<std::uint32_t>(i)};
+            continue;
+        }
+        keys[i] = {rank | static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(d.texture)),
                    static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(d.palette)) << 32 |
                        static_cast<std::uint32_t>(d.mark) << 16 | static_cast<std::uint32_t>(i)};
     }
-    std::sort(keys.begin(), keys.begin() + windowCount_);
+    std::sort(keys.begin(), keys.begin() + drawCount);
     std::array<std::uint16_t, kWindowDraws> order;
-    for (int i = 0; i < windowCount_; ++i)
+    for (int i = 0; i < drawCount; ++i)
         order[i] = static_cast<std::uint16_t>(keys[i].paletteMark & 0xffff);
 
-    int triangles = 0;
-    for (int i = 0; i < windowCount_; ++i)
-        triangles += window_[i].count - 2;
-    auto* indices = static_cast<std::uint16_t*>(
-        gxm.frameAlloc(static_cast<std::size_t>(3 * triangles) * sizeof(std::uint16_t), 16));
-    if (!indices) {
-        sceneFull_ = true;
-        windowCount_ = 0;
-        return;
-    }
-    sceGxmSetVertexStream(gxm.context(), 0, windowVertices_);
+    std::uint16_t* const indices = w.indices;
+    sceGxmSetVertexStream(gxm.context(), 0, w.vertices);
     static_assert(kWindowVertices <= 0xffff); // (16-bit indices)
     // Polygons drawn alike next to each other: one triangle list, their
     // fans' triangles in order.
     int n = 0;
-    for (int i = 0; i < windowCount_;) {
-        const Draw& d = window_[order[i]];
+    for (int i = 0; i < drawCount;) {
+        const Draw& d = draws[order[i]];
         int j = i;
         const int start = n;
-        while (j < windowCount_) {
-            const Draw& e = window_[order[j]];
+        while (j < drawCount) {
+            const Draw& e = draws[order[j]];
             if (e.blend != d.blend || e.texture != d.texture || e.palette != d.palette ||
                 e.mark != d.mark)
                 break;
@@ -690,16 +789,9 @@ void VitaRenderer3D::flushWindow()
         sceGxmDraw(gxm.context(), SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16,
                    indices + start, static_cast<unsigned>(n - start));
         if (j - i > 1)
-            ++stats_.batches;
+            ++batchesDrawn_;
         i = j;
     }
-    // (The next window's vertices after these, in the same block.)
-    windowCount_ = 0;
-    windowVertices_ += windowUsed_;
-    windowRoom_ -= windowUsed_;
-    windowUsed_ = 0;
-    if (windowRoom_ < 64)
-        windowVertices_ = nullptr; // (a new block at the next polygon)
 }
 
 void VitaRenderer3D::drawBackground(const platform::Texture3D& texture,
@@ -708,7 +800,7 @@ void VitaRenderer3D::drawBackground(const platform::Texture3D& texture,
 {
     if (!sceneOpen_ || !texture.pixels || count < 2)
         return;
-    flushWindow();
+    drain(); // (the GPU's context used here)
     TexturePool::Entry* entry = pool_.find(texture.pixels);
     if (!entry)
         entry = pool_.write(texture);
@@ -759,7 +851,7 @@ void VitaRenderer3D::endScene()
 {
     if (!sceneOpen_)
         return;
-    flushWindow();
+    drain();
     sceneOpen_ = false;
     windowVertices_ = nullptr;
     Gxm::instance().use2D();
@@ -778,12 +870,16 @@ void VitaRenderer3D::textureWritten(const platform::Texture3D& texture, bool /*i
         if (!poolReady_)
             return;
     }
+    if (sceneOpen_)
+        drain(); // (a copy the windows handed on may use is let go)
     pool_.write(texture);
 }
 
 platform::Renderer3D::Stats VitaRenderer3D::takeStats()
 {
     Stats stats = stats_;
+    stats.batches += batchesDrawn_; // (the render thread's: idle since endScene)
+    batchesDrawn_ = 0;
     stats.vramHeldBytes = static_cast<std::uint32_t>(pool_.heldBytes());
     stats_ = {};
     return stats;
