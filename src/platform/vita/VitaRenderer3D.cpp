@@ -66,15 +66,17 @@ float4 main(float2 vTexcoord : TEXCOORD0, float4 vColor : COLOR, float vFog : TE
 	return c;
 }
 )";
-// A fog pass: the vertex colour where the texture is (added).
+// A fog pass: the vertex colour where the texture is (added), as much as
+// the light leaves the pixel dark (setLight; none, full bright: no fog).
 constexpr char kFogFragment[] = R"(
 float4 main(float2 vTexcoord : TEXCOORD0, float4 vColor : COLOR, float vFog : TEXCOORD1,
-            uniform sampler2D uTexture) : COLOR
+            float2 vLight : TEXCOORD2, uniform sampler2D uTexture) : COLOR
 {
 	float4 t = tex2D(uTexture, vTexcoord);
 	if (t.a < 0.5)
 		discard;
-	return float4(vColor.rgb * vFog, 1.0);
+	float level = clamp(vLight.x - 1280.0 / max(vLight.y, 1.0), 0.0, 31.0);
+	return float4(vColor.rgb * (level * (1.0 / 32.0) * vFog), 1.0);
 }
 )";
 // Depth only: no colour written (the blend's mask), the depth and stencil.
@@ -464,8 +466,7 @@ Vertex3D* VitaRenderer3D::record(const TexturePool::Entry* texture, Blend3D blen
                                blend == Blend3D::DepthOnly ? skyMark_ : std::uint8_t{0},
                                static_cast<std::uint16_t>(windowUsed_),
                                static_cast<std::uint16_t>(count),
-                               blend == Blend3D::Fog || blend == Blend3D::DepthOnly ? -1.0f
-                                                                                    : light_};
+                               blend == Blend3D::DepthOnly ? -1.0f : light_};
     Vertex3D* const v = windowVertices_ + windowUsed_;
     windowUsed_ += count;
     stats_.vertices += count;
