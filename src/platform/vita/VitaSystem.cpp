@@ -15,6 +15,7 @@
 
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -27,6 +28,11 @@ namespace {
 constexpr std::size_t kZoneSize = 64u * 1024 * 1024;
 // A log in memory is written out once it is this long.
 constexpr std::size_t kLogFlushBytes = 16 * 1024;
+// The loading wheel's thread: above the game's (the system's default, 160;
+// lower comes first), on the third core as the sampler (the game's core
+// left alone).
+constexpr int kAnimationPriority = 128;
+constexpr unsigned kAnimationStack = 64 * 1024;
 
 } // namespace
 
@@ -93,6 +99,11 @@ std::vector<std::string> VitaSystem::systemFacts()
 
 bool VitaSystem::messageBox(const char* text, bool yesNo)
 {
+    // The dialog's frames and the loading wheel's both use the GPU: the
+    // wheel stopped meanwhile, turning again after.
+    void (*const animation)() = animationThread_ >= 0 ? animationFrame_ : nullptr;
+    const int periodMs = animationPeriodUs_ / 1000;
+    stopAnimation();
     Gxm::instance().init();
     SceMsgDialogUserMessageParam message{};
     message.buttonType = yesNo ? SCE_MSG_DIALOG_BUTTON_TYPE_YESNO : SCE_MSG_DIALOG_BUTTON_TYPE_OK;
@@ -101,18 +112,21 @@ bool VitaSystem::messageBox(const char* text, bool yesNo)
     sceMsgDialogParamInit(&param);
     param.mode = SCE_MSG_DIALOG_MODE_USER_MSG;
     param.userMsgParam = &message;
-    if (sceMsgDialogInit(&param) < 0)
-        return false;
-    Gxm::instance().runDialog(
-        [] { return sceMsgDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING; });
     SceMsgDialogResult result{};
-    sceMsgDialogGetResult(&result);
-    sceMsgDialogTerm();
+    if (sceMsgDialogInit(&param) >= 0) {
+        Gxm::instance().runDialog(
+            [] { return sceMsgDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING; });
+        sceMsgDialogGetResult(&result);
+        sceMsgDialogTerm();
+    }
+    if (animation)
+        startAnimation(animation, periodMs);
     return result.buttonId == SCE_MSG_DIALOG_BUTTON_ID_YES;
 }
 
 void VitaSystem::fatalError(const char* message)
 {
+    stopAnimation(); // (the dialog has the GPU; not turned again)
     log("fatal: ");
     log(message);
     log("\n");
@@ -139,6 +153,7 @@ bool VitaSystem::askYesNo(const char* question)
 
 void VitaSystem::exit()
 {
+    stopAnimation();
     flushLog();
     sceKernelExitProcess(0);
     std::abort();
@@ -173,6 +188,52 @@ void VitaSystem::sample(bool on)
     samplerThread_ = thread;
     VitaSystem* self = this;
     sceKernelStartThread(thread, sizeof self, &self);
+}
+
+int VitaSystem::animationEntry(unsigned int /*args*/, void* argp)
+{
+    VitaSystem& self = **static_cast<VitaSystem**>(argp);
+    while (!self.animationStop_) {
+        const SceUInt64 began = sceKernelGetProcessTimeWide();
+        self.animationFrame_();
+        const auto spent = static_cast<int>(sceKernelGetProcessTimeWide() - began);
+        // (Asleep until the next frame.)
+        sceKernelDelayThread(static_cast<SceUInt>(std::max(1000, self.animationPeriodUs_ - spent)));
+    }
+    return sceKernelExitThread(0);
+}
+
+// The frame presents (VitaVideo, Gxm) from this thread while the game's
+// loads: the engine draws nothing meanwhile (sys/i_busy), so the GPU's
+// context and its ring are the wheel's alone (the game's thread at most
+// fills the 3D view's texture pool: memory of its own). The system's
+// message boxes, which draw too, stop the wheel first (messageBox); the
+// keyboard opens only on screens the player acts on, never while loading.
+bool VitaSystem::startAnimation(void (*frame)(), int periodMs)
+{
+    stopAnimation();
+    animationFrame_ = frame;
+    animationPeriodUs_ = periodMs * 1000;
+    animationStop_ = false;
+    const SceUID thread =
+        sceKernelCreateThread("doom_animation", animationEntry, kAnimationPriority, kAnimationStack,
+                              0, SCE_KERNEL_CPU_MASK_USER_2, nullptr);
+    if (thread < 0)
+        return false;
+    animationThread_ = thread;
+    VitaSystem* self = this;
+    sceKernelStartThread(thread, sizeof self, &self);
+    return true;
+}
+
+void VitaSystem::stopAnimation()
+{
+    if (animationThread_ < 0)
+        return;
+    animationStop_ = true;
+    sceKernelWaitThreadEnd(animationThread_, nullptr, nullptr);
+    sceKernelDeleteThread(animationThread_);
+    animationThread_ = -1;
 }
 
 void VitaSystem::noteActivity()

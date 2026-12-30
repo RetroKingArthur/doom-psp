@@ -708,3 +708,7 @@ Each section is a pull request; its lines are its commits.
 
 - Vita: a full window of draws handed to a thread on core 1 (sorted, indexed, sent to the GPU) while the next is filled
 - Vita: translucent draws kept in their order within a window (no window of their own each)
+
+## Vita: the LOADING wheel on a thread of its own (no stalls while a level loads)
+
+- Vita: the loading wheel turned by a thread on the third core, 30 frames a second whatever the load is doing (it froze during long steps, the hardware view's geometry); a message box stops it meanwhile
