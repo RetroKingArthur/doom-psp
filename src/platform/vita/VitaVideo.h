@@ -26,6 +26,9 @@ public:
     bool drawBehind(const std::uint32_t* pixels, int width, int height, int stride,
                     int key) override;
     PresentStats lastPresentStats() const override { return stats_; }
+    int viewLayerScale(int frameWidth, int frameHeight) const override;
+    void setViewLayer(const std::uint8_t* pixels, int pitch, int key) override;
+    void setViewShade(int index, int opacity) override;
 
 private:
     void computeLayout();
@@ -40,6 +43,11 @@ private:
     // drawBehind's picture, for the next frame (0xAABBGGRR).
     const std::uint32_t* behind_ = nullptr;
     int behindWidth_ = 0, behindHeight_ = 0, behindStride_ = 0, behindKey_ = -1;
+
+    // setViewLayer's, for the next frame: the view at the screen's size.
+    const std::uint8_t* layer_ = nullptr;
+    int layerPitch_ = 0, layerKey_ = -1;
+    int shadeIndex_ = -1, shadeOpacity_ = 0;
 
     alignas(64) std::uint32_t palette_[256] = {}; // 0xAABBGGRR
     PresentStats stats_;

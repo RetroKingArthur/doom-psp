@@ -1174,10 +1174,11 @@ void drawScene(player_t* player)
     g_reach = 1.1f * std::max(1.0f, static_cast<float>(R_View().scaledviewwidth) / classic);
     camera.nearZ = 8.0f;
     camera.farZ = 65536.0f;
-    camera.windowX = R_View().viewwindowx;
-    camera.windowY = R_View().viewwindowy;
-    camera.windowWidth = R_View().scaledviewwidth;
-    camera.windowHeight = R_View().viewheight;
+    // (Its window: the frame's; the backend shows it on its screen.)
+    camera.windowX = R_View().framex;
+    camera.windowY = R_View().framey;
+    camera.windowWidth = R_View().framewidth;
+    camera.windowHeight = R_View().frameheight;
     camera.drawAfterRecording = hwTest() == HwTest::GeAfter;
     camera.profile = hwTest() == HwTest::Profile;
     camera.vramTextures = hwTest() != HwTest::NoVram;

@@ -88,8 +88,8 @@ static lighttable_t** spritelights;
 
 // constant arrays
 //  used for psprite clipping and initializing clipping
-short negonearray[MAXSCREENWIDTH];
-short screenheightarray[MAXSCREENWIDTH];
+short negonearray[MAXVIEWWIDTH];
+short screenheightarray[MAXVIEWWIDTH];
 
 
 //
@@ -274,7 +274,7 @@ void R_InitSprites(const char* const* namelist)
 {
     int i;
 
-    for (i = 0; i < MAXSCREENWIDTH; i++) {
+    for (i = 0; i < MAXVIEWWIDTH; i++) {
         negonearray[i] = -1;
     }
 
@@ -792,8 +792,8 @@ static void R_DrawSprite(vissprite_t* spr)
 {
     const platform::PhaseScope phase(platform::Phase::SpriteClip); // (HW TEST SAMPLE's)
     drawseg_t* ds;
-    short clipbot[MAXSCREENWIDTH];
-    short cliptop[MAXSCREENWIDTH];
+    short clipbot[MAXVIEWWIDTH];
+    short cliptop[MAXVIEWWIDTH];
     int x;
     int r1;
     int r2;

@@ -2,6 +2,9 @@
 #include "render/r_renderer.h"
 
 #include "game/m_settings.h"
+#include "platform/Platform.h"
+#include "render/hw/hw_key.h"
+#include "render/r_local.h"
 #include "render/r_hw.h"
 #include "render/r_main.h"
 #include "render/r_state.h"
@@ -15,11 +18,62 @@ namespace engine {
 namespace {
 
 // Doom's own renderer: draws into the indexed frame, so wipes and the 2D
-// drawing need nothing from it.
+// drawing need nothing from it. Or (VIEWSCALE above 1) into a view layer
+// the backend shows under the frame, sharper: then the frame's window is
+// the see-through key (the hardware's, its 2D kept off it, render/hw/
+// hw_key), as over the hardware's scene.
 class SoftwareRenderer final : public ViewRenderer
 {
 public:
-    void drawView(player_t* player) override { R_RenderPlayerView(player); }
+    void beginFrame(bool /*draws*/) override { viewDrawn_ = false; }
+    void drawView(player_t* player) override
+    {
+        R_RenderPlayerView(player);
+        if (VIEWSCALE > 1)
+            showLayer();
+    }
+    // The melt starts from the frame: the last view, in its window (each
+    // VIEWSCALE-th pixel of the layer, which still holds it).
+    void prepareWipe(player_t* /*player*/) override
+    {
+        if (VIEWSCALE <= 1 || !layerShown_)
+            return;
+        layerShown_ = false;
+        const ViewBuffer& layer = R_ViewBuffer();
+        const RenderView& view = R_View();
+        for (int y = 0; y < view.frameheight; ++y) {
+            const byte* from =
+                layer.pixels + (view.viewwindowy + y * VIEWSCALE) * layer.pitch + view.viewwindowx;
+            byte* to = screens[0] + (view.framey + y) * SCREENPITCH + view.framex;
+            for (int x = 0; x < view.framewidth; ++x)
+                to[x] = hw::g_keyRemap[from[x * VIEWSCALE]];
+        }
+    }
+    const byte* wipeRemap() const override { return VIEWSCALE > 1 ? hw::g_keyRemap : nullptr; }
+    void redrawUnderWipe(player_t* player) override
+    {
+        if (VIEWSCALE > 1 && viewDrawn_)
+            drawView(player);
+    }
+
+    // This frame shows the layer (a view drawn in it).
+    bool layerThisFrame() const { return VIEWSCALE > 1 && viewDrawn_; }
+
+private:
+    void showLayer()
+    {
+        const RenderView& view = R_View();
+        for (int y = 0; y < view.frameheight; ++y)
+            std::memset(screens[0] + (view.framey + y) * SCREENPITCH + view.framex, hw::g_key,
+                        static_cast<std::size_t>(view.framewidth));
+        const ViewBuffer& layer = R_ViewBuffer();
+        platform::video().setViewLayer(layer.pixels, layer.pitch, hw::g_key);
+        viewDrawn_ = true;
+        layerShown_ = true;
+    }
+
+    bool viewDrawn_ = false;  // this frame's view drawn (in the layer)
+    bool layerShown_ = false; // the last frame shown had it
 };
 
 SoftwareRenderer g_software;
@@ -77,7 +131,7 @@ ViewDrawer R_ViewDrawer()
 
 int R_SeeThroughIndex()
 {
-    return R_HardwareDraws() ? R_HardwareKey() : -1;
+    return R_HardwareDraws() || VIEWSCALE > 1 ? R_HardwareKey() : -1;
 }
 
 namespace {
@@ -91,6 +145,12 @@ void makeDim(byte* dim)
     constexpr int kOpacity = 255 * kRow / 32;
     std::memcpy(dim, R_Data().colormaps + static_cast<std::size_t>(kRow) * 256, 256);
     R_HardwareDimScene(dim, kOpacity);
+    // A view layer: darkened by the backend too (the key a see-through
+    // shade over it).
+    if (g_software.layerThisFrame()) {
+        dim[hw::g_key] = dim[hw::g_shade] = static_cast<byte>(hw::g_shade);
+        platform::video().setViewShade(hw::g_shade, kOpacity);
+    }
 }
 
 } // namespace

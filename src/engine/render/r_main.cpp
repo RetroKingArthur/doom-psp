@@ -105,7 +105,7 @@ int viewangletox[FINEANGLES / 2];
 // The xtoviewangleangle[] table maps a screen pixel
 // to the lowest view.angle that maps back to x ranges
 // from clipangle to -clipangle.
-angle_t xtoviewangle[MAXSCREENWIDTH + 1];
+angle_t xtoviewangle[MAXVIEWWIDTH + 1];
 
 
 // UNUSED.
@@ -583,6 +583,24 @@ void R_ExecuteSetViewSize()
         R_EditView().viewheight = (setblocks * 168 / 10) & ~7;
     }
 
+    // The window in the frame: centred, above the status bar unless the
+    // view is the frame's whole width.
+    RenderView& window = R_EditView();
+    window.framewidth = window.scaledviewwidth;
+    window.frameheight = window.viewheight;
+    window.framex = (SCREENWIDTH - window.framewidth) >> 1;
+    window.framey = window.framewidth == SCREENWIDTH
+                        ? 0
+                        : (SCREENHEIGHT - SBARHEIGHT - window.frameheight) >> 1;
+    // The view's own: VIEWSCALE times that, in its buffer (a view layer's,
+    // or the frame's, the same, at 1).
+    window.scaledviewwidth *= VIEWSCALE;
+    window.nonwidewidth *= VIEWSCALE;
+    window.viewheight *= VIEWSCALE;
+    window.viewwindowx = window.framex * VIEWSCALE;
+    window.viewwindowy = window.framey * VIEWSCALE;
+    R_SetViewBuffer();
+
     // (DETAIL is this renderer's: the weapon over the hardware's scene, drawn
     // here too, stays at its full width.)
     // (AUTO's DETAIL LOW too: render/r_quality.)
@@ -832,8 +850,10 @@ static void R_SetupDistance()
         palette = now;
         black = static_cast<byte>(V_NearestColour(now, 0, 0, 0));
     }
+    const ViewBuffer& buffer = R_ViewBuffer();
     for (int y = 0; y < R_View().viewheight; ++y)
-        std::memset(screens[0] + (R_View().viewwindowy + y) * SCREENPITCH + R_View().viewwindowx,
+        std::memset(buffer.pixels + (R_View().viewwindowy + y) * buffer.pitch +
+                        R_View().viewwindowx,
                     black, static_cast<std::size_t>(R_View().scaledviewwidth));
 }
 

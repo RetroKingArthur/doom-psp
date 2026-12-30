@@ -11,6 +11,9 @@ include("${VITASDK}/share/vita.cmake" REQUIRED)
 # The PSP's MIPS compiler makes char signed, ARM's unsigned: the engine as
 # on the PSP (its text, its tables, a demo played the same).
 target_compile_options(doom_engine PUBLIC -fsigned-char)
+# NATIVE's software view at the screen's 960x544, twice the frame's 480x272:
+# the renderer's tables made that big (core/doomdef.h).
+target_compile_definitions(doom_engine PUBLIC DOOM_MAX_VIEW_SCALE=2)
 
 add_executable(doom_vita
     src/platform/vita/main.cpp

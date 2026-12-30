@@ -12,12 +12,14 @@
 #include "core/doomstat.h"
 #include "sys/i_system.h"
 #include "render/r_main.h"
+#include "render/r_renderer.h"
 #include "render/v_video.h"
 
 #include "platform/Platform.h"
 #include "game/d_perf.h"
 #include "game/m_settings.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace engine {
@@ -97,6 +99,17 @@ void I_ApplyVideoOptions()
     else
         setFrameSize(mode == kScreenWide || mode == kScreenNative ? WIDESCREENWIDTH : ORIGWIDTH,
                      ORIGHEIGHT, false);
+    // NATIVE's software view on a backend that shows it sharper than the
+    // frame: drawn at its scale in a layer under the frame (render/r_draw);
+    // the 2D in the frame as ever.
+    const int scale = SQUAREPIXELS && !R_HardwareChosen()
+                          ? std::clamp(platform::video().viewLayerScale(SCREENWIDTH, SCREENHEIGHT),
+                                       1, MAXVIEWSCALE)
+                          : 1;
+    if (scale != VIEWSCALE) {
+        VIEWSCALE = scale;
+        R_ApplyViewSettings(); // (the view made again at it)
+    }
     // GAMMA: the palette shown, made again through it (a copy: I_SetPalette
     // keeps what it is given in the same place).
     if (const byte* shown = I_ShownPalette()) {

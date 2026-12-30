@@ -31,8 +31,8 @@
 namespace engine {
 
 // r_things.cpp
-extern short negonearray[MAXSCREENWIDTH];
-extern short screenheightarray[MAXSCREENWIDTH];
+extern short negonearray[MAXVIEWWIDTH];
+extern short screenheightarray[MAXVIEWWIDTH];
 extern short* mfloorclip;
 extern short* mceilingclip;
 extern fixed_t spryscale;
@@ -109,7 +109,7 @@ extern int lastspritelump;
 extern int numsprites;
 extern angle_t clipangle;
 extern int viewangletox[FINEANGLES / 2];
-extern angle_t xtoviewangle[MAXSCREENWIDTH + 1];
+extern angle_t xtoviewangle[MAXVIEWWIDTH + 1];
 extern fixed_t rw_distance;
 extern angle_t rw_normalangle;
 extern int rw_angle1;
@@ -139,10 +139,10 @@ extern lighttable_t** dscalelight;
 
 // r_plane.cpp
 extern short* lastopening;
-extern short floorclip[MAXSCREENWIDTH];
-extern short ceilingclip[MAXSCREENWIDTH];
-extern fixed_t yslope[MAXSCREENHEIGHT];
-extern fixed_t distscale[MAXSCREENWIDTH];
+extern short floorclip[MAXVIEWWIDTH];
+extern short ceilingclip[MAXVIEWWIDTH];
+extern fixed_t yslope[MAXVIEWHEIGHT];
+extern fixed_t distscale[MAXVIEWWIDTH];
 
 // r_main.cpp
 extern int centery;
