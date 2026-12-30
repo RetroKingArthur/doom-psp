@@ -591,13 +591,12 @@ void VitaRenderer3D::bindDraw(const Draw& draw)
         if (blend == Blend3D::Fog) {
             sceGxmSetFrontStencilRef(context, 0);
             sceGxmSetFrontStencilFunc(context, SCE_GXM_STENCIL_FUNC_EQUAL, SCE_GXM_STENCIL_OP_KEEP,
-                                      SCE_GXM_STENCIL_OP_KEEP, SCE_GXM_STENCIL_OP_INCR, 0xff,
-                                      0xff);
+                                      SCE_GXM_STENCIL_OP_KEEP, SCE_GXM_STENCIL_OP_INCR, 0xff, 0xff);
         } else {
             sceGxmSetFrontStencilRef(context, static_cast<unsigned>(draw.mark) << 4);
-            sceGxmSetFrontStencilFunc(context, SCE_GXM_STENCIL_FUNC_ALWAYS,
-                                      SCE_GXM_STENCIL_OP_KEEP, SCE_GXM_STENCIL_OP_KEEP,
-                                      SCE_GXM_STENCIL_OP_REPLACE, 0xff, 0xff);
+            sceGxmSetFrontStencilFunc(context, SCE_GXM_STENCIL_FUNC_ALWAYS, SCE_GXM_STENCIL_OP_KEEP,
+                                      SCE_GXM_STENCIL_OP_KEEP, SCE_GXM_STENCIL_OP_REPLACE, 0xff,
+                                      0xff);
         }
         bound_.stencil = stencil;
     }
