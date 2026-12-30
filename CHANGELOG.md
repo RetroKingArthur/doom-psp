@@ -656,3 +656,7 @@ Each section is a pull request; its lines are its commits.
 
 - Renderer: the view's own buffer and its window in the frame apart (VIEWSCALE)
 - Vita: NATIVE's software view at the screen's 960x544, in a layer under the frame
+
+## Vita: the hardware 3D view on the GPU (GXM), at the screen's 960x544
+
+- Vita: the hardware 3D view on the GPU (GXM), at the screen's 960x544
