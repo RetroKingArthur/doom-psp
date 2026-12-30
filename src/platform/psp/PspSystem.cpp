@@ -522,7 +522,7 @@ int PspSystem::samplerEntry(SceSize /*args*/, void* argp)
     PspSystem& self = **static_cast<PspSystem**>(argp);
     while (!self.samplerStop_) {
         sceKernelDelayThread(kSampleUs);
-        ++platform::profileSamples[platform::profilePhase %
+        ++platform::profileSamples[platform::profilePhase.load(std::memory_order_relaxed) %
                                    static_cast<int>(platform::Phase::Count)];
     }
     sceKernelExitThread(0);

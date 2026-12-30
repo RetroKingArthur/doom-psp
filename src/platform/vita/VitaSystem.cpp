@@ -164,10 +164,50 @@ int VitaSystem::samplerEntry(unsigned int /*args*/, void* argp)
     VitaSystem& self = **static_cast<VitaSystem**>(argp);
     while (!self.samplerStop_) {
         sceKernelDelayThread(200);
-        ++platform::profileSamples[platform::profilePhase %
+        ++platform::profileSamples[platform::profilePhase.load(std::memory_order_relaxed) %
                                    static_cast<int>(platform::Phase::Count)];
     }
     return sceKernelExitDeleteThread(0);
+}
+
+int VitaSystem::coreEntry(unsigned int /*args*/, void* argp)
+{
+    VitaSystem& self = **static_cast<VitaSystem**>(argp);
+    for (;;) {
+        sceKernelWaitSema(self.coreStart_, 1, nullptr);
+        self.coreJob_(self.coreArg_);
+        sceKernelSignalSema(self.coreDone_, 1);
+    }
+}
+
+bool VitaSystem::startOnCore(void (*job)(void*), void* arg)
+{
+    if (!coreTried_) {
+        coreTried_ = true;
+        coreStart_ = sceKernelCreateSema("doom_core_start", 0, 0, 1, nullptr);
+        coreDone_ = sceKernelCreateSema("doom_core_done", 0, 0, 1, nullptr);
+        // (The game's priority: the job is work the game waits on.)
+        const SceUID thread =
+            coreStart_ >= 0 && coreDone_ >= 0
+                ? sceKernelCreateThread("doom_core", coreEntry, 0x10000100, 256 * 1024, 0,
+                                        SCE_KERNEL_CPU_MASK_USER_2, nullptr)
+                : -1;
+        VitaSystem* self = this;
+        if (thread >= 0 && sceKernelStartThread(thread, sizeof self, &self) >= 0)
+            coreThread_ = thread;
+    }
+    if (coreThread_ < 0)
+        return false;
+    coreJob_ = job;
+    coreArg_ = arg;
+    sceKernelSignalSema(coreStart_, 1); // (the kernel's: what was written is seen there)
+    return true;
+}
+
+void VitaSystem::finishOnCore()
+{
+    if (coreThread_ >= 0)
+        sceKernelWaitSema(coreDone_, 1, nullptr);
 }
 
 void VitaSystem::sample(bool on)

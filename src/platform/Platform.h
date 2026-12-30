@@ -17,6 +17,7 @@
 #pragma once
 
 #include <cstddef>
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -91,18 +92,20 @@ enum class Phase : std::uint8_t
     MaskedWalls, // see-through middle textures
     Count
 };
-inline volatile std::uint8_t profilePhase = 0;
+// (Atomic, relaxed: set by the game's thread and a core building for it,
+// read by the sampler's.)
+inline std::atomic<std::uint8_t> profilePhase{0};
 inline std::uint32_t profileSamples[static_cast<int>(Phase::Count)] = {};
 
 // Sets the phase while it lives, the one before back after.
 class PhaseScope
 {
 public:
-    explicit PhaseScope(Phase phase) : saved_(profilePhase)
+    explicit PhaseScope(Phase phase) : saved_(profilePhase.load(std::memory_order_relaxed))
     {
-        profilePhase = static_cast<std::uint8_t>(phase);
+        profilePhase.store(static_cast<std::uint8_t>(phase), std::memory_order_relaxed);
     }
-    ~PhaseScope() { profilePhase = saved_; }
+    ~PhaseScope() { profilePhase.store(saved_, std::memory_order_relaxed); }
     PhaseScope(const PhaseScope&) = delete;
     PhaseScope& operator=(const PhaseScope&) = delete;
 
@@ -112,7 +115,7 @@ private:
 
 inline void setPhase(Phase phase)
 {
-    profilePhase = static_cast<std::uint8_t>(phase);
+    profilePhase.store(static_cast<std::uint8_t>(phase), std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------------------------
@@ -1004,6 +1007,19 @@ public:
     }
     // Waits for it to end: the job must have been told to.
     virtual void finishWorker() {}
+
+    // Runs `job(arg)` on another core at once, beside the program (the
+    // hardware view's building, fed by the walk as it goes): for work the
+    // caller waits on, every frame. false: no other core (the caller does
+    // the work itself).
+    virtual bool startOnCore(void (*job)(void*), void* arg)
+    {
+        (void)job;
+        (void)arg;
+        return false;
+    }
+    // Waits for the job started on the other core to end.
+    virtual void finishOnCore() {}
 
     // Calls `frame` every `periodMs` on a thread of its own, above the
     // game's priority (a loading screen moving whatever the game is busy

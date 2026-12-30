@@ -712,3 +712,9 @@ Each section is a pull request; its lines are its commits.
 ## Vita: the LOADING wheel on a thread of its own (no stalls while a level loads)
 
 - Vita: the loading wheel turned by a thread on the third core, 30 frames a second whatever the load is doing (it froze during long steps, the hardware view's geometry); a message box stops it meanwhile
+
+## Hardware view: the scene built on another core while the walk goes on (Vita)
+
+- Platform: System::startOnCore / finishOnCore, a job on another core the caller waits on (none: done in place)
+- Hardware view: where there is one, the walk only decides what is seen (and hides), the subsectors drawn there in its order
+- Vita: startOnCore's thread on the third core; the sampler's phase and the heap's counts by owner kept atomic
