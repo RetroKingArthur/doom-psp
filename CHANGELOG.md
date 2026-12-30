@@ -656,3 +656,7 @@ Each section is a pull request; its lines are its commits.
 
 - Renderer: the view's own buffer and its window in the frame apart (VIEWSCALE)
 - Vita: NATIVE's software view at the screen's 960x544, in a layer under the frame
+
+## Hardware view: hidden walls by exact spans, not whole columns (no slivers of sky)
+
+- Hardware view: hidden walls by exact spans, not whole columns (no slivers of sky)
