@@ -241,6 +241,10 @@ struct VideoOptions
     bool vsync = false;     // each frame shown at a display refresh, waited for
 };
 
+// Beside the screenshots (Video::screenshotFolder): which game each is of,
+// "NAME.PNG<tab>key" a line (one without: none).
+inline constexpr const char* kShotsIndex = "SHOTS.TXT";
+
 class Video
 {
 public:
@@ -307,6 +311,9 @@ public:
     virtual bool screenshotWanted() const { return false; }
     // Where they are saved (a folder, '/' at its end; "": nowhere).
     virtual std::string screenshotFolder() const { return {}; }
+    // The game the next ones are of (its key; "": none, the launcher's):
+    // kept beside them, in kShotsIndex of their folder, a line each.
+    virtual void setScreenshotTag(const std::string& tag) { (void)tag; }
 
     // Behind the next frame, filling the screen: a picture in full colour
     // (0xAABBGGRR, `stride` pixels a row; at most 512 x 512 here), the

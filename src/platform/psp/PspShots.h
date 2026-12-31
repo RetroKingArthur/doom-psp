@@ -32,6 +32,8 @@ bool request();
 bool wanted();
 // Where they go: PICTURE/DOOM/ on the device the game runs from.
 std::string folder();
+// The game the next ones are of (platform::kShotsIndex's).
+void setTag(const std::string& tag);
 // For the frame being made: the memory the GE copies the display into
 // (480 x 272, 32 bits a pixel, `kStride` pixels a row), if one is wanted.
 std::uint32_t* target();

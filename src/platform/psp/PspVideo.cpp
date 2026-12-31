@@ -409,6 +409,11 @@ std::string PspVideo::screenshotFolder() const
     return shots::folder();
 }
 
+void PspVideo::setScreenshotTag(const std::string& tag)
+{
+    shots::setTag(tag);
+}
+
 bool PspVideo::drawBehind(const std::uint32_t* pixels, int width, int height, int stride, int key)
 {
     if (!pixels || width <= 0 || height <= 0 || width > 512 || height > 512 || stride < width ||

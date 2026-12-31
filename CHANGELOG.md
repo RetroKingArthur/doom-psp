@@ -834,3 +834,8 @@ Each section is a pull request; its lines are its commits.
 ## HOST: GAMES, MAPS and MODS
 
 - ONLINE's HOST: Cross on GAME (its hint, CHOOSE) opens three tabs, GAMES, MAPS, MODS: the game hosted, its level pack, its mods (the game's own choices, as its INFO's MAPS and MODS set them); L and R the tab, back closes them
+
+## A game's INFO: BOTS is a tab
+
+- A game's INFO: BOTS (offline, with bots) is its last tab (GAME, PROGRESS, MAPS, MODS, DEMOS, BOTS): its rows under the title, left and right change them, START plays; no Cross BOTS on GAME; after the game, back on that tab
+- A game's INFO: GALLERY is a tab too (after BOTS): that game's screenshots (each new one kept with its game in SHOTS.TXT beside them; older ones only in OPTIONS: SYSTEM: GALLERY)

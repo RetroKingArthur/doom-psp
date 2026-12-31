@@ -98,8 +98,14 @@ private:
     void openServerSetup(const NetFound& found);
     const CatalogEntry* entryFor(std::uint32_t fingerprint);
     // ONLINE (on its tab last used: HOST, AD-HOC, INTERNET), or the chosen
-    // game's BOTS (offline, from its DETAILS: bots in the other places).
+    // game's BOTS (offline: bots in the other places).
     void openMultiplayer(bool host, bool offline = false);
+    // A game's INFO: its BOTS tab (offline, the game chosen in the list):
+    // set up as it opens, its rows drawn under INFO's title, its buttons
+    // (START plays; INFO's own: back, L and R).
+    void openBots();
+    void drawBots(const Look& look);
+    const CatalogEntry* handleBots(const Input& in);
     void changeNet(NetRow row, int turn);
     std::string netMapName(const CatalogEntry& e) const;
     // The game's arguments for the network game set up (sys/i_net).
@@ -140,7 +146,8 @@ private:
     // its game as others come and go, or the filter changes.)
     void refilter();
     launcher::NetSetup net_;
-    // HOST's GAME lists open (Cross on GAME): its tab (GAME, MAPS, MODS),
+    bool botsTab_ = false; // (BOTS drawn in INFO's tab, under its title)
+    // HOST's GAME lists open (Cross on GAME): its tab (GAMES, MAPS, MODS),
     // each tab's row.
     enum PickTab : int
     {
