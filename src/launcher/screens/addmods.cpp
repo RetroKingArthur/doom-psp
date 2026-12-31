@@ -118,7 +118,7 @@ auto Launcher::drawAddMods(const Look& look) -> void
         drawText(look, (V_UiWidth() - textWidth(look, shown)) / 2, y, shown, colour);
     };
     if (!upload_) {
-        int y = kListTop + 2;
+        int y = listTop() + 2;
         centred(y, "PUT YOUR OWN LEVEL PACKS AND MODS", look.white);
         centred(y += kRowHeight, "ON THE PSP WITHOUT A CABLE", look.white);
         y += kRowHeight;
@@ -143,7 +143,7 @@ auto Launcher::drawAddMods(const Look& look) -> void
         drawFooter(look, footer);
         return;
     }
-    int y = kListTop;
+    int y = listTop();
     centred(y, "ON A PHONE OR COMPUTER ON THIS WI-FI,", look.white);
     centred(y += kRowHeight, "OPEN THIS ADDRESS IN THE BROWSER:", look.white);
     centred(y += 2 * kRowHeight, "HTTP://" + uploadHost_, look.gold);

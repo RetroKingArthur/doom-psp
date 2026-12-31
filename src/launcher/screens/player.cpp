@@ -89,7 +89,7 @@ auto Launcher::drawPlayer(const Look& look, const std::string& ok, const std::st
     static const char* const kLabels[kPlayerRows] = {"YOUR NAME",  "YOUR ICON", "SERVERS",
                                                      "QUICK CHAT", "NET STATS", "WI-FI"};
     for (int i = 0; i < kPlayerRows; ++i) {
-        const int y = kListTop + i * kRowHeight;
+        const int y = listTop() + i * kRowHeight;
         const bool selected = i == player_;
         const char* label = kLabels[i];
         if (selected)
@@ -135,7 +135,7 @@ auto Launcher::drawPlayer(const Look& look, const std::string& ok, const std::st
         }
     }
     if (const auto* preview = iconPreview(look, M_Settings().player_icon))
-        drawPatch(*preview, V_UiWidth() - 12 - kIconWidth, kListTop - 2, nullptr);
+        drawPatch(*preview, V_UiWidth() - 12 - kIconWidth, listTop() - 2, nullptr);
     static const char* const kNotes[kPlayerRows] = {"",
                                                     "A PNG FROM ICONS/, SHOWN IN GAMES",
                                                     "SERVERS YOU JOIN, BY NAME",

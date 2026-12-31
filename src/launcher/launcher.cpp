@@ -523,7 +523,7 @@ auto Launcher::draw() -> void
     for (int r = 0; r < gameRows() && t.top + r < rows; ++r) {
         const int index = t.top + r;
         const Row& row = t.rows[static_cast<std::size_t>(index)];
-        const int y = kGamesTop + r * kRowHeight;
+        const int y = gamesTop() + r * kRowHeight;
         if (row.group) {
             drawText(*look, kLeft, y, row.group->title, look->gold);
             continue;
@@ -558,9 +558,9 @@ auto Launcher::draw() -> void
             drawText(*look, kTitle + textWidth(*look, title), y, mark, look->gold);
     }
     if (t.top > 0)
-        drawText(*look, kRight - 8, kGamesTop, "^", look->grey);
+        drawText(*look, kRight - 8, gamesTop(), "^", look->grey);
     if (t.top + gameRows() < rows)
-        drawText(*look, kRight - 8, kGamesTop + (gameRows() - 1) * kRowHeight, "V", look->grey);
+        drawText(*look, kRight - 8, gamesTop() + (gameRows() - 1) * kRowHeight, "V", look->grey);
 
     // The buttons, Square's CURRENTLY PLAYING among them (a game that
     // cannot play: what it needs, where PLAY would be); above them, at

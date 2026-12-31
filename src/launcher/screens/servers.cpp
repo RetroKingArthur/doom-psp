@@ -116,8 +116,8 @@ auto Launcher::drawServers(const Look& look, const std::string& ok, const std::s
     -> void
 {
     if (servers_.empty()) {
-        drawText(look, 28, kListTop, "NO SERVERS YET", look.white);
-        drawText(look, 28, kListTop + kRowHeight,
+        drawText(look, 28, listTop(), "NO SERVERS YET", look.white);
+        drawText(look, 28, listTop() + kRowHeight,
                  button(PadGlyph::Triangle) + " ADDS ONE (A NAME, AN ADDRESS)", look.grey);
     }
     const int count = static_cast<int>(servers_.size());
@@ -126,7 +126,7 @@ auto Launcher::drawServers(const Look& look, const std::string& ok, const std::s
     for (int r = 0; r < visibleRows() && top + r < count; ++r) {
         const int i = top + r;
         const Server& server = servers_[static_cast<std::size_t>(i)];
-        const int y = kListTop + r * kRowHeight;
+        const int y = listTop() + r * kRowHeight;
         const bool selected = i == serverRow_;
         if (selected)
             drawText(look, 18, y, ">", look.white);

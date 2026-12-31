@@ -22,7 +22,7 @@ auto Launcher::drawHelp(const Look& look) -> void
                                                         "WHAT EACH BUTTON DOES, AND THE PRESETS",
                                                         "PICTURES OF THE SCREEN: THE SOUND BUTTON"};
         for (int i = 0; i < kHelpTopics; ++i) {
-            const int y = kListTop + i * kRowHeight;
+            const int y = listTop() + i * kRowHeight;
             if (i == help_)
                 drawText(look, 18, y, ">", look.white);
             drawText(look, 28, y, kTopics[i], i == help_ ? look.white : nullptr);
@@ -90,7 +90,7 @@ auto Launcher::drawHelp(const Look& look) -> void
         lines.emplace_back("", nullptr);
         lines.emplace_back(std::string("PRESET: ") + M_PadPresetName(), look.gold);
     }
-    int y = kListTop;
+    int y = listTop();
     for (const auto& [text, colour] : lines) {
         if (!text.empty())
             drawText(look, 28, y, fit(look, text, V_UiWidth() - 40), colour);

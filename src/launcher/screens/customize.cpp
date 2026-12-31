@@ -37,10 +37,10 @@ auto Launcher::deleteBot(int index) -> void
 auto Launcher::drawCustomize(const Look& look) -> void
 {
     const int right = V_UiWidth() - 12 - kIconWidth - 6;
-    drawText(look, 12, kListTop, "BOTS", look.gold);
+    drawText(look, 12, listTop(), "BOTS", look.gold);
     const std::string counted = std::to_string(bots_.size()) + " OF " + std::to_string(kMaxBots);
-    drawText(look, right - textWidth(look, counted), kListTop, counted, look.grey);
-    const int top = kListTop + kRowHeight;
+    drawText(look, right - textWidth(look, counted), listTop(), counted, look.grey);
+    const int top = listTop() + kRowHeight;
     if (bots_.empty()) {
         drawText(look, 28, top, "NO BOTS YET", look.white);
         drawText(look, 28, top + kRowHeight,
@@ -64,7 +64,7 @@ auto Launcher::drawCustomize(const Look& look) -> void
     }
     if (botRow_ < count)
         if (const auto* preview = iconPreview(look, bots_[static_cast<std::size_t>(botRow_)].icon))
-            drawPatch(*preview, V_UiWidth() - 12 - kIconWidth, kListTop - 2, nullptr);
+            drawPatch(*preview, V_UiWidth() - 12 - kIconWidth, listTop() - 2, nullptr);
     std::string note = bots_.size() >= kMaxBots ? "AS MANY BOTS AS THERE CAN BE"
                                                 : "FOR HOST A GAME (SAVED IN BOTS.TXT)";
     if (deleteArmed_ >= 0 && deleteArmed_ < count)
@@ -83,7 +83,7 @@ auto Launcher::drawBotEdit(const Look& look) -> void
     const int right = V_UiWidth() - 12 - kIconWidth - 6;
     static const char* const kLabels[kEditRows] = {"NAME", "ICON", "SKILL", "SAVE"};
     for (int i = 0; i < kEditRows; ++i) {
-        const int y = kListTop + i * kRowHeight;
+        const int y = listTop() + i * kRowHeight;
         const bool selected = i == editRow_;
         if (selected)
             drawText(look, 18, y, ">", look.white);
@@ -107,7 +107,7 @@ auto Launcher::drawBotEdit(const Look& look) -> void
         }
     }
     if (const auto* preview = iconPreview(look, editing_.icon))
-        drawPatch(*preview, V_UiWidth() - 12 - kIconWidth, kListTop - 2, nullptr);
+        drawPatch(*preview, V_UiWidth() - 12 - kIconWidth, listTop() - 2, nullptr);
     static const char* const kNotes[kEditRows] = {"THE OTHERS SEE IT",
                                                   "A PNG FROM ICONS/, SHOWN IN GAMES",
                                                   "UNLESS HOST A GAME'S BOT SKILL SETS ONE", ""};

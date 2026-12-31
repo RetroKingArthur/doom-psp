@@ -124,9 +124,8 @@ auto Launcher::fontOn(const Look& look) -> V_Font
 auto Launcher::drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,
                           int y) -> void
 {
-    V_DrawTabs(titles, current, fontOn(look), y);
-    // (A line under them, as the game's settings page has.)
-    V_DrawTabLine(y + kTabLineBelow, look.playpal.data());
+    (void)y; // (every screen's at the top)
+    V_DrawTabBar(titles, current, fontOn(look));
 }
 
 auto Launcher::findEntry(const std::string& key) const -> const CatalogEntry*

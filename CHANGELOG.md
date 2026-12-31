@@ -751,3 +751,4 @@ Each section is a pull request; its lines are its commits.
 
 - Launcher: a screen's rows reach the bottom lines (footerTop: the UI's room), not row 172 of a 200-high screen: more rows on the PSP's 272 (GET MODS 20 not 13), more again on a bigger screen
 - Launcher: no title at the top of a screen; the tabs at the top with a line under them as the game's settings page has, and room under it; a game's or a mod's name under the line on its pages
+- Launcher: a frame on every screen: a dark red band at the top and the bottom, red lines on the title picture's edges, the tabs in the middle of the top band (the current one on Doom's red), the bottom lines in the bottom band; L and R without their shadow

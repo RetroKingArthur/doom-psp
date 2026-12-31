@@ -4,6 +4,7 @@
 #include "core/doomdef.h"
 #include "launcher/gallery/png_read.h"
 #include "launcher/wad_reader.h"
+#include "render/v_tabs.h"
 #include "render/v_ui.h"
 #include "render/v_video.h"
 
@@ -267,6 +268,10 @@ void drawBackground(const Look& look)
     const std::uint8_t* dim = &look.colormap[25 * 256];
     for (int i = 0; i < SCREENPITCH * SCREENHEIGHT; ++i)
         screen[i] = dim[screen[i]];
+    // The frame: a band at the top and the bottom, lines on the picture's
+    // edges (render/v_tabs).
+    if (look.playpal.size() >= 768)
+        V_DrawFrameBands(look.playpal.data());
 }
 
 std::vector<std::uint8_t> pngPicture(const std::string& path, const Look& look, int width)

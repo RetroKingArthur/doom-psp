@@ -934,7 +934,7 @@ auto Launcher::drawPageTabs(const Look& look, const std::string& title) -> void
     // Its title under the tabs' line, what the page shows under it (as a
     // game's details).
     const std::string shown = fit(look, title, V_UiWidth() - 24);
-    drawText(look, (V_UiWidth() - textWidth(look, shown)) / 2, kListTop, shown, look.white);
+    drawText(look, (V_UiWidth() - textWidth(look, shown)) / 2, listTop(), shown, look.white);
 }
 
 // MY MODS' page: what is known of it here.
@@ -947,9 +947,9 @@ auto Launcher::drawMyPage(const Look& look, const MyMod& m) -> void
     }
     constexpr int kLeft = 12, kValue = 50;
     const int picture = pictureWidth();
-    drawPicture(look, pictureKey(m), true, kLeft, kTitledTop + 1, picture);
+    drawPicture(look, pictureKey(m), true, kLeft, titledTop() + 1, picture);
     const int beside = kLeft + picture + 8;
-    int y = kTitledTop;
+    int y = titledTop();
     const auto row = [&](const char* name, const std::string& value) {
         drawText(look, beside, y, name, look.grey);
         for (const std::string& line :
@@ -983,7 +983,7 @@ auto Launcher::drawGetPage(const Look& look, const ArchiveMod& m) -> void
         drawLines(look);
         return;
     }
-    int y = kTitledTop;
+    int y = titledTop();
     // Its picture at the left and its details beside it; a line under both,
     // then what it is, across the page. (The picture a little smaller than
     // in the list: room for the words.)
@@ -1123,7 +1123,7 @@ auto Launcher::drawLines(const Look& look) -> void
     const int count = static_cast<int>(g.lines.size());
     for (int i = g.linesTop; i < count && i < g.linesTop + titledRows(); ++i) {
         const PageLine& line = g.lines[static_cast<std::size_t>(i)];
-        const int y = kTitledTop + (i - g.linesTop) * kRowHeight;
+        const int y = titledTop() + (i - g.linesTop) * kRowHeight;
         const int after = line.stars ? drawStars(look, kLeft, y, line.stars) + 6 : 0;
         drawText(look, kLeft + after, y, line.text, line.heading ? look.gold : look.grey);
     }
@@ -1136,7 +1136,7 @@ auto Launcher::drawLines(const Look& look) -> void
     const auto bar = static_cast<std::uint8_t>(nearest(look.playpal, 150, 150, 150));
     for (int y = from; y < from + size && y < height; ++y)
         for (int x = V_UiWidth() - 6; x < V_UiWidth() - 4; ++x)
-            V_UiPut(x, kTitledTop + y, bar);
+            V_UiPut(x, titledTop() + y, bar);
 }
 
 auto Launcher::handleLines(const Input& in) -> void
@@ -1170,13 +1170,13 @@ auto Launcher::drawGetMods(const Look& look) -> void
             return;
         }
         if (list.empty() && getMods_.tab == kGetBest) {
-            drawText(look, 28, kListTop + kRowHeight * 2, "NONE SHOWN", look.gold);
-            drawText(look, 28, kListTop + kRowHeight * 4,
+            drawText(look, 28, listTop() + kRowHeight * 2, "NONE SHOWN", look.gold);
+            drawText(look, 28, listTop() + kRowHeight * 4,
                      std::to_string(getMods_.checked.size()) + " HIDDEN BY THE FILTER", look.grey);
         } else if (list.empty() && !getMods_.searching && getMods_.wantSearch.empty()) {
-            drawText(look, 28, kListTop + kRowHeight, "THE WHOLE IDGAMES ARCHIVE,", nullptr);
-            drawText(look, 28, kListTop + kRowHeight * 2, "BY TITLE OR AUTHOR", nullptr);
-            drawText(look, 28, kListTop + kRowHeight * 4,
+            drawText(look, 28, listTop() + kRowHeight, "THE WHOLE IDGAMES ARCHIVE,", nullptr);
+            drawText(look, 28, listTop() + kRowHeight * 2, "BY TITLE OR AUTHOR", nullptr);
+            drawText(look, 28, listTop() + kRowHeight * 4,
                      getMods_.typing ? button(PadGlyph::Start) + " ASKS IT FOR WHAT YOU TYPE"
                                      : button(PadGlyph::Square) + " TYPES WHAT TO LOOK FOR",
                      look.grey);
@@ -1309,8 +1309,8 @@ auto Launcher::drawMyMods(const Look& look) -> void
     const std::vector<MyMod>& mine = getMods_.mine;
     const int at = getMods_.row[kGetMine];
     if (mine.empty()) {
-        drawText(look, 28, kListTop + kRowHeight * 2, "NO LEVEL PACKS OR MODS YET", look.grey);
-        drawText(look, 28, kListTop + kRowHeight * 4, "BEST AND SEARCH HAVE SOME", nullptr);
+        drawText(look, 28, listTop() + kRowHeight * 2, "NO LEVEL PACKS OR MODS YET", look.grey);
+        drawText(look, 28, listTop() + kRowHeight * 4, "BEST AND SEARCH HAVE SOME", nullptr);
     }
     if (getMods_.page && !mine.empty())
         drawMyPage(look, mine[static_cast<std::size_t>(at)]);

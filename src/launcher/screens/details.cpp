@@ -62,9 +62,9 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
     // (Its pages at the top as the game list's, the line under them; its
     // title under the line, what the page shows under it.)
     drawTabBar(look, {std::begin(kDetailsPages), std::end(kDetailsPages)}, detailsPage_,
-               kTopTabRowY);
+               V_TopTabRowY());
     const std::string title = fit(look, e.title, V_UiWidth() - 24);
-    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, kListTop, title, look.white);
+    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, listTop(), title, look.white);
     if (detailsPage_ == kDetailsProgress) {
         drawLevelsFinished(look, e);
         return;
@@ -138,7 +138,7 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
         std::snprintf(cached + std::strlen(cached), sizeof cached - std::strlen(cached),
                       ", %d LEVEL%s", cacheLevels_, cacheLevels_ == 1 ? "" : "S");
     rows.emplace_back("CACHE", cached);
-    int y = kTitledTop;
+    int y = titledTop();
     for (const auto& [label, value] : rows) {
         drawText(look, 28, y, label, nullptr);
         const int x = 28 + 80;
@@ -194,7 +194,7 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
     int valueX = 28 + 80;
     for (const char* name : kSkillNames)
         valueX = std::max(valueX, 28 + textWidth(look, name) + 12);
-    int y = kTitledTop;
+    int y = titledTop();
     for (int skill = 0; skill < kRecordSkills; ++skill) {
         const bool selected = skill == finishedSkill_;
         if (selected)
@@ -241,7 +241,7 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
         drawText(look, 28, y, "NO LEVELS", look.grey);
     // Which (Triangle: the other), at the list's top right.
     const char* const kind = showHardcore_ ? "HARDCORE RUNS" : "NORMAL RUNS";
-    drawText(look, V_UiWidth() - 12 - textWidth(look, kind), kTitledTop, kind,
+    drawText(look, V_UiWidth() - 12 - textWidth(look, kind), titledTop(), kind,
              showHardcore_ ? look.gold : look.grey);
     drawFooter(look, {showHardcore_ ? "LEVELS FINISHED IN A HARDCORE RUN"
                                     : "LEVEL SELECT AND CHEATS DO NOT COUNT",
@@ -255,14 +255,14 @@ auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
 {
     const NetFound* g = detailsGame();
     if (!g) {
-        drawText(look, 28, kListTop, "THIS GAME IS NO LONGER WAITING", look.gold);
-        drawText(look, 28, kListTop + kRowHeight, "(IT STARTED, OR ITS HOST LEFT)", look.grey);
+        drawText(look, 28, listTop(), "THIS GAME IS NO LONGER WAITING", look.gold);
+        drawText(look, 28, listTop() + kRowHeight, "(IT STARTED, OR ITS HOST LEFT)", look.grey);
         drawFooter(look, {"", Tone::Grey, {{V_BackButton(), "BACK"}}});
         return;
     }
     const CatalogEntry* mine = entryForFound(*g);
     const std::string title = fit(look, g->info.title, V_UiWidth() - 24);
-    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, kTabsTop, title, look.white);
+    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, tabsTop(), title, look.white);
     // A Chocolate Doom server says only which game: its host sets the
     // rest as the game starts.
     const std::string setByHost = "SET BY ITS HOST";
@@ -283,7 +283,7 @@ auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
                      : (g->info.host.empty() ? std::string() : g->info.host + ", ") + where},
         {"PING", g->ping > 0 ? std::to_string(g->ping) + " MS" : "-"},
     };
-    int y = kListTop;
+    int y = listTop();
     for (const auto& [label, value] : rows) {
         drawText(look, 28, y, label, nullptr);
         const int x = 28 + 80;

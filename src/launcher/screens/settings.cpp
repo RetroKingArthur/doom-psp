@@ -216,6 +216,7 @@ auto Launcher::drawSettings(const Look& look) -> void
     const std::uint8_t* dark = &look.colormap[20 * 256];
     for (int i = 0; i < SCREENPITCH * SCREENHEIGHT; ++i)
         screens[0][i] = dark[screens[0][i]];
+    V_DrawFrameBands(look.playpal.data()); // (its frame as the list's, not darker)
     const std::string ok = button(V_ConfirmButton());
     const std::string backKey = button(V_BackButton());
     const std::string change = button(PadGlyph::LeftRight);
@@ -246,7 +247,7 @@ auto Launcher::drawSettings(const Look& look) -> void
     if (screen_ == Screen::Options) {
         const std::vector<OptionRow>& rows = optionRows();
         for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
-            const int y = kListTop + i * kRowHeight;
+            const int y = listTop() + i * kRowHeight;
             if (i == option_)
                 drawText(look, 18, y, ">", look.white);
             drawText(look, 28, y, rows[static_cast<std::size_t>(i)].name,
@@ -265,7 +266,7 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawTabBar(look, {"GRAPHICS", "SOUND", "CONTROLS", "LAYOUT", "LAUNCHER", "DEBUG"},
                    settingsTab_);
         const std::vector<SettingRow> rows = settingsRows();
-        V_DrawSettingRows(rows, setting_, kListTop, fontOn(look));
+        V_DrawSettingRows(rows, setting_, listTop(), fontOn(look));
         const SettingRow& chosen = rows[static_cast<std::size_t>(
             std::clamp(setting_, 0, static_cast<int>(rows.size()) - 1))];
         const V_Hint change = chosen.action.empty() ? V_Hint{PadGlyph::LeftRight, "CHANGE"}

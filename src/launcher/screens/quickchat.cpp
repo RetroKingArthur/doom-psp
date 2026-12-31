@@ -28,10 +28,10 @@ auto Launcher::drawQuickChat(const Look& look, const std::string& ok, const std:
     const std::vector<std::string>& list = M_QuickChat(chatList_ == 1);
     const int count = static_cast<int>(list.size());
     if (list.empty())
-        drawText(look, 28, kListTop, "NONE: " + button(PadGlyph::Triangle) + " ADDS ONE",
+        drawText(look, 28, listTop(), "NONE: " + button(PadGlyph::Triangle) + " ADDS ONE",
                  look.grey);
     for (int i = 0; i < count; ++i) {
-        const int y = kListTop + i * kRowHeight;
+        const int y = listTop() + i * kRowHeight;
         const bool selected = i == chatRow_;
         if (selected)
             drawText(look, 18, y, ">", look.white);

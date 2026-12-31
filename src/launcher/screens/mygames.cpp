@@ -267,8 +267,8 @@ auto Launcher::drawMyGames(const Look& look) -> void
 {
     const int count = static_cast<int>(myGames_.size());
     if (count == 0) {
-        drawText(look, 28, kListTop, "NO GAMES OF YOUR OWN YET", look.white);
-        drawText(look, 28, kListTop + kRowHeight,
+        drawText(look, 28, listTop(), "NO GAMES OF YOUR OWN YET", look.white);
+        drawText(look, 28, listTop() + kRowHeight,
                  button(PadGlyph::Triangle) + " MAKES ONE: A GAME, MAPS, MODS", look.grey);
     }
     const int right = V_UiWidth() - 12;
@@ -276,7 +276,7 @@ auto Launcher::drawMyGames(const Look& look) -> void
     for (int r = 0; r < visibleRows() && first + r < count; ++r) {
         const int i = first + r;
         const MyGame& mine = myGames_[static_cast<std::size_t>(i)];
-        const int y = kListTop + r * kRowHeight;
+        const int y = listTop() + r * kRowHeight;
         const bool selected = i == myRow_;
         if (selected)
             drawText(look, 18, y, ">", look.white);
@@ -620,7 +620,7 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
     const int chosen = rows[static_cast<std::size_t>(draftRow_)];
     for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
         const int i = rows[static_cast<std::size_t>(r)];
-        const int y = kListTop + r * kRowHeight;
+        const int y = listTop() + r * kRowHeight;
         const bool selected = i == chosen;
         if (selected)
             drawText(look, 18, y, ">", look.white);

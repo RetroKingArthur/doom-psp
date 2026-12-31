@@ -51,7 +51,7 @@ auto Launcher::megabytes(std::int64_t bytes) -> std::string
 auto Launcher::drawCache(const Look& look) -> void
 {
     const int right = V_UiWidth() - 12;
-    int y = kListTop;
+    int y = listTop();
     drawText(look, 28, y, "IN USE", nullptr);
     const std::string used = megabytes(cacheBytes_);
     drawText(look, right - textWidth(look, used), y, used, look.white);

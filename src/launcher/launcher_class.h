@@ -103,17 +103,19 @@ public:
     const CatalogEntry& run();
 
 private:
-    static constexpr int kTabsTop = kTabRowY;
-    static constexpr int kListTop = kTabBodyY;
+    // Where a screen's tabs and what it shows begin (render/v_tabs: from the
+    // UI's room).
+    static int tabsTop() { return V_TopTabRowY(); }
+    static int listTop() { return V_TopTabBodyY(); }
     // The rows a list shows, down to the bottom lines (the UI's room).
-    static int visibleRows() { return (footerTop() - kListTop) / kRowHeight; }
+    static int visibleRows() { return (footerTop() - listTop()) / kRowHeight; }
     // A page with a title under its tabs (a game's details, a mod's page):
     // what it shows from under the title, and the rows of a list there.
-    static constexpr int kTitledTop = kListTop + kRowHeight + 4;
-    static int titledRows() { return (footerTop() - kTitledTop) / kRowHeight; }
+    static int titledTop() { return listTop() + kRowHeight + 4; }
+    static int titledRows() { return (footerTop() - titledTop()) / kRowHeight; }
     // The game list's: no heading, its tabs at the top, more rows.
-    static constexpr int kGamesTop = kTopTabBodyY;
-    static int gameRows() { return (footerTop() - kGamesTop) / kRowHeight; }
+    static int gamesTop() { return V_TopTabBodyY(); }
+    static int gameRows() { return (footerTop() - gamesTop()) / kRowHeight; }
 
     Tab& tab();
     const Row& currentRow();
@@ -455,7 +457,7 @@ private:
     static V_Font fontOn(const Look& look);
     // `titles`' tab bar, `current` underlined (ONLINE's too).
     static void drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,
-                           int y = kTabRowY);
+                           int y = V_TopTabRowY());
 
     // HOST A GAME or SET UP THE GAME: the chosen game, the settings.
     void drawMultiplayer(const Look& look, const std::string& ok, const std::string& backKey);
@@ -815,9 +817,9 @@ private:
         double stars = -1;      // (before the text; < 0: none)
         const char* label = ""; // (before it, in grey: "YEAR: ")
     };
-    // (From `top` down to the bottom lines: kTitledTop under a page's title.)
+    // (From `top` down to the bottom lines: titledTop() under a page's title.)
     static void drawNames(const Look& look, int count, int at,
-                          const std::function<NameRow(int)>& row, int top = kListTop);
+                          const std::function<NameRow(int)>& row, int top = listTop());
     // A list to pick from, the same wherever there is one (a game's MAPS and
     // MODS, MY GAMES' choices; screens/picks): its names at the right, the
     // chosen one's picture and details at the left (drawNames, drawChosen),
@@ -836,7 +838,7 @@ private:
         std::vector<std::string> details; // under it: the first in white
         std::string note;                 // the bottom line, it chosen
     };
-    void drawPicks(const Look& look, const std::vector<Pick>& picks, int& at, int top = kListTop);
+    void drawPicks(const Look& look, const std::vector<Pick>& picks, int& at, int top = listTop());
     // A pack (or the game's own levels, first: mapRows) for `plain`, `chosen`
     // the one in use; the gameplay mods, `on` those on.
     std::vector<Pick> mapPicks(const CatalogEntry& plain, const std::string& chosen) const;
@@ -846,7 +848,7 @@ private:
     // (title "": not said again under the picture; key "": no picture.)
     void drawChosen(const Look& look, const std::string& key, bool possible,
                     const std::string& title, const std::vector<Detail>& details,
-                    int top = kListTop);
+                    int top = listTop());
     static int pictureWidth() { return V_UiWidth() >= 400 ? ModPicture::kWidth : 104; }
     // Text over lines no wider than `width` (the first `firstLines`:
     // `firstWidth`).

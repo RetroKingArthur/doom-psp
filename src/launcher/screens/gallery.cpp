@@ -150,9 +150,10 @@ auto Launcher::drawGallery(const Look& look) -> void
         return;
     }
     if (!any) {
-        drawText(look, 28, kListTop + kRowHeight * 2, "NO SCREENSHOTS YET", look.grey);
-        drawText(look, 28, kListTop + kRowHeight * 4, "A SHORT PRESS OF THE SOUND BUTTON", nullptr);
-        drawText(look, 28, kListTop + kRowHeight * 5, "TAKES ONE, IN A GAME OR HERE", nullptr);
+        drawText(look, 28, listTop() + kRowHeight * 2, "NO SCREENSHOTS YET", look.grey);
+        drawText(look, 28, listTop() + kRowHeight * 4, "A SHORT PRESS OF THE SOUND BUTTON",
+                 nullptr);
+        drawText(look, 28, listTop() + kRowHeight * 5, "TAKES ONE, IN A GAME OR HERE", nullptr);
     }
     makeThumb(look);
     const int columns = galleryColumns(), perPage = columns * 2;
@@ -161,7 +162,7 @@ auto Launcher::drawGallery(const Look& look) -> void
     const auto frame = static_cast<std::uint8_t>(nearest(look.playpal, 90, 75, 65));
     for (int i = first; i < first + perPage && i < static_cast<int>(g.files.size()); ++i) {
         const int x = left + (i - first) % columns * (kThumbWidth + kGap);
-        const int y = kListTop + 8 + (i - first) / columns * (kThumbHeight + kGap + 4);
+        const int y = listTop() + 8 + (i - first) / columns * (kThumbHeight + kGap + 4);
         const bool chosen = i == g.at;
         const std::uint8_t edge = chosen ? look.whiteIndex : frame;
         for (int row = -2; row < kThumbHeight + 2; ++row)
