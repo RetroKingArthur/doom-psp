@@ -46,13 +46,10 @@ void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_Fon
     int x = (V_UiWidth() - used) / 2;
     for (int i = first; i <= last; ++i) {
         const int right = x + width(i);
-        // The current one in the font's own colours (the launcher's FONT:
-        // Doom's red, another font's own), the others grey and dimmed: no
-        // more drawn round it.
+        // The current one in Doom's gold, the others a dim grey (their
+        // letters only: what is behind them as it is).
         font.draw(x, y, titles[static_cast<std::size_t>(i)],
-                  i == current ? V_Tone::Warn : V_Tone::Grey);
-        if (i != current && font.dark)
-            V_UiRemap(x, y, right - x, 9, font.dark);
+                  i == current ? V_Tone::Gold : V_Tone::Dim);
         x = right + kGap;
     }
     if (count > 1) {
@@ -82,9 +79,9 @@ int V_TopTabRowY()
 
 int V_TopTabBodyY()
 {
-    // (As far under the edge, its dark row under the line, as the block is
-    // under the top.)
-    return V_TopTabLineY() + 2 + bandGap();
+    // (Where the picture's middle part starts: the tabs over it, half the
+    // room under them that there was with the frame's edge.)
+    return V_TopTabLineY() + 1;
 }
 
 int V_BottomLineY()

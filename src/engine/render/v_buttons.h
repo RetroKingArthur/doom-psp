@@ -123,7 +123,7 @@ void V_TintTable(const byte* playpal, byte* table, int r, int g, int b);
 // The tints every screen uses: what is chosen, headings, and the rest.
 struct V_Tints
 {
-    byte white[256], gold[256], grey[256];
+    byte white[256], gold[256], grey[256], dim[256];
 };
 void V_MakeTints(const byte* playpal, V_Tints& tints);
 
