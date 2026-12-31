@@ -141,6 +141,13 @@ public:
     V_TallPage(const V_TallPage&) = delete;
     V_TallPage& operator=(const V_TallPage&) = delete;
 };
+// A whole picture (a page: TITLEPIC, CREDIT, HELP, the end pictures) over
+// the whole frame: scaled to cover it, its middle kept and what is over
+// cut off, each pixel the nearest (the launcher's backgrounds' way), through
+// the patch remap. For pictures alone: what Doom draws over a picture at
+// its own places (the intermission's maps, the cast) keeps V_DrawPatch.
+void V_DrawPageFilled(const patch_t* patch);
+
 // A picture's column col at the frame's column x, its top the classic
 // screen's (drawn tall on a page), as it is (no remap): the bunny's scroll.
 void V_DrawPatchColumn(int x, patch_t* patch, int col);

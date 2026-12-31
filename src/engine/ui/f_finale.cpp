@@ -994,8 +994,7 @@ void F_Drawer()
         F_TextWrite();
     else if (endArt == EndArt::Picture) {
         const char* pic = endPicture.c_str();
-        V_DrawPatch(
-            0, 0, 0,
+        V_DrawPageFilled(
             W_CacheLumpNameAs<patch_t>(W_CheckNumForName(pic) >= 0 ? pic : "CREDIT", PU_CACHE));
     } else if (endArt == EndArt::Bunny)
         F_BunnyScroll();
@@ -1003,21 +1002,21 @@ void F_Drawer()
         switch (G_Session().gameepisode) {
         case 1:
             if (D_Game().gamemode == retail)
-                V_DrawPatch(0, 0, 0, W_CacheLumpNameAs<patch_t>("CREDIT", PU_CACHE));
+                V_DrawPageFilled(W_CacheLumpNameAs<patch_t>("CREDIT", PU_CACHE));
             else
-                V_DrawPatch(0, 0, 0, W_CacheLumpNameAs<patch_t>("HELP2", PU_CACHE));
+                V_DrawPageFilled(W_CacheLumpNameAs<patch_t>("HELP2", PU_CACHE));
             break;
         case 2:
-            V_DrawPatch(0, 0, 0, W_CacheLumpNameAs<patch_t>("VICTORY2", PU_CACHE));
+            V_DrawPageFilled(W_CacheLumpNameAs<patch_t>("VICTORY2", PU_CACHE));
             break;
         case 3:
             F_BunnyScroll();
             break;
         case 4:
-            V_DrawPatch(0, 0, 0, W_CacheLumpNameAs<patch_t>("ENDPIC", PU_CACHE));
+            V_DrawPageFilled(W_CacheLumpNameAs<patch_t>("ENDPIC", PU_CACHE));
             break;
         default: // episodes past the original ones (UMAPINFO)
-            V_DrawPatch(0, 0, 0, W_CacheLumpNameAs<patch_t>("CREDIT", PU_CACHE));
+            V_DrawPageFilled(W_CacheLumpNameAs<patch_t>("CREDIT", PU_CACHE));
             break;
         }
     }
