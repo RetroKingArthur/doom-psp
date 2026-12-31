@@ -3,41 +3,43 @@
 // The launcher: GAMES FOUND: the games asked for (nearby, a server, the internet),
 // matched to the games here, filtered.
 //
-#include "launcher/launcher_class.h"
+#include "online/online.h"
 
-namespace engine::launcher {
+namespace engine::online {
 
-auto Launcher::startBrowse(platform::PadButton cancel) -> void
+using namespace launcher;
+
+auto Online::startBrowse(platform::PadButton cancel) -> void
 {
     joinNote_.clear();
-    status_ = "CHECKING YOUR GAMES...";
-    showFrame();
+    app_.status_ = "CHECKING YOUR GAMES...";
+    app_.showFrame();
     I_Printf("launcher: checking your games\n");
     // (The WADs' parts were cached as the launcher started: no file is
     // read here.)
-    for (const Row& row : allRows_)
+    for (const Row& row : app_.allRows_)
         for (const CatalogEntry* e : row.versions)
             if (!e->needs)
                 fingerprintOf(*e);
-    variantFor(0); // (and the games' with mods)
+    app_.variantFor(0); // (and the games' with mods)
 
     // What SERVER says to ask (a server from the list moves up: the last
     // used first); nothing to ask: why, on ONLINE.
     std::string address;
-    if (joinTab() == kTabList) {
+    if (joinTab() == Launcher::kTabList) {
         const Server* server = chosenServer();
         if (!server) {
             joinNote_ = "NO SERVERS: " + button(PadGlyph::Square) + " ADDS ONE";
-            status_.clear();
+            app_.status_.clear();
             return;
         }
-        putFirst(*server);
-        address = servers_.front().address;
+        app_.putFirst(*server);
+        address = app_.servers_.front().address;
     }
     I_Printf("launcher: your games checked\n");
     M_SaveDefaults(); // (SERVER and the address, for next time)
-    status_ = net_.wifi ? "CONNECTING TO THE NETWORK..." : "CHECKING AD-HOC...";
-    showFrame();                  // (shown at once: the network's modules take a while to load)
+    app_.status_ = net_.wifi ? "CONNECTING TO THE NETWORK..." : "CHECKING AD-HOC...";
+    app_.showFrame();             // (shown at once: the network's modules take a while to load)
     std::uint32_t previous = ~0u; // (the button that started it is still down)
     const auto stop =
         static_cast<std::uint32_t>(cancel) | static_cast<std::uint32_t>(platform::PadButton::Start);
@@ -46,17 +48,17 @@ auto Launcher::startBrowse(platform::PadButton cancel) -> void
             platform::system().exit();
         // (WI-FI AUTO: the network it connects to, without the dialog.)
         if (net_.wifi && !I_WifiTrying().empty())
-            status_ = "CONNECTING TO " + upperCase(I_WifiTrying()) + "...";
-        showFrame();
+            app_.status_ = "CONNECTING TO " + Launcher::upperCase(I_WifiTrying()) + "...";
+        app_.showFrame();
         const std::uint32_t buttons = platform::input().poll().buttons;
         const std::uint32_t pressed = buttons & ~previous;
         previous = buttons;
         return (pressed & stop) == 0;
     };
     std::string why;
-    internet_ = joinTab() == kTabInternet;
+    internet_ = joinTab() == Launcher::kTabInternet;
     const bool up = I_BrowseStart(!net_.wifi, address, internet_, progress, why);
-    status_.clear();
+    app_.status_.clear();
     if (!up) {
         joinNote_ = why;
         return;
@@ -66,11 +68,11 @@ auto Launcher::startBrowse(platform::PadButton cancel) -> void
     details_ = false;
     detailsKey_.clear(); // (LIST's INFO: none opened yet)
     searching_ = true;
-    searchSince_ = nowMs();
-    screen_ = Screen::Found;
+    searchSince_ = Launcher::nowMs();
+    app_.screen_ = Launcher::Screen::Found;
 }
 
-auto Launcher::logFound() -> void
+auto Online::logFound() -> void
 {
     std::string list;
     for (const NetFound& g : allFound_)
@@ -90,12 +92,12 @@ auto Launcher::logFound() -> void
     }
 }
 
-auto Launcher::keyOf(const NetFound& g) -> std::string
+auto Online::keyOf(const NetFound& g) -> std::string
 {
     return g.address + "|" + std::to_string(g.info.fingerprint) + "|" + g.info.title;
 }
 
-auto Launcher::detailsGame() const -> const NetFound*
+auto Online::detailsGame() const -> const NetFound*
 {
     for (const NetFound& g : found_)
         if (keyOf(g) == detailsKey_)
@@ -103,17 +105,17 @@ auto Launcher::detailsGame() const -> const NetFound*
     return nullptr;
 }
 
-auto Launcher::fingerprintOf(const CatalogEntry& e) -> std::uint32_t
+auto Online::fingerprintOf(const CatalogEntry& e) -> std::uint32_t
 {
-    const auto known = fingerprints_.find(e.key);
-    if (known != fingerprints_.end())
+    const auto known = app_.fingerprints_.find(e.key);
+    if (known != app_.fingerprints_.end())
         return known->second;
     const std::uint32_t f = D_EntryFingerprint(e);
-    fingerprints_.emplace(e.key, f);
+    app_.fingerprints_.emplace(e.key, f);
     return f;
 }
 
-auto Launcher::entryForFound(const NetFound& found) -> const CatalogEntry*
+auto Online::entryForFound(const NetFound& found) -> const CatalogEntry*
 {
     if (!found.chocolate)
         return entryFor(found.info.fingerprint);
@@ -122,13 +124,13 @@ auto Launcher::entryForFound(const NetFound& found) -> const CatalogEntry*
     // An empty one plays no game yet: the first to join (its
     // controller) brings theirs, and sets the game up (SET UP THE GAME).
     if (emptyServer(found))
-        return entry().needs ? nullptr : &entry();
+        return app_.entry().needs ? nullptr : &app_.entry();
     const CatalogEntry* best = nullptr;
     auto rank = [](const CatalogEntry& e) { return (e.freedoom ? 10 : 0) + e.edition; };
     // (Each game as it is without mods: Chocolate Doom has none.)
-    for (const Row& row : allRows_)
+    for (const Row& row : app_.allRows_)
         for (const CatalogEntry* listed : row.versions) {
-            const CatalogEntry* e = &plainOf(listed->key);
+            const CatalogEntry* e = &app_.plainOf(listed->key);
             if (!e->needs && !e->named && e->files.empty() && e->dehFiles.empty() &&
                 e->mode == found.gamemode && e->mission == found.gamemission &&
                 (!best || rank(*e) < rank(*best)))
@@ -137,7 +139,7 @@ auto Launcher::entryForFound(const NetFound& found) -> const CatalogEntry*
     return best;
 }
 
-auto Launcher::portOf(const NetFound& found) -> std::string
+auto Online::portOf(const NetFound& found) -> std::string
 {
     std::string port;
     std::string word;
@@ -152,10 +154,10 @@ auto Launcher::portOf(const NetFound& found) -> std::string
             port += (port.empty() ? "" : " ") + word;
         word.clear();
     }
-    return upperCase(port);
+    return Launcher::upperCase(port);
 }
 
-auto Launcher::playsOriginalRules(const NetFound& found) -> bool
+auto Online::playsOriginalRules(const NetFound& found) -> bool
 {
     if (!found.chocolate)
         return true;
@@ -163,27 +165,28 @@ auto Launcher::playsOriginalRules(const NetFound& found) -> bool
     return port == "CHOCOLATE DOOM" || port == "CRISPY DOOM" || port == "PSP DOOM";
 }
 
-auto Launcher::foundPlayers() -> int
+auto Online::foundPlayers() -> int
 {
     return std::clamp(M_Settings().found_players, 0, 2);
 }
 
-auto Launcher::foundGames() -> int
+auto Online::foundGames() -> int
 {
     return std::clamp(M_Settings().found_games, 0, 4);
 }
 
-auto Launcher::foundPing() -> int
+auto Online::foundPing() -> int
 {
-    return std::clamp(M_Settings().found_ping, 0, static_cast<int>(std::size(kPingLimits)) - 1);
+    return std::clamp(M_Settings().found_ping, 0,
+                      static_cast<int>(std::size(Launcher::kPingLimits)) - 1);
 }
 
-auto Launcher::pingName(int n) -> std::string
+auto Online::pingName(int n) -> std::string
 {
-    return n == 0 ? "ANY PING" : "UNDER " + std::to_string(kPingLimits[n]) + "MS";
+    return n == 0 ? "ANY PING" : "UNDER " + std::to_string(Launcher::kPingLimits[n]) + "MS";
 }
 
-auto Launcher::gamesOf(const NetFound& g) -> int
+auto Online::gamesOf(const NetFound& g) -> int
 {
     if (g.chocolate && !g.protocolKnown)
         return 4; // (before Chocolate Doom 3.0: another protocol)
@@ -192,51 +195,51 @@ auto Launcher::gamesOf(const NetFound& g) -> int
     return playsOriginalRules(g) ? 1 : 2;
 }
 
-auto Launcher::shown(const NetFound& g) -> bool
+auto Online::shown(const NetFound& g) -> bool
 {
     if (!internet_)
         return true;
-    if (foundPing() > 0 && g.ping > kPingLimits[foundPing()])
+    if (foundPing() > 0 && g.ping > Launcher::kPingLimits[foundPing()])
         return false;
     if ((foundPlayers() == 1 && g.joined > 0) || (foundPlayers() == 2 && g.joined == 0))
         return false;
     return foundGames() == 0 || gamesOf(g) == foundGames();
 }
 
-auto Launcher::emptyServer(const NetFound& found) -> bool
+auto Online::emptyServer(const NetFound& found) -> bool
 {
     return found.chocolate && found.joined == 0 && found.protocolKnown;
 }
 
-auto Launcher::openServerSetup(const NetFound& found) -> void
+auto Online::openServerSetup(const NetFound& found) -> void
 {
     setUpServer_ = found.address;
     setUpWarning_ = playsOriginalRules(found)
                         ? std::string()
                         : "MAY GO OUT OF SYNC: " + portOf(found) + " PLAYS ITS OWN RULES";
-    screen_ = Screen::Multiplayer;
+    app_.screen_ = Launcher::Screen::Multiplayer;
     netRow_ = 0;
-    const CatalogEntry& e = entry();
+    const CatalogEntry& e = app_.entry();
     net_.episode = e.mode == commercial ? 1 : e.firstEpisode;
     net_.map = e.firstMap;
     net_.save = -1;
 }
 
-auto Launcher::entryFor(std::uint32_t fingerprint) -> const CatalogEntry*
+auto Online::entryFor(std::uint32_t fingerprint) -> const CatalogEntry*
 {
-    const CatalogEntry& chosen = entry();
+    const CatalogEntry& chosen = app_.entry();
     if (!chosen.needs && fingerprintOf(chosen) == fingerprint)
         return &chosen;
-    for (const Row& row : allRows_)
+    for (const Row& row : app_.allRows_)
         for (const CatalogEntry* e : row.versions)
             if (!e->needs && fingerprintOf(*e) == fingerprint)
                 return e;
     // The host's game with other mods than those on here: played with
     // the host's (yours unchanged).
-    return variantFor(fingerprint);
+    return app_.variantFor(fingerprint);
 }
 
-auto Launcher::foundMap(const NetGameInfo& info) -> std::string
+auto Online::foundMap(const NetGameInfo& info) -> std::string
 {
     char map[16];
     if (info.episode == 0)
@@ -246,8 +249,7 @@ auto Launcher::foundMap(const NetGameInfo& info) -> std::string
     return map;
 }
 
-auto Launcher::drawFound(const Look& look, const std::string& ok, const std::string& backKey)
-    -> void
+auto Online::drawFound(const Look& look, const std::string& ok, const std::string& backKey) -> void
 {
     if (details_) {
         drawDetails(look, backKey);
@@ -255,23 +257,25 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
     }
     // Under ONLINE's tabs (L and R go on to another); the internet's
     // filter above its games.
-    drawTabBar(look, joinTabTitles(), joinTab());
+    Launcher::drawTabBar(look, joinTabTitles(), joinTab());
     const bool filtered = internet_ && !allFound_.empty();
     // (The list in its panel, under the internet's filter line.)
-    const int panelTop = filtered ? listTop() + kRowHeight + 6 : listTop();
+    const int panelTop = filtered ? Launcher::listTop() + kRowHeight + 6 : Launcher::listTop();
     const int listRows = panelRows(panelTop);
     drawPanel(look, panelTop);
     if (filtered) {
         // The filter, and how many it shows.
-        std::string filters = button(PadGlyph::Square) + " FILTER: " +
-                              (foundGames() == 0 ? "ALL GAMES" : kGamesNames[foundGames()]);
+        std::string filters =
+            button(PadGlyph::Square) +
+            " FILTER: " + (foundGames() == 0 ? "ALL GAMES" : Launcher::kGamesNames[foundGames()]);
         if (foundPlayers() != 0)
-            filters += std::string(", ") + kPlayersNames[foundPlayers()];
+            filters += std::string(", ") + Launcher::kPlayersNames[foundPlayers()];
         if (foundPing() != 0)
             filters += ", " + pingName(foundPing());
         filters +=
             " (" + std::to_string(found_.size()) + " OF " + std::to_string(allFound_.size()) + ")";
-        drawText(look, (V_UiWidth() - textWidth(look, filters)) / 2, listTop(), filters, look.grey);
+        drawText(look, (V_UiWidth() - textWidth(look, filters)) / 2, Launcher::listTop(), filters,
+                 look.grey);
     }
     // The header, the games below it; above the buttons, the search:
     // SEARCHING FOR GAMES..., then nothing (the games are there) or NO
@@ -280,23 +284,24 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
     const std::string searchState = searching_          ? std::string("SEARCHING FOR GAMES...")
                                     : allFound_.empty() ? std::string("NO GAMES FOUND")
                                                         : std::string();
-    const int gamesTop = panelTop + kOnlineRow;
+    const int gamesTop = panelTop + Launcher::kOnlineRow;
     const int gameRows = listRows - 1;
     if (found_.empty() && !allFound_.empty()) {
         drawText(look, 24, gamesTop, "NONE SHOWN", look.gold);
-        drawText(look, 24, gamesTop + kOnlineRow,
+        drawText(look, 24, gamesTop + Launcher::kOnlineRow,
                  fit(look, std::to_string(allFound_.size()) + " SERVERS HIDDEN BY THE FILTER",
                      panelRight() - 28),
                  look.grey);
         if (filtering_)
             drawFilter(look);
         else
-            drawFooter(look, {searchState, Tone::Grey, onlineHints(false, false, "FILTER")});
+            Launcher::drawFooter(look,
+                                 {searchState, Tone::Grey, onlineHints(false, false, "FILTER")});
         return;
     }
     if (found_.empty()) {
-        drawFooter(look,
-                   {searchState, searching_ ? Tone::Grey : Tone::Gold, onlineHints(false, false)});
+        Launcher::drawFooter(
+            look, {searchState, searching_ ? Tone::Grey : Tone::Gold, onlineHints(false, false)});
         return;
     }
     const int count = static_cast<int>(found_.size());
@@ -306,7 +311,7 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
         const NetFound& g = found_[static_cast<std::size_t>(i)];
         const CatalogEntry* mine = entryForFound(g);
         const bool selected = i == foundRow_;
-        const int y = gamesTop + r * kOnlineRow;
+        const int y = gamesTop + r * Launcher::kOnlineRow;
         if (selected)
             drawText(look, 14, y, ">", look.white);
         // NAME, ADDRESS, PING, PLAYERS.
@@ -314,11 +319,13 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
         const std::string players = std::to_string(g.joined) + "/" + std::to_string(g.players);
         drawText(look, colPlayersEnd() - textWidth(look, players), y, players, plain);
         const std::string ping = g.ping > 0 ? std::to_string(g.ping) + "MS" : "-";
-        drawText(look, kColPingEnd - textWidth(look, ping), y, ping, plain);
+        drawText(look, Launcher::kColPingEnd - textWidth(look, ping), y, ping, plain);
         const std::string address = g.address.empty() ? "AD-HOC" : shortAddress(g.address);
-        drawText(look, kColAddress, y,
-                 fit(look, address, kColPingEnd - textWidth(look, ping) - 6 - kColAddress), plain);
-        const int rightX = kColAddress;
+        drawText(look, Launcher::kColAddress, y,
+                 fit(look, address,
+                     Launcher::kColPingEnd - textWidth(look, ping) - 6 - Launcher::kColAddress),
+                 plain);
+        const int rightX = Launcher::kColAddress;
         // (A Chocolate Doom server by its name; ours by the game, and
         // SAVE: first when it continues a saved game.)
         const std::string title =
@@ -329,7 +336,7 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
                                     : g.info.title);
         // Gold: one to join; red: joinable, but maybe not in sync; grey:
         // cannot be joined.
-        drawText(look, kColName, y, fit(look, title, rightX - 6 - kColName),
+        drawText(look, Launcher::kColName, y, fit(look, title, rightX - 6 - Launcher::kColName),
                  !mine                    ? look.grey
                  : selected               ? look.white
                  : !playsOriginalRules(g) ? nullptr
@@ -344,54 +351,21 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
         return;
     }
     const bool canStart = mine != nullptr || emptyServer(g);
-    drawFooter(look, {searchState, Tone::Grey, onlineHints(true, canStart)});
+    Launcher::drawFooter(look, {searchState, Tone::Grey, onlineHints(true, canStart)});
 }
 
-auto Launcher::drawFilter(const Look& look) -> void
+auto Online::drawFilter(const Look& look) -> void
 {
-    drawFilterPanel(look,
-                    {{"PLAYERS", kPlayersNames[foundPlayers()]},
-                     {"GAMES", kGamesNames[foundGames()]},
-                     {"MOST LAG", pingName(foundPing())}},
-                    filterRow_,
-                    std::to_string(found_.size()) + " OF " + std::to_string(allFound_.size()) +
-                        " SHOWN");
+    Launcher::drawFilterPanel(look,
+                              {{"PLAYERS", Launcher::kPlayersNames[foundPlayers()]},
+                               {"GAMES", Launcher::kGamesNames[foundGames()]},
+                               {"MOST LAG", pingName(foundPing())}},
+                              filterRow_,
+                              std::to_string(found_.size()) + " OF " +
+                                  std::to_string(allFound_.size()) + " SHOWN");
 }
 
-auto Launcher::drawFilterPanel(const Look& look, const std::vector<FilterRow>& rows, int at,
-                               const std::string& what) -> void
-{
-    const int kLeft = (V_UiWidth() - 240) / 2, kRight = kLeft + 240;
-    constexpr int kTop = 56;
-    const int kBottom = kTop + 54 + static_cast<int>(rows.size()) * kRowHeight;
-    const std::uint8_t* dark = &look.colormap[28 * 256];
-    V_UiRemap(kLeft + 1, kTop + 1, kRight - kLeft - 2, kBottom - kTop - 2, dark);
-    V_UiFill(kLeft, kTop, kRight - kLeft, 1, look.whiteIndex);
-    V_UiFill(kLeft, kBottom - 1, kRight - kLeft, 1, look.whiteIndex);
-    V_UiFill(kLeft, kTop, 1, kBottom - kTop, look.whiteIndex);
-    V_UiFill(kRight - 1, kTop, 1, kBottom - kTop, look.whiteIndex);
-    const std::string title = "FILTER";
-    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, kTop + 6, title, look.gold);
-    int y = kTop + 22;
-    for (int i = 0; i < static_cast<int>(rows.size()); ++i, y += kRowHeight) {
-        const FilterRow& row = rows[static_cast<std::size_t>(i)];
-        const bool selected = i == at;
-        if (selected)
-            drawText(look, kLeft + 6, y, ">", look.white);
-        drawText(look, kLeft + 16, y, row.first, selected ? look.white : nullptr);
-        const std::string value = "< " + row.second + " >";
-        drawText(look, kRight - 10 - textWidth(look, value), y, value,
-                 selected ? look.white : look.grey);
-    }
-    drawText(look, (V_UiWidth() - textWidth(look, what)) / 2, kBottom - 14, what, look.grey);
-    drawFooter(look, {"",
-                      Tone::Grey,
-                      {{PadGlyph::UpDown, "CHOOSE"},
-                       {PadGlyph::LeftRight, "CHANGE"},
-                       {PadGlyph::Cross, "DONE"}}});
-}
-
-auto Launcher::refilter() -> void
+auto Online::refilter() -> void
 {
     const std::string chosen = foundRow_ < static_cast<int>(found_.size())
                                    ? found_[static_cast<std::size_t>(foundRow_)].address
@@ -407,7 +381,7 @@ auto Launcher::refilter() -> void
 }
 
 // Screen::Found's buttons.
-auto Launcher::handleFound(const Input& in) -> const CatalogEntry*
+auto Online::handleFound(const Input& in) -> const CatalogEntry*
 {
     // GAMES FOUND: kept up to date while shown (asked again
     // every five seconds: games come and go); SEARCHING FOR
@@ -417,12 +391,12 @@ auto Launcher::handleFound(const Input& in) -> const CatalogEntry*
     allFound_ = I_BrowseGames();
     refilter();
     logFound();
-    if (searching_ && (!allFound_.empty() || nowMs() - searchSince_ > kSearchMs))
+    if (searching_ && (!allFound_.empty() || Launcher::nowMs() - searchSince_ > kSearchMs))
         searching_ = false;
     // (LIST's INFO: the server's game, its DETAILS once it answers.)
     if (infoFromList_ && !details_ && !found_.empty() && detailsKey_.empty()) {
         details_ = true;
-        savedNote_.clear();
+        app_.savedNote_.clear();
         detailsKey_ = keyOf(found_.front());
     }
     // Back from LIST's INFO: to LIST.
@@ -431,9 +405,9 @@ auto Launcher::handleFound(const Input& in) -> const CatalogEntry*
         infoFromList_ = false;
         details_ = false;
         detailsKey_.clear();
-        savedNote_.clear();
-        screen_ = Screen::Multiplayer;
-        sound("DSPSTOP");
+        app_.savedNote_.clear();
+        app_.screen_ = Launcher::Screen::Multiplayer;
+        app_.sound("DSPSTOP");
     };
     // Cross: a game's DETAILS; Start joins it (from either).
     const NetFound* toJoin = nullptr;
@@ -442,7 +416,7 @@ auto Launcher::handleFound(const Input& in) -> const CatalogEntry*
             backToList();
         } else if (in.down(in.cancel)) {
             details_ = false;
-            savedNote_.clear();
+            app_.savedNote_.clear();
         } else if (in.down(platform::PadButton::Start)) {
             // (an empty server: SET UP THE GAME, the rest joined)
             const NetFound* game = detailsGame();
@@ -461,22 +435,22 @@ auto Launcher::handleFound(const Input& in) -> const CatalogEntry*
                 server.address = game->address;
                 server.name =
                     D_CleanName(game->info.host.empty() ? game->info.title : game->info.host);
-                servers_.load();
+                app_.servers_.load();
                 // (one saved already keeps the name you gave it)
                 const auto known =
-                    std::find_if(servers_.begin(), servers_.end(),
+                    std::find_if(app_.servers_.begin(), app_.servers_.end(),
                                  [&](const Server& s) { return s.address == server.address; });
-                if (known != servers_.end()) {
-                    savedNote_ = "ALREADY SAVED AS " + known->name;
+                if (known != app_.servers_.end()) {
+                    app_.savedNote_ = "ALREADY SAVED AS " + known->name;
                 } else {
-                    putFirst(server);
+                    app_.putFirst(server);
                     // (ONLINE keeps the server it was on)
                     net_.address = 0;
-                    for (std::size_t i = 0; i < servers_.size(); ++i)
-                        if (servers_[i].address == keptAddress)
+                    for (std::size_t i = 0; i < app_.servers_.size(); ++i)
+                        if (app_.servers_[i].address == keptAddress)
                             net_.address = static_cast<int>(i);
-                    savedNote_ = "SAVED IN SERVERS AS " + server.name;
-                    sound("DSPISTOL");
+                    app_.savedNote_ = "SAVED IN SERVERS AS " + server.name;
+                    app_.sound("DSPISTOL");
                 }
             }
         }
@@ -497,13 +471,13 @@ auto Launcher::handleFound(const Input& in) -> const CatalogEntry*
                 M_EditSettings().found_games = wrap(foundGames(), 5);
             else
                 M_EditSettings().found_ping =
-                    wrap(foundPing(), static_cast<int>(std::size(kPingLimits)));
+                    wrap(foundPing(), static_cast<int>(std::size(Launcher::kPingLimits)));
             refilter();
-            sound("DSPSTOP");
+            app_.sound("DSPSTOP");
         }
         if (in.down(in.confirm) || in.down(in.cancel) || in.down(platform::PadButton::West)) {
             filtering_ = false;
-            sound("DSPISTOL");
+            app_.sound("DSPISTOL");
         }
     } else {
         foundRow_ =
@@ -518,28 +492,28 @@ auto Launcher::handleFound(const Input& in) -> const CatalogEntry*
             I_BrowseStop(net_.wifi);
             I_WifiCancel(); // (no network game after all: Wi-Fi down)
             wifiChangedAt_ = 0;
-            screen_ = Screen::List;
+            app_.screen_ = Launcher::Screen::List;
         } else if (shoulder != 0) {
             // On to another tab.
             I_BrowseStop(net_.wifi); // (Wi-Fi stays up: ONLINE again)
             infoFromList_ = false;
-            screen_ = Screen::Multiplayer;
-            setJoinTab((joinTab() + shoulder + kJoinTabCount) % kJoinTabCount);
-            sound("DSPSTOP");
+            app_.screen_ = Launcher::Screen::Multiplayer;
+            setJoinTab((joinTab() + shoulder + Launcher::kJoinTabCount) % Launcher::kJoinTabCount);
+            app_.sound("DSPSTOP");
         } else if (internet_ && in.down(platform::PadButton::West)) {
             filtering_ = true;
             filterRow_ = 0;
-            sound("DSPISTOL");
+            app_.sound("DSPISTOL");
         } else if (in.down(platform::PadButton::North)) {
             I_BrowseAgain();
             allFound_.clear();
             found_.clear();
             foundRow_ = 0;
             searching_ = true;
-            searchSince_ = nowMs();
+            searchSince_ = Launcher::nowMs();
         } else if (in.down(in.confirm) && !found_.empty()) {
             details_ = true;
-            savedNote_.clear();
+            app_.savedNote_.clear();
             detailsKey_ = keyOf(found_[static_cast<std::size_t>(foundRow_)]);
         } else if (in.down(platform::PadButton::Start) && !found_.empty()) {
             // (an empty server: SET UP THE GAME, the rest joined)
@@ -556,17 +530,77 @@ auto Launcher::handleFound(const Input& in) -> const CatalogEntry*
         if (const CatalogEntry* chosen = entryForFound(*toJoin)) {
             I_BrowseStop(true); // (Wi-Fi stays up for the game)
             if (net_.wifi)
-                netArgs_ = {"-connect", toJoin->address};
+                app_.netArgs_ = {"-connect", toJoin->address};
             else
-                netArgs_ = {"-local", "-join"}; // (the first of that game nearby)
+                app_.netArgs_ = {"-local", "-join"}; // (the first of that game nearby)
             // (Back to ONLINE when the game ends, searching again.)
             M_EditSettings().online_return = 1;
             M_SaveDefaults();
-            showStarting(*chosen);
+            app_.showStarting(*chosen);
             return chosen;
         }
     }
     return nullptr;
 }
 
-} // namespace engine::launcher
+auto Online::drawDetails(const Look& look, const std::string& backKey) -> void
+{
+    const NetFound* g = detailsGame();
+    if (!g) {
+        drawText(look, 28, Launcher::listTop(), "THIS GAME IS NO LONGER WAITING", look.gold);
+        drawText(look, 28, Launcher::listTop() + kRowHeight, "(IT STARTED, OR ITS HOST LEFT)",
+                 look.grey);
+        Launcher::drawFooter(look, {"", Tone::Grey, {{V_BackButton(), "BACK"}}});
+        return;
+    }
+    const CatalogEntry* mine = entryForFound(*g);
+    const std::string title = fit(look, g->info.title, V_UiWidth() - 24);
+    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, Launcher::tabsTop(), title,
+             look.white);
+    // A Chocolate Doom server says only which game: its host sets the
+    // rest as the game starts.
+    const std::string setByHost = "SET BY ITS HOST";
+    const std::string where = g->address.empty() ? "NEARBY (AD-HOC)" : g->address;
+    const std::pair<const char*, std::string> rows[] = {
+        {"YOUR GAME",
+         mine ? D_EntryTitle(*mine) + (mine->version.empty() ? "" : " (" + mine->version + ")")
+              : "NOT INSTALLED"},
+        {"MODE", g->chocolate ? setByHost : Launcher::kModeNames[std::clamp(g->info.mode, 0, 2)]},
+        {"SKILL",
+         g->chocolate ? setByHost : Launcher::kSkillNames[std::clamp(g->info.skill, 0, 4)]},
+        {"START MAP", g->chocolate ? setByHost : foundMap(g->info)},
+        {"SAVED GAME", g->chocolate ? setByHost
+                       : g->info.saved
+                           ? "CONTINUES \"" + Launcher::upperCase(g->info.savedName) + "\""
+                           : "NEW GAME"},
+        {"PLAYERS", std::to_string(g->joined) + " OF UP TO " + std::to_string(g->players)},
+        {"HOST", g->chocolate
+                     ? Launcher::upperCase(g->version) + ", " + where
+                     : (g->info.host.empty() ? std::string() : g->info.host + ", ") + where},
+        {"PING", g->ping > 0 ? std::to_string(g->ping) + " MS" : "-"},
+    };
+    int y = Launcher::listTop();
+    for (const auto& [label, value] : rows) {
+        drawText(look, 28, y, label, nullptr);
+        const int x = 28 + 80;
+        drawText(look, x, y, fit(look, value, V_UiWidth() - 12 - x),
+                 !mine && std::string(label) == "YOUR GAME" ? nullptr : look.white);
+        y += kRowHeight;
+    }
+    const bool risky = mine && !playsOriginalRules(*g);
+    const std::string note = !app_.savedNote_.empty() ? app_.savedNote_
+                             : g->chocolate && !g->protocolKnown
+                                 ? "TOO OLD: NEEDS CHOCOLATE DOOM 3.0"
+                             : risky ? "MAY GO OUT OF SYNC: " + portOf(*g) + " PLAYS ITS OWN RULES"
+                             : mine  ? "YOU HAVE THIS GAME"
+                                     : "NOT INSTALLED HERE: CANNOT BE JOINED";
+    const bool canStart = mine != nullptr || emptyServer(*g);
+    Launcher::drawFooter(look,
+                         {note,
+                          (mine && !risky) || !app_.savedNote_.empty() ? Tone::Grey : Tone::Warn,
+                          {{PadGlyph::Square, g->address.empty() ? "" : "SAVE SERVER"},
+                           {V_BackButton(), "BACK"},
+                           {PadGlyph::Start, "PLAY", {}, !canStart}}});
+}
+
+} // namespace engine::online

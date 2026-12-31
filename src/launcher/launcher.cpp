@@ -13,6 +13,7 @@
 #include "ui/m_bindings.h"
 #include "launcher/choice.h"
 #include "launcher/launcher_class.h"
+#include "online/online.h"
 #include "ui/v_popup.h"
 #include "launcher/loader.h"
 #include "launcher/look.h"
@@ -70,8 +71,11 @@ namespace launcher {
 
 Launcher::Launcher(const Catalog& catalog) : catalog_(catalog)
 {
+    online_ = std::make_unique<online::Online>(*this);
     takeCatalog();
 }
+
+Launcher::~Launcher() = default; // (ONLINE's, whole here)
 
 // The list, from catalog_: as the launcher starts, and again when mods came
 // or went while it runs.
@@ -234,9 +238,9 @@ auto Launcher::run() -> const CatalogEntry&
         if (back == 3) {
             openDetails();
         } else {
-            openMultiplayer(false);
+            online_->openMultiplayer(false);
             if (back == 1)
-                startBrowse(cancel);
+                online_->startBrowse(cancel);
         }
     }
     for (;;) {
@@ -270,10 +274,10 @@ auto Launcher::run() -> const CatalogEntry&
         const CatalogEntry* chosen = nullptr;
         switch (screen_) {
         case Screen::Multiplayer:
-            chosen = handleMultiplayer(in);
+            chosen = online_->handleMultiplayer(in);
             break;
         case Screen::Found:
-            chosen = handleFound(in);
+            chosen = online_->handleFound(in);
             break;
         case Screen::Options:
             chosen = handleOptions(in);
@@ -666,6 +670,11 @@ std::string D_CatalogNews(const Catalog& before, const Catalog& now)
     say(packs, " LEVEL PACK", " LEVEL PACKS");
     say(mods, " MOD", " MODS");
     return text + (packs + mods ? " (A GAME'S INFO)" : "");
+}
+
+auto Launcher::netArgs() const -> const std::vector<std::string>&
+{
+    return netArgs_;
 }
 
 } // namespace engine

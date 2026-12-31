@@ -4,6 +4,7 @@
 // SKILL), the levels finished, its MAPS and MODS.
 //
 #include "launcher/launcher_class.h"
+#include "online/online.h"
 
 namespace engine::launcher {
 
@@ -251,61 +252,6 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
                        {V_BackButton(), "BACK"}}});
 }
 
-auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
-{
-    const NetFound* g = detailsGame();
-    if (!g) {
-        drawText(look, 28, listTop(), "THIS GAME IS NO LONGER WAITING", look.gold);
-        drawText(look, 28, listTop() + kRowHeight, "(IT STARTED, OR ITS HOST LEFT)", look.grey);
-        drawFooter(look, {"", Tone::Grey, {{V_BackButton(), "BACK"}}});
-        return;
-    }
-    const CatalogEntry* mine = entryForFound(*g);
-    const std::string title = fit(look, g->info.title, V_UiWidth() - 24);
-    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, tabsTop(), title, look.white);
-    // A Chocolate Doom server says only which game: its host sets the
-    // rest as the game starts.
-    const std::string setByHost = "SET BY ITS HOST";
-    const std::string where = g->address.empty() ? "NEARBY (AD-HOC)" : g->address;
-    const std::pair<const char*, std::string> rows[] = {
-        {"YOUR GAME",
-         mine ? D_EntryTitle(*mine) + (mine->version.empty() ? "" : " (" + mine->version + ")")
-              : "NOT INSTALLED"},
-        {"MODE", g->chocolate ? setByHost : kModeNames[std::clamp(g->info.mode, 0, 2)]},
-        {"SKILL", g->chocolate ? setByHost : kSkillNames[std::clamp(g->info.skill, 0, 4)]},
-        {"START MAP", g->chocolate ? setByHost : foundMap(g->info)},
-        {"SAVED GAME", g->chocolate    ? setByHost
-                       : g->info.saved ? "CONTINUES \"" + upperCase(g->info.savedName) + "\""
-                                       : "NEW GAME"},
-        {"PLAYERS", std::to_string(g->joined) + " OF UP TO " + std::to_string(g->players)},
-        {"HOST", g->chocolate
-                     ? upperCase(g->version) + ", " + where
-                     : (g->info.host.empty() ? std::string() : g->info.host + ", ") + where},
-        {"PING", g->ping > 0 ? std::to_string(g->ping) + " MS" : "-"},
-    };
-    int y = listTop();
-    for (const auto& [label, value] : rows) {
-        drawText(look, 28, y, label, nullptr);
-        const int x = 28 + 80;
-        drawText(look, x, y, fit(look, value, V_UiWidth() - 12 - x),
-                 !mine && std::string(label) == "YOUR GAME" ? nullptr : look.white);
-        y += kRowHeight;
-    }
-    const bool risky = mine && !playsOriginalRules(*g);
-    const std::string note = !savedNote_.empty() ? savedNote_
-                             : g->chocolate && !g->protocolKnown
-                                 ? "TOO OLD: NEEDS CHOCOLATE DOOM 3.0"
-                             : risky ? "MAY GO OUT OF SYNC: " + portOf(*g) + " PLAYS ITS OWN RULES"
-                             : mine  ? "YOU HAVE THIS GAME"
-                                     : "NOT INSTALLED HERE: CANNOT BE JOINED";
-    const bool canStart = mine != nullptr || emptyServer(*g);
-    drawFooter(look, {note,
-                      (mine && !risky) || !savedNote_.empty() ? Tone::Grey : Tone::Warn,
-                      {{PadGlyph::Square, g->address.empty() ? "" : "SAVE SERVER"},
-                       {V_BackButton(), "BACK"},
-                       {PadGlyph::Start, "PLAY", {}, !canStart}}});
-}
-
 auto Launcher::startLevels(const CatalogEntry& e) const -> int
 {
     return e.mode == commercial ? 32 : lastEpisode(e) * 9;
@@ -425,13 +371,18 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
         return &prepare(&entry());
     } else if (in.down(platform::PadButton::West) && !entry().needs &&
                detailsPage_ != kDetailsDemos) { // (there: DELETE)
-        openMultiplayer(true);
+        online_->openMultiplayer(true);
         sound("DSPISTOL");
     } else if (in.down(in.confirm) && !entry().needs && detailsPage_ == kDetailsGame) {
-        openMultiplayer(true, true); // BOTS: offline, with bots
+        online_->openMultiplayer(true, true); // BOTS: offline, with bots
         sound("DSPISTOL");
     }
     return nullptr;
+}
+
+auto Launcher::lastEpisode(const CatalogEntry& e) const -> int
+{
+    return std::max(e.mode == shareware ? 1 : e.mode == retail ? 4 : 3, e.firstEpisode);
 }
 
 } // namespace engine::launcher

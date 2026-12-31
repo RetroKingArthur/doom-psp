@@ -3,6 +3,7 @@
 // The launcher: The list: its tabs, rows and versions, the game CURRENTLY PLAYING.
 //
 #include "launcher/launcher_class.h"
+#include "online/online.h"
 
 namespace engine::launcher {
 
@@ -182,7 +183,7 @@ auto Launcher::handleList(const Input& in) -> const CatalogEntry*
     if (in.down(platform::PadButton::West))
         togglePlaying();
     if (in.down(in.cancel))
-        openMultiplayer(false);
+        online_->openMultiplayer(false);
 
     // Cross: its DETAILS; Start plays it; Select: GET MODS (from the
     // internet, the computer or a phone; back here after).

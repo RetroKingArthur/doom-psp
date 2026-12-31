@@ -3,76 +3,81 @@
 // The launcher: MULTIPLAYER (ONLINE, HOST A GAME): its settings, the network game's
 // arguments, the bots in it, the join tabs.
 //
-#include "launcher/launcher_class.h"
+#include "online/online.h"
 
-namespace engine::launcher {
+namespace engine::online {
 
-auto Launcher::netRows() const -> std::vector<NetRow>
+using namespace launcher;
+
+auto Online::netRows() const -> std::vector<NetRow>
 {
     if (!setUpServer_.empty())
-        return {kNetPlayers, kNetMode, kNetSkill, kNetMap};
+        return {Launcher::kNetPlayers, Launcher::kNetMode, Launcher::kNetSkill, Launcher::kNetMap};
     // (Bots play deathmatch only: none in co-op.)
     const bool bots = net_.mode != 0;
     // (BOTS: offline, deathmatch or altdeath; no CONNECTION to choose.)
     if (net_.host && net_.offline)
-        return {kNetMode, kNetSkill, kNetMap, kNetBot2, kNetBot3, kNetBot4, kNetBotSkill};
+        return {Launcher::kNetMode, Launcher::kNetSkill, Launcher::kNetMap,     Launcher::kNetBot2,
+                Launcher::kNetBot3, Launcher::kNetBot4,  Launcher::kNetBotSkill};
     if (net_.host) {
         // Hosting: bots in the places but the last (a person's to take).
         // (A saved game continued has its own skill and level.)
-        std::vector<NetRow> rows{kNetConnection};
+        std::vector<NetRow> rows{Launcher::kNetConnection};
         if (net_.wifi)
-            rows.push_back(kNetPublic);
-        rows.insert(rows.end(), {kNetStart, kNetPlayers, kNetMode});
+            rows.push_back(Launcher::kNetPublic);
+        rows.insert(rows.end(), {Launcher::kNetStart, Launcher::kNetPlayers, Launcher::kNetMode});
         if (net_.save < 0)
-            rows.insert(rows.end(), {kNetSkill, kNetMap});
-        static const NetRow kBots[] = {kNetBot2, kNetBot3, kNetBot4};
+            rows.insert(rows.end(), {Launcher::kNetSkill, Launcher::kNetMap});
+        static const NetRow kBots[] = {Launcher::kNetBot2, Launcher::kNetBot3, Launcher::kNetBot4};
         for (int place = 2; bots && place < net_.players; ++place)
             rows.push_back(kBots[place - 2]);
         if (bots && net_.players > 2)
-            rows.push_back(kNetBotSkill);
+            rows.push_back(Launcher::kNetBotSkill);
         return rows;
     }
     // Joining: the tab's (LIST: a row for each saved server).
-    if (joinTab() == kTabList) {
-        std::vector<NetRow> rows(std::max<std::size_t>(1, servers_.size()), kNetList);
+    if (joinTab() == Launcher::kTabList) {
+        std::vector<NetRow> rows(std::max<std::size_t>(1, app_.servers_.size()),
+                                 Launcher::kNetList);
         return rows;
     }
-    return {kNetSearch};
+    return {Launcher::kNetSearch};
 }
 
-auto Launcher::joinTabTitles() -> std::vector<std::string>
+auto Online::joinTabTitles() -> std::vector<std::string>
 {
-    return {std::begin(kJoinTabNames), std::end(kJoinTabNames)};
+    return {std::begin(Launcher::kJoinTabNames), std::end(Launcher::kJoinTabNames)};
 }
 
-auto Launcher::joinTab() -> int
+auto Online::joinTab() -> int
 {
-    return std::clamp(M_Settings().join_tab, 0, kJoinTabCount - 1);
+    return std::clamp(M_Settings().join_tab, 0, Launcher::kJoinTabCount - 1);
 }
 
-auto Launcher::setJoinTab(int tab) -> void
+auto Online::setJoinTab(int tab) -> void
 {
     M_EditSettings().join_tab = tab;
-    const bool wifi = tab != kTabAdHoc;
+    const bool wifi = tab != Launcher::kTabAdHoc;
     if (wifi != net_.wifi) {
         net_.wifi = wifi;
-        wifiChangedAt_ = std::max<std::uint32_t>(nowMs(), 1);
+        wifiChangedAt_ = std::max<std::uint32_t>(Launcher::nowMs(), 1);
     }
     joinNote_.clear();
-    netRow_ = tab == kTabList ? net_.address : 0;
+    netRow_ = tab == Launcher::kTabList ? net_.address : 0;
 }
 
-auto Launcher::openMultiplayer(bool host, bool offline) -> void
+auto Online::openMultiplayer(bool host, bool offline) -> void
 {
-    screen_ = Screen::Multiplayer;
+    app_.screen_ = Launcher::Screen::Multiplayer;
     net_.host = host;
     net_.offline = host && offline;
     netRow_ = 0;
     wifiChangedAt_ = 0;
-    servers_.load();
-    net_.address = std::clamp(net_.address, 0, std::max(0, static_cast<int>(servers_.size()) - 1));
+    app_.servers_.load();
+    net_.address =
+        std::clamp(net_.address, 0, std::max(0, static_cast<int>(app_.servers_.size()) - 1));
     adding_ = false;
-    net_.wifi = !net_.offline && joinTab() != kTabAdHoc;
+    net_.wifi = !net_.offline && joinTab() != Launcher::kTabAdHoc;
     if (net_.offline) {
         // (Bots play deathmatch.)
         if (net_.mode == 0)
@@ -86,33 +91,33 @@ auto Launcher::openMultiplayer(bool host, bool offline) -> void
         // An address typed before (ONLINE's MANUAL, now LIST's
         // ADD A SERVER): kept as a server.
         if (const std::string typed = trimmed(M_Settings().join_address); !typed.empty()) {
-            if (servers_.size() < kMaxServers &&
-                std::none_of(servers_.begin(), servers_.end(),
+            if (app_.servers_.size() < kMaxServers &&
+                std::none_of(app_.servers_.begin(), app_.servers_.end(),
                              [&](const Server& s) { return s.address == typed; }))
-                servers_.push_back({D_CleanName(typed, kMaxServerName), typed});
-            servers_.save();
-            setText(M_EditSettings().join_address, "");
+                app_.servers_.push_back({D_CleanName(typed, kMaxServerName), typed});
+            app_.servers_.save();
+            Launcher::setText(M_EditSettings().join_address, "");
         }
         // (on the tab last used)
-        netRow_ = joinTab() == kTabList ? net_.address : 0;
+        netRow_ = joinTab() == Launcher::kTabList ? net_.address : 0;
     }
     if (net_.wifi)
         I_WifiPrepare();
-    const CatalogEntry& e = entry();
+    const CatalogEntry& e = app_.entry();
     net_.episode = e.mode == commercial ? 1 : e.firstEpisode;
     net_.map = e.firstMap;
     net_.save = -1;
 }
 
-auto Launcher::changeNet(NetRow row, int turn) -> void
+auto Online::changeNet(NetRow row, int turn) -> void
 {
-    const CatalogEntry& e = entry();
+    const CatalogEntry& e = app_.entry();
     auto cycle = [turn](int value, int low, int high) {
         const int count = high - low + 1;
         return low + ((value - low + turn) % count + count) % count;
     };
     switch (row) {
-    case kNetConnection: {
+    case Launcher::kNetConnection: {
         // AD-HOC or WI-FI (offline: BOTS, a screen of its own).
         const bool wifi = !net_.wifi;
         if (wifi != net_.wifi) {
@@ -122,16 +127,16 @@ auto Launcher::changeNet(NetRow row, int turn) -> void
             // network up or down stalls the PSP a moment, so not at
             // every press. AD-HOC leaves it be: an ad-hoc game takes it
             // down as it starts, as leaving these screens does.)
-            wifiChangedAt_ = std::max<std::uint32_t>(nowMs(), 1);
+            wifiChangedAt_ = std::max<std::uint32_t>(Launcher::nowMs(), 1);
         }
         break;
     }
-    case kNetBot2:
-    case kNetBot3:
-    case kNetBot4: {
+    case Launcher::kNetBot2:
+    case Launcher::kNetBot3:
+    case Launcher::kNetBot4: {
         // NONE or a bot made (CUSTOMIZATION) not in another place.
-        const int slot = 1 + (row - kNetBot2);
-        const int made = static_cast<int>(bots_.size());
+        const int slot = 1 + (row - Launcher::kNetBot2);
+        const int made = static_cast<int>(app_.bots_.size());
         int value = std::clamp(net_.bots[slot], 0, made);
         for (int tries = 0; tries <= made; ++tries) {
             value = cycle(value, 0, made);
@@ -144,18 +149,18 @@ auto Launcher::changeNet(NetRow row, int turn) -> void
         net_.bots[slot] = value;
         break;
     }
-    case kNetBotSkill:
+    case Launcher::kNetBotSkill:
         net_.botSkill = cycle(net_.botSkill, -1, 4); // (-1: each bot's own)
         break;
-    case kNetPublic:
+    case Launcher::kNetPublic:
         net_.listed = !net_.listed;
         break;
-    case kNetStart: {
+    case Launcher::kNetStart: {
         // NEW GAME, then each slot with a save of this game, around.
-        scanSaves(e);
+        app_.scanSaves(e);
         std::vector<int> choices{-1};
         for (int slot = 0; slot < SAVESLOTS; ++slot)
-            if (saves_[static_cast<std::size_t>(slot)].used)
+            if (app_.saves_[static_cast<std::size_t>(slot)].used)
                 choices.push_back(slot);
         const auto at = std::find(choices.begin(), choices.end(), net_.save);
         const int now = at == choices.end() ? 0 : static_cast<int>(at - choices.begin());
@@ -163,29 +168,29 @@ auto Launcher::changeNet(NetRow row, int turn) -> void
             choices[static_cast<std::size_t>(cycle(now, 0, static_cast<int>(choices.size()) - 1))];
         break;
     }
-    case kNetSearch:
-    case kNetList:
+    case Launcher::kNetSearch:
+    case Launcher::kNetList:
         break;
-    case kNetPlayers:
+    case Launcher::kNetPlayers:
         net_.players = cycle(net_.players, 2, 4);
         // (Hosting: no bot in a place that is gone, nor in the last.)
         for (int slot = net_.players - 1; slot < MAXPLAYERS; ++slot)
             if (!net_.offline)
                 net_.bots[slot] = 0;
         break;
-    case kNetMode:
+    case Launcher::kNetMode:
         // (BOTS: deathmatch or altdeath, the bots' modes.)
         net_.mode = cycle(net_.mode, net_.offline ? 1 : 0, 2);
         break;
-    case kNetSkill:
+    case Launcher::kNetSkill:
         net_.skill = cycle(net_.skill, 0, 4);
         break;
-    case kNetMap:
+    case Launcher::kNetMap:
         if (e.mode == commercial) {
             net_.map = cycle(net_.map, 1, 32);
         } else {
             // E1M1 .. E1M9, E2M1 ..: one number for both.
-            const int last = lastEpisode(e);
+            const int last = app_.lastEpisode(e);
             int index = (net_.episode - 1) * 9 + (net_.map - 1);
             index = cycle(index, 0, last * 9 - 1);
             net_.episode = index / 9 + 1;
@@ -195,22 +200,12 @@ auto Launcher::changeNet(NetRow row, int turn) -> void
     }
 }
 
-auto Launcher::netArguments(const CatalogEntry& e) const -> std::vector<std::string>
+auto Online::netArguments(const CatalogEntry& e) const -> std::vector<std::string>
 {
-    return makeNetArguments(net_, e, setUpServer_, chosenServer(), bots_);
+    return makeNetArguments(net_, e, setUpServer_, chosenServer(), app_.bots_);
 }
 
-auto Launcher::netArgs() const -> const std::vector<std::string>&
-{
-    return netArgs_;
-}
-
-auto Launcher::lastEpisode(const CatalogEntry& e) const -> int
-{
-    return std::max(e.mode == shareware ? 1 : e.mode == retail ? 4 : 3, e.firstEpisode);
-}
-
-auto Launcher::netMapName(const CatalogEntry& e) const -> std::string
+auto Online::netMapName(const CatalogEntry& e) const -> std::string
 {
     char name[16];
     if (e.mode == commercial)
@@ -220,88 +215,70 @@ auto Launcher::netMapName(const CatalogEntry& e) const -> std::string
     return name;
 }
 
-auto Launcher::botOf(int bot) const -> const BotProfile&
-{
-    return launcher::botOf(bots_, bot);
-}
-
-auto Launcher::botSkill(int bot) const -> int
-{
-    return launcher::botSkill(bots_, net_.botSkill, bot);
-}
-
-auto Launcher::botName(int bot) const -> std::string
-{
-    return botOf(bot).name;
-}
-
-auto Launcher::botArguments(int slot, int bot) const -> std::vector<std::string>
-{
-    return makeBotArguments(bots_, net_.botSkill, slot, bot);
-}
-
-auto Launcher::drawMultiplayer(const Look& look, const std::string& ok, const std::string& backKey)
+auto Online::drawMultiplayer(const Look& look, const std::string& ok, const std::string& backKey)
     -> void
 {
     if (!net_.host && setUpServer_.empty()) {
         drawJoin(look, ok, backKey);
         return;
     }
-    const CatalogEntry& e = entry();
+    const CatalogEntry& e = app_.entry();
     const bool setUp = !setUpServer_.empty();
     const std::string game =
         fit(look, D_EntryTitle(e) + (e.version.empty() ? "" : " (" + e.version + ")"),
             V_UiWidth() - 24);
-    drawText(look, (V_UiWidth() - textWidth(look, game)) / 2, tabsTop(), game, look.white);
+    drawText(look, (V_UiWidth() - textWidth(look, game)) / 2, Launcher::tabsTop(), game,
+             look.white);
 
     const std::vector<NetRow> rows = netRows();
-    int y = listTop();
+    int y = Launcher::listTop();
     for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
         const bool selected = i == netRow_;
         const NetRow row = rows[static_cast<std::size_t>(i)];
         const char* label = "";
         std::string value;
         switch (row) {
-        case kNetConnection:
+        case Launcher::kNetConnection:
             label = "CONNECTION";
             value = net_.wifi ? "WI-FI" : "AD-HOC";
             break;
-        case kNetBot2:
-        case kNetBot3:
-        case kNetBot4: {
+        case Launcher::kNetBot2:
+        case Launcher::kNetBot3:
+        case Launcher::kNetBot4: {
             static const char* const kPlayerLabels[] = {"PLAYER 2", "PLAYER 3", "PLAYER 4"};
-            label = kPlayerLabels[row - kNetBot2];
-            const int bot = net_.bots[1 + (row - kNetBot2)];
-            value = bot == 0 ? std::string("NONE")
-                             : botName(bot) + " (" + kBotSkills[botSkill(bot)] + ")";
+            label = kPlayerLabels[row - Launcher::kNetBot2];
+            const int bot = net_.bots[1 + (row - Launcher::kNetBot2)];
+            value = bot == 0
+                        ? std::string("NONE")
+                        : app_.botName(bot) + " (" + Launcher::kBotSkills[app_.botSkill(bot)] + ")";
             break;
         }
-        case kNetBotSkill:
+        case Launcher::kNetBotSkill:
             label = "BOT SKILL";
-            value =
-                net_.botSkill < 0 ? "EACH BOT'S OWN" : kBotSkills[std::clamp(net_.botSkill, 0, 4)];
+            value = net_.botSkill < 0 ? "EACH BOT'S OWN"
+                                      : Launcher::kBotSkills[std::clamp(net_.botSkill, 0, 4)];
             break;
-        case kNetPlayers:
+        case Launcher::kNetPlayers:
             label = "PLAYERS";
             value = "UP TO " + std::to_string(net_.players);
             break;
-        case kNetPublic:
+        case Launcher::kNetPublic:
             label = "LIST ON THE INTERNET";
             value = net_.listed ? "ON" : "OFF";
             break;
-        case kNetStart:
+        case Launcher::kNetStart:
             label = "START";
-            value = net_.save < 0 ? std::string("NEW GAME") : savedGameName(e, net_.save);
+            value = net_.save < 0 ? std::string("NEW GAME") : app_.savedGameName(e, net_.save);
             break;
-        case kNetMode:
+        case Launcher::kNetMode:
             label = "MODE";
-            value = kModeNames[net_.mode];
+            value = Launcher::kModeNames[net_.mode];
             break;
-        case kNetSkill:
+        case Launcher::kNetSkill:
             label = "SKILL";
-            value = kSkillNames[net_.skill];
+            value = Launcher::kSkillNames[net_.skill];
             break;
-        case kNetMap:
+        case Launcher::kNetMap:
             label = "START MAP";
             value = netMapName(e);
             break;
@@ -323,21 +300,21 @@ auto Launcher::drawMultiplayer(const Look& look, const std::string& ok, const st
     std::string note;
     if (setUp && !setUpWarning_.empty())
         note = setUpWarning_;
-    else if (!status_.empty())
-        note = status_;
+    else if (!app_.status_.empty())
+        note = app_.status_;
     else if (netRow_ < static_cast<int>(rows.size()) &&
-             rows[static_cast<std::size_t>(netRow_)] == kNetBotSkill)
+             rows[static_cast<std::size_t>(netRow_)] == Launcher::kNetBotSkill)
         note =
             net_.botSkill < 0 ? "SET IN OPTIONS: CUSTOMIZATION" : "EVERY BOT PLAYS AT THIS SKILL";
     else if (netRow_ < static_cast<int>(rows.size()) &&
-             rows[static_cast<std::size_t>(netRow_)] == kNetPublic)
+             rows[static_cast<std::size_t>(netRow_)] == Launcher::kNetPublic)
         note = net_.listed ? "ANYONE ONLINE FINDS IT, AND YOUR ADDRESS"
                            : "ONLY WHO YOU TELL YOUR ADDRESS CAN JOIN";
     else if (netRow_ < static_cast<int>(rows.size()) &&
-             rows[static_cast<std::size_t>(netRow_)] == kNetStart) {
-        const bool none =
-            savesScanned_ && savesOf_ == e.saveId &&
-            std::none_of(saves_.begin(), saves_.end(), [](const SavedSlot& s) { return s.used; });
+             rows[static_cast<std::size_t>(netRow_)] == Launcher::kNetStart) {
+        const bool none = app_.savesScanned_ && app_.savesOf_ == e.saveId &&
+                          std::none_of(app_.saves_.begin(), app_.saves_.end(),
+                                       [](const SavedSlot& s) { return s.used; });
         note = net_.save >= 0 ? "ONLY PSP DOOM PLAYERS CAN JOIN IT"
                : none         ? "NO SAVED GAMES OF THIS GAME YET"
                               : "OR A SAVED GAME: LEFT AND RIGHT";
@@ -345,15 +322,15 @@ auto Launcher::drawMultiplayer(const Look& look, const std::string& ok, const st
     drawWifiStatus(look, true);
     // (Left and right change the rows: their < > say so; START hosts,
     // or joins the empty server as its host.)
-    drawFooter(look, {note,
-                      setUp && !setUpWarning_.empty() ? Tone::Warn : Tone::Grey,
-                      {{V_BackButton(), "BACK"},
-                       {PadGlyph::Start, setUp          ? "JOIN"
-                                         : net_.offline ? "PLAY"
-                                                        : "HOST"}}});
+    Launcher::drawFooter(look, {note,
+                                setUp && !setUpWarning_.empty() ? Tone::Warn : Tone::Grey,
+                                {{V_BackButton(), "BACK"},
+                                 {PadGlyph::Start, setUp          ? "JOIN"
+                                                   : net_.offline ? "PLAY"
+                                                                  : "HOST"}}});
 }
 
-auto Launcher::drawWifiStatus(const Look& look, bool troubleOnly) const -> void
+auto Online::drawWifiStatus(const Look& look, bool troubleOnly) const -> void
 {
     if (!net_.wifi)
         return;
@@ -365,32 +342,32 @@ auto Launcher::drawWifiStatus(const Look& look, bool troubleOnly) const -> void
                  wifi.find("DID NOT") != std::string::npos ? look.gold : look.grey);
 }
 
-auto Launcher::panelRows(int top) -> int
+auto Online::panelRows(int top) -> int
 {
-    return (footerTop() - 14 - (top - 3)) / kOnlineRow;
+    return (footerTop() - 14 - (top - 3)) / Launcher::kOnlineRow;
 }
 
-auto Launcher::panelRight() -> int
+auto Online::panelRight() -> int
 {
     return V_UiWidth() - 10;
 }
 
-auto Launcher::drawPanel(const Look& look, int top) -> void
+auto Online::drawPanel(const Look& look, int top) -> void
 {
     const int rows = panelRows(top);
     const int y0 = top - 3;
     const auto line = static_cast<std::uint8_t>(nearest(look.playpal, 64, 64, 64));
     for (int r = 1; r < rows; ++r)
-        for (int x = kPanelLeft; x <= panelRight(); ++x)
-            V_UiPut(x, y0 + r * kOnlineRow, line);
+        for (int x = Launcher::kPanelLeft; x <= panelRight(); ++x)
+            V_UiPut(x, y0 + r * Launcher::kOnlineRow, line);
 }
 
-auto Launcher::colPlayersEnd() -> int
+auto Online::colPlayersEnd() -> int
 {
     return panelRight() - 4;
 }
 
-auto Launcher::shortAddress(const std::string& address) -> std::string
+auto Online::shortAddress(const std::string& address) -> std::string
 {
     const std::string port = ":2342";
     if (address.size() > port.size() &&
@@ -399,20 +376,20 @@ auto Launcher::shortAddress(const std::string& address) -> std::string
     return address;
 }
 
-auto Launcher::drawColumns(const Look& look, int y, bool games) -> void
+auto Online::drawColumns(const Look& look, int y, bool games) -> void
 {
-    drawText(look, kColName, y, "NAME", look.gold);
+    drawText(look, Launcher::kColName, y, "NAME", look.gold);
     if (!games) {
         const std::string address = "ADDRESS";
         drawText(look, colPlayersEnd() - textWidth(look, address), y, address, look.gold);
         return;
     }
-    drawText(look, kColAddress, y, "ADDRESS", look.gold);
-    drawText(look, kColPingEnd - textWidth(look, "PING"), y, "PING", look.gold);
+    drawText(look, Launcher::kColAddress, y, "ADDRESS", look.gold);
+    drawText(look, Launcher::kColPingEnd - textWidth(look, "PING"), y, "PING", look.gold);
     drawText(look, colPlayersEnd() - textWidth(look, "PLAYERS"), y, "PLAYERS", look.gold);
 }
 
-auto Launcher::onlineHints(bool chosen, bool canPlay, const std::string& square)
+auto Online::onlineHints(bool chosen, bool canPlay, const std::string& square)
     -> std::vector<V_Hint>
 {
     return {{V_ConfirmButton(), "INFO", {}, !chosen},
@@ -422,31 +399,32 @@ auto Launcher::onlineHints(bool chosen, bool canPlay, const std::string& square)
             {PadGlyph::Start, "PLAY", {}, !canPlay}};
 }
 
-auto Launcher::drawJoin(const Look& look, const std::string& ok, const std::string& backKey) -> void
+auto Online::drawJoin(const Look& look, const std::string& ok, const std::string& backKey) -> void
 {
     const int tab = joinTab();
-    drawTabBar(look, joinTabTitles(), tab);
+    Launcher::drawTabBar(look, joinTabTitles(), tab);
 
     // (Before a search, nothing chosen: INFO and PLAY greyed out, as
     // in the games found; LIST's servers have INFO.)
     // (LIST: INFO asks the server chosen.)
-    std::vector<Hint> hints =
-        onlineHints(tab == kTabList && !servers_.empty(), false, tab == kTabList ? "ADD" : "");
+    std::vector<Hint> hints = onlineHints(tab == Launcher::kTabList && !app_.servers_.empty(),
+                                          false, tab == Launcher::kTabList ? "ADD" : "");
     std::string note;
-    if (tab == kTabList) {
-        drawPanel(look, listTop());
-        drawColumns(look, listTop(), false);
-        if (servers_.empty()) // (the hints below say how to add one)
-            drawText(look, 24, listTop() + kOnlineRow, "NO SERVERS SAVED", look.gold);
+    if (tab == Launcher::kTabList) {
+        drawPanel(look, Launcher::listTop());
+        drawColumns(look, Launcher::listTop(), false);
+        if (app_.servers_.empty()) // (the hints below say how to add one)
+            drawText(look, 24, Launcher::listTop() + Launcher::kOnlineRow, "NO SERVERS SAVED",
+                     look.gold);
         // (Scrolled to keep the chosen one in view.)
-        const int count = static_cast<int>(servers_.size());
-        const int shown = panelRows(listTop()) - 1; // (under the header)
+        const int count = static_cast<int>(app_.servers_.size());
+        const int shown = panelRows(Launcher::listTop()) - 1; // (under the header)
         const int top = std::clamp(netRow_ - shown + 2, 0, std::max(0, count - shown));
         for (int r = 0; r < shown && top + r < count; ++r) {
             const int i = top + r;
-            const Server& server = servers_[static_cast<std::size_t>(i)];
+            const Server& server = app_.servers_[static_cast<std::size_t>(i)];
             const bool selected = i == netRow_;
-            const int y = listTop() + (r + 1) * kOnlineRow;
+            const int y = Launcher::listTop() + (r + 1) * Launcher::kOnlineRow;
             if (selected)
                 drawText(look, 14, y, ">", look.white);
             const std::string address = fit(look, server.address, 150);
@@ -457,14 +435,14 @@ auto Launcher::drawJoin(const Look& look, const std::string& ok, const std::stri
         }
     } else {
         // (Empty until △ SEARCH: the games found fill it.)
-        drawPanel(look, listTop());
-        drawColumns(look, listTop(), true);
+        drawPanel(look, Launcher::listTop());
+        drawColumns(look, Launcher::listTop(), true);
     }
     // A search starting: its steps above the buttons (CHECKING YOUR
     // GAMES, CHECKING AD-HOC, CONNECTING TO <NETWORK>), or what went
     // wrong.
-    if (!status_.empty())
-        note = status_;
+    if (!app_.status_.empty())
+        note = app_.status_;
     else if (!joinNote_.empty())
         note = joinNote_;
     if (adding_) {
@@ -472,14 +450,14 @@ auto Launcher::drawJoin(const Look& look, const std::string& ok, const std::stri
         return;
     }
     drawWifiStatus(look, true);
-    drawFooter(look, {note, Tone::Grey, hints});
+    Launcher::drawFooter(look, {note, Tone::Grey, hints});
 }
 
 // Screen::Multiplayer's buttons.
-auto Launcher::handleMultiplayer(const Input& in) -> const CatalogEntry*
+auto Online::handleMultiplayer(const Input& in) -> const CatalogEntry*
 {
     // CONNECTION settled on WI-FI: the remembered network begun.
-    if (wifiChangedAt_ != 0 && nowMs() - wifiChangedAt_ >= kWifiSettleMs) {
+    if (wifiChangedAt_ != 0 && Launcher::nowMs() - wifiChangedAt_ >= kWifiSettleMs) {
         wifiChangedAt_ = 0;
         if (net_.wifi)
             I_WifiPrepare();
@@ -506,29 +484,29 @@ auto Launcher::handleMultiplayer(const Input& in) -> const CatalogEntry*
         // asks the server chosen; Square adds one; Cross, its
         // game's DETAILS); Cross and START otherwise wait for
         // a game found.
-        if (row == kNetList && !servers_.empty())
+        if (row == Launcher::kNetList && !app_.servers_.empty())
             net_.address = netRow_;
         const int shoulder = in.down(platform::PadButton::RShoulder)   ? 1
                              : in.down(platform::PadButton::LShoulder) ? -1
                                                                        : 0;
         if (shoulder != 0) {
-            setJoinTab((joinTab() + shoulder + kJoinTabCount) % kJoinTabCount);
-            sound("DSPSTOP");
-        } else if (joinTab() == kTabList && in.down(platform::PadButton::West)) {
+            setJoinTab((joinTab() + shoulder + Launcher::kJoinTabCount) % Launcher::kJoinTabCount);
+            app_.sound("DSPSTOP");
+        } else if (joinTab() == Launcher::kTabList && in.down(platform::PadButton::West)) {
             adding_ = true;
             addRow_ = 0;
             addServer_ = Server{};
             addNote_.clear();
-            sound("DSPISTOL");
-        } else if (joinTab() == kTabList && in.down(in.confirm) && chosenServer()) {
+            app_.sound("DSPISTOL");
+        } else if (joinTab() == Launcher::kTabList && in.down(in.confirm) && chosenServer()) {
             // INFO: the server asked, its game's DETAILS shown
             // as it answers (back: LIST again).
             startBrowse(in.cancel);
-            infoFromList_ = screen_ == Screen::Found;
+            infoFromList_ = app_.screen_ == Launcher::Screen::Found;
         } else if (in.down(in.cancel)) { // (Triangle: SEARCH here, not back)
             I_WifiCancel();              // (no network game after all)
             wifiChangedAt_ = 0;
-            screen_ = Screen::List;
+            app_.screen_ = Launcher::Screen::List;
         } else if (in.down(platform::PadButton::North)) {
             infoFromList_ = false;
             startBrowse(in.cancel); // (or why not, below)
@@ -538,27 +516,110 @@ auto Launcher::handleMultiplayer(const Input& in) -> const CatalogEntry*
     }
     if (!joining && in.back && !setUpServer_.empty()) {
         setUpServer_.clear();
-        screen_ = Screen::Found;
+        app_.screen_ = Launcher::Screen::Found;
     } else if (!joining && in.back) {
         // (HOST A GAME, BOTS: back to the game's DETAILS)
         I_WifiCancel(); // (no network game after all)
         wifiChangedAt_ = 0;
-        openDetails();
+        app_.openDetails();
     } else if (!joining && in.down(platform::PadButton::Start)) {
         // Host or join: the game starts with the network's
         // arguments (sys/i_net), its lobby first.
-        const CatalogEntry& chosen = entry();
+        const CatalogEntry& chosen = app_.entry();
         if (!setUpServer_.empty())
             I_BrowseStop(true); // (Wi-Fi stays up for the game)
-        netArgs_ = netArguments(chosen);
+        app_.netArgs_ = netArguments(chosen);
         // (When the game ends: hosted, back to the game's
         // DETAILS; a server set up, to ONLINE.)
         M_EditSettings().online_return = setUpServer_.empty() ? 3 : 2;
         M_SaveDefaults();
-        showStarting(chosen);
+        app_.showStarting(chosen);
         return &chosen;
     }
     return nullptr;
 }
 
-} // namespace engine::launcher
+auto Online::addServer() -> void
+{
+    if (addRow_ == 0) {
+        std::string name = addServer_.name;
+        if (app_.typeText("SERVER'S NAME", name, kMaxServerName))
+            addServer_.name = D_CleanName(name, kMaxServerName);
+        addNote_.clear();
+        return;
+    }
+    if (addRow_ == 1) {
+        std::string address = addServer_.address;
+        if (app_.typeText("ITS ADDRESS (AND :PORT IF NOT 2342)", address, 64,
+                          platform::Input::TextKind::Address))
+            addServer_.address = trimmed(address);
+        addNote_.clear();
+        return;
+    }
+    if (addServer_.address.empty()) {
+        addNote_ = "TYPE ITS ADDRESS FIRST";
+        return;
+    }
+    Server server = addServer_;
+    if (server.name.empty())
+        server.name = D_CleanName(server.address, kMaxServerName);
+    app_.putFirst(server);
+    netRow_ = 0;
+    adding_ = false;
+    app_.sound("DSPISTOL");
+}
+
+auto Online::chosenServer() const -> const Server*
+{
+    return joinTab() == Launcher::kTabList && net_.address >= 0 &&
+                   net_.address < static_cast<int>(app_.servers_.size())
+               ? &app_.servers_[static_cast<std::size_t>(net_.address)]
+               : nullptr;
+}
+
+auto Online::drawAddServer(const Look& look) -> void
+{
+    const int kLeft = (V_UiWidth() - 260) / 2, kRight = kLeft + 260;
+    constexpr int kTop = 56, kBottom = 140;
+    const std::uint8_t* dark = &look.colormap[28 * 256];
+    V_UiRemap(kLeft + 1, kTop + 1, kRight - kLeft - 2, kBottom - kTop - 2, dark);
+    V_UiFill(kLeft, kTop, kRight - kLeft, 1, look.whiteIndex);
+    V_UiFill(kLeft, kBottom - 1, kRight - kLeft, 1, look.whiteIndex);
+    V_UiFill(kLeft, kTop, 1, kBottom - kTop, look.whiteIndex);
+    V_UiFill(kRight - 1, kTop, 1, kBottom - kTop, look.whiteIndex);
+    const std::string title = "ADD A SERVER";
+    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, kTop + 6, title, look.gold);
+    const std::pair<const char*, std::string> rows[] = {
+        {"NAME", addServer_.name},
+        {"ADDRESS", addServer_.address},
+    };
+    int y = kTop + 22;
+    for (int i = 0; i < 2; ++i, y += kRowHeight) {
+        const bool selected = i == addRow_;
+        if (selected)
+            drawText(look, kLeft + 6, y, ">", look.white);
+        drawText(look, kLeft + 16, y, rows[i].first, selected ? look.white : nullptr);
+        // (typed: a pencil)
+        const int right = kRight - 10 - 12;
+        const std::string value = fit(look, rows[i].second.empty() ? "-" : rows[i].second,
+                                      right - (kLeft + 16) - textWidth(look, rows[i].first) - 10);
+        drawText(look, right - textWidth(look, value), y, value, selected ? look.white : look.grey);
+        Launcher::drawPencil(look, kRight - 10 - 9, y);
+    }
+    y += kRowHeight / 2;
+    const bool selected = addRow_ == 2;
+    if (selected)
+        drawText(look, kLeft + 6, y, ">", look.white);
+    drawText(look, kLeft + 16, y, "SAVE", selected ? look.gold : nullptr);
+    const std::string note = !addNote_.empty()         ? addNote_
+                             : addServer_.name.empty() ? "NO NAME: NAMED BY ITS ADDRESS"
+                                                       : "";
+    drawText(look, (V_UiWidth() - textWidth(look, fit(look, note, 240))) / 2, kBottom - 14,
+             fit(look, note, 240), addNote_.empty() ? look.grey : look.gold);
+    Launcher::drawFooter(
+        look, {"",
+               Tone::Grey,
+               {{V_ConfirmButton(), addRow_ == 2 ? "SAVE" : "TYPE"}, {V_BackButton(), "CANCEL"}}});
+}
+
+} // namespace engine::online
