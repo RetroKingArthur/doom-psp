@@ -196,7 +196,7 @@ auto Launcher::handlePlayer(const Input& in) -> const CatalogEntry*
     }
     if (in.back) {
         M_SaveDefaults();
-        screen_ = Screen::Options;
+        screen_ = Screen::Multiplayer; // (ONLINE's OPTIONS: back to ONLINE)
     }
     return nullptr;
 }
