@@ -55,6 +55,15 @@ void setFrameSize(int width, int height, bool square)
     R_ApplyViewSettings();
 }
 
+// The display's own size (Video::displaySize), room for the classic
+// screen's 2D at the least.
+void displayFrame(int& width, int& height)
+{
+    platform::video().displaySize(width, height);
+    width = std::max(width, ORIGWIDTH);
+    height = std::max(height, ORIGHEIGHT);
+}
+
 } // namespace
 
 namespace {
@@ -93,23 +102,18 @@ void I_ApplyVideoOptions()
     // display shows them: paced by it.
     options.vsync = set.video_interpolate != 0;
     platform::video().configure(options);
-    // The launcher's frame is the display's own whatever SCREEN is (SCREEN
-    // is a game's): its size at the largest whole-number scale that leaves
-    // NATIVE's room at least, the backend showing it at that scale (its
-    // art that many pixels each: sharp on any display).
+    // The launcher's frame is the display's own, a pixel a screen pixel,
+    // whatever SCREEN is (SCREEN is a game's), bounded by nothing of the
+    // game's. (Its art at its own size for now: scaled later.) A game's
+    // NATIVE is the display's too, as big as its renderer's tables allow.
     // (AUTO's SMALLER: NATIVE's software view at WIDE's frame while slow.)
-    if (!g_gameFrame) {
-        int width = NATIVEWIDTH;
-        int height = NATIVEHEIGHT;
-        platform::video().displaySize(width, height);
-        const int scale = std::max(1, std::min(width / NATIVEWIDTH, height / NATIVEHEIGHT));
-        // (The frame no bigger than MAXSCREENWIDTH x MAXSCREENHEIGHT, NATIVE's
-        // for now: a display with more room than a whole multiple of it, its
-        // middle.)
-        setFrameSize(std::clamp(width / scale, NATIVEWIDTH, MAXSCREENWIDTH),
-                     std::clamp(height / scale, NATIVEHEIGHT, MAXSCREENHEIGHT), true);
-    } else if (mode == kScreenNative && !R_Quality().smaller)
-        setFrameSize(NATIVEWIDTH, NATIVEHEIGHT, true);
+    int width = 0;
+    int height = 0;
+    displayFrame(width, height);
+    if (!g_gameFrame)
+        setFrameSize(width, height, true);
+    else if (mode == kScreenNative && !R_Quality().smaller)
+        setFrameSize(std::min(width, MAXSCREENWIDTH), std::min(height, MAXSCREENHEIGHT), true);
     else
         setFrameSize(mode == kScreenWide || mode == kScreenNative ? WIDESCREENWIDTH : ORIGWIDTH,
                      ORIGHEIGHT, false);
@@ -149,8 +153,12 @@ void I_ShowClassicPart(bool classic)
 
 void I_FitGameFrame()
 {
-    if (M_Settings().video_keep_aspect == kScreenNative)
-        V_FitScreensFor(NATIVEWIDTH, NATIVEHEIGHT);
+    if (M_Settings().video_keep_aspect == kScreenNative) {
+        int width = 0;
+        int height = 0;
+        displayFrame(width, height);
+        V_FitScreensFor(std::min(width, MAXSCREENWIDTH), std::min(height, MAXSCREENHEIGHT));
+    }
 }
 
 void I_SetGameFrame(bool game)

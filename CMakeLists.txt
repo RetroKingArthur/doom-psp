@@ -108,6 +108,8 @@ if(NOT PLATFORM_PSP)
     message(FATAL_ERROR "DOOM for PSP is built with the PSP toolchain: psp-cmake -S . -B build "
                         "(or vitasdk's for the Vita: cmake/Vita.cmake)")
 endif()
+# A frame at the most: the PSP's screen, 480x272 (NATIVE's: core/doomdef.h).
+target_compile_definitions(doom_engine PUBLIC DOOM_MAX_SCREEN_WIDTH=480 DOOM_MAX_SCREEN_HEIGHT=272)
 
 # ---------------------------------------------------------------------------
 # Media Engine support (third_party/psp-me-core, MIT): runs audio mixing on
