@@ -770,3 +770,7 @@ Each section is a pull request; its lines are its commits.
 
 - Launcher: CURRENTLY PLAYING (Square's MARK and CLEAR, its heading in ALL, the * by the game, its fixed version, playing.txt) is gone; the launcher opens on the game chosen last
 - Launcher: Square opens OPTIONS from the game list (it was Triangle)
+
+## MULTIPLAYER: src/network
+
+- Multiplayer: ONLINE's launcher is MULTIPLAYER (class Multiplayer, engine::network), in src/network with the rest of the network's: the saved servers' list and screen, Wi-Fi, the player's screen, quick chat (still the games' launcher's screens, moved in bit by bit)

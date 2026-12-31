@@ -3,13 +3,13 @@
 // The launcher: GAMES FOUND: the games asked for (nearby, a server, the internet),
 // matched to the games here, filtered.
 //
-#include "online/online.h"
+#include "network/multiplayer.h"
 
-namespace engine::online {
+namespace engine::network {
 
 using namespace launcher;
 
-auto Online::startBrowse(platform::PadButton cancel) -> void
+auto Multiplayer::startBrowse(platform::PadButton cancel) -> void
 {
     joinNote_.clear();
     app_.status_ = "CHECKING YOUR GAMES...";
@@ -72,7 +72,7 @@ auto Online::startBrowse(platform::PadButton cancel) -> void
     app_.screen_ = Launcher::Screen::Found;
 }
 
-auto Online::logFound() -> void
+auto Multiplayer::logFound() -> void
 {
     std::string list;
     for (const NetFound& g : allFound_)
@@ -92,12 +92,12 @@ auto Online::logFound() -> void
     }
 }
 
-auto Online::keyOf(const NetFound& g) -> std::string
+auto Multiplayer::keyOf(const NetFound& g) -> std::string
 {
     return g.address + "|" + std::to_string(g.info.fingerprint) + "|" + g.info.title;
 }
 
-auto Online::detailsGame() const -> const NetFound*
+auto Multiplayer::detailsGame() const -> const NetFound*
 {
     for (const NetFound& g : found_)
         if (keyOf(g) == detailsKey_)
@@ -105,7 +105,7 @@ auto Online::detailsGame() const -> const NetFound*
     return nullptr;
 }
 
-auto Online::fingerprintOf(const CatalogEntry& e) -> std::uint32_t
+auto Multiplayer::fingerprintOf(const CatalogEntry& e) -> std::uint32_t
 {
     const auto known = app_.fingerprints_.find(e.key);
     if (known != app_.fingerprints_.end())
@@ -115,7 +115,7 @@ auto Online::fingerprintOf(const CatalogEntry& e) -> std::uint32_t
     return f;
 }
 
-auto Online::entryForFound(const NetFound& found) -> const CatalogEntry*
+auto Multiplayer::entryForFound(const NetFound& found) -> const CatalogEntry*
 {
     if (!found.chocolate)
         return entryFor(found.info.fingerprint);
@@ -139,7 +139,7 @@ auto Online::entryForFound(const NetFound& found) -> const CatalogEntry*
     return best;
 }
 
-auto Online::portOf(const NetFound& found) -> std::string
+auto Multiplayer::portOf(const NetFound& found) -> std::string
 {
     std::string port;
     std::string word;
@@ -157,7 +157,7 @@ auto Online::portOf(const NetFound& found) -> std::string
     return Launcher::upperCase(port);
 }
 
-auto Online::playsOriginalRules(const NetFound& found) -> bool
+auto Multiplayer::playsOriginalRules(const NetFound& found) -> bool
 {
     if (!found.chocolate)
         return true;
@@ -165,28 +165,28 @@ auto Online::playsOriginalRules(const NetFound& found) -> bool
     return port == "CHOCOLATE DOOM" || port == "CRISPY DOOM" || port == "PSP DOOM";
 }
 
-auto Online::foundPlayers() -> int
+auto Multiplayer::foundPlayers() -> int
 {
     return std::clamp(M_Settings().found_players, 0, 2);
 }
 
-auto Online::foundGames() -> int
+auto Multiplayer::foundGames() -> int
 {
     return std::clamp(M_Settings().found_games, 0, 4);
 }
 
-auto Online::foundPing() -> int
+auto Multiplayer::foundPing() -> int
 {
     return std::clamp(M_Settings().found_ping, 0,
                       static_cast<int>(std::size(Launcher::kPingLimits)) - 1);
 }
 
-auto Online::pingName(int n) -> std::string
+auto Multiplayer::pingName(int n) -> std::string
 {
     return n == 0 ? "ANY PING" : "UNDER " + std::to_string(Launcher::kPingLimits[n]) + "MS";
 }
 
-auto Online::gamesOf(const NetFound& g) -> int
+auto Multiplayer::gamesOf(const NetFound& g) -> int
 {
     if (g.chocolate && !g.protocolKnown)
         return 4; // (before Chocolate Doom 3.0: another protocol)
@@ -195,7 +195,7 @@ auto Online::gamesOf(const NetFound& g) -> int
     return playsOriginalRules(g) ? 1 : 2;
 }
 
-auto Online::shown(const NetFound& g) -> bool
+auto Multiplayer::shown(const NetFound& g) -> bool
 {
     if (!internet_)
         return true;
@@ -206,12 +206,12 @@ auto Online::shown(const NetFound& g) -> bool
     return foundGames() == 0 || gamesOf(g) == foundGames();
 }
 
-auto Online::emptyServer(const NetFound& found) -> bool
+auto Multiplayer::emptyServer(const NetFound& found) -> bool
 {
     return found.chocolate && found.joined == 0 && found.protocolKnown;
 }
 
-auto Online::openServerSetup(const NetFound& found) -> void
+auto Multiplayer::openServerSetup(const NetFound& found) -> void
 {
     setUpServer_ = found.address;
     setUpWarning_ = playsOriginalRules(found)
@@ -225,7 +225,7 @@ auto Online::openServerSetup(const NetFound& found) -> void
     net_.save = -1;
 }
 
-auto Online::entryFor(std::uint32_t fingerprint) -> const CatalogEntry*
+auto Multiplayer::entryFor(std::uint32_t fingerprint) -> const CatalogEntry*
 {
     const CatalogEntry& chosen = app_.entry();
     if (!chosen.needs && fingerprintOf(chosen) == fingerprint)
@@ -239,7 +239,7 @@ auto Online::entryFor(std::uint32_t fingerprint) -> const CatalogEntry*
     return app_.variantFor(fingerprint);
 }
 
-auto Online::foundMap(const NetGameInfo& info) -> std::string
+auto Multiplayer::foundMap(const NetGameInfo& info) -> std::string
 {
     char map[16];
     if (info.episode == 0)
@@ -249,7 +249,8 @@ auto Online::foundMap(const NetGameInfo& info) -> std::string
     return map;
 }
 
-auto Online::drawFound(const Look& look, const std::string& ok, const std::string& backKey) -> void
+auto Multiplayer::drawFound(const Look& look, const std::string& ok, const std::string& backKey)
+    -> void
 {
     if (details_) {
         drawDetails(look, backKey);
@@ -354,7 +355,7 @@ auto Online::drawFound(const Look& look, const std::string& ok, const std::strin
     Launcher::drawFooter(look, {searchState, Tone::Grey, onlineHints(true, canStart)});
 }
 
-auto Online::drawFilter(const Look& look) -> void
+auto Multiplayer::drawFilter(const Look& look) -> void
 {
     Launcher::drawFilterPanel(look,
                               {{"PLAYERS", Launcher::kPlayersNames[foundPlayers()]},
@@ -365,7 +366,7 @@ auto Online::drawFilter(const Look& look) -> void
                                   std::to_string(allFound_.size()) + " SHOWN");
 }
 
-auto Online::refilter() -> void
+auto Multiplayer::refilter() -> void
 {
     const std::string chosen = foundRow_ < static_cast<int>(found_.size())
                                    ? found_[static_cast<std::size_t>(foundRow_)].address
@@ -381,7 +382,7 @@ auto Online::refilter() -> void
 }
 
 // Screen::Found's buttons.
-auto Online::handleFound(const Input& in) -> const CatalogEntry*
+auto Multiplayer::handleFound(const Input& in) -> const CatalogEntry*
 {
     // GAMES FOUND: kept up to date while shown (asked again
     // every five seconds: games come and go); SEARCHING FOR
@@ -543,7 +544,7 @@ auto Online::handleFound(const Input& in) -> const CatalogEntry*
     return nullptr;
 }
 
-auto Online::drawDetails(const Look& look, const std::string& backKey) -> void
+auto Multiplayer::drawDetails(const Look& look, const std::string& backKey) -> void
 {
     const NetFound* g = detailsGame();
     if (!g) {
@@ -603,4 +604,4 @@ auto Online::drawDetails(const Look& look, const std::string& backKey) -> void
                            {PadGlyph::Start, "PLAY", {}, !canStart}}});
 }
 
-} // namespace engine::online
+} // namespace engine::network

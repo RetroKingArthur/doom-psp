@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// ONLINE: a launcher of its own, beside the games' one (src/launcher):
+// MULTIPLAYER (src/network): a launcher of its own, beside the games' one
+// (src/launcher), with what else is the network's (the saved servers, Wi-Fi,
+// the player's name and quick chat, still the games' launcher's screens):
 // entered from the game list's ONLINE (joining: AD-HOC, NETWORK, LIST,
 // INTERNET, MANUAL; GAMES FOUND and a found game's DETAILS) and from a game's
 // HOST and BOTS (a game set up and hosted). Its screens and what they keep
@@ -13,12 +15,12 @@
 
 #include "launcher/launcher_class.h"
 
-namespace engine::online {
+namespace engine::network {
 
-class Online
+class Multiplayer
 {
 public:
-    explicit Online(launcher::Launcher& app) : app_(app) {}
+    explicit Multiplayer(launcher::Launcher& app) : app_(app) {}
 
 private:
     friend class launcher::Launcher;
@@ -163,4 +165,4 @@ private:
     const CatalogEntry* handleFound(const Input& in);
 };
 
-} // namespace engine::online
+} // namespace engine::network
