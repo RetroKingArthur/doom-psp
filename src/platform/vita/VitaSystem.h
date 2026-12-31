@@ -4,6 +4,8 @@
 //
 #pragma once
 
+#include <functional>
+
 #include "../Platform.h"
 
 #include <atomic>
@@ -41,6 +43,10 @@ public:
     int today() const override;
     void log(const char* message) override;
     void flushLog() override;
+
+    // A system dialog already begun (its Init called): drawn until `open`
+    // says it is done (the loading wheel paused meanwhile).
+    void runDialog(const std::function<bool()>& open);
 
 private:
     // HW TEST SAMPLE: counts profilePhase some 5,000 times a second, on a

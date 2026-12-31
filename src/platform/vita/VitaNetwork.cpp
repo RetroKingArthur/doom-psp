@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "VitaNetwork.h"
 
+#include "VitaSystem.h"
+
+#include <psp2/common_dialog.h>
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/net/net.h>
 #include <psp2/net/netctl.h>
+#include <psp2/netcheck_dialog.h>
+#include <psp2/pspnet_adhoc.h>
+#include <psp2/pspnet_adhocctl.h>
 #include <psp2/sysmodule.h>
 
 #include <cstdio>
@@ -49,6 +55,61 @@ SceNetSockaddrIn socketAddress(const platform::NetAddress& to)
     std::memcpy(&addr.sin_addr, to.bytes, 4);
     return addr;
 }
+
+// Ad hoc: the PSP's id and group (consoles meet only others with the same
+// id, in the same group).
+constexpr char kProductId[] = "DOOMPSP00";
+constexpr char kGroup[] = "DOOMPSP";
+constexpr unsigned kPdpBuffer = 0x4000;
+constexpr int kAdhocWaitMs = 10000;
+void adhocEvent(int event, void*)
+{
+    int error = 0;
+    sceNetCtlAdhocGetResult(event, &error);
+    char line[96];
+    std::snprintf(line, sizeof(line), "VitaNetwork: ad hoc event %d (result 0x%08x)\n", event,
+                  static_cast<unsigned>(error));
+    log(line);
+}
+
+// A PDP socket (the PSP's datagrams, by hardware address).
+class LocalSocket final : public platform::DatagramSocket
+{
+public:
+    explicit LocalSocket(int socket) : socket_(socket) {}
+    ~LocalSocket() override { sceNetAdhocPdpDelete(socket_, 0); }
+    LocalSocket(const LocalSocket&) = delete;
+    LocalSocket& operator=(const LocalSocket&) = delete;
+
+    void send(const platform::NetAddress& to, const void* data, std::size_t size) override
+    {
+        SceNetEtherAddr mac{};
+        std::memcpy(mac.data, to.bytes, 6);
+        const int sent =
+            sceNetAdhocPdpSend(socket_, &mac, to.port, data, static_cast<int>(size), 0, 1);
+        if (sent < 0 && !reported_) {
+            reported_ = true;
+            check("sceNetAdhocPdpSend", sent);
+        }
+    }
+
+    int receive(void* data, std::size_t capacity, platform::NetAddress& from) override
+    {
+        SceNetEtherAddr mac{};
+        SceUShort16 port = 0;
+        int length = static_cast<int>(capacity);
+        if (sceNetAdhocPdpRecv(socket_, &mac, &port, data, &length, 0, 1) < 0 || length <= 0)
+            return -1;
+        from = platform::NetAddress();
+        std::memcpy(from.bytes, mac.data, 6);
+        from.port = port;
+        return length;
+    }
+
+private:
+    int socket_;
+    bool reported_ = false;
+};
 
 class UdpSocket final : public platform::DatagramSocket
 {
@@ -126,11 +187,111 @@ bool VitaNetwork::connected()
 
 // --- Local wireless ----------------------------------------------------------
 
-std::unique_ptr<platform::DatagramSocket> VitaNetwork::openLocal(std::uint16_t,
+std::unique_ptr<platform::DatagramSocket> VitaNetwork::openLocal(std::uint16_t port,
                                                                  const Progress&)
 {
-    log("VitaNetwork: no ad hoc here yet\n");
-    return nullptr;
+    // (Logged as it goes, and written out at the end: a search that finds
+    // nothing starts no game, which would write it.)
+    struct Flush
+    {
+        ~Flush() { platform::system().flushLog(); }
+    } flush;
+    log("VitaNetwork: ad hoc: the PSP's library, the system's dialog joins DOOMPSP\n");
+    closeStack(); // (from nothing: Wi-Fi's use of the library let go)
+    if (!start())
+        return nullptr;
+    if (adhocCallback_ < 0)
+        sceNetCtlAdhocRegisterCallback(adhocEvent, nullptr, &adhocCallback_);
+    if (!adhocModule_) {
+        if (sceSysmoduleIsLoaded(SCE_SYSMODULE_PSPNET_ADHOC) != SCE_SYSMODULE_LOADED &&
+            !check("load the PSP ad-hoc module",
+                   sceSysmoduleLoadModule(SCE_SYSMODULE_PSPNET_ADHOC)))
+            return nullptr;
+        adhocModule_ = true;
+    }
+    if (!check("sceNetAdhocInit", sceNetAdhocInit())) {
+        closeLocal();
+        return nullptr;
+    }
+    adhocInit_ = true;
+    SceNetAdhocctlAdhocId id{};
+    id.type = SCE_NET_ADHOCCTL_ADHOCTYPE_PRODUCT_ID;
+    std::memcpy(id.data, kProductId, SCE_NET_ADHOCCTL_ADHOCID_LEN);
+    if (!check("sceNetAdhocctlInit", sceNetAdhocctlInit(&id))) {
+        closeLocal();
+        return nullptr;
+    }
+    adhocctlInit_ = true;
+
+    // The system's dialog: the Vita to ad hoc (off its Wi-Fi network), the
+    // group joined, or made if nobody is in it yet.
+    SceNetAdhocctlGroupName group{};
+    std::memcpy(group.data, kGroup, sizeof(kGroup) - 1);
+    SceNetCheckDialogParam param;
+    sceNetCheckDialogParamInit(&param);
+    param.mode = SCE_NETCHECK_DIALOG_MODE_PSP_ADHOC_CONN;
+    param.groupName = &group;
+    if (!check("sceNetCheckDialogInit", sceNetCheckDialogInit(&param))) {
+        closeLocal();
+        return nullptr;
+    }
+    static_cast<VitaSystem&>(platform::system()).runDialog([] {
+        sceNetCtlCheckCallback();
+        return sceNetCheckDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING;
+    });
+    SceNetCheckDialogResult result{};
+    sceNetCheckDialogGetResult(&result);
+    sceNetCheckDialogTerm();
+    {
+        char line[96];
+        std::snprintf(line, sizeof(line), "VitaNetwork: the ad-hoc dialog: result %d\n",
+                      result.result);
+        log(line);
+    }
+    if (result.result != SCE_COMMON_DIALOG_RESULT_OK) {
+        log("VitaNetwork: ad hoc not joined (cancelled, or it failed)\n");
+        closeLocal();
+        return nullptr;
+    }
+    adhocJoined_ = true;
+    int state = -1;
+    sceNetCtlAdhocGetState(&state);
+    SceNetAdhocctlParameter parameter{};
+    char groupJoined[SCE_NET_ADHOCCTL_GROUPNAME_LEN + 1] = {};
+    if (sceNetAdhocctlGetParameter(&parameter) >= 0)
+        std::memcpy(groupJoined, parameter.groupName.data, SCE_NET_ADHOCCTL_GROUPNAME_LEN);
+    SceNetEtherAddr self{};
+    if (!check("sceNetAdhocctlGetEtherAddr", sceNetAdhocctlGetEtherAddr(&self)))
+        sceNetGetMacAddress(&self, 0);
+    char line[128];
+    std::snprintf(line, sizeof(line),
+                  "VitaNetwork: ad hoc state %d, group \"%s\", as %02x:%02x:%02x:%02x:%02x:%02x\n",
+                  state, groupJoined, self.data[0], self.data[1], self.data[2], self.data[3],
+                  self.data[4], self.data[5]);
+    log(line);
+    const int socket = sceNetAdhocPdpCreate(&self, port, kPdpBuffer, 0);
+    if (!check("sceNetAdhocPdpCreate", socket)) {
+        closeLocal();
+        return nullptr;
+    }
+    log("VitaNetwork: ad hoc up, PDP socket open\n");
+    return std::make_unique<LocalSocket>(socket);
+}
+
+void VitaNetwork::closeLocal()
+{
+    if (adhocJoined_) {
+        sceNetCtlAdhocDisconnect(); // (the group left: the Vita's Wi-Fi again)
+        adhocJoined_ = false;
+    }
+    if (adhocctlInit_) {
+        sceNetAdhocctlTerm();
+        adhocctlInit_ = false;
+    }
+    if (adhocInit_) {
+        sceNetAdhocTerm();
+        adhocInit_ = false;
+    }
 }
 
 // --- Wi-Fi --------------------------------------------------------------------
@@ -179,7 +340,8 @@ std::unique_ptr<platform::DatagramSocket> VitaNetwork::openUdp(std::uint16_t por
         return nullptr;
     const int on = 1;
     sceNetSetsockopt(s, SCE_NET_SOL_SOCKET, SCE_NET_SO_NBIO, &on, sizeof(on));
-    sceNetSetsockopt(s, SCE_NET_SOL_SOCKET, SCE_NET_SO_BROADCAST, &on, sizeof(on)); // (finding a game nearby)
+    sceNetSetsockopt(s, SCE_NET_SOL_SOCKET, SCE_NET_SO_BROADCAST, &on,
+                     sizeof(on)); // (finding a game nearby)
     SceNetSockaddrIn addr{};
     addr.sin_len = sizeof(addr);
     addr.sin_family = SCE_NET_AF_INET;
@@ -235,6 +397,10 @@ platform::NetAddress VitaNetwork::broadcast(bool local, std::uint16_t port)
 
 void VitaNetwork::closeStack()
 {
+    closeLocal();
+    if (adhocCallback_ >= 0 && ctlInit_)
+        sceNetCtlAdhocUnregisterCallback(adhocCallback_);
+    adhocCallback_ = -1;
     // (The system's Wi-Fi stays connected: only our use of the library
     // ends, as a game's network ends.)
     if (ctlInit_) {
