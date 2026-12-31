@@ -23,6 +23,8 @@ auto Launcher::openDetails() -> void
     }
     if (detailsPage_ == kDetailsBots) // (back from a game with bots)
         multiplayer_->openBots();
+    if (detailsPage_ == kDetailsGallery)
+        openGalleryOf(entry().key);
     demoDeleteArmed_ = -1;
     demos_ = DD_List(cacheName(entry()));
     finished_ = DR_Read(cacheName(entry()));
@@ -86,6 +88,12 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
     }
     if (detailsPage_ == kDetailsBots) {
         multiplayer_->drawBots(look);
+        return;
+    }
+    if (detailsPage_ == kDetailsGallery) {
+        if (!gallery_)
+            openGalleryOf(e.key);
+        drawGallery(look, titledTop() + 4);
         return;
     }
 
@@ -328,9 +336,13 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
                      : in.down(platform::PadButton::LShoulder) ? -1
                                                                : 0;
     if (page) {
+        if (detailsPage_ == kDetailsGallery)
+            closeGallery(); // (its pictures' memory given back)
         detailsPage_ = (detailsPage_ + page + kDetailsPageCount) % kDetailsPageCount;
         if (detailsPage_ == kDetailsBots)
             multiplayer_->openBots();
+        if (detailsPage_ == kDetailsGallery)
+            openGalleryOf(entry().key);
         sound("DSPSTOP");
     }
     if (detailsPage_ == kDetailsProgress) {
@@ -351,6 +363,14 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
         if (!page)
             if (const CatalogEntry* played = handleDemos(in))
                 return played;
+    } else if (detailsPage_ == kDetailsGallery) {
+        // GALLERY: this game's screenshots (its own buttons; back: the list).
+        if (!page) {
+            if (!gallery_)
+                openGalleryOf(entry().key);
+            handleGallery(in, true);
+        }
+        return nullptr;
     } else if (detailsPage_ == kDetailsBots) {
         // BOTS: its rows; START plays them (back: the list, as elsewhere).
         if (!page && !in.down(in.cancel))

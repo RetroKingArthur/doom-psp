@@ -458,7 +458,7 @@ auto Launcher::changeSystemRow(SystemRow row) -> void
         break;
     case SystemRow::Gallery:
         screen_ = Screen::Gallery;
-        openGallery();
+        openGalleryOf(""); // (all of them)
         break;
     case SystemRow::Update:
         screen_ = Screen::Update;

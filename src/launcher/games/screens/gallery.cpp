@@ -7,6 +7,8 @@
 //
 #include "launcher/launcher_class.h"
 
+#include <map>
+
 #include "launcher/games/gallery/png_read.h"
 
 namespace engine::launcher {
@@ -26,6 +28,7 @@ bool isPng(const std::string& name)
 struct Launcher::Gallery
 {
     std::string folder;
+    std::string only;               // a game's own (its key), or "" all
     std::vector<std::string> files; // the newest first
     int at = 0;
     bool full = false;
@@ -47,15 +50,42 @@ auto Launcher::openGallery() -> void
     Gallery& g = *gallery_;
     g.folder = platform::video().screenshotFolder();
     g.files.clear();
+    // A game's own: those its index line says are its.
+    std::map<std::string, std::string> gameOf;
+    if (!g.only.empty() && !g.folder.empty())
+        if (auto in = platform::fileSystem().open(g.folder + platform::kShotsIndex,
+                                                  platform::File::Mode::Read);
+            in && in->size() > 0 && in->size() < (1 << 20)) {
+            std::string text(static_cast<std::size_t>(in->size()), '\0');
+            if (in->readExact(text.data(), text.size()))
+                for (std::size_t at = 0; at < text.size();) {
+                    std::size_t end = text.find('\n', at);
+                    if (end == std::string::npos)
+                        end = text.size();
+                    const std::string line = text.substr(at, end - at);
+                    if (const std::size_t tab = line.find('\t'); tab != std::string::npos)
+                        gameOf[upperCase(line.substr(0, tab))] = line.substr(tab + 1);
+                    at = end + 1;
+                }
+        }
     if (!g.folder.empty())
         for (const std::string& name : platform::fileSystem().list(g.folder))
-            if (isPng(name))
+            if (isPng(name) && (g.only.empty() || gameOf[upperCase(name)] == g.only))
                 g.files.push_back(name);
     std::sort(g.files.begin(), g.files.end(),
               [](const std::string& a, const std::string& b) { return a > b; });
     g.at = std::clamp(g.at, 0, std::max(0, static_cast<int>(g.files.size()) - 1));
     g.armed = -1;
     g.full = g.full && !g.files.empty();
+}
+
+auto Launcher::openGalleryOf(const std::string& key) -> void
+{
+    if (!gallery_ || gallery_->only != key) {
+        gallery_ = std::make_shared<Gallery>();
+        gallery_->only = key;
+    }
+    openGallery();
 }
 
 // Leaving it: the pictures' memory given back.
@@ -107,7 +137,7 @@ auto Launcher::makeThumb(const Look& look) -> void
     }
 }
 
-auto Launcher::drawGallery(const Look& look) -> void
+auto Launcher::drawGallery(const Look& look, int top) -> void
 {
     Gallery& g = *gallery_;
     const bool any = !g.files.empty();
@@ -150,10 +180,12 @@ auto Launcher::drawGallery(const Look& look) -> void
         return;
     }
     if (!any) {
-        drawText(look, 28, listTop() + kRowHeight * 2, "NO SCREENSHOTS YET", look.grey);
-        drawText(look, 28, listTop() + kRowHeight * 4, "A SHORT PRESS OF THE SOUND BUTTON",
-                 nullptr);
-        drawText(look, 28, listTop() + kRowHeight * 5, "TAKES ONE, IN A GAME OR HERE", nullptr);
+        const bool own = !g.only.empty();
+        drawText(look, 28, top + kRowHeight,
+                 own ? "NO SCREENSHOTS OF THIS GAME YET" : "NO SCREENSHOTS YET", look.grey);
+        drawText(look, 28, top + kRowHeight * 3, "A SHORT PRESS OF THE SOUND BUTTON", nullptr);
+        drawText(look, 28, top + kRowHeight * 4,
+                 own ? "TAKES ONE WHILE YOU PLAY IT" : "TAKES ONE, IN A GAME OR HERE", nullptr);
     }
     makeThumb(look);
     const int columns = galleryColumns(), perPage = columns * 2;
@@ -162,7 +194,7 @@ auto Launcher::drawGallery(const Look& look) -> void
     const auto frame = static_cast<std::uint8_t>(nearest(look.playpal, 90, 75, 65));
     for (int i = first; i < first + perPage && i < static_cast<int>(g.files.size()); ++i) {
         const int x = left + (i - first) % columns * (kThumbWidth + kGap);
-        const int y = listTop() + 8 + (i - first) / columns * (kThumbHeight + kGap + 4);
+        const int y = top + (i - first) / columns * (kThumbHeight + kGap + 4);
         const bool chosen = i == g.at;
         const std::uint8_t edge = chosen ? look.whiteIndex : frame;
         for (int row = -2; row < kThumbHeight + 2; ++row)
@@ -223,16 +255,21 @@ auto Launcher::galleryKey(const Look& look) -> int
 }
 
 // Screen::Gallery's buttons.
-auto Launcher::handleGallery(const Input& in) -> const CatalogEntry*
+auto Launcher::handleGallery(const Input& in, bool inTab) -> const CatalogEntry*
 {
     Gallery& g = *gallery_;
     const int count = static_cast<int>(g.files.size());
     const int before = g.at;
     if (count) {
-        const int across =
-            in.down(platform::PadButton::Right) || in.down(platform::PadButton::RShoulder)  ? 1
-            : in.down(platform::PadButton::Left) || in.down(platform::PadButton::LShoulder) ? -1
-                                                                                            : 0;
+        // (In INFO's tab, L and R are INFO's: its tabs.)
+        const bool shoulders = !inTab || g.full;
+        const int across = in.down(platform::PadButton::Right) ||
+                                   (shoulders && in.down(platform::PadButton::RShoulder))
+                               ? 1
+                           : in.down(platform::PadButton::Left) ||
+                                   (shoulders && in.down(platform::PadButton::LShoulder))
+                               ? -1
+                               : 0;
         const int step = g.full ? across + in.upDown : across + in.upDown * galleryColumns();
         g.at = std::clamp(g.at + step, 0, count - 1);
     }
@@ -241,12 +278,12 @@ auto Launcher::handleGallery(const Input& in) -> const CatalogEntry*
         g.note.clear();
         sound("DSPSTOP");
     }
-    if (in.down(in.cancel) || in.down(platform::PadButton::North)) {
+    if (in.down(in.cancel) || (!inTab && in.down(platform::PadButton::North))) {
         if (g.full) {
             g.full = false;
         } else {
             closeGallery();
-            screen_ = Screen::Settings; // (OPTIONS: SYSTEM)
+            screen_ = inTab ? Screen::List : Screen::Settings; // (OPTIONS: SYSTEM)
         }
         return nullptr;
     }
@@ -277,7 +314,8 @@ auto Launcher::handleGallery(const Input& in) -> const CatalogEntry*
 // A screenshot taken meanwhile: in the gallery at once.
 auto Launcher::galleryNews() -> void
 {
-    if (gallery_ && screen_ == Screen::Gallery) {
+    if (gallery_ && (screen_ == Screen::Gallery ||
+                     (screen_ == Screen::GameDetails && detailsPage_ == kDetailsGallery))) {
         const int at = gallery_->at;
         openGallery();
         gallery_->at = std::min(at, std::max(0, static_cast<int>(gallery_->files.size()) - 1));
