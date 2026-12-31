@@ -857,3 +857,7 @@ Each section is a pull request; its lines are its commits.
 
 - ONLINE: four tabs, HOST, AD-HOC, INTERNET, OPTIONS (the player, servers, quick chat, bots, net stats, Wi-Fi: was Square); back from any to the list
 - ONLINE: Square on INTERNET opens the FILTER, before a search too; no Square OPTIONS on HOST or AD-HOC
+
+## The game's OPTIONS at the launcher's scale
+
+- The game's OPTIONS (in a game): drawn at the launcher's UI scale, its tabs, rows, footer and popups the launcher's own pieces at the same size (2x on the Vita); its letters through the UI layer (V_UiPatch)

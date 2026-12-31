@@ -57,6 +57,12 @@ int V_UiScale();
 int V_UiWidth();
 int V_UiHeight();
 
+// A WAD patch (a letter of a font, a graphic) at (x, y) in units, its
+// offsets as Doom's (left and top of its origin), each pixel through
+// `remap` (null: as it is): the UI's text drawn at its scale.
+struct patch_t;
+void V_UiPatch(int x, int y, const patch_t* patch, const byte* remap = nullptr);
+
 // A unit at (x, y) in `colour`; what is outside the room left out.
 void V_UiPut(int x, int y, byte colour);
 // A rectangle of units, clipped to the room.

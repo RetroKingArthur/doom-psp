@@ -2,6 +2,7 @@
 #include "render/v_ui.h"
 
 #include "core/doomdef.h"
+#include "render/r_defs.h"
 #include "render/v_video.h"
 
 #include <algorithm>
@@ -119,6 +120,21 @@ void V_UiRemap(int x, int y, int width, int height, const byte* map)
         for (int px = x0 * s; px < x1 * s; ++px)
             line[px] = map[line[px]];
     }
+}
+
+void V_UiPatch(int x, int y, const patch_t* patch, const byte* remap)
+{
+    if (!patch)
+        return;
+    x -= SHORT(patch->leftoffset);
+    y -= SHORT(patch->topoffset);
+    const int width = SHORT(patch->width);
+    for (int col = 0; col < width; ++col)
+        for (const post_t* post = patch->column(col); !post->isEnd(); post = post->next()) {
+            const byte* pixel = post->pixels();
+            for (int i = 0; i < post->length; ++i, ++pixel)
+                V_UiPut(x + col, y + post->topdelta + i, remap ? remap[*pixel] : *pixel);
+        }
 }
 
 byte V_UiAt(int x, int y)
