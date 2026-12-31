@@ -6,6 +6,8 @@
 #include <psp2/common_dialog.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
+#include <psp2/libssl.h>
+#include <psp2/net/http.h>
 #include <psp2/net/net.h>
 #include <psp2/net/netctl.h>
 #include <psp2/netcheck_dialog.h>
@@ -208,6 +210,17 @@ bool VitaNetwork::start()
     return true;
 }
 
+void VitaNetwork::startHttp()
+{
+    if (httpInit_)
+        return;
+    if (check("load the HTTP module", sceSysmoduleLoadModule(SCE_SYSMODULE_HTTP)) &&
+        check("load the SSL module", sceSysmoduleLoadModule(SCE_SYSMODULE_SSL))) {
+        sslInit_ = check("sceSslInit", sceSslInit(SCE_NETCHECK_DIALOG_LEAST_SSL_POOL_SIZE));
+        httpInit_ = check("sceHttpInit", sceHttpInit(SCE_NETCHECK_DIALOG_LEAST_HTTP_POOL_SIZE));
+    }
+}
+
 bool VitaNetwork::connected()
 {
     int state = SCE_NETCTL_STATE_DISCONNECTED;
@@ -343,11 +356,22 @@ bool VitaNetwork::connectInternet(const Progress& progress, int)
     };
     if (!waitFor(kOnItsOwnMs)) {
         log("VitaNetwork: Wi-Fi not connected: the system's network dialog\n");
+        // (Its only mode that connects is PSN's: after connecting it goes on
+        // to PlayStation Network, through HTTP and SSL. It crashed there
+        // without them (a call to nothing in its own thread): they are
+        // started, with the least it asks for, and it is closed as soon as
+        // the Wi-Fi is up: only the connection is wanted.)
+        startHttp();
         SceNetCheckDialogParam param;
         sceNetCheckDialogParamInit(&param);
         param.mode = SCE_NETCHECK_DIALOG_MODE_PSN;
         if (check("sceNetCheckDialogInit (Wi-Fi)", sceNetCheckDialogInit(&param))) {
-            static_cast<VitaSystem&>(platform::system()).runDialog([] {
+            bool aborted = false;
+            static_cast<VitaSystem&>(platform::system()).runDialog([&aborted] {
+                if (!aborted && connected()) {
+                    sceNetCheckDialogAbort();
+                    aborted = true;
+                }
                 return sceNetCheckDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING;
             });
             SceNetCheckDialogResult result{};
@@ -453,6 +477,14 @@ platform::NetAddress VitaNetwork::broadcast(bool local, std::uint16_t port)
 void VitaNetwork::closeStack()
 {
     closeLocal();
+    if (httpInit_) {
+        sceHttpTerm();
+        httpInit_ = false;
+    }
+    if (sslInit_) {
+        sceSslTerm();
+        sslInit_ = false;
+    }
     if (adhocCallback_ >= 0 && ctlInit_)
         sceNetCtlAdhocUnregisterCallback(adhocCallback_);
     adhocCallback_ = -1;
