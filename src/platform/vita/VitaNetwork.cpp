@@ -24,10 +24,8 @@ namespace {
 constexpr int kNetMemory = 1024 * 1024;
 alignas(64) unsigned char g_netMemory[kNetMemory];
 
-// How long a search or a game waits for the system's Wi-Fi connection: on
-// its own first, then after the system's network dialog.
-constexpr int kOnItsOwnMs = 3000;
-constexpr int kConnectTimeoutMs = 15000;
+// How long a search or a game waits for the system's Wi-Fi connection.
+constexpr int kConnectTimeoutMs = 10000;
 // (sceNetInit or sceNetCtlInit called again: already up, and fine.)
 constexpr int kAlreadyInitialized = static_cast<int>(0x80410110u);
 constexpr int kCtlAlreadyInitialized = static_cast<int>(0x80412102u);
@@ -329,53 +327,18 @@ bool VitaNetwork::connectInternet(const Progress& progress, int)
 {
     if (!start())
         return false;
-    // The system connects by itself (Wi-Fi on, a network saved): a moment
-    // for it. Not (it slept, or was let go): no call asks it to, the
-    // system's network dialog does (PSN mode, the only one that connects),
-    // given this app's title as its communication id (empty, it crashed in
-    // its own thread, on its way to PlayStation Network) and closed as soon
-    // as the Wi-Fi is up: only the connection is wanted.
-    auto waitFor = [&progress](int ms) {
-        for (int waited = 0; !connected(); waited += 100) {
-            if (waited >= ms || !progress())
-                return false;
-            sceKernelDelayThread(100 * 1000);
-        }
-        return true;
-    };
-    if (!waitFor(kOnItsOwnMs)) {
-        log("VitaNetwork: Wi-Fi not connected: the system's network dialog\n");
-        platform::system().flushLog(); // (written before: it crashed before)
-        SceNetCheckDialogParam param;
-        sceNetCheckDialogParamInit(&param);
-        param.mode = SCE_NETCHECK_DIALOG_MODE_PSN;
-        std::memcpy(param.npCommunicationId.data, DOOM_VITA_TITLEID,
-                    sizeof(param.npCommunicationId.data));
-        param.npCommunicationId.term = '\0';
-        param.npCommunicationId.num = 0;
-        if (check("sceNetCheckDialogInit (Wi-Fi)", sceNetCheckDialogInit(&param))) {
-            bool closed = false;
-            static_cast<VitaSystem&>(platform::system()).runDialog([&closed] {
-                if (!closed && connected()) {
-                    sceNetCheckDialogAbort();
-                    closed = true;
-                }
-                return sceNetCheckDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING;
-            });
-            SceNetCheckDialogResult result{};
-            sceNetCheckDialogGetResult(&result);
-            sceNetCheckDialogTerm();
-            char line[96];
-            std::snprintf(line, sizeof(line),
-                          "VitaNetwork: the network dialog: result %d (closed once up: %s)\n",
-                          result.result, closed ? "yes" : "no");
-            log(line);
-            platform::system().flushLog();
-        }
-        if (!waitFor(kConnectTimeoutMs)) {
-            log("VitaNetwork: Wi-Fi not connected (is Wi-Fi on, with a network saved?)\n");
+    // The system connects by itself (Wi-Fi on, a network saved): waited
+    // for. No call asks it to: the system's network dialog (PSN mode, the
+    // only one that connects) crashed in its own thread in this app three
+    // times (a call to address 0), its communication id empty or this
+    // app's; not used. Not connected: the search says so (connect in the
+    // Vita's Settings: Network).
+    for (int waited = 0; !connected(); waited += 100) {
+        if (waited >= kConnectTimeoutMs || !progress()) {
+            log("VitaNetwork: Wi-Fi not connected (connect in Settings: Network)\n");
             return false;
         }
+        sceKernelDelayThread(100 * 1000);
     }
     SceNetCtlInfo info{};
     if (sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_IP_ADDRESS, &info) >= 0) {
