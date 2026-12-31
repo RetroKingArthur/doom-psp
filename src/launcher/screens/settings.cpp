@@ -244,11 +244,9 @@ auto Launcher::drawSettings(const Look& look) -> void
         return;
     }
     if (screen_ == Screen::Options) {
-        const std::string heading = "OPTIONS";
-        drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
         const std::vector<OptionRow>& rows = optionRows();
         for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
-            const int y = kListTop + i * kRowHeight;
+            const int y = listTop() + i * kRowHeight;
             if (i == option_)
                 drawText(look, 18, y, ">", look.white);
             drawText(look, 28, y, rows[static_cast<std::size_t>(i)].name,
@@ -264,12 +262,10 @@ auto Launcher::drawSettings(const Look& look) -> void
         return;
     }
     if (screen_ == Screen::Settings) {
-        const std::string heading = "SETTINGS";
-        drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
         drawTabBar(look, {"GRAPHICS", "SOUND", "CONTROLS", "LAYOUT", "LAUNCHER", "DEBUG"},
                    settingsTab_);
         const std::vector<SettingRow> rows = settingsRows();
-        V_DrawSettingRows(rows, setting_, kListTop, fontOn(look));
+        V_DrawSettingRows(rows, setting_, listTop(), fontOn(look));
         const SettingRow& chosen = rows[static_cast<std::size_t>(
             std::clamp(setting_, 0, static_cast<int>(rows.size()) - 1))];
         const V_Hint change = chosen.action.empty() ? V_Hint{PadGlyph::LeftRight, "CHANGE"}
@@ -313,8 +309,6 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawHelp(look);
         return;
     }
-    const std::string heading = "KEY BINDINGS";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     constexpr int kTop = 24; // (so that all fit)
     const std::vector<SettingRow> rows = M_DescribeBindingRows();
     V_DrawSettingRows(rows, binding_, kTop, fontOn(look));

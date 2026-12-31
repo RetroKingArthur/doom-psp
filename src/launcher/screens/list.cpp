@@ -105,7 +105,7 @@ auto Launcher::drawTabs(const Look& look) -> void
     titles.reserve(tabs_.size());
     for (const Tab& t : tabs_)
         titles.push_back(t.title);
-    V_DrawTopTabs(titles, tab_, fontOn(look), false);
+    V_DrawTopTabs(titles, tab_, fontOn(look), true);
 }
 
 auto Launcher::fontOn(const Look& look) -> V_Font
@@ -124,7 +124,8 @@ auto Launcher::fontOn(const Look& look) -> V_Font
 auto Launcher::drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,
                           int y) -> void
 {
-    V_DrawTabs(titles, current, fontOn(look), y);
+    (void)y; // (every screen's at the top)
+    V_DrawTabBar(titles, current, fontOn(look));
 }
 
 auto Launcher::findEntry(const std::string& key) const -> const CatalogEntry*

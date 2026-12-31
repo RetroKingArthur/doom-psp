@@ -70,14 +70,12 @@ auto Launcher::restartForUpdate() -> void
 auto Launcher::drawUpdate(const Look& look) -> void
 {
     const Updater& u = updater_;
-    const std::string heading = versionsOpen_ ? "OTHER VERSIONS" : "UPDATE";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const int right = V_UiWidth() - 12;
     // The questions: RESTART NOW? (one put in place), INSTALL X.Y.Z? (one
     // chosen among OTHER VERSIONS).
     const auto ask = [&](const std::string& first, const std::string& second,
                          const std::string& note, const char* yes, const char* no) {
-        const int y = kListTop + 3 * kRowHeight;
+        const int y = listTop() + 3 * kRowHeight;
         drawText(look, (V_UiWidth() - textWidth(look, first)) / 2, y, first, look.gold);
         drawText(look, (V_UiWidth() - textWidth(look, second)) / 2, y + 2 * kRowHeight, second,
                  look.white);
@@ -110,9 +108,10 @@ auto Launcher::drawUpdate(const Look& look) -> void
             return;
         }
         // The releases: the newest first, the one running said.
-        int y = kListTop;
-        const int first = std::max(0, versionRow_ - (kVisibleRows - 2));
-        for (int i = first; i < static_cast<int>(all.size()) && y + kRowHeight <= kFooterTop; ++i) {
+        int y = listTop();
+        const int first = std::max(0, versionRow_ - (visibleRows() - 2));
+        for (int i = first; i < static_cast<int>(all.size()) && y + kRowHeight <= footerTop();
+             ++i) {
             const Release& r = all[static_cast<std::size_t>(i)];
             const bool chosen = i == versionRow_;
             const bool running = r.tag == VersionText(Updater::current());
@@ -135,7 +134,7 @@ auto Launcher::drawUpdate(const Look& look) -> void
         return;
     }
 
-    int y = kListTop;
+    int y = listTop();
     const auto line = [&](const std::string& name, const std::string& value,
                           const std::uint8_t* valueTone) {
         drawText(look, 28, y, name, nullptr);
@@ -178,7 +177,7 @@ auto Launcher::drawUpdate(const Look& look) -> void
         y += kRowHeight;
         const std::string& notes = u.latest().notes;
         std::size_t at = 0;
-        while (at < notes.size() && y + kRowHeight <= kFooterTop) {
+        while (at < notes.size() && y + kRowHeight <= footerTop()) {
             std::size_t end = notes.find('\n', at);
             if (end == std::string::npos)
                 end = notes.size();

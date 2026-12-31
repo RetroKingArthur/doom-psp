@@ -255,14 +255,12 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
     }
     // Under ONLINE's tabs (L and R go on to another); the internet's
     // filter above its games.
-    const std::string heading = "ONLINE";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     drawTabBar(look, joinTabTitles(), joinTab());
     const bool filtered = internet_ && !allFound_.empty();
     // (The list in its panel, under the internet's filter line.)
-    const int listTop = filtered ? kListTop + kRowHeight + 6 : kListTop;
-    const int listRows = panelRows(listTop);
-    drawPanel(look, listTop);
+    const int panelTop = filtered ? listTop() + kRowHeight + 6 : listTop();
+    const int listRows = panelRows(panelTop);
+    drawPanel(look, panelTop);
     if (filtered) {
         // The filter, and how many it shows.
         std::string filters = button(PadGlyph::Square) + " FILTER: " +
@@ -273,16 +271,16 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
             filters += ", " + pingName(foundPing());
         filters +=
             " (" + std::to_string(found_.size()) + " OF " + std::to_string(allFound_.size()) + ")";
-        drawText(look, (V_UiWidth() - textWidth(look, filters)) / 2, kListTop, filters, look.grey);
+        drawText(look, (V_UiWidth() - textWidth(look, filters)) / 2, listTop(), filters, look.grey);
     }
     // The header, the games below it; above the buttons, the search:
     // SEARCHING FOR GAMES..., then nothing (the games are there) or NO
     // GAMES FOUND.
-    drawColumns(look, listTop, true);
+    drawColumns(look, panelTop, true);
     const std::string searchState = searching_          ? std::string("SEARCHING FOR GAMES...")
                                     : allFound_.empty() ? std::string("NO GAMES FOUND")
                                                         : std::string();
-    const int gamesTop = listTop + kOnlineRow;
+    const int gamesTop = panelTop + kOnlineRow;
     const int gameRows = listRows - 1;
     if (found_.empty() && !allFound_.empty()) {
         drawText(look, 24, gamesTop, "NONE SHOWN", look.gold);

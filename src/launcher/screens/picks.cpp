@@ -8,27 +8,30 @@
 
 namespace engine::launcher {
 
-auto Launcher::drawPicks(const Look& look, const std::vector<Pick>& picks, int& at) -> void
+auto Launcher::drawPicks(const Look& look, const std::vector<Pick>& picks, int& at, int top) -> void
 {
     if (picks.empty())
         return;
     at = std::clamp(at, 0, static_cast<int>(picks.size()) - 1);
-    drawNames(look, static_cast<int>(picks.size()), at, [&](int i) {
-        const Pick& p = picks[static_cast<std::size_t>(i)];
-        NameRow r;
-        r.title = p.name;
-        r.value = p.value;
-        r.tag = p.tag;
-        r.valueColour = p.on ? look.gold : look.grey;
-        r.greyed = !p.can;
-        return r;
-    });
+    drawNames(
+        look, static_cast<int>(picks.size()), at,
+        [&](int i) {
+            const Pick& p = picks[static_cast<std::size_t>(i)];
+            NameRow r;
+            r.title = p.name;
+            r.value = p.value;
+            r.tag = p.tag;
+            r.valueColour = p.on ? look.gold : look.grey;
+            r.greyed = !p.can;
+            return r;
+        },
+        top);
     const Pick& chosen = picks[static_cast<std::size_t>(at)];
     std::vector<Detail> details;
     details.reserve(chosen.details.size());
     for (std::size_t i = 0; i < chosen.details.size(); ++i)
         details.push_back({chosen.details[i], i == 0 ? look.white : look.grey});
-    drawChosen(look, chosen.picture, !chosen.picture.empty(), chosen.title, details);
+    drawChosen(look, chosen.picture, !chosen.picture.empty(), chosen.title, details, top);
 }
 
 auto Launcher::pickedFrom(const Input& in, const std::vector<Pick>& picks, int& at, bool turns)

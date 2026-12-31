@@ -746,3 +746,13 @@ Each section is a pull request; its lines are its commits.
 ## UI: drawn in units at a whole-number scale, on any screen
 
 - UI: render/v_ui: the launcher's screens and the shared helpers (buttons, tabs, footer, setting rows, popups) laid out in units, each a square of the frame's pixels: the scale the most whole times 480x272 units fits the screen (PSP 1x, Vita 2x, 1920x1080 3x), what is left over more room; the game's own graphics untouched
+
+## Launcher: lists down to the bottom lines, on any screen
+
+- Launcher: a screen's rows reach the bottom lines (footerTop: the UI's room), not row 172 of a 200-high screen: more rows on the PSP's 272 (GET MODS 20 not 13), more again on a bigger screen
+- Launcher: no title at the top of a screen; the tabs at the top with a line under them as the game's settings page has, and room under it; a game's or a mod's name under the line on its pages
+- Launcher: a frame on every screen: a dark red band at the top and the bottom, red lines on the title picture's edges, the tabs in the middle of the top band (the current one on Doom's red), the bottom lines in the bottom band; L and R without their shadow
+- Launcher: the frame neutral: charcoal bands, a grey bevelled edge on the picture's top and bottom (the game's letters and picture keep the colour; the current tab still on red)
+- Launcher: the game's picture as wide as the screen between the frame's edges, in its own shape (its top and bottom cut), scaled at the screen's own pixels and smoothed into the palette
+- Launcher: no bands or edges: the game's picture behind the whole screen, the tabs and the bottom lines over it (a game with a widescreen version: that version's picture, its classic one too); scaled by picking pixels (quick: each game's once, kept), no smoothing
+- Launcher: the tabs and the bottom lines each in the middle of their part of the screen, as much room over them as under

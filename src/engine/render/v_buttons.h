@@ -90,13 +90,15 @@ constexpr int kHintNoteY = 174;
 constexpr int kHintLineY = 186;
 // Theirs in the frame now: at its bottom in a taller one (NATIVE's; the
 // UI's room, in its units: render/v_ui).
+// (The launcher's: in the middle of its frame's bottom band, render/v_tabs.)
+int V_UiHintNoteY();
 inline int V_HintNoteY()
 {
-    return kHintNoteY + V_UiHeight() - ORIGHEIGHT;
+    return V_UiActive() ? V_UiHintNoteY() : kHintNoteY + V_UiHeight() - ORIGHEIGHT;
 }
 inline int V_HintLineY()
 {
-    return kHintLineY + V_UiHeight() - ORIGHEIGHT;
+    return V_HintNoteY() + (kHintLineY - kHintNoteY);
 }
 // Where each goes, `width` wide (measure: a text's width in the screen's
 // font); room: how wide it may be drawn (the caller's font fits it).

@@ -50,6 +50,8 @@ public:
 // The UI's room now (V_UiOn's; else the frame's pixels), for what draws a
 // lot of units at once (a picture).
 const V_UiRoom& V_UiNow();
+// A V_UiOn lives (the launcher's screens: its frame and their places).
+bool V_UiActive();
 // Its scale and room.
 int V_UiScale();
 int V_UiWidth();

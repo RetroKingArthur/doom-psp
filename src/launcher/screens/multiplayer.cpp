@@ -249,15 +249,13 @@ auto Launcher::drawMultiplayer(const Look& look, const std::string& ok, const st
     }
     const CatalogEntry& e = entry();
     const bool setUp = !setUpServer_.empty();
-    const std::string heading = setUp ? "SET UP THE GAME" : net_.offline ? "BOTS" : "HOST A GAME";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const std::string game =
         fit(look, D_EntryTitle(e) + (e.version.empty() ? "" : " (" + e.version + ")"),
             V_UiWidth() - 24);
-    drawText(look, (V_UiWidth() - textWidth(look, game)) / 2, kTabsTop, game, look.white);
+    drawText(look, (V_UiWidth() - textWidth(look, game)) / 2, tabsTop(), game, look.white);
 
     const std::vector<NetRow> rows = netRows();
-    int y = kListTop;
+    int y = listTop();
     for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
         const bool selected = i == netRow_;
         const NetRow row = rows[static_cast<std::size_t>(i)];
@@ -362,13 +360,14 @@ auto Launcher::drawWifiStatus(const Look& look, bool troubleOnly) const -> void
     const std::string wifi = I_WifiStatus();
     const bool trouble = wifi.find("DID NOT") != std::string::npos;
     if (!wifi.empty() && (trouble || !troubleOnly))
-        drawText(look, kFooterEdge, kFooterTop - 10, fit(look, wifi, V_UiWidth() - 2 * kFooterEdge),
+        drawText(look, kFooterEdge, footerTop() - 10,
+                 fit(look, wifi, V_UiWidth() - 2 * kFooterEdge),
                  wifi.find("DID NOT") != std::string::npos ? look.gold : look.grey);
 }
 
 auto Launcher::panelRows(int top) -> int
 {
-    return (kFooterTop - 14 - (top - 3)) / kOnlineRow;
+    return (footerTop() - 14 - (top - 3)) / kOnlineRow;
 }
 
 auto Launcher::panelRight() -> int
@@ -425,8 +424,6 @@ auto Launcher::onlineHints(bool chosen, bool canPlay, const std::string& square)
 
 auto Launcher::drawJoin(const Look& look, const std::string& ok, const std::string& backKey) -> void
 {
-    const std::string heading = "ONLINE";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const int tab = joinTab();
     drawTabBar(look, joinTabTitles(), tab);
 
@@ -437,19 +434,19 @@ auto Launcher::drawJoin(const Look& look, const std::string& ok, const std::stri
         onlineHints(tab == kTabList && !servers_.empty(), false, tab == kTabList ? "ADD" : "");
     std::string note;
     if (tab == kTabList) {
-        drawPanel(look, kListTop);
-        drawColumns(look, kListTop, false);
+        drawPanel(look, listTop());
+        drawColumns(look, listTop(), false);
         if (servers_.empty()) // (the hints below say how to add one)
-            drawText(look, 24, kListTop + kOnlineRow, "NO SERVERS SAVED", look.gold);
+            drawText(look, 24, listTop() + kOnlineRow, "NO SERVERS SAVED", look.gold);
         // (Scrolled to keep the chosen one in view.)
         const int count = static_cast<int>(servers_.size());
-        const int shown = panelRows(kListTop) - 1; // (under the header)
+        const int shown = panelRows(listTop()) - 1; // (under the header)
         const int top = std::clamp(netRow_ - shown + 2, 0, std::max(0, count - shown));
         for (int r = 0; r < shown && top + r < count; ++r) {
             const int i = top + r;
             const Server& server = servers_[static_cast<std::size_t>(i)];
             const bool selected = i == netRow_;
-            const int y = kListTop + (r + 1) * kOnlineRow;
+            const int y = listTop() + (r + 1) * kOnlineRow;
             if (selected)
                 drawText(look, 14, y, ">", look.white);
             const std::string address = fit(look, server.address, 150);
@@ -460,8 +457,8 @@ auto Launcher::drawJoin(const Look& look, const std::string& ok, const std::stri
         }
     } else {
         // (Empty until △ SEARCH: the games found fill it.)
-        drawPanel(look, kListTop);
-        drawColumns(look, kListTop, true);
+        drawPanel(look, listTop());
+        drawColumns(look, listTop(), true);
     }
     // A search starting: its steps above the buttons (CHECKING YOUR
     // GAMES, CHECKING AD-HOC, CONNECTING TO <NETWORK>), or what went

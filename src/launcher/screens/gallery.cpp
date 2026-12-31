@@ -136,11 +136,11 @@ auto Launcher::drawGallery(const Look& look) -> void
         const int bar = nearest(look.playpal, 0, 0, 0) == key ? nearest(look.playpal, 8, 8, 8)
                                                               : nearest(look.playpal, 0, 0, 0);
         std::memset(screens[0], key, static_cast<std::size_t>(SCREENPITCH) * SCREENHEIGHT);
-        V_UiFill(0, kFooterTop - 2, V_UiWidth(), V_UiHeight() - kFooterTop + 2,
+        V_UiFill(0, footerTop() - 2, V_UiWidth(), V_UiHeight() - footerTop() + 2,
                  static_cast<byte>(bar));
         if (!g.shownOk || !platform::video().drawBehind(g.shown.data(), kShownWidth, kShownHeight,
                                                         kShownStride, key)) {
-            V_UiFill(0, 0, V_UiWidth(), kFooterTop - 2, static_cast<byte>(bar));
+            V_UiFill(0, 0, V_UiWidth(), footerTop() - 2, static_cast<byte>(bar));
             const std::string why = g.shownOk ? "NOT SHOWN HERE" : "IT CANNOT BE READ";
             drawText(look, (V_UiWidth() - textWidth(look, why)) / 2, 90, why, look.grey);
         }
@@ -149,12 +149,11 @@ auto Launcher::drawGallery(const Look& look) -> void
         drawFooter(look, footer);
         return;
     }
-    const std::string heading = "GALLERY";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     if (!any) {
-        drawText(look, 28, kListTop + kRowHeight * 2, "NO SCREENSHOTS YET", look.grey);
-        drawText(look, 28, kListTop + kRowHeight * 4, "A SHORT PRESS OF THE SOUND BUTTON", nullptr);
-        drawText(look, 28, kListTop + kRowHeight * 5, "TAKES ONE, IN A GAME OR HERE", nullptr);
+        drawText(look, 28, listTop() + kRowHeight * 2, "NO SCREENSHOTS YET", look.grey);
+        drawText(look, 28, listTop() + kRowHeight * 4, "A SHORT PRESS OF THE SOUND BUTTON",
+                 nullptr);
+        drawText(look, 28, listTop() + kRowHeight * 5, "TAKES ONE, IN A GAME OR HERE", nullptr);
     }
     makeThumb(look);
     const int columns = galleryColumns(), perPage = columns * 2;
@@ -163,7 +162,7 @@ auto Launcher::drawGallery(const Look& look) -> void
     const auto frame = static_cast<std::uint8_t>(nearest(look.playpal, 90, 75, 65));
     for (int i = first; i < first + perPage && i < static_cast<int>(g.files.size()); ++i) {
         const int x = left + (i - first) % columns * (kThumbWidth + kGap);
-        const int y = kListTop + 8 + (i - first) / columns * (kThumbHeight + kGap + 4);
+        const int y = listTop() + 8 + (i - first) / columns * (kThumbHeight + kGap + 4);
         const bool chosen = i == g.at;
         const std::uint8_t edge = chosen ? look.whiteIndex : frame;
         for (int row = -2; row < kThumbHeight + 2; ++row)

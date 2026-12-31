@@ -115,19 +115,18 @@ auto Launcher::drawAddServer(const Look& look) -> void
 auto Launcher::drawServers(const Look& look, const std::string& ok, const std::string& backKey)
     -> void
 {
-    const std::string heading = "SERVERS";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     if (servers_.empty()) {
-        drawText(look, 28, kListTop, "NO SERVERS YET", look.white);
-        drawText(look, 28, kListTop + kRowHeight,
+        drawText(look, 28, listTop(), "NO SERVERS YET", look.white);
+        drawText(look, 28, listTop() + kRowHeight,
                  button(PadGlyph::Triangle) + " ADDS ONE (A NAME, AN ADDRESS)", look.grey);
     }
     const int count = static_cast<int>(servers_.size());
-    const int top = std::clamp(serverRow_ - kVisibleRows + 2, 0, std::max(0, count - kVisibleRows));
-    for (int r = 0; r < kVisibleRows && top + r < count; ++r) {
+    const int top =
+        std::clamp(serverRow_ - visibleRows() + 2, 0, std::max(0, count - visibleRows()));
+    for (int r = 0; r < visibleRows() && top + r < count; ++r) {
         const int i = top + r;
         const Server& server = servers_[static_cast<std::size_t>(i)];
-        const int y = kListTop + r * kRowHeight;
+        const int y = listTop() + r * kRowHeight;
         const bool selected = i == serverRow_;
         if (selected)
             drawText(look, 18, y, ">", look.white);

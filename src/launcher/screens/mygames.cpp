@@ -265,20 +265,18 @@ auto Launcher::saveDraft() -> void
 
 auto Launcher::drawMyGames(const Look& look) -> void
 {
-    const std::string heading = "MY GAMES";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const int count = static_cast<int>(myGames_.size());
     if (count == 0) {
-        drawText(look, 28, kListTop, "NO GAMES OF YOUR OWN YET", look.white);
-        drawText(look, 28, kListTop + kRowHeight,
+        drawText(look, 28, listTop(), "NO GAMES OF YOUR OWN YET", look.white);
+        drawText(look, 28, listTop() + kRowHeight,
                  button(PadGlyph::Triangle) + " MAKES ONE: A GAME, MAPS, MODS", look.grey);
     }
     const int right = V_UiWidth() - 12;
-    const int first = std::clamp(myRow_ - kVisibleRows + 2, 0, std::max(0, count - kVisibleRows));
-    for (int r = 0; r < kVisibleRows && first + r < count; ++r) {
+    const int first = std::clamp(myRow_ - visibleRows() + 2, 0, std::max(0, count - visibleRows()));
+    for (int r = 0; r < visibleRows() && first + r < count; ++r) {
         const int i = first + r;
         const MyGame& mine = myGames_[static_cast<std::size_t>(i)];
-        const int y = kListTop + r * kRowHeight;
+        const int y = listTop() + r * kRowHeight;
         const bool selected = i == myRow_;
         if (selected)
             drawText(look, 18, y, ">", look.white);
@@ -522,6 +520,30 @@ auto Launcher::shownLook() -> const Look&
     return look.ok ? look : lookOf(fallback_);
 }
 
+auto Launcher::widestArt(const Look& look) -> const std::vector<std::uint8_t>&
+{
+    const CatalogEntry& shown = entry();
+    if (&look != &lookOf(shown.iwad)) // (a background of its own: that)
+        return look.picture;
+    const std::vector<std::uint8_t>* best = &look.picture;
+    int widest = artWidth(look.picture);
+    for (const Row& row : allRows_) {
+        if (std::none_of(row.versions.begin(), row.versions.end(),
+                         [&shown](const CatalogEntry* e) { return e->key == shown.key; }))
+            continue;
+        for (const CatalogEntry* e : row.versions) {
+            const Look& other = lookOf(e->iwad);
+            // (Its colours the same: its indices drawn in this one's.)
+            if (other.ok && other.playpal == look.playpal && artWidth(other.picture) > widest) {
+                best = &other.picture;
+                widest = artWidth(other.picture);
+            }
+        }
+        break;
+    }
+    return *best;
+}
+
 auto Launcher::pickFor(int picked) -> void
 {
     const auto at = static_cast<std::size_t>(picked);
@@ -590,8 +612,6 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
     static const char* const kLabels[kDraftRows] = {"GAME", "EDITION", "MAPS",       "MODS",
                                                     "NAME", "LABEL",   "BACKGROUND", "SAVE"};
     if (screen_ == Screen::MyGamePick) {
-        const std::string heading = kLabels[pickOf_];
-        drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
         const std::vector<Pick> picks = myPicks();
         drawPicks(look, picks, pickRow_);
         const Pick* chosen = picks.empty() ? nullptr : &picks[static_cast<std::size_t>(pickRow_)];
@@ -603,8 +623,6 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
                            {V_BackButton(), "BACK"}}});
         return;
     }
-    const std::string heading = draft_.key.empty() ? "NEW GAME" : "EDIT GAME";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const CatalogEntry e = draftEntry();
     const bool here = plain_.count(draft_.game) != 0;
     const CatalogMaps* maps = findMaps(draft_.maps);
@@ -626,7 +644,7 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
     const int chosen = rows[static_cast<std::size_t>(draftRow_)];
     for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
         const int i = rows[static_cast<std::size_t>(r)];
-        const int y = kListTop + r * kRowHeight;
+        const int y = listTop() + r * kRowHeight;
         const bool selected = i == chosen;
         if (selected)
             drawText(look, 18, y, ">", look.white);

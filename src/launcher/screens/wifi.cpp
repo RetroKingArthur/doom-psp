@@ -36,14 +36,12 @@ auto Launcher::openWifi() -> void
 
 auto Launcher::drawWifi(const Look& look, const std::string& ok, const std::string& backKey) -> void
 {
-    const std::string heading = "WI-FI";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const std::vector<int> rows = wifiRows();
     if (rows.size() == 1)
-        drawText(look, 28, kListTop - kRowHeight, "NO SAVED CONNECTIONS ON THIS PSP", look.gold);
-    for (int r = 0; r < static_cast<int>(rows.size()) && r < kVisibleRows; ++r) {
+        drawText(look, 28, listTop() - kRowHeight, "NO SAVED CONNECTIONS ON THIS PSP", look.gold);
+    for (int r = 0; r < static_cast<int>(rows.size()) && r < visibleRows(); ++r) {
         const int number = rows[static_cast<std::size_t>(r)];
-        const int y = kListTop + r * kRowHeight + (number == 0 ? kRowHeight / 2 : 0);
+        const int y = listTop() + r * kRowHeight + (number == 0 ? kRowHeight / 2 : 0);
         const bool selected = r == wifiRow_;
         const std::string name = number > 0
                                      ? upperCase(wifiNames_[static_cast<std::size_t>(number - 1)])
