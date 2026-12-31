@@ -36,8 +36,15 @@ void init();
 void draw(byte* frame, int x, int y, const Sprite& sprite, const byte* playpal,
           const byte* remap = nullptr, int columns = INT_MAX);
 
+// The same in the UI's units (render/v_ui: the launcher's, a settings
+// page's), each pixel a unit.
+void drawUi(int x, int y, const Sprite& sprite, const byte* playpal, const byte* remap = nullptr,
+            int columns = INT_MAX);
+
 // The same for a picture in white and black (letters, crosshairs): its white
-// drawn in `white`, its black in `black`, whatever the palette. (Any thread.)
-void drawTinted(byte* frame, int x, int y, const Sprite& sprite, byte white, byte black);
+// drawn in `white`, its black in `black`, whatever the palette; each of its
+// pixels `scale` x `scale` of the frame's. (Any thread.)
+void drawTinted(byte* frame, int x, int y, const Sprite& sprite, byte white, byte black,
+                int scale = 1);
 
 } // namespace engine::art

@@ -6,6 +6,7 @@
 #include "core/m_png.h"
 #include "core/per_game.h"
 #include "render/v_buttons.h"
+#include "render/v_ui.h"
 #include "render/v_video.h"
 #include "sys/i_system.h"
 
@@ -48,22 +49,39 @@ const byte* paletteColours(const byte* playpal)
     return mapped.data();
 }
 
+// (Each of the sheet's pixels `scale` x `scale` of the frame's.)
 template <typename Colour>
-void draw(byte* frame, int x, int y, const Sprite& sprite, int columns, Colour colourOf)
+void draw(byte* frame, int x, int y, const Sprite& sprite, int columns, Colour colourOf,
+          int scale = 1)
 {
     const int width = std::min(sprite.width, columns);
-    for (int row = 0; row < sprite.height; ++row) {
+    for (int row = 0; row < sprite.height * scale; ++row) {
         const int py = y + row;
         if (py < 0 || py >= SCREENHEIGHT)
             continue;
+        const std::uint8_t* from = &g_sheetPixels[static_cast<std::size_t>(sprite.y + row / scale) *
+                                                      static_cast<std::size_t>(g_sheetWidth) +
+                                                  static_cast<std::size_t>(sprite.x)];
+        for (int col = 0; col < width * scale; ++col) {
+            const int px = x + col;
+            if (from[col / scale] && px >= 0 && px < SCREENWIDTH)
+                frame[py * SCREENPITCH + px] = colourOf(from[col / scale]);
+        }
+    }
+}
+
+// The same in the UI's units (render/v_ui).
+template <typename Colour>
+void drawUi(int x, int y, const Sprite& sprite, int columns, Colour colourOf)
+{
+    const int width = std::min(sprite.width, columns);
+    for (int row = 0; row < sprite.height; ++row) {
         const std::uint8_t* from = &g_sheetPixels[static_cast<std::size_t>(sprite.y + row) *
                                                       static_cast<std::size_t>(g_sheetWidth) +
                                                   static_cast<std::size_t>(sprite.x)];
-        for (int col = 0; col < width; ++col) {
-            const int px = x + col;
-            if (from[col] && px >= 0 && px < SCREENWIDTH)
-                frame[py * SCREENPITCH + px] = colourOf(from[col]);
-        }
+        for (int col = 0; col < width; ++col)
+            if (from[col])
+                V_UiPut(x + col, y + row, colourOf(from[col]));
     }
 }
 
@@ -148,10 +166,21 @@ void draw(byte* frame, int x, int y, const Sprite& sprite, const byte* playpal, 
         draw(frame, x, y, sprite, columns, [&](std::uint8_t c) { return mapped[c]; });
 }
 
-void drawTinted(byte* frame, int x, int y, const Sprite& sprite, byte white, byte black)
+void drawUi(int x, int y, const Sprite& sprite, const byte* playpal, const byte* remap, int columns)
 {
-    draw(frame, x, y, sprite, INT_MAX,
-         [&](std::uint8_t c) { return static_cast<int>(c) == g_sheetBlack ? black : white; });
+    const byte* mapped = paletteColours(playpal);
+    if (remap)
+        drawUi(x, y, sprite, columns, [&](std::uint8_t c) { return remap[mapped[c]]; });
+    else
+        drawUi(x, y, sprite, columns, [&](std::uint8_t c) { return mapped[c]; });
+}
+
+void drawTinted(byte* frame, int x, int y, const Sprite& sprite, byte white, byte black, int scale)
+{
+    draw(
+        frame, x, y, sprite, INT_MAX,
+        [&](std::uint8_t c) { return static_cast<int>(c) == g_sheetBlack ? black : white; },
+        std::max(1, scale));
 }
 
 } // namespace engine::art

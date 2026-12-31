@@ -114,7 +114,7 @@ void V_DrawButton(int x, int y, char c, const byte* playpal, bool large)
     // (The shoulder buttons stand taller than the text: as far above it as
     // below.)
     const int rise = (g == PadGlyph::L || g == PadGlyph::R) ? (s.height - kButtonHeight) / 2 : 0;
-    art::draw(screens[0], x, y - rise, s, playpal, V_PatchRemap());
+    art::drawUi(x, y - rise, s, playpal, V_PatchRemap());
     V_MarkRect(std::max(0, x), std::max(0, y - 2), V_ButtonAdvance(c, large), kButtonHeight + 4);
 }
 
@@ -245,6 +245,7 @@ void V_MakeTints(const byte* playpal, V_Tints& tints)
     V_TintTable(playpal, tints.white, 255, 255, 255);
     V_TintTable(playpal, tints.gold, 255, 200, 60);
     V_TintTable(playpal, tints.grey, 150, 150, 150);
+    V_TintTable(playpal, tints.dim, 80, 80, 80);
 }
 
 } // namespace engine

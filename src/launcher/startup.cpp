@@ -15,15 +15,15 @@
 #include "game/m_misc.h"
 #include "game/m_settings.h"
 #include "sys/i_input.h"
-#include "launcher/install/installation.h"
+#include "launcher/games/install/installation.h"
 #include "launcher/arguments.h"
 #include "launcher/launcher.h"
-#include "launcher/freedoom/offer.h"
+#include "launcher/games/freedoom/offer.h"
 #include "launcher/loader.h"
 #include "platform/Platform.h"
 #include "render/v_video.h"
 #include "sys/i_system.h"
-#include "launcher/validation/validation.h"
+#include "launcher/games/validation/validation.h"
 
 namespace engine {
 

@@ -71,11 +71,11 @@ SettingRow describe(GraphicsRow row)
     case GraphicsRow::Screen:
         return {"SCREEN", kScreens[std::clamp(set.video_keep_aspect, 0, 3)],
                 set.video_keep_aspect == kScreenNative
-                    ? "THE PSP'S OWN PIXELS: SHARP, NOT SCALED"
+                    ? "THE SCREEN'S OWN PIXELS: SHARP, NOT SCALED"
                     : "WIDE FILLS IT, 4:3 AS MADE, FULL STRETCHED"};
     case GraphicsRow::Smoothing:
         return {"SMOOTHING", set.video_smooth ? "ON" : "OFF",
-                "SOFTER PIXELS AS THE PICTURE IS SCALED UP"};
+                "SOFTER PIXELS AS THE GAME IS SCALED UP"};
     case GraphicsRow::Gamma: {
         static const char* const kLevels[] = {"OFF", "1", "2", "3", "4"};
         return {"GAMMA", kLevels[std::clamp(set.usegamma, 0, 4)],

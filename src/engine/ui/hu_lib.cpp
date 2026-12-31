@@ -128,15 +128,17 @@ void HUlib_eraseTextLine(hu_textline_t* l)
     // and the text must either need updating or refreshing
     // (because of a recent change back from the automap)
 
-    if (!AM_Active() && R_View().viewwindowx && l->needsupdate) {
+    // (The window in the frame. Its right border from viewwidth, as Doom
+    // had it: half the window's width at low detail.)
+    const RenderView& view = R_View();
+    if (!AM_Active() && view.framex && l->needsupdate) {
         lh = SHORT(l->f[0]->height) + 1;
         for (y = l->y, yoffset = y * SCREENPITCH; y < l->y + lh; y++, yoffset += SCREENPITCH) {
-            if (y < R_View().viewwindowy || y >= R_View().viewwindowy + R_View().viewheight)
+            if (y < view.framey || y >= view.framey + view.frameheight)
                 R_VideoErase(yoffset, SCREENWIDTH); // erase entire line
             else {
-                R_VideoErase(yoffset, R_View().viewwindowx); // erase left border
-                R_VideoErase(yoffset + R_View().viewwindowx + R_View().viewwidth,
-                             R_View().viewwindowx);
+                R_VideoErase(yoffset, view.framex); // erase left border
+                R_VideoErase(yoffset + view.framex + view.viewwidth / VIEWSCALE, view.framex);
                 // erase right border
             }
         }

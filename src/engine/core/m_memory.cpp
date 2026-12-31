@@ -6,6 +6,7 @@
 #include "sys/i_system.h"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -26,8 +27,10 @@ namespace engine {
 
 namespace {
 
-MemOwner g_owner = MemOwner::Other;
-std::array<std::size_t, static_cast<std::size_t>(MemOwner::Count)> g_bytes{};
+// (Atomic, relaxed: blocks are taken and given on more than one thread, a
+// core building the hardware view's scene among them.)
+std::atomic<MemOwner> g_owner{MemOwner::Other};
+std::array<std::atomic<std::size_t>, static_cast<std::size_t>(MemOwner::Count)> g_bytes{};
 
 #if M_MEMORY_COUNTED
 // Before each block: where it was taken from, its size and owner (16
@@ -52,8 +55,8 @@ void* take(std::size_t size, std::size_t align)
     auto* const header = reinterpret_cast<Header*>(at) - 1;
     header->raw = raw;
     header->size = static_cast<std::uint32_t>(size);
-    header->owner = static_cast<std::uint8_t>(g_owner);
-    g_bytes[header->owner] += size;
+    header->owner = static_cast<std::uint8_t>(g_owner.load(std::memory_order_relaxed));
+    g_bytes[header->owner].fetch_add(size, std::memory_order_relaxed);
     return reinterpret_cast<void*>(at);
 }
 
@@ -62,7 +65,7 @@ void give(void* p) noexcept
     if (!p)
         return;
     const Header* const header = static_cast<const Header*>(p) - 1;
-    g_bytes[header->owner] -= header->size;
+    g_bytes[header->owner].fetch_sub(header->size, std::memory_order_relaxed);
     std::free(header->raw);
 }
 #endif
@@ -73,19 +76,19 @@ static_assert(std::size(kNames) == static_cast<std::size_t>(MemOwner::Count));
 
 } // namespace
 
-MemScope::MemScope(MemOwner owner) : saved_(g_owner)
+MemScope::MemScope(MemOwner owner) : saved_(g_owner.load(std::memory_order_relaxed))
 {
-    g_owner = owner;
+    g_owner.store(owner, std::memory_order_relaxed);
 }
 
 MemScope::~MemScope()
 {
-    g_owner = saved_;
+    g_owner.store(saved_, std::memory_order_relaxed);
 }
 
 std::size_t M_MemoryOf(MemOwner owner)
 {
-    return g_bytes[static_cast<std::size_t>(owner)];
+    return g_bytes[static_cast<std::size_t>(owner)].load(std::memory_order_relaxed);
 }
 
 void M_LogMemory(const char* when)
@@ -94,8 +97,9 @@ void M_LogMemory(const char* when)
     char line[256];
     int at = std::snprintf(line, sizeof line, "memory %s: C++ heap by owner (KiB):", when);
     for (std::size_t i = 0; i < g_bytes.size() && at < static_cast<int>(sizeof line); ++i)
-        at += std::snprintf(line + at, sizeof line - static_cast<std::size_t>(at), " %s %u",
-                            kNames[i], static_cast<unsigned>(g_bytes[i] / 1024));
+        at += std::snprintf(
+            line + at, sizeof line - static_cast<std::size_t>(at), " %s %u", kNames[i],
+            static_cast<unsigned>(g_bytes[i].load(std::memory_order_relaxed) / 1024));
     auto& system = platform::system();
     I_Printf("%s; the zone %d KiB; the heap %u KiB in use, its largest free block %u KiB\n", line,
              Z_ZoneSize() / 1024, static_cast<unsigned>(system.heapInUse() / 1024),

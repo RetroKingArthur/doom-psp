@@ -13,12 +13,11 @@ namespace {
 enum
 {
     kAlwaysRun,
-    kTurnSpeed,  // the stick's and the buttons'
-    kMoveSpeed,  // the stick's
-    kDeadZone,   // the stick's push ignored round its centre
-    kPrediction, // a network game's own moves shown at once
+    kTurnSpeed, // the stick's and the buttons'
+    kMoveSpeed, // the stick's
+    kDeadZone,  // the stick's push ignored round its centre
 };
-static_assert(kKeyBindingsRow == kPrediction + 1);
+static_assert(kKeyBindingsRow == kDeadZone + 1);
 constexpr int kDeadZoneStep = 2, kDeadZoneMost = 50; // (percent)
 
 } // namespace
@@ -33,9 +32,7 @@ std::vector<SettingRow> M_DescribeControlRows()
          "WITH THE STICK AND THE BUTTONS"},
         {"MOVE SPEED", std::to_string(set.joy_move_sensitivity) + "%", "WITH THE STICK"},
         {"DEAD ZONE", std::to_string(set.joy_dead_zone) + "%",
-         "HOW FAR THE STICK MOVES BEFORE IT COUNTS"},
-        {"PREDICTION", set.net_prediction ? "ON" : "OFF",
-         "ONLINE: YOUR MOVES SHOWN AT ONCE, NOT A PING LATE"}};
+         "HOW FAR THE STICK MOVES BEFORE IT COUNTS"}};
     SettingRow bindings{"KEY BINDINGS", "", "WHAT EACH BUTTON DOES, AND THE PRESETS"};
     bindings.action = "OPEN";
     rows.push_back(bindings);
@@ -58,8 +55,7 @@ void M_ChangeControlRow(int row, int turn)
         set.joy_dead_zone = std::clamp(
             set.joy_dead_zone + (turn > 0 ? kDeadZoneStep : -kDeadZoneStep), 0, kDeadZoneMost);
         M_SettingsChanged(SettingGroup::Controls);
-    } else if (row == kPrediction)
-        set.net_prediction = !set.net_prediction;
+    }
 }
 
 } // namespace engine

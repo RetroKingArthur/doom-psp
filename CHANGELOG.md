@@ -643,3 +643,225 @@ Each section is a pull request; its lines are its commits.
 - Network: PREDICTION, your own moves shown at once, not a ping late
 - Prediction: the move code's globals kept in a typed struct (no byte copies)
 - Prediction: the kept globals' members named kept_* (GCC: a member may not change a name's meaning)
+
+## PS Vita: a native build (DOOM.vpk), playable with no sound yet
+
+- PS Vita: a native build (DOOM.vpk), playable with no sound yet
+
+## Vita: our own GXM context in place of libvita2d, frames never waited for
+
+- Vita: our own GXM context in place of libvita2d, frames never waited for
+
+## Vita: NATIVE's software view at the screen's 960x544
+
+- Renderer: the view's own buffer and its window in the frame apart (VIEWSCALE)
+- Vita: NATIVE's software view at the screen's 960x544, in a layer under the frame
+
+## Vita: the hardware 3D view on the GPU (GXM), at the screen's 960x544
+
+- Vita: the hardware 3D view on the GPU (GXM), at the screen's 960x544
+
+## Hardware view: hidden walls by exact spans, not whole columns (no slivers of sky)
+
+- Renderer: the view buffer and its layer a game's (PER_GAME)
+- Hardware view: hidden walls by exact spans, not whole columns (no slivers of sky)
+
+## Hardware view: light by distance on the GPU (Vita), floors no longer cut into bands
+
+- Renderer3D: lightsByDistance / setLight, a draw's light level worked out per pixel by its depth
+- Hardware view: with the GPU's light, white vertices and no floor grid (far fewer polygons)
+- Hardware view: a floor of many corners stored as fans (no corner limit overrun)
+- Vita: the light in the shader (the software view's light by distance, per pixel); the main thread's stack 4 MiB
+
+## Hardware view: things as high as in software, not lifted onto the floor
+
+- Hardware view: things as high as in software; a picture's part below the floor laid on the floor, not lifted
+
+## Hardware view: a sky drawn only where its surfaces show (none indoors)
+
+- Hardware view: the main sky marked as the others are, drawn after the scene where it shows; a view with no sky draws none
+
+## Vita: Boom's coloured fog again under the GPU's light
+
+- Vita: the fog pass darkened by the GPU's light (white vertices had left it no fog)
+
+## Vita: no suspend while the game runs with no button pressed
+
+- Vita: the system told the game runs (a demo, an intermission, a timedemo did not keep it awake)
+
+## Vita: HW TEST SAMPLE, and the renderer's own parts in it
+
+- Vita: HW TEST SAMPLE's sampler (a thread on a core of its own, the phase counted some 5,000 times a second)
+- Vita: the renderer's parts marked (test, emit, send), as the PSP's
+
+## Vita: less of the renderer's time per polygon and per draw
+
+- Vita: the last polygon's texture copy and palette used again without a search
+- Vita: a window's draws sorted by keys made once; 1024 draws a window (bigger batches)
+- Vita: the depth, stencil and texture state set only when it changes
+
+## Vita: the light in the vertices, not a batch's
+
+- Vita: each polygon's light carried in its vertices (polygons in different light drawn in one batch, no light uniform per draw)
+
+## Vita: the 3D view's batches drawn by a thread on core 1
+
+- Vita: a full window of draws handed to a thread on core 1 (sorted, indexed, sent to the GPU) while the next is filled
+- Vita: translucent draws kept in their order within a window (no window of their own each)
+
+## Vita: the LOADING wheel on a thread of its own (no stalls while a level loads)
+
+- Vita: the loading wheel turned by a thread on the third core, 30 frames a second whatever the load is doing (it froze during long steps, the hardware view's geometry); a message box stops it meanwhile
+
+## Hardware view: the scene built on another core while the walk goes on (Vita)
+
+- Platform: System::startOnCore / finishOnCore, a job on another core the caller waits on (none: done in place)
+- Hardware view: where there is one, the walk only decides what is seen (and hides), the subsectors drawn there in its order
+- Vita: startOnCore's thread on the third core; the sampler's phase and the heap's counts by owner kept atomic
+
+## Launcher: the device's own screen, whatever SCREEN is
+
+- Platform: Video::displaySize, every backend's display (the PSP's 480x272, the Vita's 960x544)
+- Launcher: its frame the display's size at the largest whole-number scale (the Vita's 2x: sharp, not stretched); SCREEN only a game's
+- Launcher: the title picture in the middle of a taller frame
+
+## Launcher: its own SCREEN and SMOOTHING, apart from the game's
+
+- Launcher: SETTINGS: LAUNCHER: SCREEN (NATIVE, the display's own size at a whole-number scale; 4:3, WIDE, FULL) and SMOOTHING (off by default), changed apart from GRAPHICS' (the game's)
+
+## Launcher: always the display's own screen; SETTINGS rows by enum
+
+- Launcher: no SCREEN of its own: always the display's own screen (SETTINGS: LAUNCHER keeps SMOOTHING)
+- Launcher: SETTINGS: LAUNCHER's and DEBUG's rows by enum (LauncherRow, DebugRow), each described and changed by a switch, not by its index
+
+## Launcher: the display's own pixels, a pixel each (the Vita's 960x544)
+
+- Launcher: its frame the display's exact size, bounded by nothing of the game's (MAXSCREEN is the game's renderer's): the Vita's 960x544 at 1x, the PSP's 480x272 as before; its art at its own size for now
+- Screen: no PSP size in the engine: NATIVE is the display's own (Video::displaySize), the most a frame can be the platform's build's (the PSP's 480x272, the Vita's 960x544)
+
+## Renderer: its lookup tables as big as the platform's view
+
+- Renderer: the view's row and column tables sized by the platform's biggest view (MAXVIEWWIDTH/HEIGHT), not Doom's 1120x832 (a view past it, a display bigger than the biggest frame drawn in a layer, wrote past them)
+
+## UI: drawn in units at a whole-number scale, on any screen
+
+- UI: render/v_ui: the launcher's screens and the shared helpers (buttons, tabs, footer, setting rows, popups) laid out in units, each a square of the frame's pixels: the scale the most whole times 480x272 units fits the screen (PSP 1x, Vita 2x, 1920x1080 3x), what is left over more room; the game's own graphics untouched
+
+## Launcher: lists down to the bottom lines, on any screen
+
+- Launcher: a screen's rows reach the bottom lines (footerTop: the UI's room), not row 172 of a 200-high screen: more rows on the PSP's 272 (GET MODS 20 not 13), more again on a bigger screen
+- Launcher: no title at the top of a screen; the tabs at the top with a line under them as the game's settings page has, and room under it; a game's or a mod's name under the line on its pages
+- Launcher: a frame on every screen: a dark red band at the top and the bottom, red lines on the title picture's edges, the tabs in the middle of the top band (the current one on Doom's red), the bottom lines in the bottom band; L and R without their shadow
+- Launcher: the frame neutral: charcoal bands, a grey bevelled edge on the picture's top and bottom (the game's letters and picture keep the colour; the current tab still on red)
+- Launcher: the game's picture as wide as the screen between the frame's edges, in its own shape (its top and bottom cut), scaled at the screen's own pixels and smoothed into the palette
+- Launcher: no bands or edges: the game's picture behind the whole screen, the tabs and the bottom lines over it (a game with a widescreen version: that version's picture, its classic one too); scaled by picking pixels (quick: each game's once, kept), no smoothing
+- Launcher: the tabs and the bottom lines each in the middle of their part of the screen, as much room over them as under
+
+## Launcher: MODS on the game list's SELECT, opened at once
+
+- Launcher: MODS (what was OPTIONS' GET MODS) on the game list's SELECT, back to the list; its hint SELECT MODS beside START PLAY, the version kept above them; SELECT no longer UPDATE's question (OPTIONS: UPDATE)
+- Launcher: MODS opens at once: MY MODS' sizes worked out as each is shown, not every mod's folder added up as it opens (1.6 s on the Vita's card)
+
+## ONLINE: a launcher of its own (src/online)
+
+- ONLINE: src/online, class Online: the join tabs, GAMES FOUND and a found game's DETAILS, HOST A GAME and BOTS, LIST's ADD A SERVER, with their state, out of the launcher; it reaches the launcher for what they share (the look, sounds, the keyboard, the frame, the saved servers, the bots) and reuses the UI's pieces; the same screens, pixel for pixel
+
+## Launcher: no CURRENTLY PLAYING mark; OPTIONS on Square
+
+- Launcher: CURRENTLY PLAYING (Square's MARK and CLEAR, its heading in ALL, the * by the game, its fixed version, playing.txt) is gone; the launcher opens on the game chosen last
+- Launcher: Square opens OPTIONS from the game list (it was Triangle)
+
+## MULTIPLAYER: src/network
+
+- Multiplayer: ONLINE's launcher is MULTIPLAYER (class Multiplayer, engine::network), in src/network with the rest of the network's: the saved servers' list and screen, Wi-Fi, the player's screen, quick chat (still the games' launcher's screens, moved in bit by bit)
+
+## Tabs: the current one in the font's own colour
+
+- Tabs: the current one in the font's own colours (Doom's red, another font's own), the others dimmed; no red block
+
+## MULTIPLAYER: ONLINE's own OPTIONS
+
+- Multiplayer: ONLINE has its own OPTIONS on Square (YOUR NAME, YOUR ICON, SERVERS, QUICK CHAT, NET STATS, WI-FI; back: ONLINE); the launcher's OPTIONS no longer has MULTIPLAYER
+- Multiplayer: LIST adds a server on SELECT (it was Square)
+
+## Tabs: the current one in gold, the others dim; the list nearer them
+
+- Tabs: the current one in Doom's gold, the others in a dim grey (V_Tone::Dim: their letters only, nothing dark behind them)
+- Launcher: what a screen shows starts nearer its tabs (half the room under them)
+
+## Launcher: the coordinator, with games/ and network/
+
+- Launcher: src/launcher coordinates two sides, games/ (the game list and all it opens: its model, screens, mods, install, Freedoom, gallery, upload, validation) and network/ (MULTIPLAYER, from src/network); the shared pieces (look, keyboard, start-up, loading) and the updater stay at its root
+
+## MY GAMES on Triangle; BOTS in ONLINE's OPTIONS
+
+- Launcher: Triangle on the game list opens MY GAMES (back: the list); OPTIONS no longer has MY GAMES
+- Multiplayer: CUSTOMIZATION's bots are BOTS in ONLINE's OPTIONS (back: there); OPTIONS no longer has CUSTOMIZATION
+
+## OPTIONS as tabs; KEY BINDINGS from a list; no PREDICTION; ONLINE: AD-HOC and INTERNET
+
+- Launcher: Square opens OPTIONS' tabs at once (GRAPHICS, SOUND, CONTROLS, LAUNCHER, SYSTEM); SYSTEM opens CACHE, GALLERY, UPDATE, HELP beside DEBUG OPTIONS and LOGGING; LAYOUT only in the game
+- KEY BINDINGS: Cross opens a row's choices in a box in the middle (V_DrawChoices); no left/right
+- CONTROLS: PREDICTION gone; prediction always on in a network game
+- ONLINE: two tabs, AD-HOC and INTERNET; INTERNET searches this network, the saved servers (shown only if they answer) and the master server's list at once, with a TYPE column (NETWORK, SAVED, INTERNET); LIST's tab and ADD panel gone (SERVERS in ONLINE's OPTIONS)
+
+## Vita: Wi-Fi network play
+
+- Vita: a network (VitaNetwork): the system's Wi-Fi connection waited for, UDP sockets, the resolver, the broadcast; ONLINE's INTERNET, hosting and joining over Wi-Fi on the Vita (PSPs on the same network too); ad hoc not yet (no call to join a group in the SDK)
+
+## Vita: the loading wheel and the melt at the UI's scale
+
+- Loading wheel: drawn at the UI's whole-number scale (2x on the Vita, as before on the PSP)
+- Melt (the game's and the loading screen's): its columns 2 units wide, falling 8 units a tic: the same time on the Vita's 960x544 as on the PSP's 480x272 (about 1.0-1.5 s, was 2.0-2.4 s)
+
+## Vita: ad hoc with PSPs
+
+- Vita: AD-HOC works: the system's PSP AD HOC dialog joins the group DOOMPSP; finds, hosts and joins games with PSPs (the app built UNSAFE)
+- PSP: ad hoc on channel 1 when the settings say AUTOMATIC (a Vita and a PSP on AUTOMATIC did not meet), AUTOMATIC put back after
+- PSP: WLAN power save off while ad hoc is up (on again after): ad hoc games ran at about 20 tics a second, commands late and in bursts
+- Network games: the log's prediction line says packets a second out and in and the round trips
+- Ad hoc (PSP and Vita): a send the radio cannot take yet (WOULD_BLOCK) is sent again, waiting 5 ms at most, not lost (in a PSP-Vita game: 8 packets a second out, 0 in, 720 ms); failed sends logged
+- Vita: a search or game with the Wi-Fi not connected (lost, or after ad hoc) brings up the system's network dialog after 3 s, as the PSP does
+
+## ONLINE: HOST first; no HOST in a game's INFO
+
+- ONLINE: three tabs, HOST, AD-HOC, INTERNET: HOST sets up and hosts the game chosen in the list (over the connection of the tab it came from, CONNECTION changing it); START hosts, back to the list; after the game, back to ONLINE
+- A game's INFO: no Square HOST (BOTS stays)
+- Vita: Wi-Fi waited for 20 s (it reconnects by itself after sleeping); the system's network dialog not used (it crashed)
+- ONLINE's HOST: its own GAME (the first row; Cross opens the list of every game and edition that plays, as MAPS and MY GAMES' lists), not the list's chosen one; kept (host_game)
+- Vita: Wi-Fi not up after 3 s: the system's network dialog again, given the app's title as its communication id (empty, it had crashed), closed once connected
+
+## HOST: GAMES, MAPS and MODS
+
+- ONLINE's HOST: Cross on GAME (its hint, CHOOSE) opens three tabs, GAMES, MAPS, MODS: the game hosted, its level pack, its mods (the game's own choices, as its INFO's MAPS and MODS set them); L and R the tab, back closes them
+
+## A game's INFO: BOTS is a tab
+
+- A game's INFO: BOTS (offline, with bots) is its last tab (GAME, PROGRESS, MAPS, MODS, DEMOS, BOTS): its rows under the title, left and right change them, START plays; no Cross BOTS on GAME; after the game, back on that tab
+- A game's INFO: GALLERY is a tab too (after BOTS): that game's screenshots (each new one kept with its game in SHOTS.TXT beside them; older ones only in OPTIONS: SYSTEM: GALLERY)
+
+## Vita: no network dialog for Wi-Fi
+
+- Vita: Wi-Fi not connected: waited for 10 s, then the search says NO NETWORK CONNECTION (connect in Settings: Network); the system's network dialog is not used (PSN mode crashed in its own thread three times, its communication id empty or the app's)
+
+## ONLINE: the filter at the bottom
+
+- The games found: the filter and how many it shows above the buttons (where SEARCHING FOR GAMES and NO GAMES FOUND are), Square FILTER among the buttons; the list from the top
+- The games found's FILTER: TYPE too (ALL TYPES, NETWORK, SAVED, INTERNET: the master server's), kept (found_type)
+
+## One popup, everywhere
+
+- Popups: one design and one piece of code (V_Popup, V_DrawPopup) for all of them, the launcher's and the game's: what is behind dimmed, a dark box with a grey edge, a gold title, rows (a name and its value) or a list to choose from (NOW), the buttons in it; each popup's own text, rows, buttons, dimming and width. KEY BINDINGS' list, the MODS and ONLINE FILTER, the update question, the game's CHEATS and new-game popups
+
+## ONLINE: OPTIONS is a tab; INTERNET's Square, FILTER
+
+- ONLINE: four tabs, HOST, AD-HOC, INTERNET, OPTIONS (the player, servers, quick chat, bots, net stats, Wi-Fi: was Square); back from any to the list
+- ONLINE: Square on INTERNET opens the FILTER, before a search too; no Square OPTIONS on HOST or AD-HOC
+
+## The game's OPTIONS at the launcher's scale
+
+- The game's OPTIONS (in a game): drawn at the launcher's UI scale, its tabs, rows, footer and popups the launcher's own pieces at the same size (2x on the Vita); its letters through the UI layer (V_UiPatch)
+
+## The game's pictures fill the screen
+
+- The game's whole pictures (the title, CREDIT, HELP, the end pictures: VICTORY2, ENDPIC, a UMAPINFO end picture) cover the screen, their middle kept, as the launcher's backgrounds (V_DrawPageFilled); the intermission's maps and the cast keep Doom's places (what is drawn over them)

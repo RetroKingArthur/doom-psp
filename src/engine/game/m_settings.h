@@ -99,6 +99,10 @@ struct Settings
     // as the launcher starts (where the Wi-Fi connects by itself: WI-FI AUTO
     // and one remembered), said by the version (launcher/update).
     int launcher_update_check = 1;
+    // SETTINGS: LAUNCHER: SMOOTHING, the launcher's own, apart from the
+    // game's (video_smooth): its pixels as its frame is scaled up (the
+    // display's own size at a whole-number scale, always: I_ApplyVideoOptions).
+    int launcher_smooth = 0;
     // Its font: "" the first game's, "*" each game's own, else a WAD's.
     const char* launcher_font_wad = "";
     // SETTINGS: MULTIPLAYER: this player's icon in network games (a PNG
@@ -115,10 +119,12 @@ struct Settings
     int online_return = 0;
     // GAMES FOUND on the internet, its FILTER: PLAYERS (0 ALL, 1 EMPTY, 2 WITH
     // PLAYERS), GAMES (0 ALL, 1 PLAYABLE, 2 OTHER RULES, 3 MISSING MODS,
-    // 4 LEGACY) and MOST LAG (0 ANY PING, else under 50, 100, 150, 250 ms).
+    // 4 LEGACY), MOST LAG (0 ANY PING, else under 50, 100, 150, 250 ms) and
+    // TYPE (0 ALL, 1 NETWORK, 2 SAVED, 3 INTERNET: where they were found).
     int found_players = 0;
     int found_games = 1;
     int found_ping = 0;
+    int found_type = 0;
     // GET MODS: BEST's FILTER (launcher/getmods/archive.h: ModFilter).
     int mods_game = 0;
     int mods_length = 0;
@@ -136,6 +142,9 @@ struct Settings
     // dialog every time.
     int wifi_ask = 0;
     const char* wifi_name = "";
+    // ONLINE's HOST: the game it hosts (its key; "" the first that plays),
+    // its own, not the list's chosen one.
+    const char* host_game = "";
 
     // Keyboard, mouse and joystick (the original controls)
     int key_right = 0;
@@ -181,7 +190,6 @@ struct Settings
     int joy_turn_sensitivity = 100; // percent
     int joy_move_sensitivity = 100; // percent
     int joy_dead_zone = 22;         // DEAD ZONE: the stick's push ignored round its centre, percent
-    int net_prediction = 1; // PREDICTION: a network game's own moves shown at once (play/p_predict)
     int always_run = 1;
     int joy_stick_mode = 0; // STICK: 0 MOVE + TURN, 1 MOVE + STRAFE, 2 OFF (M_StickName)
 
@@ -248,8 +256,9 @@ constexpr int kMinimapSquare = 0, kMinimapCircle = 1;
 // starts at 5).
 constexpr int kMinimapZooms[] = {14, 22, 32};
 
-// SCREEN (video_keep_aspect): 0 FULL, 1 4:3, and the wider frame, WIDE;
-// NATIVE, the display's own pixels (a game's: the launcher's is WIDE).
+// SCREEN (video_keep_aspect, a game's: the launcher is always the display's
+// own): 0 FULL, 1 4:3, and the wider frame, WIDE; NATIVE, the display's own
+// pixels.
 constexpr int kScreenWide = 2;
 constexpr int kScreenNative = 3;
 

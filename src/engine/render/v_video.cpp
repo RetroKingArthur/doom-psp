@@ -35,6 +35,10 @@
 
 #include "render/v_video.h"
 
+#include <cstdint>
+
+#include <vector>
+
 #include <algorithm>
 
 namespace engine {
@@ -324,6 +328,50 @@ void V_SetPatchRemap(const byte* remap)
 const byte* V_PatchRemap()
 {
     return g_patchRemap;
+}
+
+void V_DrawPageFilled(const patch_t* patch)
+{
+    if (!patch)
+        return;
+    const int w = SHORT(patch->width), h = SHORT(patch->height);
+    if (w <= 0 || h <= 0)
+        return;
+    // Its pixels, once (black where it has none), kept for the next frames.
+    static const patch_t* decodedOf = nullptr;
+    static std::vector<byte> pixels;
+    PER_GAME(decodedOf, pixels);
+    if (decodedOf != patch) {
+        pixels.assign(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0);
+        for (int col = 0; col < w; ++col)
+            for (const post_t* post = patch->column(col); !post->isEnd(); post = post->next())
+                for (int i = 0; i < post->length && post->topdelta + i < h; ++i)
+                    pixels[static_cast<std::size_t>((post->topdelta + i) * w + col)] =
+                        post->pixels()[i];
+        decodedOf = patch;
+    }
+    // Covering the frame: the larger of the two scales, the middle kept.
+    // (In 16.16: frame pixel to picture pixel.)
+    const std::int64_t byWidth = (static_cast<std::int64_t>(w) << 16) / SCREENWIDTH;
+    const std::int64_t byHeight = (static_cast<std::int64_t>(h) << 16) / SCREENHEIGHT;
+    const std::int64_t step = std::min(byWidth, byHeight);
+    const std::int64_t startX = ((static_cast<std::int64_t>(w) << 16) - step * SCREENWIDTH) / 2;
+    const std::int64_t startY = ((static_cast<std::int64_t>(h) << 16) - step * SCREENHEIGHT) / 2;
+    const byte* const remap = g_patchRemap;
+    std::vector<int> columns(static_cast<std::size_t>(SCREENWIDTH));
+    for (int x = 0; x < SCREENWIDTH; ++x)
+        columns[static_cast<std::size_t>(x)] =
+            std::clamp(static_cast<int>((startX + step * x) >> 16), 0, w - 1);
+    for (int y = 0; y < SCREENHEIGHT; ++y) {
+        const int row = std::clamp(static_cast<int>((startY + step * y) >> 16), 0, h - 1);
+        const byte* const from = pixels.data() + static_cast<std::size_t>(row) * w;
+        byte* const to = screens[0] + static_cast<std::size_t>(y) * SCREENPITCH;
+        for (int x = 0; x < SCREENWIDTH; ++x) {
+            const byte c = from[columns[static_cast<std::size_t>(x)]];
+            to[x] = remap ? remap[c] : c;
+        }
+    }
+    V_MarkRect(0, 0, SCREENWIDTH, SCREENHEIGHT);
 }
 
 void V_DrawPatch(int x, int y, int scrn, patch_t* patch)

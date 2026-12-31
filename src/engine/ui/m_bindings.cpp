@@ -190,6 +190,98 @@ std::vector<SettingRow> M_DescribeBindingRows()
     return rows;
 }
 
+namespace {
+
+// A row's choices: each one's name and the value it sets (a preset's
+// index, a stick mode, a key, a button: -1 OFF), and the value it is now.
+struct Choice
+{
+    std::string name;
+    int value;
+};
+
+std::string buttonChoice(int button)
+{
+    return std::string(1, V_ButtonChar(V_PadButtonGlyph(button))) + " " + kButtonNames[button];
+}
+
+std::vector<Choice> choicesOf(int row, int& now)
+{
+    const Settings& set = M_Settings();
+    std::vector<Choice> list;
+    if (row == kPresetRow) {
+        now = presetOf();
+        for (int i = 0; i < static_cast<int>(presets().size()); ++i)
+            list.push_back({presets()[static_cast<std::size_t>(i)].name, i});
+    } else if (row == kStickRow) {
+        now = set.joy_stick_mode;
+        for (int mode = 0; mode < kStickChoices; ++mode)
+            list.push_back({M_StickName(mode), mode});
+    } else if (row < kWeaponSelectRow) {
+        const int button = row - kFirstButtonRow;
+        now = set.pad_bindings[button];
+        if (button != kFixedButton)
+            for (const Action& a : actions())
+                list.push_back({a.name, a.key});
+    } else if (row == kWeaponSelectRow) {
+        // OFF, then each button but START and its two choosing ones.
+        now = set.weapon_select_button;
+        list.push_back({"OFF", -1});
+        for (int button = 0; button < platform::kPadButtonCount; ++button)
+            if (button != kFixedButton && button != set.weapon_select_prev &&
+                button != set.weapon_select_next)
+                list.push_back({buttonChoice(button), button});
+    } else {
+        // PREVIOUS or NEXT: each button but START, the held one and the other.
+        const bool previous = row == kWeaponSelectRow + 1;
+        now = previous ? set.weapon_select_prev : set.weapon_select_next;
+        const int other = previous ? set.weapon_select_next : set.weapon_select_prev;
+        for (int button = 0; button < platform::kPadButtonCount; ++button)
+            if (button != kFixedButton && button != set.weapon_select_button && button != other)
+                list.push_back({buttonChoice(button), button});
+    }
+    return list;
+}
+
+} // namespace
+
+BindingChoices M_BindingChoices(int row)
+{
+    int now = 0;
+    BindingChoices choices;
+    for (const Choice& c : choicesOf(row, now)) {
+        if (c.value == now && (row != kPresetRow || now >= 0))
+            choices.current = static_cast<int>(choices.names.size());
+        choices.names.push_back(c.name);
+    }
+    return choices;
+}
+
+void M_ChooseBinding(int row, int choice)
+{
+    int now = 0;
+    const std::vector<Choice> list = choicesOf(row, now);
+    if (choice < 0 || choice >= static_cast<int>(list.size()))
+        return;
+    const int value = list[static_cast<std::size_t>(choice)].value;
+    Settings& set = M_EditSettings();
+    if (row == kPresetRow) {
+        const Preset& p = presets()[static_cast<std::size_t>(value)];
+        std::copy(p.keys.begin(), p.keys.end(), std::begin(set.pad_bindings));
+        set.joy_stick_mode = p.stick;
+    } else if (row == kStickRow) {
+        set.joy_stick_mode = value;
+    } else if (row < kWeaponSelectRow) {
+        set.pad_bindings[row - kFirstButtonRow] = value;
+    } else if (row == kWeaponSelectRow) {
+        set.weapon_select_button = value;
+    } else if (row == kWeaponSelectRow + 1) {
+        set.weapon_select_prev = value;
+    } else {
+        set.weapon_select_next = value;
+    }
+}
+
 void M_ChangeBindingRow(int row, int turn)
 {
     int& stick = M_EditSettings().joy_stick_mode;

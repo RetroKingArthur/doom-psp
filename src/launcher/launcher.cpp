@@ -11,13 +11,14 @@
 #include "launcher/launcher.h"
 #include "core/per_game.h"
 #include "ui/m_bindings.h"
-#include "launcher/choice.h"
+#include "launcher/games/choice.h"
 #include "launcher/launcher_class.h"
+#include "launcher/network/multiplayer.h"
 #include "ui/v_popup.h"
 #include "launcher/loader.h"
 #include "launcher/look.h"
-#include "launcher/rows.h"
-#include "launcher/wad_reader.h"
+#include "launcher/games/rows.h"
+#include "launcher/games/wad_reader.h"
 
 #include "core/doomdef.h"
 #include "core/m_argv.h"
@@ -30,7 +31,7 @@
 #include "game/m_quickchat.h"
 #include "game/m_misc.h"
 #include "game/m_settings.h"
-#include "launcher/install/installation.h"
+#include "launcher/games/install/installation.h"
 #include "platform/Platform.h"
 #include "render/r_renderer.h"
 #include "render/v_buttons.h"
@@ -70,8 +71,11 @@ namespace launcher {
 
 Launcher::Launcher(const Catalog& catalog) : catalog_(catalog)
 {
+    multiplayer_ = std::make_unique<network::Multiplayer>(*this);
     takeCatalog();
 }
+
+Launcher::~Launcher() = default; // (ONLINE's, whole here)
 
 // The list, from catalog_: as the launcher starts, and again when mods came
 // or went while it runs.
@@ -80,7 +84,6 @@ auto Launcher::takeCatalog() -> void
     tabs_.clear();
     allRows_.clear();
     plain_.clear();
-    playingRow_ = -1;
     fingerprints_.clear();
     variants_.clear();
     variantsKnown_ = false;
@@ -115,17 +118,17 @@ auto Launcher::takeCatalog() -> void
     modChoices_.load();
     // (A key from when packs and mods were games: the game they are on
     // now, kept so.)
-    const std::string marked = keyIn(playingPath());
-    playing_ = movedKey(marked);
-    if (playing_ != marked)
-        M_WriteFile(playingPath().c_str(), playing_.data(), static_cast<int>(playing_.size()));
+    // (CURRENTLY PLAYING, Square's mark, is no more: its file, an older
+    // version's, gone.)
+    if (platform::fileSystem().exists(platform::fileSystem().saveDirectory() + "playing.txt"))
+        platform::fileSystem().remove(platform::fileSystem().saveDirectory() + "playing.txt");
     const std::string chosen = rememberedKey();
     const std::string remembered = movedKey(chosen);
     if (remembered != chosen)
         M_WriteFile(choicePath().c_str(), remembered.data(), static_cast<int>(remembered.size()));
     for (const auto& game : plain_)
         applyChoices(game.first);
-    showPlaying();
+    tabs_[0].rows = allRows_;
     // The fallback look: the first game that has one.
     for (const Row& r : tabs_[0].rows)
         for (const CatalogEntry* e : r.versions)
@@ -133,11 +136,9 @@ auto Launcher::takeCatalog() -> void
                 fallback_ = e->iwad;
     // The font for every game's look (SETTINGS: FONT).
     applyFont();
-    // Each tab starts at the game marked CURRENTLY PLAYING, or else the
-    // one chosen last time, or else its first playable game (else its
-    // first); the launcher opens on ALL, where the marked game is the
-    // first.
-    const std::string key = playingRow_ >= 0 ? playing_ : remembered;
+    // Each tab starts at the game chosen last time, or else its first
+    // playable game (else its first); the launcher opens on ALL.
+    const std::string key = remembered;
     for (Tab& tab : tabs_) {
         int first = -1;
         int playable = -1;
@@ -158,8 +159,6 @@ auto Launcher::takeCatalog() -> void
         }
         tab.selected = remembered >= 0 ? remembered : playable >= 0 ? playable : first;
     }
-    if (playingRow_ >= 0)
-        tabs_[0].selected = playingRow_;
     tab_ = 0;
 }
 
@@ -225,18 +224,18 @@ auto Launcher::run() -> const CatalogEntry&
     // once a day) in the background.
     updater_.load();
     updater_.startQuiet();
-    // A network game has ended: hosted, back to the game's DETAILS;
-    // started from ONLINE, back there (on its tab; a game joined,
-    // searched for again).
+    // A network game has ended: BOTS (offline), back to the game's
+    // DETAILS; started from ONLINE (HOST's too), back there (on its tab; a
+    // game joined, searched for again).
     if (const int back = M_Settings().online_return) {
         M_EditSettings().online_return = 0;
         M_SaveDefaults();
         if (back == 3) {
             openDetails();
         } else {
-            openMultiplayer(false);
+            multiplayer_->openMultiplayer(false);
             if (back == 1)
-                startBrowse(cancel);
+                multiplayer_->startBrowse(cancel);
         }
     }
     for (;;) {
@@ -270,13 +269,10 @@ auto Launcher::run() -> const CatalogEntry&
         const CatalogEntry* chosen = nullptr;
         switch (screen_) {
         case Screen::Multiplayer:
-            chosen = handleMultiplayer(in);
+            chosen = multiplayer_->handleMultiplayer(in);
             break;
         case Screen::Found:
-            chosen = handleFound(in);
-            break;
-        case Screen::Options:
-            chosen = handleOptions(in);
+            chosen = multiplayer_->handleFound(in);
             break;
         case Screen::Help:
             chosen = handleHelp(in);
@@ -362,9 +358,8 @@ auto Launcher::run() -> const CatalogEntry&
             sound(news.compare(0, 10, "SCREENSHOT") == 0 ? "DSITEMUP" : "DSOOF");
         }
         if (nowMs() < shotUntil_ && shown_ && !platform::video().screenshotWanted()) {
-            for (int y = kFooterTop; y < kFooterTop + 11; ++y)
-                std::memset(screens[0] + y * SCREENPITCH, 0, static_cast<std::size_t>(SCREENWIDTH));
-            drawText(*shown_, kFooterEdge, kFooterTop + 2, shotNote_, shown_->gold);
+            V_UiFill(0, footerTop(), V_UiWidth(), 11, 0);
+            drawText(*shown_, kFooterEdge, footerTop() + 2, shotNote_, shown_->gold);
         }
         platform::video().present(screens[0]);
         AT_Frame();
@@ -435,7 +430,8 @@ auto Launcher::depth(Screen screen) -> int
     switch (screen) {
     case Screen::List:
         return 0;
-    case Screen::Options:
+    case Screen::GetMods:  // (SELECT on the list)
+    case Screen::Settings: // (OPTIONS, Square on the list)
     case Screen::Multiplayer:
     case Screen::GameDetails:
         return 1;
@@ -490,7 +486,7 @@ auto Launcher::drawPencil(const Look& look, int x, int y) -> int
     const engine::art::Sprite& pencil = engine::art::sprites::icons::pencil;
     if (look.playpal.size() < 768)
         return 0;
-    engine::art::draw(screens[0], x, y - 1, pencil, look.playpal.data());
+    engine::art::drawUi(x, y - 1, pencil, look.playpal.data());
     return pencil.width;
 }
 
@@ -501,7 +497,7 @@ auto Launcher::draw() -> void
         I_SetPalette(look->playpal.data());
         shown_ = look;
     }
-    drawBackground(*look);
+    drawBackground(*look, &widestArt(*look));
     if (screen_ != Screen::List) {
         drawSettings(*look);
         return;
@@ -515,16 +511,16 @@ auto Launcher::draw() -> void
     const int rows = static_cast<int>(t.rows.size());
     if (t.selected - 1 < t.top)
         t.top = std::max(0, t.selected - 1);
-    if (t.selected + 1 >= t.top + kGameRows)
-        t.top = t.selected + 2 - kGameRows;
-    t.top = std::clamp(t.top, 0, std::max(0, rows - kGameRows));
+    if (t.selected + 1 >= t.top + gameRows())
+        t.top = t.selected + 2 - gameRows();
+    t.top = std::clamp(t.top, 0, std::max(0, rows - gameRows()));
     // (In line with the L and R above and the buttons below.)
     constexpr int kLeft = kHintEdge, kTitle = kLeft + 20;
-    const int kRight = SCREENWIDTH - kHintEdge;
-    for (int r = 0; r < kGameRows && t.top + r < rows; ++r) {
+    const int kRight = V_UiWidth() - kHintEdge;
+    for (int r = 0; r < gameRows() && t.top + r < rows; ++r) {
         const int index = t.top + r;
         const Row& row = t.rows[static_cast<std::size_t>(index)];
-        const int y = kGamesTop + r * kRowHeight;
+        const int y = gamesTop() + r * kRowHeight;
         if (row.group) {
             drawText(*look, kLeft, y, row.group->title, look->gold);
             continue;
@@ -534,13 +530,10 @@ auto Launcher::draw() -> void
         const std::uint8_t* color = e.needs ? look->grey : isSelected ? look->white : nullptr;
         if (isSelected)
             drawText(*look, kLeft + 10, y, ">", look->white);
-        if (isPlaying(row))
-            drawText(*look, kLeft, y, "*", look->gold); // CURRENTLY PLAYING
         int titleWidth = kRight - kTitle;
         if (row.versions.size() > 1) {
-            // The version, at the right, between arrows (none on the
-            // game CURRENTLY PLAYING: its version is fixed).
-            const std::string version = isPlaying(row) ? e.version : "< " + e.version + " >";
+            // The version, at the right, between arrows.
+            const std::string version = "< " + e.version + " >";
             const int x = kRight - textWidth(*look, version);
             drawText(*look, x, y, version, isSelected ? look->white : look->grey);
             titleWidth = x - 8 - kTitle;
@@ -559,28 +552,25 @@ auto Launcher::draw() -> void
             drawText(*look, kTitle + textWidth(*look, title), y, mark, look->gold);
     }
     if (t.top > 0)
-        drawText(*look, kRight - 8, kGamesTop, "^", look->grey);
-    if (t.top + kGameRows < rows)
-        drawText(*look, kRight - 8, kGamesTop + (kGameRows - 1) * kRowHeight, "V", look->grey);
+        drawText(*look, kRight - 8, gamesTop(), "^", look->grey);
+    if (t.top + gameRows() < rows)
+        drawText(*look, kRight - 8, gamesTop() + (gameRows() - 1) * kRowHeight, "V", look->grey);
 
-    // The buttons, Square's CURRENTLY PLAYING among them (a game that
-    // cannot play: what it needs, where PLAY would be); above them, at
-    // the right, Select: UPDATE, a newer version known. (What a game
-    // holds, its release: INFO's ABOUT, not here.)
+    // The buttons, Square's OPTIONS and Triangle's MY GAMES among them (a game that cannot play:
+    // what it needs, where PLAY would be), Select's MODS
+    // at the right with Start's; above them at the right, the version.
+    // (What a game holds, its release: INFO's ABOUT, not here.)
     const bool plays = !current.needs;
     drawFooter(*look, {news_,
                        Tone::Gold,
-                       {{PadGlyph::Triangle, "OPTIONS"},
-                        {PadGlyph::Square,
-                         !plays                    ? ""
-                         : current.key == playing_ ? "CLEAR"
-                                                   : "MARK",
-                         "CLEAR"},                   // (MARK or CLEAR: CLEAR's room either way)
+                       {{PadGlyph::Square, "OPTIONS"},
+                        {PadGlyph::Triangle, "MY GAMES"},
                         {V_ConfirmButton(), "INFO"}, // (GAME DETAILS; short: all fit)
                         {V_BackButton(), "ONLINE"},
+                        {PadGlyph::Select, "MODS"},
                         {PadGlyph::Start, plays ? "PLAY" : ""}},
                        plays ? "" : D_DescribeNeeds(current.needs),
-                       {PadGlyph::Select, updateOffered() ? "UPDATE" : ""},
+                       {PadGlyph::Select, ""},
                        // (This build's version: the VERSION file's, as it was built;
                        // and a newer one heard of, in gold beside it.)
                        "V" DOOM_PSP_VERSION,
@@ -615,6 +605,8 @@ bool D_CatalogPlayable(const Catalog& catalog)
 CatalogEntry D_RunLauncher(const Catalog& catalog, std::vector<std::string>& netArgs)
 {
     L_Loader().tick();
+    // Its screens drawn as the UI is: in units, at the UI's scale (render/v_ui).
+    const V_UiOn ui;
     auto launcher = std::make_unique<Launcher>(catalog);
     CatalogEntry chosen = launcher->run();
     I_StopLauncherAudio(); // (the game's music takes over)
@@ -663,6 +655,11 @@ std::string D_CatalogNews(const Catalog& before, const Catalog& now)
     say(packs, " LEVEL PACK", " LEVEL PACKS");
     say(mods, " MOD", " MODS");
     return text + (packs + mods ? " (A GAME'S INFO)" : "");
+}
+
+auto Launcher::netArgs() const -> const std::vector<std::string>&
+{
+    return netArgs_;
 }
 
 } // namespace engine

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "ui/m_settings_page.h"
 
+#include "render/v_ui.h"
+
 #include "core/doomdef.h"
 #include "core/m_swap.h"
 #include "core/per_game.h"
@@ -407,13 +409,14 @@ int textWidth(const std::string& text)
     return width;
 }
 
-// Text in the small font, its top-left at (x, y) in the frame's pixels (all
-// its width, in widescreen), cut at the right edge.
+// Text in the small font, its top-left at (x, y) in the UI's units (the
+// page is drawn at the launcher's scale: V_UiOn), cut at the right edge.
 void drawText(int x, int y, const std::string& text, V_Tone tone)
 {
     const byte* const tint = tone == V_Tone::White  ? g_tints.white
                              : tone == V_Tone::Gold ? g_tints.gold
                              : tone == V_Tone::Grey ? g_tints.grey
+                             : tone == V_Tone::Dim  ? g_tints.dim
                                                     : nullptr;
     // The letters through the tint, then what patches are drawn through
     // anyway (the hardware's view behind: its index kept out of them).
@@ -432,11 +435,9 @@ void drawText(int x, int y, const std::string& text, V_Tone tone)
             x += 4;
             continue;
         }
-        if (x + SHORT(letter->width) > SCREENWIDTH)
+        if (x + SHORT(letter->width) > V_UiWidth())
             return;
-        V_SetPatchRemap(tinted);
-        V_DrawPatch(x - WIDESCREENDELTA, y - TALLSCREENDELTA, 0, letter);
-        V_SetPatchRemap(remap);
+        V_UiPatch(x, y, letter, tinted);
         x += SHORT(letter->width);
     }
 }
@@ -567,6 +568,9 @@ void M_DrawSettingsPage(bool melting)
         g_tintsMade = true;
     }
     R_DimFrame(melting);
+    // (The page at the launcher's UI scale: the same tabs, rows, footer
+    // and popup as its, the same size on every screen.)
+    const V_UiOn ui;
 
     std::vector<std::string> titles;
     if (g_bindings)

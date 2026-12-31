@@ -192,10 +192,10 @@ bool D_LowresTurn()
 
 void D_PredictView(const player_t* viewer)
 {
-    // PREDICTION: in a network game, this player's commands made and not
-    // run yet (oldest first), its own view only.
+    // Prediction (always, in a network game): this player's commands made
+    // and not run yet (oldest first), its own view only.
     constexpr int kMost = 16;
-    if (!g_connected || D_Net().ticdup != 1 || !M_Settings().net_prediction || G_DemoPlayback() ||
+    if (!g_connected || D_Net().ticdup != 1 || G_DemoPlayback() ||
         viewer != &players[g_localplayer])
         return;
     ticcmd_t cmds[kMost];
@@ -210,8 +210,8 @@ void D_PredictView(const player_t* viewer)
     // (Logged now and then: how far ahead it has been.)
     g_predictMost = std::max(g_predictMost, count);
     if (++g_predictFrames % 350 == 0) {
-        I_Printf("prediction: %d frames predicted, up to %d commands ahead\n", g_predictFrames,
-                 g_predictMost);
+        I_Printf("prediction: %d frames predicted, up to %d commands ahead; %s\n", g_predictFrames,
+                 g_predictMost, I_NetStatsLog().c_str());
         g_predictMost = 0;
     }
 }

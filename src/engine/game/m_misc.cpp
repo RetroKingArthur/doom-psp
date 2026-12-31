@@ -208,6 +208,7 @@ const IntSetting intSettings[] = {
     {"found_players", &M_EditSettings().found_players, 0},
     {"found_games", &M_EditSettings().found_games, 1},
     {"found_ping", &M_EditSettings().found_ping, 0},
+    {"found_type", &M_EditSettings().found_type, 0},
     {"mods_game", &M_EditSettings().mods_game, 0},
     {"mods_length", &M_EditSettings().mods_length, 0},
     {"mods_years", &M_EditSettings().mods_years, 0},
@@ -219,6 +220,7 @@ const IntSetting intSettings[] = {
     {"launcher_sounds", &M_EditSettings().launcher_sounds, 1},
     {"launcher_music", &M_EditSettings().launcher_music, 1},
     {"launcher_update_check", &M_EditSettings().launcher_update_check, 1},
+    {"launcher_smooth", &M_EditSettings().launcher_smooth, 0},
 
     // Gamepad: key sent by each button while playing.
     {"weapon_select_button", &M_EditSettings().weapon_select_button, -1},
@@ -239,7 +241,6 @@ const IntSetting intSettings[] = {
     {"joy_turn_sensitivity", &M_EditSettings().joy_turn_sensitivity, 100},
     {"joy_move_sensitivity", &M_EditSettings().joy_move_sensitivity, 100},
     {"joy_dead_zone", &M_EditSettings().joy_dead_zone, 22},
-    {"net_prediction", &M_EditSettings().net_prediction, 1},
     {"always_run", &M_EditSettings().always_run, 1},
     {"joy_stick_mode", &M_EditSettings().joy_stick_mode, 0},
 };
@@ -263,7 +264,8 @@ const StringSetting stringSettings[] = {
     {"player_icon", &M_EditSettings().player_icon, ""},
     {"player_name", &M_EditSettings().player_name, ""},
     {"join_address", &M_EditSettings().join_address, ""},
-    {"wifi_name", &M_EditSettings().wifi_name, ""}};
+    {"wifi_name", &M_EditSettings().wifi_name, ""},
+    {"host_game", &M_EditSettings().host_game, ""}};
 
 std::string defaultfile;
 // What M_LoadDefaults found: the file, and how many settings it lacked.

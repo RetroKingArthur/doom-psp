@@ -86,7 +86,7 @@ static void freePlaneRows()
 // The rows' memory for the frame's width (made again when it changes).
 static void fitPlaneRows()
 {
-    const int wide = SCREENWIDTH + 2;
+    const int wide = R_ViewBuffer().width + 2;
     if (wide == g_rowsWide)
         return;
     freePlaneRows();
@@ -141,7 +141,7 @@ visplane_t* ceilingplane;
 // frame's walls in as many as they need, nothing moved; each frame from the
 // first again. (One array, doubled as a wide view needed more, took a MB
 // in one piece: Legacy of Rust's MAP13 on 32 MB, back to the launcher.)
-constexpr std::size_t kOpeningChunk = MAXSCREENWIDTH * 64;
+constexpr std::size_t kOpeningChunk = MAXVIEWWIDTH * 64;
 struct OpeningChunk
 {
     short* data = nullptr;
@@ -197,14 +197,14 @@ static void freeOpenings()
 //  floorclip starts out SCREENHEIGHT
 //  ceilingclip starts out -1
 //
-short floorclip[MAXSCREENWIDTH];
-short ceilingclip[MAXSCREENWIDTH];
+short floorclip[MAXVIEWWIDTH];
+short ceilingclip[MAXVIEWWIDTH];
 
 //
 // spanstart holds the start of a plane span
 // initialized to 0 at start
 //
-static int spanstart[MAXSCREENHEIGHT];
+static int spanstart[MAXVIEWHEIGHT];
 
 //
 // texture mapping
@@ -214,15 +214,15 @@ static fixed_t planeheight;
 static fixed_t planexoffs; // the plane's scroll (Boom)
 static fixed_t planeyoffs;
 
-fixed_t yslope[MAXSCREENHEIGHT];
-fixed_t distscale[MAXSCREENWIDTH];
+fixed_t yslope[MAXVIEWHEIGHT];
+fixed_t distscale[MAXVIEWWIDTH];
 static fixed_t basexscale;
 static fixed_t baseyscale;
 
-static fixed_t cachedheight[MAXSCREENHEIGHT];
-static fixed_t cacheddistance[MAXSCREENHEIGHT];
-static fixed_t cachedxstep[MAXSCREENHEIGHT];
-static fixed_t cachedystep[MAXSCREENHEIGHT];
+static fixed_t cachedheight[MAXVIEWHEIGHT];
+static fixed_t cacheddistance[MAXVIEWHEIGHT];
+static fixed_t cachedxstep[MAXVIEWHEIGHT];
+static fixed_t cachedystep[MAXVIEWHEIGHT];
 
 
 //
@@ -398,7 +398,7 @@ visplane_t* R_FindPlane(fixed_t height, int picnum, int lightlevel, fixed_t xoff
     check->yoffs = yoffs;
     check->colormap = colormap;
     check->rotation = rotation;
-    check->minx = SCREENWIDTH;
+    check->minx = R_ViewBuffer().width;
     check->maxx = -1;
 
     clearPlaneRows(check);

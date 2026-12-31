@@ -108,6 +108,10 @@ std::string I_NetTrouble();
 // and out; one line each; none otherwise.
 std::vector<std::string> I_NetStats();
 
+// The same for the log, whatever NET STATS says: packets a second out and
+// in since it was last asked, the round trips; "" with no network game.
+std::string I_NetStatsLog();
+
 // Player `player`'s name (theirs, SETTINGS: YOUR NAME) once known, else
 // null (or no network game).
 const char* I_NetPlayerName(int player);
@@ -130,9 +134,20 @@ struct NetGameInfo
     std::string savedName;
 };
 
+// Where a game found was found (ONLINE's TYPE): nearby without a network,
+// on this network (its broadcast), a saved server, the master server's list.
+enum class NetSource
+{
+    AdHoc,
+    Network,
+    Saved,
+    Internet,
+};
+
 // A game waiting for players, found by the launcher.
 struct NetFound
 {
+    NetSource source = NetSource::Network;
     std::string address; // over Wi-Fi, "a.b.c.d:port"; local wireless, ""
     int joined = 0;
     int players = 0;
@@ -150,11 +165,12 @@ struct NetFound
 
 // The launcher's ONLINE: brings the network up (local wireless, or
 // Wi-Fi: the system's dialog, or -wifi's connection; `progress` is called
-// while waiting, false gives up) and asks for the games waiting, nearby
-// (address "") or at one address ("host[:port]"), or (internet) the
-// public servers Chocolate Doom's master server lists. False, with why, if
-// it cannot.
-bool I_BrowseStart(bool local, const std::string& address, bool internet,
+// while waiting, false gives up) and asks for the games waiting. Local:
+// those nearby. Wi-Fi, all at once: this network's (its broadcast), the
+// saved servers' (`saved`, "host[:port]" each: one that does not answer is
+// not listed) and the public servers Chocolate Doom's master server lists
+// (if one is set). False, with why, if it cannot.
+bool I_BrowseStart(bool local, const std::vector<std::string>& saved,
                    const std::function<bool()>& progress, std::string& why);
 // Takes in the answers, asks again. Call every frame.
 void I_BrowsePoll();

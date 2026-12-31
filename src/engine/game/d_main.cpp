@@ -335,16 +335,16 @@ static void D_Display()
             break;
         if (AM_Active())
             AM_Drawer();
-        if (wipe || (R_View().viewheight != SCREENHEIGHT && fullscreen))
+        if (wipe || (R_View().frameheight != SCREENHEIGHT && fullscreen))
             redrawsbar = true;
         // Menus can reach over the status bar, which otherwise only redraws
         // what changed: redraw it all while a menu is up and as it closes.
         if (M_MenuActive() || menuactivestate)
             redrawsbar = true;
         platform::setPhase(platform::Phase::StatusBar);
-        ST_Drawer(R_View().viewheight == SCREENHEIGHT, redrawsbar);
+        ST_Drawer(R_View().frameheight == SCREENHEIGHT, redrawsbar);
         platform::setPhase(platform::Phase::Draw2D);
-        fullscreen = R_View().viewheight == SCREENHEIGHT;
+        fullscreen = R_View().frameheight == SCREENHEIGHT;
         break;
 
     case GS_INTERMISSION:
@@ -391,7 +391,7 @@ static void D_Display()
     // HUD: CORNERS or ONE LINE, the data over the view.
     platform::setPhase(platform::Phase::StatusBar);
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active() &&
-        R_View().viewheight == SCREENHEIGHT)
+        R_View().frameheight == SCREENHEIGHT)
         ST_DrawFullscreenHud();
 
     if (G_Session().gamestate == GS_LEVEL && G_Session().gametic && !AM_Active())
@@ -422,8 +422,7 @@ static void D_Display()
     }
 
     // see if the border needs to be updated to the screen
-    if (G_Session().gamestate == GS_LEVEL && !AM_Active() &&
-        R_View().scaledviewwidth != SCREENWIDTH) {
+    if (G_Session().gamestate == GS_LEVEL && !AM_Active() && R_View().framewidth != SCREENWIDTH) {
         // The FPS readout is drawn over the border at reduced view sizes.
         if (M_MenuActive() || menuactivestate || !viewactivestate || M_ShowFps())
             borderdrawcount = 3;
@@ -442,9 +441,8 @@ static void D_Display()
         if (AM_Active())
             y = 4;
         else
-            y = R_View().viewwindowy + 4;
-        V_DrawPatchDirect(R_View().viewwindowx - WIDESCREENDELTA +
-                              (R_View().scaledviewwidth - 68) / 2,
+            y = R_View().framey + 4;
+        V_DrawPatchDirect(R_View().framex - WIDESCREENDELTA + (R_View().framewidth - 68) / 2,
                           y - TALLSCREENDELTA, 0, W_CacheLumpNameAs<patch_t>("M_PAUSE", PU_CACHE));
     }
 
@@ -533,8 +531,8 @@ static void D_DrawCrosshair()
     if (black < 0)
         black = closest({0, 0, 0});
     const auto& view = R_View();
-    const int cx = view.viewwindowx + view.scaledviewwidth / 2;
-    const int cy = view.viewwindowy + view.viewheight / 2;
+    const int cx = view.framex + view.framewidth / 2;
+    const int cy = view.framey + view.frameheight / 2;
     // SHAPE: its picture in the sprite sheet (art/ui.png: outlined in black
     // so that it shows on any wall), in M_CrosshairShapeName's order, its
     // middle at the view's.
@@ -635,9 +633,9 @@ static void D_PageDrawer()
     // (The title: G_TitleLump's, the BFG Edition's DOOM II having none.)
     const int lump =
         std::strcmp(pagename, "TITLEPIC") == 0 ? G_TitleLump() : W_CheckNumForName(pagename);
-    const V_TallPage page;
+    // (The whole screen: covered, as the launcher's backgrounds.)
     if (lump >= 0)
-        V_DrawPatch(0, 0, 0, W_CacheLumpNumAs<patch_t>(lump, PU_CACHE));
+        V_DrawPageFilled(W_CacheLumpNumAs<patch_t>(lump, PU_CACHE));
 }
 
 

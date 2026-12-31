@@ -8,6 +8,7 @@
 #pragma once
 
 #include "core/z_alloc.h"
+#include "platform/Platform.h"
 #include "render/hw/hw_common.h"
 
 #include <array>
@@ -21,11 +22,17 @@ namespace engine::hw {
 constexpr float kLightGrid = 256.0f;
 constexpr float kFineGrid = 64.0f;    // HW TEST: fine floors
 constexpr float kCoarseGrid = 512.0f; // HW TEST: coarse floors
-extern float g_grid;                  // grid the level geometry was built with
+// A renderer that lights by distance itself: nothing cut (a grid wider
+// than any map).
+constexpr float kNoGrid = 1048576.0f;
+extern float g_grid; // grid the level geometry was built with
 
 // The grid HW TEST asks for now.
 inline float lightGrid()
 {
+    if (const platform::Renderer3D* renderer = platform::renderer3d();
+        renderer && renderer->lightsByDistance())
+        return kNoGrid;
     switch (hwTest()) {
     case HwTest::FineFloors:
         return kFineGrid;

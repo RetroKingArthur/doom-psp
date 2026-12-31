@@ -17,6 +17,7 @@
 #pragma once
 
 #include <cstddef>
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -91,18 +92,20 @@ enum class Phase : std::uint8_t
     MaskedWalls, // see-through middle textures
     Count
 };
-inline volatile std::uint8_t profilePhase = 0;
+// (Atomic, relaxed: set by the game's thread and a core building for it,
+// read by the sampler's.)
+inline std::atomic<std::uint8_t> profilePhase{0};
 inline std::uint32_t profileSamples[static_cast<int>(Phase::Count)] = {};
 
 // Sets the phase while it lives, the one before back after.
 class PhaseScope
 {
 public:
-    explicit PhaseScope(Phase phase) : saved_(profilePhase)
+    explicit PhaseScope(Phase phase) : saved_(profilePhase.load(std::memory_order_relaxed))
     {
-        profilePhase = static_cast<std::uint8_t>(phase);
+        profilePhase.store(static_cast<std::uint8_t>(phase), std::memory_order_relaxed);
     }
-    ~PhaseScope() { profilePhase = saved_; }
+    ~PhaseScope() { profilePhase.store(saved_, std::memory_order_relaxed); }
     PhaseScope(const PhaseScope&) = delete;
     PhaseScope& operator=(const PhaseScope&) = delete;
 
@@ -112,7 +115,7 @@ private:
 
 inline void setPhase(Phase phase)
 {
-    profilePhase = static_cast<std::uint8_t>(phase);
+    profilePhase.store(static_cast<std::uint8_t>(phase), std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------------------------
@@ -238,6 +241,10 @@ struct VideoOptions
     bool vsync = false;     // each frame shown at a display refresh, waited for
 };
 
+// Beside the screenshots (Video::screenshotFolder): which game each is of,
+// "NAME.PNG<tab>key" a line (one without: none).
+inline constexpr const char* kShotsIndex = "SHOTS.TXT";
+
 class Video
 {
 public:
@@ -252,6 +259,10 @@ public:
     // A new size for the framebuffer after init (widescreen switched).
     virtual bool resize(int width, int height, int pitch) = 0;
     virtual void shutdown() = 0;
+
+    // The display's own size in pixels, as the backend's screen is (the
+    // launcher's frame is made for it: I_ApplyVideoOptions).
+    virtual void displaySize(int& width, int& height) const = 0;
 
     // 256 entries. Takes effect from the next present().
     virtual void setPalette(const Rgb* colors) = 0;
@@ -300,6 +311,9 @@ public:
     virtual bool screenshotWanted() const { return false; }
     // Where they are saved (a folder, '/' at its end; "": nowhere).
     virtual std::string screenshotFolder() const { return {}; }
+    // The game the next ones are of (its key; "": none, the launcher's):
+    // kept beside them, in kShotsIndex of their folder, a line each.
+    virtual void setScreenshotTag(const std::string& tag) { (void)tag; }
 
     // Behind the next frame, filling the screen: a picture in full colour
     // (0xAABBGGRR, `stride` pixels a row; at most 512 x 512 here), the
@@ -313,6 +327,35 @@ public:
         (void)stride;
         (void)key;
         return false;
+    }
+
+    // A view sharper than the frame: the scale (2: twice the frame's
+    // columns and rows) at which this backend shows a software view drawn
+    // in a layer of its own under a frame of this size (the Vita: NATIVE's
+    // 480x272 frame, its view at the screen's 960x544). 1: none, the view
+    // is drawn in the frame.
+    virtual int viewLayerScale(int frameWidth, int frameHeight) const
+    {
+        (void)frameWidth;
+        (void)frameHeight;
+        return 1;
+    }
+    // For the next present() only: that layer (the frame's size times the
+    // scale, rows `pitch` bytes apart, coloured by the frame's palette),
+    // shown under the frame, whose `key` index is see-through.
+    virtual void setViewLayer(const std::uint8_t* pixels, int pitch, int key)
+    {
+        (void)pixels;
+        (void)pitch;
+        (void)key;
+    }
+    // With a layer, for the next present() only: the frame's `index` shows
+    // it darkened, through black of `opacity` (of 255; a menu over the
+    // view).
+    virtual void setViewShade(int index, int opacity)
+    {
+        (void)index;
+        (void)opacity;
     }
 
     // Asks a debugging host (an emulator) to capture what is on the
@@ -466,6 +509,19 @@ public:
     // Whether it fades what it draws by the distance (Camera3D::fogNear,
     // fogFar): GRAPHICS: DRAW DISTANCE needs it.
     virtual bool fogsByDistance() const { return false; }
+
+    // Whether it works out Doom's diminishing light itself, at each pixel
+    // from its distance (colormap = startmap - 1280 / depth, its brightness
+    // (32 - colormap) / 32). Then the engine gives each polygon's light by
+    // setLight, its vertices white (or as they are: a tint, a shadow's
+    // alpha), and does not cut the level's polygons up to light their
+    // corners.
+    virtual bool lightsByDistance() const { return false; }
+    // The following polygons' light (lightsByDistance): Doom's starting
+    // colormap (0 bright to 31 dark, before the distance's falloff), or
+    // below 0: none, the vertex colours as they are (full bright, a fixed
+    // colormap, a fog pass's colour).
+    virtual void setLight(float startmap) { (void)startmap; }
 
     // A promise about the following polygons, until the next call: all
     // their vertices lie inside this box (nullptr: no promise). The backend
@@ -962,6 +1018,19 @@ public:
     }
     // Waits for it to end: the job must have been told to.
     virtual void finishWorker() {}
+
+    // Runs `job(arg)` on another core at once, beside the program (the
+    // hardware view's building, fed by the walk as it goes): for work the
+    // caller waits on, every frame. false: no other core (the caller does
+    // the work itself).
+    virtual bool startOnCore(void (*job)(void*), void* arg)
+    {
+        (void)job;
+        (void)arg;
+        return false;
+    }
+    // Waits for the job started on the other core to end.
+    virtual void finishOnCore() {}
 
     // Calls `frame` every `periodMs` on a thread of its own, above the
     // game's priority (a loading screen moving whatever the game is busy

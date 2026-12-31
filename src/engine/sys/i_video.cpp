@@ -12,12 +12,14 @@
 #include "core/doomstat.h"
 #include "sys/i_system.h"
 #include "render/r_main.h"
+#include "render/r_renderer.h"
 #include "render/v_video.h"
 
 #include "platform/Platform.h"
 #include "game/d_perf.h"
 #include "game/m_settings.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace engine {
@@ -53,6 +55,15 @@ void setFrameSize(int width, int height, bool square)
     R_ApplyViewSettings();
 }
 
+// The display's own size (Video::displaySize), room for the classic
+// screen's 2D at the least.
+void displayFrame(int& width, int& height)
+{
+    platform::video().displaySize(width, height);
+    width = std::max(width, ORIGWIDTH);
+    height = std::max(height, ORIGHEIGHT);
+}
+
 } // namespace
 
 namespace {
@@ -78,25 +89,45 @@ void I_ApplyVideoOptions()
         g_pending = true;
         return;
     }
-    const int mode = M_Settings().video_keep_aspect;
+    const Settings& set = M_Settings();
+    const int mode = set.video_keep_aspect;
     platform::VideoOptions options;
     // 4:3 is shown pillarboxed; FULL stretches the classic frame and WIDE
     // fills the display with a wider one.
-    options.keepAspect = mode == 1;
-    options.smooth = M_Settings().video_smooth != 0;
+    options.keepAspect = mode == 1 && g_gameFrame;
+    // The game's SMOOTHING, or the launcher's own (SETTINGS: LAUNCHER).
+    options.smooth = (g_gameFrame ? set.video_smooth : set.launcher_smooth) != 0;
     // Frames come with the tics, 35 a second: not paced by the display.
     // FRAME RATE 60 draws them between the tics too, as often as the
     // display shows them: paced by it.
-    options.vsync = M_Settings().video_interpolate != 0;
+    options.vsync = set.video_interpolate != 0;
     platform::video().configure(options);
-    // (NATIVE's 2D is laid out for a game's screens: the launcher's frame
-    // is WIDE's.)
+    // The launcher's frame is the display's own, a pixel a screen pixel,
+    // whatever SCREEN is (SCREEN is a game's), bounded by nothing of the
+    // game's. (Its art at its own size for now: scaled later.) A game's
+    // NATIVE is the display's too, as big as its renderer's tables allow.
     // (AUTO's SMALLER: NATIVE's software view at WIDE's frame while slow.)
-    if (mode == kScreenNative && g_gameFrame && !R_Quality().smaller)
-        setFrameSize(NATIVEWIDTH, NATIVEHEIGHT, true);
+    int width = 0;
+    int height = 0;
+    displayFrame(width, height);
+    if (!g_gameFrame)
+        setFrameSize(width, height, true);
+    else if (mode == kScreenNative && !R_Quality().smaller)
+        setFrameSize(std::min(width, MAXSCREENWIDTH), std::min(height, MAXSCREENHEIGHT), true);
     else
         setFrameSize(mode == kScreenWide || mode == kScreenNative ? WIDESCREENWIDTH : ORIGWIDTH,
                      ORIGHEIGHT, false);
+    // NATIVE's software view on a backend that shows it sharper than the
+    // frame: drawn at its scale in a layer under the frame (render/r_draw);
+    // the 2D in the frame as ever.
+    const int scale = SQUAREPIXELS && !R_HardwareChosen()
+                          ? std::clamp(platform::video().viewLayerScale(SCREENWIDTH, SCREENHEIGHT),
+                                       1, MAXVIEWSCALE)
+                          : 1;
+    if (scale != VIEWSCALE) {
+        VIEWSCALE = scale;
+        R_ApplyViewSettings(); // (the view made again at it)
+    }
     // GAMMA: the palette shown, made again through it (a copy: I_SetPalette
     // keeps what it is given in the same place).
     if (const byte* shown = I_ShownPalette()) {
@@ -122,8 +153,12 @@ void I_ShowClassicPart(bool classic)
 
 void I_FitGameFrame()
 {
-    if (M_Settings().video_keep_aspect == kScreenNative)
-        V_FitScreensFor(NATIVEWIDTH, NATIVEHEIGHT);
+    if (M_Settings().video_keep_aspect == kScreenNative) {
+        int width = 0;
+        int height = 0;
+        displayFrame(width, height);
+        V_FitScreensFor(std::min(width, MAXSCREENWIDTH), std::min(height, MAXSCREENHEIGHT));
+    }
 }
 
 void I_SetGameFrame(bool game)

@@ -1488,6 +1488,10 @@ namespace {
 struct Browsed
 {
     platform::NetAddress address;
+    NetSource source = NetSource::Network;
+    // Asked on its own (saved, or the master server's): else, by the
+    // broadcast that found it.
+    bool pinned = false;
     NetFound found;
     std::uint32_t heard = 0;
     bool answered = false;
@@ -1498,13 +1502,16 @@ struct Browsed
 };
 int g_nextOrder = 0;
 std::vector<Browsed> g_browsed;
-platform::NetAddress g_browseAt; // where it asks (this network)
+platform::NetAddress g_browseAt;             // where it asks (this network)
+std::vector<platform::NetAddress> g_savedAt; // the saved servers found
 bool g_browsing = false;
 bool g_browseLocal = false;
-bool g_browseInternet = false;
+bool g_browseInternet = false; // (the master server's list asked for too)
 platform::NetAddress g_master;
-std::uint32_t g_lastAsked = 0;
+std::uint32_t g_lastAsked = 0; // (the broadcast)
 bool g_askedOnce = false;
+std::uint32_t g_masterLastAsked = 0;
+bool g_masterAsked = false;
 std::uint32_t g_searchStart = 0; // (I_BrowseStart, I_BrowseAgain)
 // Nearby and this network: asked every second while a search is new (its
 // first kSearchingMs), then every five (the list kept up to date); a game
@@ -1537,7 +1544,25 @@ Browsed* browsedAt(const platform::NetAddress& address)
 }
 } // namespace
 
-bool I_BrowseStart(bool local, const std::string& address, bool internet,
+namespace {
+
+// The saved servers, asked on their own (the list begins with them: one
+// found again some other way stays SAVED).
+void addSaved()
+{
+    for (const platform::NetAddress& at : g_savedAt)
+        if (!browsedAt(at)) {
+            Browsed b;
+            b.address = at;
+            b.source = NetSource::Saved;
+            b.pinned = true;
+            g_browsed.push_back(b);
+        }
+}
+
+} // namespace
+
+bool I_BrowseStart(bool local, const std::vector<std::string>& saved,
                    const std::function<bool()>& progress, std::string& why)
 {
     platform::Network* network = platform::network();
@@ -1565,38 +1590,37 @@ bool I_BrowseStart(bool local, const std::string& address, bool internet,
             return false;
         }
     }
-    platform::NetAddress askAt;
-    std::string where = address.empty() ? "everyone nearby" : address;
-    if (internet && !local) {
+    g_browseAt = network->broadcast(local, port);
+    g_savedAt.clear();
+    g_browseInternet = false;
+    std::string where = local ? "everyone nearby" : "this network";
+    if (!local) {
+        for (const std::string& address : saved) {
+            platform::NetAddress at;
+            if (parseAddress(*network, address, at))
+                g_savedAt.push_back(at);
+            else
+                I_Printf("I_Browse: cannot find saved server %s\n", address.c_str());
+        }
+        where += ", " + std::to_string(g_savedAt.size()) + " saved servers";
+        // (No master server, or none found: the rest asked all the same.)
         const std::string master = masterServerName();
-        if (master.empty()) {
-            why = "NO MASTER SERVER IN DOOMARGS.TXT";
-            socket.reset();
-            network->disconnect();
-            return false;
+        if (master.empty())
+            I_Printf("I_Browse: no master server in doomargs.txt\n");
+        else if (!parseAddress(*network, master, g_master))
+            I_Printf("I_Browse: cannot find the master server %s\n", master.c_str());
+        else {
+            g_browseInternet = true;
+            where += ", the internet (master server " + master + ", " + describe(g_master) + ")";
         }
-        if (!parseAddress(*network, master, g_master)) {
-            why = "CANNOT FIND THE MASTER SERVER";
-            socket.reset();
-            network->disconnect();
-            return false;
-        }
-        where = "the internet (master server " + master + ", " + describe(g_master) + ")";
-    } else if (address.empty()) {
-        askAt = network->broadcast(local, port);
-    } else if (!parseAddress(*network, address, askAt)) {
-        why = "CANNOT FIND " + address;
-        socket.reset();
-        network->disconnect();
-        return false;
     }
     g_socket = std::make_unique<SocketTransport>(std::move(socket));
     g_browsed.clear();
-    g_browseAt = askAt;
+    addSaved();
     g_browsing = true;
     g_browseLocal = local;
-    g_browseInternet = internet && !local;
     g_askedOnce = false;
+    g_masterAsked = false;
     g_searchStart = nowMs();
     I_Printf("I_Browse: asking %s\n", where.c_str());
     return true;
@@ -1627,6 +1651,8 @@ void I_BrowsePoll()
                     network && parseAddress(*network, text, server) && !browsedAt(server)) {
                     Browsed b;
                     b.address = server;
+                    b.source = NetSource::Internet;
+                    b.pinned = true;
                     g_browsed.push_back(b);
                 }
                 ++listed;
@@ -1639,10 +1665,13 @@ void I_BrowsePoll()
             continue;
         Browsed* b = browsedAt(from);
         if (!b) {
+            // (An answer to the broadcast.)
             b = &g_browsed.emplace_back();
             b->address = from;
+            b->source = g_browseLocal ? NetSource::AdHoc : NetSource::Network;
         }
         NetFound found;
+        found.source = b->source;
         found.address = g_browseLocal ? std::string() : describe(from);
         found.joined = query.numPlayers;
         found.players = query.maxPlayers;
@@ -1671,45 +1700,50 @@ void I_BrowsePoll()
         b->answered = true;
         b->asked = false;
     }
-    if (g_browseInternet) {
-        g_browsed.erase(std::remove_if(g_browsed.begin(), g_browsed.end(),
-                                       [now](const Browsed& b) {
-                                           return b.answered && now - b.heard > kServerForgetMs;
-                                       }),
-                        g_browsed.end());
-        if (!g_askedOnce || now - g_lastAsked >= kMasterEveryMs) {
-            sendType(g_master, kNetMasterQuery);
-            // (Servers behind a router open themselves to us, as for
-            // Chocolate Doom's setup.)
-            sendType(g_master, kNetMasterNatHolePunchAll);
-            g_lastAsked = now;
-            g_askedOnce = true;
+    // Those asked on their own (saved, the master server's): one silent
+    // too long is hidden and asked again as a new one; those the broadcast
+    // found, forgotten.
+    for (Browsed& b : g_browsed)
+        if (b.pinned && b.answered && now - b.heard > kServerForgetMs) {
+            b.answered = false;
+            b.tries = 0;
         }
-        for (Browsed& b : g_browsed) {
-            const std::uint32_t every = b.answered ? kServerEveryMs : kServerRetryMs;
-            if ((b.answered || b.tries < kServerTries) &&
-                (b.tries == 0 || now - b.lastAsked >= every)) {
-                sendType(b.address, kNetQuery);
-                b.lastAsked = now;
-                b.asked = true;
-                ++b.tries;
-            }
-        }
-        return;
+    g_browsed.erase(std::remove_if(g_browsed.begin(), g_browsed.end(),
+                                   [now](const Browsed& b) {
+                                       return !b.pinned && now - b.heard > kForgetAfterMs;
+                                   }),
+                    g_browsed.end());
+    if (g_browseInternet && (!g_masterAsked || now - g_masterLastAsked >= kMasterEveryMs)) {
+        sendType(g_master, kNetMasterQuery);
+        // (Servers behind a router open themselves to us, as for
+        // Chocolate Doom's setup.)
+        sendType(g_master, kNetMasterNatHolePunchAll);
+        g_masterLastAsked = now;
+        g_masterAsked = true;
     }
-    g_browsed.erase(
-        std::remove_if(g_browsed.begin(), g_browsed.end(),
-                       [now](const Browsed& b) { return now - b.heard > kForgetAfterMs; }),
-        g_browsed.end());
+    for (Browsed& b : g_browsed) {
+        if (!b.pinned)
+            continue;
+        const std::uint32_t every = b.answered ? kServerEveryMs : kServerRetryMs;
+        if ((b.answered || b.tries < kServerTries) &&
+            (b.tries == 0 || now - b.lastAsked >= every)) {
+            sendType(b.address, kNetQuery);
+            b.lastAsked = now;
+            b.asked = true;
+            ++b.tries;
+        }
+    }
     const std::uint32_t every =
         now - g_searchStart < kSearchingMs ? kAskWhileSearchingMs : kAskEveryMs;
     if (!g_askedOnce || now - g_lastAsked >= every) {
         sendType(g_browseAt, kNetQuery);
-        // (Each heard before is asked again by it: its answer, its ping.)
-        for (Browsed& b : g_browsed) {
-            b.asked = true;
-            b.lastAsked = now;
-        }
+        // (Each the broadcast found is asked again by it: its answer, its
+        // ping.)
+        for (Browsed& b : g_browsed)
+            if (!b.pinned) {
+                b.asked = true;
+                b.lastAsked = now;
+            }
         g_lastAsked = now;
         g_askedOnce = true;
     }
@@ -1718,7 +1752,9 @@ void I_BrowsePoll()
 void I_BrowseAgain()
 {
     g_browsed.clear();
+    addSaved();
     g_askedOnce = false;
+    g_masterAsked = false;
     g_searchStart = nowMs();
 }
 
@@ -1826,6 +1862,35 @@ std::vector<std::string> I_NetStats()
     return lines;
 }
 
+std::string I_NetStatsLog()
+{
+    if (!G_Session().netgame || !g_playing || !g_socket)
+        return {};
+    // Packets a second since the last line, and the round trips.
+    static std::uint32_t since = 0, sentThen = 0, receivedThen = 0;
+    PER_GAME(since, sentThen, receivedThen);
+    const std::uint32_t now = nowMs();
+    const std::uint32_t span = std::max<std::uint32_t>(now - since, 1);
+    std::string line;
+    if (since != 0)
+        line = "packets out " + std::to_string((g_socket->sent - sentThen) * 1000ull / span) +
+               "/s, in " + std::to_string((g_socket->received - receivedThen) * 1000ull / span) +
+               "/s";
+    since = now;
+    sentThen = g_socket->sent;
+    receivedThen = g_socket->received;
+    if (g_client.protocol() != NetProtocol::PspDoom1)
+        line += ", lag " + std::to_string(g_client.averageLatency()) + " ms";
+    else if (!g_hosting)
+        line += ", host " + std::to_string(g_extras.ping()) + " ms";
+    else
+        for (int p = 0; p < MAXPLAYERS; ++p)
+            if (p != G_Session().consoleplayer && G_Session().playeringame[p])
+                line += ", player " + std::to_string(p + 1) + " " +
+                        std::to_string(g_extrasServer.pingOf(p)) + " ms";
+    return line;
+}
+
 const char* I_NetPlayerName(int player)
 {
     static std::string names[MAXPLAYERS];
@@ -1873,6 +1938,7 @@ patch_t* I_NetPlayerIcon(int player)
 PER_GAME(g_browseAt, g_browsing, g_loopback, g_noMaster, g_askedOnce, g_lastAsked, g_nextOrder,
          g_savedGame, g_wifiTrying, g_browseLocal, g_searchStart, g_extrasServer, g_wifiPreparing,
          g_browseInternet, g_wifiPrepareFailed, g_names, g_client, g_extras, g_master, g_server,
-         g_socket, g_browsed, g_hosting, g_listing, g_netBots, g_playing);
+         g_socket, g_browsed, g_hosting, g_listing, g_netBots, g_playing, g_savedAt,
+         g_masterLastAsked, g_masterAsked);
 
 } // namespace engine
