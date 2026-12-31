@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The launcher: CUSTOMIZATION: the bots made (bots.txt), making and changing one.
+// MULTIPLAYER: ONLINE's OPTIONS: BOTS: the bots made (bots.txt), making and
+// changing one.
 //
 #include "launcher/launcher_class.h"
 #include "launcher/network/multiplayer.h"
@@ -125,7 +126,7 @@ auto Launcher::drawBotEdit(const Look& look) -> void
 // Screen::Customize's buttons.
 auto Launcher::handleCustomize(const Input& in) -> const CatalogEntry*
 {
-    // CUSTOMIZATION: BOTS: Triangle makes one, Cross edits,
+    // ONLINE's OPTIONS: BOTS: Triangle makes one, Cross edits,
     // Square deletes (pressed again: a slip is not a loss).
     const int count = static_cast<int>(bots_.size());
     const int before = botRow_;
@@ -159,7 +160,7 @@ auto Launcher::handleCustomize(const Input& in) -> const CatalogEntry*
         }
     } else if (in.down(in.cancel)) {
         deleteArmed_ = -1;
-        screen_ = Screen::Options;
+        screen_ = Screen::Player; // (ONLINE's OPTIONS)
     }
     return nullptr;
 }

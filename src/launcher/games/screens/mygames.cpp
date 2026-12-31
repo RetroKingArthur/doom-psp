@@ -707,7 +707,7 @@ auto Launcher::handleMyGames(const Input& in) -> const CatalogEntry*
         }
     } else if (in.down(in.cancel)) {
         deleteArmed_ = -1;
-        screen_ = Screen::Options;
+        screen_ = Screen::List; // (Triangle on the list opened it)
     }
     return nullptr;
 }

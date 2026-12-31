@@ -127,10 +127,15 @@ auto Launcher::handleList(const Input& in) -> const CatalogEntry*
         if (in.down(platform::PadButton::Right))
             switchVersion(+1);
     }
-    // Square: OPTIONS; the back button (Circle; Cross where Circle
-    // confirms): ONLINE, to join a game or host one.
+    // Square: OPTIONS; Triangle: MY GAMES; the back button (Circle;
+    // Cross where Circle confirms): ONLINE, to join a game or host one.
     if (in.down(platform::PadButton::West))
         screen_ = Screen::Options;
+    if (in.down(platform::PadButton::North)) {
+        myRow_ = 0;
+        deleteArmed_ = -1;
+        screen_ = Screen::MyGames;
+    }
     if (in.down(in.cancel))
         multiplayer_->openMultiplayer(false);
 
