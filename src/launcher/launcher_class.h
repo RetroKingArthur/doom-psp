@@ -172,11 +172,13 @@ private:
 
     // GAMES FOUND on the internet: its FILTER (Square). PLAYERS; GAMES, by
     // what joining them would be (as the rows' colours: PLAYABLE gold,
-    // OTHER RULES red, MISSING MODS and LEGACY grey); MOST LAG.
+    // OTHER RULES red, MISSING MODS and LEGACY grey); MOST LAG; TYPE, where
+    // they were found (the TYPE column's).
     static constexpr const char* kPlayersNames[] = {"ALL", "EMPTY", "WITH PLAYERS"};
     static constexpr const char* kGamesNames[] = {"ALL", "PLAYABLE", "OTHER RULES", "MISSING MODS",
                                                   "LEGACY"};
     static constexpr int kPingLimits[] = {0, 50, 100, 150, 250};
+    static constexpr const char* kTypeNames[] = {"ALL TYPES", "NETWORK", "SAVED", "INTERNET"};
 
 
     // --- The launcher's music and sounds (SETTINGS) ------------------------

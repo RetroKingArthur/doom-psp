@@ -119,10 +119,12 @@ struct Settings
     int online_return = 0;
     // GAMES FOUND on the internet, its FILTER: PLAYERS (0 ALL, 1 EMPTY, 2 WITH
     // PLAYERS), GAMES (0 ALL, 1 PLAYABLE, 2 OTHER RULES, 3 MISSING MODS,
-    // 4 LEGACY) and MOST LAG (0 ANY PING, else under 50, 100, 150, 250 ms).
+    // 4 LEGACY), MOST LAG (0 ANY PING, else under 50, 100, 150, 250 ms) and
+    // TYPE (0 ALL, 1 NETWORK, 2 SAVED, 3 INTERNET: where they were found).
     int found_players = 0;
     int found_games = 1;
     int found_ping = 0;
+    int found_type = 0;
     // GET MODS: BEST's FILTER (launcher/getmods/archive.h: ModFilter).
     int mods_game = 0;
     int mods_length = 0;
