@@ -157,6 +157,7 @@ auto Launcher::listMyMods() -> void
     auto& files = platform::fileSystem();
     const std::string& data = files.dataDirectory();
     getMods_.mineAll.clear();
+    getMods_.mineSizes.clear(); // (as they are shown: mineSize)
     const auto add = [&](const std::string& title, const std::string& kind, const std::string& key,
                          const std::string& file, bool pack) {
         if (file.compare(0, data.size(), data) != 0)
@@ -171,12 +172,6 @@ auto Launcher::listMyMods() -> void
             m.path.resize(slash + 1);
         if (!files.exists(data + m.path)) // (deleted since)
             return;
-        if (m.path.back() == '/') {
-            for (const auto& e : files.listWithSizes(data + m.path))
-                m.size += std::max<std::int64_t>(e.size, 0);
-        } else {
-            m.size = std::max<std::int64_t>(files.fileSize(data + m.path), 0);
-        }
         for (const auto& [game, e] : plain_)
             if (!key.empty() && (modChoices_.maps(game) == key || modChoices_.isOn(game, key)))
                 m.on += (m.on.empty() ? "" : ", ") + e.title;
@@ -196,6 +191,23 @@ auto Launcher::listMyMods() -> void
     std::sort(getMods_.mineAll.begin(), getMods_.mineAll.end(),
               [](const MyMod& a, const MyMod& b) { return a.title < b.title; });
     filterMods();
+}
+
+auto Launcher::mineSize(const MyMod& m) -> std::int64_t
+{
+    auto& sizes = getMods_.mineSizes;
+    if (const auto found = sizes.find(m.path); found != sizes.end())
+        return found->second;
+    auto& files = platform::fileSystem();
+    const std::string path = files.dataDirectory() + m.path;
+    std::int64_t size = 0;
+    if (m.path.back() == '/') {
+        for (const auto& e : files.listWithSizes(path))
+            size += std::max<std::int64_t>(e.size, 0);
+    } else {
+        size = std::max<std::int64_t>(files.fileSize(path), 0);
+    }
+    return sizes[m.path] = size;
 }
 
 auto Launcher::getModsCount() const -> int
@@ -961,7 +973,7 @@ auto Launcher::drawMyPage(const Look& look, const MyMod& m) -> void
     row("IS", m.kind == "MOD" ? "A GAMEPLAY MOD" : "A LEVEL PACK");
     if (m.kind != "MOD")
         row("HAS", m.kind);
-    row("SIZE", megabytes(m.size));
+    row("SIZE", megabytes(mineSize(m)));
     row("IN", "WADS/" + upperCase(m.path));
     row("ON FOR", m.on.empty() ? "NO GAME" : m.on);
 }
@@ -1324,7 +1336,7 @@ auto Launcher::drawMyMods(const Look& look) -> void
         const MyMod& m = mine[static_cast<std::size_t>(at)];
         drawChosen(look, pictureKey(m), true, "",
                    {{m.kind == "MOD" ? "GAMEPLAY MOD" : m.kind, look.white},
-                    {megabytes(m.size), look.white, -1, "SIZE: "},
+                    {megabytes(mineSize(m)), look.white, -1, "SIZE: "},
                     {m.on.empty() ? "NO GAME" : m.on, look.white, -1, "ON: "}});
     }
     const bool armed = getMods_.armed == at && !mine.empty();
@@ -1462,7 +1474,7 @@ auto Launcher::handleGetMods(const Input& in) -> const CatalogEntry*
             return nullptr;
         }
         closeGetMods();
-        screen_ = Screen::Options;
+        screen_ = Screen::List; // (SELECT on the list opens it)
         return nullptr;
     }
     if (g.leaveArmed && in.pressed)

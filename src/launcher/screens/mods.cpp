@@ -188,7 +188,7 @@ auto Launcher::drawMods(const Look& look, const CatalogEntry& e) -> void
                  "IN A FOLDER IN WADS, IT IS LISTED HERE", nullptr);
         drawText(look, 28, titledTop() + kRowHeight * 4,
                  "NEW LEVELS ARE IN MAPS. FOR MORE OF BOTH:", nullptr);
-        drawText(look, 28, titledTop() + kRowHeight * 5, "OPTIONS, GET MODS", nullptr);
+        drawText(look, 28, titledTop() + kRowHeight * 5, "SELECT ON THE LIST: MODS", nullptr);
     } else {
         drawPicks(look, picks, modRow_, titledTop());
         note = picks[static_cast<std::size_t>(modRow_)].note;

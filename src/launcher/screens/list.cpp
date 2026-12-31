@@ -184,16 +184,15 @@ auto Launcher::handleList(const Input& in) -> const CatalogEntry*
     if (in.down(in.cancel))
         openMultiplayer(false);
 
-    // Cross: its DETAILS; Start plays it; Select, a newer version known:
-    // UPDATE TO X.Y.Z?
+    // Cross: its DETAILS; Start plays it; Select: GET MODS (from the
+    // internet, the computer or a phone; back here after).
     if (in.down(in.confirm)) {
         openDetails();
     } else if (in.down(platform::PadButton::Start) && !entry().needs) {
         showStarting(entry());
         return &entry();
-    } else if (in.down(platform::PadButton::Select) && updateOffered()) {
-        updateAsked_ = true;
-        sound("DSSWTCHN");
+    } else if (in.down(platform::PadButton::Select)) {
+        openGetMods();
     }
     return nullptr;
 }
