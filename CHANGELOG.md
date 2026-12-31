@@ -738,3 +738,7 @@ Each section is a pull request; its lines are its commits.
 
 - Launcher: its frame the display's exact size, bounded by nothing of the game's (MAXSCREEN is the game's renderer's): the Vita's 960x544 at 1x, the PSP's 480x272 as before; its art at its own size for now
 - Screen: no PSP size in the engine: NATIVE is the display's own (Video::displaySize), the most a frame can be the platform's build's (the PSP's 480x272, the Vita's 960x544)
+
+## Renderer: its lookup tables as big as the platform's view
+
+- Renderer: the view's row and column tables sized by the platform's biggest view (MAXVIEWWIDTH/HEIGHT), not Doom's 1120x832 (a view past it, a display bigger than the biggest frame drawn in a layer, wrote past them)
