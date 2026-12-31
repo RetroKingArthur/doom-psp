@@ -822,3 +822,11 @@ Each section is a pull request; its lines are its commits.
 - Network games: the log's prediction line says packets a second out and in and the round trips
 - Ad hoc (PSP and Vita): a send the radio cannot take yet (WOULD_BLOCK) is sent again, waiting 5 ms at most, not lost (in a PSP-Vita game: 8 packets a second out, 0 in, 720 ms); failed sends logged
 - Vita: a search or game with the Wi-Fi not connected (lost, or after ad hoc) brings up the system's network dialog after 3 s, as the PSP does
+
+## ONLINE: HOST first; no HOST in a game's INFO
+
+- ONLINE: three tabs, HOST, AD-HOC, INTERNET: HOST sets up and hosts the game chosen in the list (over the connection of the tab it came from, CONNECTION changing it); START hosts, back to the list; after the game, back to ONLINE
+- A game's INFO: no Square HOST (BOTS stays)
+- Vita: Wi-Fi waited for 20 s (it reconnects by itself after sleeping); the system's network dialog not used (it crashed)
+- ONLINE's HOST: its own GAME (the first row; Cross opens the list of every game and edition that plays, as MAPS and MY GAMES' lists), not the list's chosen one; kept (host_game)
+- Vita: Wi-Fi not up after 3 s: the system's network dialog again, given the app's title as its communication id (empty, it had crashed), closed once connected

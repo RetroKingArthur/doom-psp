@@ -136,6 +136,7 @@ private:
     // GAME of the chosen entry.
     enum NetRow
     {
+        kNetGame, // ONLINE's HOST: the game (Cross: its list)
         kNetConnection,
         kNetSearch, // joining: a tab's search
         kNetPlayers,
@@ -150,16 +151,18 @@ private:
         kNetStart,  // hosting over a network: a new game, or a saved one continued
     };
 
-    // ONLINE's tabs (L and R): where it looks for games. INTERNET, over
-    // Wi-Fi, all at once: this network, the saved servers that answer,
-    // the master server's public ones (each game's TYPE says which).
+    // ONLINE's tabs (L and R): HOST (a game of the one chosen in the
+    // list), then where it looks for games. INTERNET, over Wi-Fi, all at
+    // once: this network, the saved servers that answer, the master
+    // server's public ones (each game's TYPE says which).
     enum JoinTab
     {
+        kTabHost,     // HOST A GAME, over the connection chosen there
         kTabAdHoc,    // consoles nearby, without a network
         kTabInternet, // over Wi-Fi
         kJoinTabCount
     };
-    static constexpr const char* kJoinTabNames[kJoinTabCount] = {"AD-HOC", "INTERNET"};
+    static constexpr const char* kJoinTabNames[kJoinTabCount] = {"HOST", "AD-HOC", "INTERNET"};
 
 
     static std::uint64_t nowMs();

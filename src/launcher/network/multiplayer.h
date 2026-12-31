@@ -42,6 +42,16 @@ private:
     // Another tab: AD-HOC or Wi-Fi as it needs (Wi-Fi begun once it rests,
     // kWifiSettleMs after).
     void setJoinTab(int tab);
+    // ONLINE's HOST shown (not BOTS, offline; not SET UP THE GAME).
+    bool hostTabShown() const { return net_.host && !net_.offline && setUpServer_.empty(); }
+    // Hosting begun: the last place left for a person, the first row.
+    void hostReady();
+    // The game set up: HOST's own (host_game; the first that plays if it
+    // is not here), else (BOTS, SET UP THE GAME) the one chosen in the list.
+    const CatalogEntry& gameEntry() const;
+    // HOST's GAME list: every game and edition here that plays.
+    std::vector<Launcher::Pick> hostPicks() const;
+    void setHostGame(const CatalogEntry& e);
     // ONLINE's SEARCH: every entry's fingerprint known first (a host
     // announces its game by it), then the network up and asking; GAMES
     // FOUND if it is, else why not, on ONLINE.
@@ -84,9 +94,8 @@ private:
     // player will be its controller, so it chooses as HOST A GAME does.
     void openServerSetup(const NetFound& found);
     const CatalogEntry* entryFor(std::uint32_t fingerprint);
-    // ONLINE (joining), or HOST A GAME of the chosen game (from its
-    // DETAILS: ad-hoc or over Wi-Fi as ONLINE's tab last used), or its BOTS
-    // (offline: no network, bots in the other places).
+    // ONLINE (on its tab last used: HOST, AD-HOC, INTERNET), or the chosen
+    // game's BOTS (offline, from its DETAILS: bots in the other places).
     void openMultiplayer(bool host, bool offline = false);
     void changeNet(NetRow row, int turn);
     std::string netMapName(const CatalogEntry& e) const;
@@ -128,6 +137,9 @@ private:
     // its game as others come and go, or the filter changes.)
     void refilter();
     launcher::NetSetup net_;
+    // HOST's GAME list open, its row.
+    bool pickingGame_ = false;
+    int gamePick_ = 0;
     int netRow_ = 0;
     std::vector<NetFound> found_;
     std::string loggedFound_; // (logFound's last)

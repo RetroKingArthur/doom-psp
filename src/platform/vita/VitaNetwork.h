@@ -45,14 +45,10 @@ private:
     bool start();
     static bool connected();
     void closeLocal();
-    // HTTP and SSL, for the system's network dialog (PSN mode).
-    void startHttp();
 
     bool moduleLoaded_ = false;
     bool netInit_ = false;
     bool ctlInit_ = false;
-    bool httpInit_ = false;
-    bool sslInit_ = false;
     // Ad hoc's: the PSP-compatible library loaded, set up, the group
     // joined (the dialog's).
     bool adhocModule_ = false;

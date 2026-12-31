@@ -21,8 +21,12 @@ auto Multiplayer::netRows() const -> std::vector<NetRow>
                 Launcher::kNetBot3, Launcher::kNetBot4,  Launcher::kNetBotSkill};
     if (net_.host) {
         // Hosting: bots in the places but the last (a person's to take).
-        // (A saved game continued has its own skill and level.)
-        std::vector<NetRow> rows{Launcher::kNetConnection};
+        // (A saved game continued has its own skill and level.) ONLINE's
+        // HOST: its GAME first.
+        std::vector<NetRow> rows;
+        if (hostTabShown())
+            rows.push_back(Launcher::kNetGame);
+        rows.push_back(Launcher::kNetConnection);
         if (net_.wifi)
             rows.push_back(Launcher::kNetPublic);
         rows.insert(rows.end(), {Launcher::kNetStart, Launcher::kNetPlayers, Launcher::kNetMode});
@@ -45,14 +49,19 @@ auto Multiplayer::joinTabTitles() -> std::vector<std::string>
 
 auto Multiplayer::joinTab() -> int
 {
-    // (1 to 3: the old NETWORK, LIST and INTERNET, all INTERNET now.)
-    return M_Settings().join_tab <= 0 ? Launcher::kTabAdHoc : Launcher::kTabInternet;
+    return std::clamp(M_Settings().join_tab, 0, Launcher::kJoinTabCount - 1);
 }
 
 auto Multiplayer::setJoinTab(int tab) -> void
 {
     M_EditSettings().join_tab = tab;
-    const bool wifi = tab != Launcher::kTabAdHoc;
+    // HOST: over the connection of the tab it came from (AD-HOC's, or
+    // Wi-Fi), its CONNECTION changing it there.
+    const bool hosting = tab == Launcher::kTabHost;
+    if (hosting && !net_.host)
+        hostReady();
+    net_.host = hosting;
+    const bool wifi = hosting ? net_.wifi : tab != Launcher::kTabAdHoc;
     if (wifi != net_.wifi) {
         net_.wifi = wifi;
         wifiChangedAt_ = std::max<std::uint32_t>(Launcher::nowMs(), 1);
@@ -61,10 +70,71 @@ auto Multiplayer::setJoinTab(int tab) -> void
     netRow_ = 0;
 }
 
+auto Multiplayer::gameEntry() const -> const CatalogEntry&
+{
+    if (!hostTabShown())
+        return app_.entry();
+    const CatalogEntry* first = nullptr;
+    for (const Row& row : app_.allRows_)
+        for (const CatalogEntry* e : row.versions) {
+            if (e->needs)
+                continue;
+            if (e->key == M_Settings().host_game)
+                return *e;
+            if (!first)
+                first = e;
+        }
+    return first ? *first : app_.entry();
+}
+
+auto Multiplayer::hostPicks() const -> std::vector<Launcher::Pick>
+{
+    std::vector<Launcher::Pick> picks;
+    const std::string chosen = gameEntry().key;
+    for (const Row& row : app_.allRows_)
+        for (const CatalogEntry* e : row.versions) {
+            if (e->needs)
+                continue;
+            Launcher::Pick p;
+            p.name = D_EntryTitle(*e) + (e->version.empty() ? "" : " (" + e->version + ")");
+            p.on = e->key == chosen;
+            p.value = p.on ? "ON" : "";
+            p.picture = "g" + e->key;
+            p.files = Launcher::gameFiles(*e);
+            p.title = p.name;
+            p.details = {app_.groupOf(e->key), e->detail};
+            p.note = "THE GAME YOU HOST";
+            picks.push_back(std::move(p));
+        }
+    return picks;
+}
+
+auto Multiplayer::setHostGame(const CatalogEntry& e) -> void
+{
+    Launcher::setText(M_EditSettings().host_game, e.key);
+    // (Its own first level, a new game.)
+    net_.episode = e.mode == commercial ? 1 : e.firstEpisode;
+    net_.map = e.firstMap;
+    net_.save = -1;
+}
+
+auto Multiplayer::hostReady() -> void
+{
+    // (Hosting over a network: the last place left for a person.)
+    for (int slot = net_.players - 1; slot < MAXPLAYERS; ++slot)
+        net_.bots[slot] = 0;
+    netRow_ = 0;
+    const CatalogEntry& e = gameEntry();
+    net_.episode = e.mode == commercial ? 1 : e.firstEpisode;
+    net_.map = e.firstMap;
+    net_.save = -1;
+}
+
 auto Multiplayer::openMultiplayer(bool host, bool offline) -> void
 {
     app_.screen_ = Launcher::Screen::Multiplayer;
-    net_.host = host;
+    // (ONLINE: on its tab last used, HOST's too.)
+    net_.host = host || joinTab() == Launcher::kTabHost;
     net_.offline = host && offline;
     netRow_ = 0;
     wifiChangedAt_ = 0;
@@ -76,10 +146,8 @@ auto Multiplayer::openMultiplayer(bool host, bool offline) -> void
         // (Bots play deathmatch.)
         if (net_.mode == 0)
             net_.mode = 1;
-    } else if (host) {
-        // (Hosting over a network: the last place left for a person.)
-        for (int slot = net_.players - 1; slot < MAXPLAYERS; ++slot)
-            net_.bots[slot] = 0;
+    } else if (net_.host) {
+        hostReady();
     }
     if (!host) {
         // An address typed before (ONLINE's MANUAL, now LIST's
@@ -96,7 +164,8 @@ auto Multiplayer::openMultiplayer(bool host, bool offline) -> void
     }
     if (net_.wifi)
         I_WifiPrepare();
-    const CatalogEntry& e = app_.entry();
+    pickingGame_ = false;
+    const CatalogEntry& e = gameEntry();
     net_.episode = e.mode == commercial ? 1 : e.firstEpisode;
     net_.map = e.firstMap;
     net_.save = -1;
@@ -104,7 +173,7 @@ auto Multiplayer::openMultiplayer(bool host, bool offline) -> void
 
 auto Multiplayer::changeNet(NetRow row, int turn) -> void
 {
-    const CatalogEntry& e = app_.entry();
+    const CatalogEntry& e = gameEntry();
     auto cycle = [turn](int value, int low, int high) {
         const int count = high - low + 1;
         return low + ((value - low + turn) % count + count) % count;
@@ -162,6 +231,7 @@ auto Multiplayer::changeNet(NetRow row, int turn) -> void
         break;
     }
     case Launcher::kNetSearch:
+    case Launcher::kNetGame: // (Cross: its list)
         break;
     case Launcher::kNetPlayers:
         net_.players = cycle(net_.players, 2, 4);
@@ -214,22 +284,45 @@ auto Multiplayer::drawMultiplayer(const Look& look, const std::string& ok,
         drawJoin(look, ok, backKey);
         return;
     }
-    const CatalogEntry& e = app_.entry();
+    const CatalogEntry& e = gameEntry();
     const bool setUp = !setUpServer_.empty();
+    const bool hostTab = hostTabShown();
     const std::string game =
         fit(look, D_EntryTitle(e) + (e.version.empty() ? "" : " (" + e.version + ")"),
             V_UiWidth() - 24);
-    drawText(look, (V_UiWidth() - textWidth(look, game)) / 2, Launcher::tabsTop(), game,
-             look.white);
+    int y = Launcher::listTop();
+    if (hostTab) {
+        // ONLINE's HOST: under its tabs, its rows (GAME first; its list
+        // over them while open).
+        Launcher::drawTabBar(look, joinTabTitles(), joinTab());
+        if (pickingGame_) {
+            const std::vector<Launcher::Pick> picks = hostPicks();
+            app_.drawPicks(look, picks, gamePick_);
+            const std::string note = picks.empty()
+                                         ? std::string("NO GAME HERE PLAYS")
+                                         : picks[static_cast<std::size_t>(gamePick_)].note;
+            Launcher::drawFooter(look, {note,
+                                        Tone::Grey,
+                                        {{V_ConfirmButton(), picks.empty() ? "" : "CHOOSE"},
+                                         {V_BackButton(), "BACK"}}});
+            return;
+        }
+    } else {
+        drawText(look, (V_UiWidth() - textWidth(look, game)) / 2, Launcher::tabsTop(), game,
+                 look.white);
+    }
 
     const std::vector<NetRow> rows = netRows();
-    int y = Launcher::listTop();
     for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
         const bool selected = i == netRow_;
         const NetRow row = rows[static_cast<std::size_t>(i)];
         const char* label = "";
         std::string value;
         switch (row) {
+        case Launcher::kNetGame:
+            label = "GAME";
+            value = D_EntryTitle(e) + (e.version.empty() ? "" : " (" + e.version + ")");
+            break;
         case Launcher::kNetConnection:
             label = "CONNECTION";
             value = net_.wifi ? "WI-FI" : "AD-HOC";
@@ -280,8 +373,8 @@ auto Multiplayer::drawMultiplayer(const Look& look, const std::string& ok,
         if (selected)
             drawText(look, 18, y, ">", look.white);
         drawText(look, 28, y, label, selected ? look.white : nullptr);
-        const std::string shown =
-            fit(look, "< " + value + " >", V_UiWidth() - 12 - 28 - textWidth(look, label) - 12);
+        const std::string shown = fit(look, row == Launcher::kNetGame ? value : "< " + value + " >",
+                                      V_UiWidth() - 12 - 28 - textWidth(look, label) - 12);
         drawText(look, V_UiWidth() - 12 - textWidth(look, shown), y, shown,
                  selected ? look.white : look.grey);
         y += kRowHeight;
@@ -315,7 +408,8 @@ auto Multiplayer::drawMultiplayer(const Look& look, const std::string& ok,
     // or joins the empty server as its host.)
     Launcher::drawFooter(look, {note,
                                 setUp && !setUpWarning_.empty() ? Tone::Warn : Tone::Grey,
-                                {{V_BackButton(), "BACK"},
+                                {{PadGlyph::Square, hostTab ? "OPTIONS" : ""},
+                                 {V_BackButton(), "BACK"},
                                  {PadGlyph::Start, setUp          ? "JOIN"
                                                    : net_.offline ? "PLAY"
                                                                   : "HOST"}}});
@@ -450,12 +544,57 @@ auto Multiplayer::handleMultiplayer(const Input& in) -> const CatalogEntry*
             I_WifiPrepare();
     }
     const std::vector<NetRow> rows = netRows();
-    netRow_ = std::clamp(netRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
+    if (!pickingGame_) // (the list's up and down its own)
+        netRow_ = std::clamp(netRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
     const NetRow row = rows[static_cast<std::size_t>(netRow_)];
     const int turn = in.down(platform::PadButton::Right)  ? 1
                      : in.down(platform::PadButton::Left) ? -1
                                                           : 0;
     const bool joining = !net_.host && setUpServer_.empty();
+    if (hostTabShown() && pickingGame_) {
+        // HOST's GAME list: Cross picks, back closes it.
+        const std::vector<Launcher::Pick> picks = hostPicks();
+        const int picked = app_.pickedFrom(in, picks, gamePick_);
+        if (picked >= 0) {
+            int i = 0;
+            for (const Row& r : app_.allRows_)
+                for (const CatalogEntry* e : r.versions)
+                    if (!e->needs && i++ == picked)
+                        setHostGame(*e);
+            pickingGame_ = false;
+            app_.sound("DSPISTOL");
+        } else if (in.back) {
+            pickingGame_ = false;
+            app_.sound("DSSWTCHN");
+        }
+        return nullptr;
+    }
+    if (hostTabShown()) {
+        // ONLINE's HOST: L and R the tab, Square its OPTIONS (as the
+        // other tabs).
+        const int shoulder = in.down(platform::PadButton::RShoulder)   ? 1
+                             : in.down(platform::PadButton::LShoulder) ? -1
+                                                                       : 0;
+        if (shoulder != 0) {
+            setJoinTab((joinTab() + shoulder + Launcher::kJoinTabCount) % Launcher::kJoinTabCount);
+            app_.sound("DSPSTOP");
+            return nullptr;
+        }
+        if (in.down(platform::PadButton::West)) {
+            app_.screen_ = Launcher::Screen::Player; // (back: here)
+            return nullptr;
+        }
+        if (netRow_ < static_cast<int>(rows.size()) &&
+            rows[static_cast<std::size_t>(netRow_)] == Launcher::kNetGame && in.down(in.confirm)) {
+            const std::vector<Launcher::Pick> picks = hostPicks();
+            const auto on = std::find_if(picks.begin(), picks.end(),
+                                         [](const Launcher::Pick& p) { return p.on; });
+            gamePick_ = on == picks.end() ? 0 : static_cast<int>(on - picks.begin());
+            pickingGame_ = true;
+            app_.sound("DSPISTOL");
+            return nullptr;
+        }
+    }
     if (joining) {
         // ONLINE: L and R the tab; Triangle searches; Square, its own
         // OPTIONS (the player, servers, quick chat, bots, Wi-Fi); Cross
@@ -482,20 +621,23 @@ auto Multiplayer::handleMultiplayer(const Input& in) -> const CatalogEntry*
         setUpServer_.clear();
         app_.screen_ = Launcher::Screen::Found;
     } else if (!joining && in.back) {
-        // (HOST A GAME, BOTS: back to the game's DETAILS)
+        // (ONLINE's HOST: back to the list; BOTS: to the game's DETAILS)
         I_WifiCancel(); // (no network game after all)
         wifiChangedAt_ = 0;
-        app_.openDetails();
+        if (net_.offline)
+            app_.openDetails();
+        else
+            app_.screen_ = Launcher::Screen::List;
     } else if (!joining && in.down(platform::PadButton::Start)) {
         // Host or join: the game starts with the network's
         // arguments (sys/i_net), its lobby first.
-        const CatalogEntry& chosen = app_.entry();
+        const CatalogEntry& chosen = gameEntry();
         if (!setUpServer_.empty())
             I_BrowseStop(true); // (Wi-Fi stays up for the game)
         app_.netArgs_ = netArguments(chosen);
-        // (When the game ends: hosted, back to the game's
-        // DETAILS; a server set up, to ONLINE.)
-        M_EditSettings().online_return = setUpServer_.empty() ? 3 : 2;
+        // (When the game ends: BOTS, back to the game's DETAILS;
+        // hosted or a server set up, to ONLINE.)
+        M_EditSettings().online_return = net_.offline ? 3 : 2;
         M_SaveDefaults();
         app_.showStarting(chosen);
         return &chosen;

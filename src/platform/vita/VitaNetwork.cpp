@@ -6,8 +6,6 @@
 #include <psp2/common_dialog.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
-#include <psp2/libssl.h>
-#include <psp2/net/http.h>
 #include <psp2/net/net.h>
 #include <psp2/net/netctl.h>
 #include <psp2/netcheck_dialog.h>
@@ -210,17 +208,6 @@ bool VitaNetwork::start()
     return true;
 }
 
-void VitaNetwork::startHttp()
-{
-    if (httpInit_)
-        return;
-    if (check("load the HTTP module", sceSysmoduleLoadModule(SCE_SYSMODULE_HTTP)) &&
-        check("load the SSL module", sceSysmoduleLoadModule(SCE_SYSMODULE_SSL))) {
-        sslInit_ = check("sceSslInit", sceSslInit(SCE_NETCHECK_DIALOG_LEAST_SSL_POOL_SIZE));
-        httpInit_ = check("sceHttpInit", sceHttpInit(SCE_NETCHECK_DIALOG_LEAST_HTTP_POOL_SIZE));
-    }
-}
-
 bool VitaNetwork::connected()
 {
     int state = SCE_NETCTL_STATE_DISCONNECTED;
@@ -343,9 +330,11 @@ bool VitaNetwork::connectInternet(const Progress& progress, int)
     if (!start())
         return false;
     // The system connects by itself (Wi-Fi on, a network saved): a moment
-    // for it; still not (it lost the network, or ad hoc had it), the
-    // system's network dialog connects it, as the PSP's does; then waited
-    // for.
+    // for it. Not (it slept, or was let go): no call asks it to, the
+    // system's network dialog does (PSN mode, the only one that connects),
+    // given this app's title as its communication id (empty, it crashed in
+    // its own thread, on its way to PlayStation Network) and closed as soon
+    // as the Wi-Fi is up: only the connection is wanted.
     auto waitFor = [&progress](int ms) {
         for (int waited = 0; !connected(); waited += 100) {
             if (waited >= ms || !progress())
@@ -356,31 +345,32 @@ bool VitaNetwork::connectInternet(const Progress& progress, int)
     };
     if (!waitFor(kOnItsOwnMs)) {
         log("VitaNetwork: Wi-Fi not connected: the system's network dialog\n");
-        // (Its only mode that connects is PSN's: after connecting it goes on
-        // to PlayStation Network, through HTTP and SSL. It crashed there
-        // without them (a call to nothing in its own thread): they are
-        // started, with the least it asks for, and it is closed as soon as
-        // the Wi-Fi is up: only the connection is wanted.)
-        startHttp();
+        platform::system().flushLog(); // (written before: it crashed before)
         SceNetCheckDialogParam param;
         sceNetCheckDialogParamInit(&param);
         param.mode = SCE_NETCHECK_DIALOG_MODE_PSN;
+        std::memcpy(param.npCommunicationId.data, DOOM_VITA_TITLEID,
+                    sizeof(param.npCommunicationId.data));
+        param.npCommunicationId.term = '\0';
+        param.npCommunicationId.num = 0;
         if (check("sceNetCheckDialogInit (Wi-Fi)", sceNetCheckDialogInit(&param))) {
-            bool aborted = false;
-            static_cast<VitaSystem&>(platform::system()).runDialog([&aborted] {
-                if (!aborted && connected()) {
+            bool closed = false;
+            static_cast<VitaSystem&>(platform::system()).runDialog([&closed] {
+                if (!closed && connected()) {
                     sceNetCheckDialogAbort();
-                    aborted = true;
+                    closed = true;
                 }
                 return sceNetCheckDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING;
             });
             SceNetCheckDialogResult result{};
             sceNetCheckDialogGetResult(&result);
             sceNetCheckDialogTerm();
-            char line[80];
-            std::snprintf(line, sizeof(line), "VitaNetwork: the network dialog: result %d\n",
-                          result.result);
+            char line[96];
+            std::snprintf(line, sizeof(line),
+                          "VitaNetwork: the network dialog: result %d (closed once up: %s)\n",
+                          result.result, closed ? "yes" : "no");
             log(line);
+            platform::system().flushLog();
         }
         if (!waitFor(kConnectTimeoutMs)) {
             log("VitaNetwork: Wi-Fi not connected (is Wi-Fi on, with a network saved?)\n");
@@ -477,14 +467,6 @@ platform::NetAddress VitaNetwork::broadcast(bool local, std::uint16_t port)
 void VitaNetwork::closeStack()
 {
     closeLocal();
-    if (httpInit_) {
-        sceHttpTerm();
-        httpInit_ = false;
-    }
-    if (sslInit_) {
-        sceSslTerm();
-        sslInit_ = false;
-    }
     if (adhocCallback_ >= 0 && ctlInit_)
         sceNetCtlAdhocUnregisterCallback(adhocCallback_);
     adhocCallback_ = -1;
