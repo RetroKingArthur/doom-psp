@@ -274,9 +274,6 @@ auto Launcher::run() -> const CatalogEntry&
         case Screen::Found:
             chosen = multiplayer_->handleFound(in);
             break;
-        case Screen::Options:
-            chosen = handleOptions(in);
-            break;
         case Screen::Help:
             chosen = handleHelp(in);
             break;
@@ -433,8 +430,8 @@ auto Launcher::depth(Screen screen) -> int
     switch (screen) {
     case Screen::List:
         return 0;
-    case Screen::GetMods: // (SELECT on the list)
-    case Screen::Options:
+    case Screen::GetMods:  // (SELECT on the list)
+    case Screen::Settings: // (OPTIONS, Square on the list)
     case Screen::Multiplayer:
     case Screen::GameDetails:
         return 1;

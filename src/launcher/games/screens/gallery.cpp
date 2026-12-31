@@ -246,7 +246,7 @@ auto Launcher::handleGallery(const Input& in) -> const CatalogEntry*
             g.full = false;
         } else {
             closeGallery();
-            screen_ = Screen::Options;
+            screen_ = Screen::Settings; // (OPTIONS: SYSTEM)
         }
         return nullptr;
     }

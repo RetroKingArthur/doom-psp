@@ -119,7 +119,7 @@ auto Launcher::handleCache(const Input& in) -> const CatalogEntry*
     }
     if (in.back) {
         M_SaveDefaults();
-        screen_ = Screen::Options;
+        screen_ = Screen::Settings; // (OPTIONS: SYSTEM)
     }
     return nullptr;
 }

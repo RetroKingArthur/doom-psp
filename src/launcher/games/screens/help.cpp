@@ -117,7 +117,7 @@ auto Launcher::handleHelp(const Input& in) -> const CatalogEntry*
             helpOpen_ = true;
             sound("DSPISTOL");
         } else if (in.back) {
-            screen_ = Screen::Options;
+            screen_ = Screen::Settings; // (OPTIONS: SYSTEM)
         }
     } else if (in.down(in.confirm) && help_ != kHelpShots) {
         fromHelp_ = true;

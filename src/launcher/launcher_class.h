@@ -44,6 +44,7 @@
 #include "render/r_renderer.h"
 #include "render/v_buttons.h"
 #include "render/v_footer.h"
+#include "ui/v_choices.h"
 #include "ui/v_rows.h"
 #include "render/v_tabs.h"
 #include "render/v_video.h"
@@ -79,7 +80,6 @@ class Launcher
     enum class Screen
     {
         List,
-        Options,
         Bindings,
         Settings,
         Multiplayer,
@@ -369,15 +369,22 @@ private:
     };
     SettingRow launcherRow(LauncherRow row);
     void changeLauncherRow(LauncherRow row, int turn);
-    // SETTINGS: DEBUG's rows, in the order shown (kDebugRows).
-    enum class DebugRow
+    // OPTIONS: SYSTEM's rows, in the order shown (kSystemRows): the screens
+    // it opens, then the debug settings.
+    enum class SystemRow
     {
-        Options, // more figures with SHOW FPS, and HW TEST
-        Logging, // doom.log
+        Cache,
+        Gallery,
+        Update,
+        Help,
+        DebugOptions, // more figures with SHOW FPS, and HW TEST
+        Logging,      // doom.log
     };
-    static constexpr DebugRow kDebugRows[] = {DebugRow::Options, DebugRow::Logging};
-    SettingRow debugRow(DebugRow row);
-    void changeDebugRow(DebugRow row);
+    static constexpr SystemRow kSystemRows[] = {SystemRow::Cache,        SystemRow::Gallery,
+                                                SystemRow::Update,       SystemRow::Help,
+                                                SystemRow::DebugOptions, SystemRow::Logging};
+    SettingRow systemRow(SystemRow row);
+    void changeSystemRow(SystemRow row);
 
     // How the parts every screen shares (render/v_tabs, v_footer) are
     // written: the launcher's font, on this look.
@@ -882,15 +889,6 @@ private:
     std::vector<std::string> netArgs_; // set when MULTIPLAYER starts a game
     std::string status_;               // what SEARCH is doing (drawn while it waits)
     std::map<std::string, std::uint32_t> fingerprints_; // the entries', by key
-    // OPTIONS' rows, from the top: each one's name, the screen it opens, and
-    // what it is when its name does not say it all.
-    struct OptionRow
-    {
-        const char* name;
-        Screen screen;
-        const char* note;
-    };
-    static const std::vector<OptionRow>& optionRows();
     // HELP's topics: QUICK CHAT, CONTROLS; helpOpen_: one shown; fromHelp_:
     // its Cross went to where it is set up (back comes to HELP again).
     static constexpr int kHelpQuickChat = 0, kHelpControls = 1, kHelpShots = 2, kHelpTopics = 3;
@@ -922,18 +920,16 @@ private:
     int chatList_ = 0; // QUICK CHAT: 0 CO-OP, 1 DEATHMATCH
     int chatRow_ = 0;
     Screen screen_ = Screen::List;
-    int option_ = 0;  // the OPTIONS row chosen
     int setting_ = 0; // the row chosen, of its tab's
-    // SETTINGS' tabs: the game's settings page's (but GAME, the game's own),
-    // then the launcher's own.
+    // OPTIONS' tabs (Square on the list): the game's settings page's (but
+    // LAYOUT and GAME, the game's own), then the launcher's own, then SYSTEM.
     enum
     {
         kGraphicsTab,
         kSoundTab,
         kControlsTab,
-        kLayoutTab,
         kLauncherTab,
-        kDebugTab,
+        kSystemTab,
         kSettingsTabs
     };
     int settingsTab_ = 0;
@@ -943,8 +939,14 @@ private:
     bool genmidiFound_ = false;
     // Doom's menu sounds, read once and kept (they play from these bytes).
     std::map<std::string, std::vector<std::uint8_t>> sounds_;
-    int binding_ = 0;                       // the KEY BINDINGS row chosen
-    Screen bindingsBack_ = Screen::Options; // where its back button goes
+    int binding_ = 0; // the KEY BINDINGS row chosen
+    // KEY BINDINGS' list to choose from: open on binding_'s row, the choice
+    // being chosen.
+    bool bindingList_ = false;
+    int bindingAt_ = 0;
+    // KEY BINDINGS' rows, each chosen from its list (START's fixed).
+    static std::vector<SettingRow> bindingRows();
+    Screen bindingsBack_ = Screen::Settings; // where its back button goes
     std::vector<Tab> tabs_;
     int tab_ = 0;
     Catalog catalog_;                           // the games (their mods applied) and mods
@@ -1068,7 +1070,6 @@ private:
     void handleMaps(const Input& in);
     // DEMOS: a demo chosen to play: the game started with it (null: none).
     const CatalogEntry* handleDemos(const Input& in);
-    const CatalogEntry* handleOptions(const Input& in);
     const CatalogEntry* handleHelp(const Input& in);
     const CatalogEntry* handleCache(const Input& in);
     const CatalogEntry* handleUpdate(const Input& in);

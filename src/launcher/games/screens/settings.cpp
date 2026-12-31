@@ -244,27 +244,12 @@ auto Launcher::drawSettings(const Look& look) -> void
         drawUpdate(look);
         return;
     }
-    if (screen_ == Screen::Options) {
-        const std::vector<OptionRow>& rows = optionRows();
-        for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
-            const int y = listTop() + i * kRowHeight;
-            if (i == option_)
-                drawText(look, 18, y, ">", look.white);
-            drawText(look, 28, y, rows[static_cast<std::size_t>(i)].name,
-                     i == option_ ? look.white : nullptr);
-        }
-        const std::string note = rows[static_cast<std::size_t>(option_)].note;
-        drawFooter(look,
-                   {note, Tone::Grey, {{V_ConfirmButton(), "OPEN"}, {V_BackButton(), "BACK"}}});
-        return;
-    }
     if (screen_ == Screen::GetMods) {
         drawGetMods(look);
         return;
     }
     if (screen_ == Screen::Settings) {
-        drawTabBar(look, {"GRAPHICS", "SOUND", "CONTROLS", "LAYOUT", "LAUNCHER", "DEBUG"},
-                   settingsTab_);
+        drawTabBar(look, {"GRAPHICS", "SOUND", "CONTROLS", "LAUNCHER", "SYSTEM"}, settingsTab_);
         const std::vector<SettingRow> rows = settingsRows();
         V_DrawSettingRows(rows, setting_, listTop(), fontOn(look));
         const SettingRow& chosen = rows[static_cast<std::size_t>(
@@ -311,17 +296,28 @@ auto Launcher::drawSettings(const Look& look) -> void
         return;
     }
     constexpr int kTop = 24; // (so that all fit)
-    const std::vector<SettingRow> rows = M_DescribeBindingRows();
+    const std::vector<SettingRow> rows = bindingRows();
     V_DrawSettingRows(rows, binding_, kTop, fontOn(look));
     const SettingRow& chosen = rows[static_cast<std::size_t>(binding_)];
     drawFooter(look,
                {chosen.note,
                 Tone::Grey,
-                {{PadGlyph::LeftRight, chosen.fixed ? "" : "CHANGE"}, {V_BackButton(), "BACK"}}});
+                {{V_ConfirmButton(), chosen.fixed ? "" : "CHOOSE"}, {V_BackButton(), "BACK"}}});
+    if (bindingList_) {
+        // (Over it all: the screen behind dimmed.)
+        const BindingChoices choices = M_BindingChoices(binding_);
+        V_DrawChoices({chosen.name,
+                       "",
+                       choices.names,
+                       choices.current,
+                       bindingAt_,
+                       {{V_ConfirmButton(), "CHOOSE"}, {V_BackButton(), "BACK"}}},
+                      fontOn(look));
+    }
 }
 
-// SETTINGS' tab shown: its rows. (The game's settings page has those up to
-// LAYOUT too, and GAME, its own.)
+// OPTIONS' tab shown: its rows. (The game's settings page has GRAPHICS,
+// SOUND and CONTROLS too, and LAYOUT and GAME, its own.)
 auto Launcher::settingsRows() -> std::vector<SettingRow>
 {
     switch (settingsTab_) {
@@ -331,8 +327,6 @@ auto Launcher::settingsRows() -> std::vector<SettingRow>
         return M_DescribeSoundRows();
     case kControlsTab:
         return M_DescribeControlRows();
-    case kLayoutTab:
-        return M_DescribeLayoutRows();
     case kLauncherTab: {
         std::vector<SettingRow> rows;
         for (const LauncherRow row : kLauncherRows)
@@ -341,8 +335,8 @@ auto Launcher::settingsRows() -> std::vector<SettingRow>
     }
     default: {
         std::vector<SettingRow> rows;
-        for (const DebugRow row : kDebugRows)
-            rows.push_back(debugRow(row));
+        for (const SystemRow row : kSystemRows)
+            rows.push_back(systemRow(row));
         return rows;
     }
     }
@@ -369,14 +363,11 @@ auto Launcher::changeSetting(int index, int turn) -> void
         } else
             M_ChangeControlRow(index, turn);
         return;
-    case kLayoutTab:
-        M_ChangeLayoutRow(index, turn);
-        return;
     case kLauncherTab:
         changeLauncherRow(kLauncherRows[static_cast<std::size_t>(index)], turn);
         return;
     default:
-        changeDebugRow(kDebugRows[static_cast<std::size_t>(index)]);
+        changeSystemRow(kSystemRows[static_cast<std::size_t>(index)]);
         return;
     }
 }
@@ -435,27 +426,52 @@ auto Launcher::changeLauncherRow(LauncherRow row, int turn) -> void
     }
 }
 
-auto Launcher::debugRow(DebugRow row) -> SettingRow
+auto Launcher::systemRow(SystemRow row) -> SettingRow
 {
     const Settings& set = M_Settings();
     switch (row) {
-    case DebugRow::Options:
+    case SystemRow::Cache:
+        return {"CACHE", "", "LEVELS PREPARED TO LOAD QUICKLY", false, "OPEN"};
+    case SystemRow::Gallery:
+        return {"GALLERY", "", "YOUR SCREENSHOTS (THE SOUND BUTTON)", false, "OPEN"};
+    case SystemRow::Update:
+        return {"UPDATE", "", "A NEWER VERSION OF THE GAME, FROM GITHUB", false, "OPEN"};
+    case SystemRow::Help:
+        return {"HELP", "", "QUICK CHAT, CONTROLS, SCREENSHOTS", false, "OPEN"};
+    case SystemRow::DebugOptions:
         return {"DEBUG OPTIONS", onOff(set.debug_options),
                 "MORE FIGURES WITH SHOW FPS, AND HW TEST"};
-    case DebugRow::Logging:
+    case SystemRow::Logging:
         return {"LOGGING", onOff(set.debug_logging), "LOGS IN PSPDOOM/DEBUG, TO SEND US"};
     }
     return {};
 }
 
-auto Launcher::changeDebugRow(DebugRow row) -> void
+auto Launcher::changeSystemRow(SystemRow row) -> void
 {
     Settings& set = M_EditSettings();
     switch (row) {
-    case DebugRow::Options:
+    case SystemRow::Cache:
+        cacheRow_ = 0;
+        cacheBytes_ = DC_TotalBytes();
+        screen_ = Screen::Cache;
+        break;
+    case SystemRow::Gallery:
+        screen_ = Screen::Gallery;
+        openGallery();
+        break;
+    case SystemRow::Update:
+        screen_ = Screen::Update;
+        break;
+    case SystemRow::Help:
+        fromHelp_ = false;
+        helpOpen_ = false;
+        screen_ = Screen::Help;
+        break;
+    case SystemRow::DebugOptions:
         set.debug_options = !set.debug_options;
         break;
-    case DebugRow::Logging:
+    case SystemRow::Logging:
         set.debug_logging = !set.debug_logging;
         platform::system().setLogging(set.debug_logging != 0);
         D_DiagStart(); // (on: the machine and the settings, first)
@@ -491,7 +507,7 @@ auto Launcher::handleSettings(const Input& in) -> const CatalogEntry*
     }
     if (in.back) {
         M_SaveDefaults();
-        screen_ = Screen::Options;
+        screen_ = Screen::List;
     }
     return nullptr;
 }

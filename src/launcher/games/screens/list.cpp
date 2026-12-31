@@ -130,7 +130,7 @@ auto Launcher::handleList(const Input& in) -> const CatalogEntry*
     // Square: OPTIONS; Triangle: MY GAMES; the back button (Circle;
     // Cross where Circle confirms): ONLINE, to join a game or host one.
     if (in.down(platform::PadButton::West))
-        screen_ = Screen::Options;
+        screen_ = Screen::Settings; // (OPTIONS: on the tab left last)
     if (in.down(platform::PadButton::North)) {
         myRow_ = 0;
         deleteArmed_ = -1;

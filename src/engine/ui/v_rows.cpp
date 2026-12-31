@@ -56,8 +56,9 @@ void V_DrawSettingRows(const std::vector<SettingRow>& rows, int chosen, int top,
         if (!row.action.empty() && row.value.empty())
             continue;
         const int right = V_UiWidth() - kHintEdge;
-        const std::string value = V_FitText(font, row.fixed ? row.value : "< " + row.value + " >",
-                                            right - x - font.width(row.name) - 12);
+        const std::string value =
+            V_FitText(font, row.fixed || row.listed ? row.value : "< " + row.value + " >",
+                      right - x - font.width(row.name) - 12);
         font.draw(right - font.width(value), y, value,
                   i == chosen && !row.fixed ? V_Tone::White : V_Tone::Grey);
     }
