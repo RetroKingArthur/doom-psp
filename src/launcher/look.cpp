@@ -2,8 +2,8 @@
 #include "launcher/look.h"
 
 #include "core/doomdef.h"
-#include "launcher/gallery/png_read.h"
-#include "launcher/wad_reader.h"
+#include "launcher/games/gallery/png_read.h"
+#include "launcher/games/wad_reader.h"
 #include "render/v_tabs.h"
 #include "render/v_ui.h"
 #include "render/v_video.h"

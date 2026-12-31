@@ -18,14 +18,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Engine: portable game code. Knows nothing about the platform.
 # ---------------------------------------------------------------------------
 # Subsystems (see README): core, wad, render, play, game, ui, sound, sys.
-# The launcher (src/launcher, with its installation and validation) is no
+# The launcher (src/launcher: games/, network/, the updater) is no
 # part of the engine, but built with it: the engine's start-up runs it, and
 # it uses the engine's code (it draws and reads WADs with it, the
 # installation writes the settings).
 file(GLOB_RECURSE DOOM_ENGINE_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_SOURCE_DIR}/src/engine/*.cpp
     ${CMAKE_SOURCE_DIR}/src/launcher/*.cpp
-    ${CMAKE_SOURCE_DIR}/src/network/*.cpp
     ${CMAKE_SOURCE_DIR}/src/program/*.cpp
 )
 add_library(doom_engine STATIC
@@ -71,7 +70,6 @@ option(DOOM_SMALL_COLD "The code not run as a game is played made small (-Os)" O
 if(DOOM_SMALL_COLD)
     file(GLOB_RECURSE DOOM_COLD_SOURCES CONFIGURE_DEPENDS
         ${CMAKE_SOURCE_DIR}/src/launcher/*.cpp
-        ${CMAKE_SOURCE_DIR}/src/network/*.cpp
         ${CMAKE_SOURCE_DIR}/src/engine/net/*.cpp)
     file(GLOB DOOM_COLD_UI CONFIGURE_DEPENDS
         ${CMAKE_SOURCE_DIR}/src/engine/ui/m_*.cpp
