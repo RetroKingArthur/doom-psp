@@ -21,6 +21,8 @@ auto Launcher::openDetails() -> void
         showHardcore_ = false;
         demoRow_ = 0;
     }
+    if (detailsPage_ == kDetailsBots) // (back from a game with bots)
+        multiplayer_->openBots();
     demoDeleteArmed_ = -1;
     demos_ = DD_List(cacheName(entry()));
     finished_ = DR_Read(cacheName(entry()));
@@ -80,6 +82,10 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
     }
     if (detailsPage_ == kDetailsDemos) {
         drawDemos(look, e);
+        return;
+    }
+    if (detailsPage_ == kDetailsBots) {
+        multiplayer_->drawBots(look);
         return;
     }
 
@@ -172,8 +178,7 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
                       preparing_ ? Tone::Gold : Tone::Grey,
                       // (No CHANGE: the footer has no room, and the
                       // values' < > say it.)
-                      {{V_ConfirmButton(), e.needs ? "" : "BOTS"},
-                       {PadGlyph::Triangle, e.needs ? "" : "CACHE"},
+                      {{PadGlyph::Triangle, e.needs ? "" : "CACHE"},
                        {V_BackButton(), "BACK"},
                        {PadGlyph::Start, e.needs ? "" : "PLAY"}}});
 }
@@ -311,9 +316,7 @@ auto Launcher::startArguments(const CatalogEntry& e) const -> std::vector<std::s
 auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
 {
     // A game's DETAILS: START plays it (Cross not: pressed twice
-    // from the list, it would start the game), Square hosts
-    // it (HOST A GAME: a network game), Cross its BOTS (offline with
-    // bots),
+    // from the list, it would start the game; its BOTS: a tab),
     // Triangle makes its CACHE (what is kept already and still
     // of these files skipped, what changed made again; never
     // cleared: the LIMIT lets the oldest go). (Cross prepared
@@ -326,6 +329,8 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
                                                                : 0;
     if (page) {
         detailsPage_ = (detailsPage_ + page + kDetailsPageCount) % kDetailsPageCount;
+        if (detailsPage_ == kDetailsBots)
+            multiplayer_->openBots();
         sound("DSPSTOP");
     }
     if (detailsPage_ == kDetailsProgress) {
@@ -346,6 +351,14 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
         if (!page)
             if (const CatalogEntry* played = handleDemos(in))
                 return played;
+    } else if (detailsPage_ == kDetailsBots) {
+        // BOTS: its rows; START plays them (back: the list, as elsewhere).
+        if (!page && !in.down(in.cancel))
+            if (const CatalogEntry* played = multiplayer_->handleBots(in))
+                return played;
+        if (in.down(in.cancel))
+            screen_ = Screen::List;
+        return nullptr;
     } else if (!entry().needs) {
         startRow_ = std::clamp(startRow_ + in.upDown, 0, startRows() - 1);
         const int turn = in.down(platform::PadButton::Right)  ? 1
@@ -366,9 +379,6 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
     } else if (in.down(platform::PadButton::North) && !entry().needs &&
                detailsPage_ == kDetailsGame) {
         return &prepare(&entry());
-    } else if (in.down(in.confirm) && !entry().needs && detailsPage_ == kDetailsGame) {
-        multiplayer_->openMultiplayer(true, true); // BOTS: offline, with bots
-        sound("DSPISTOL");
     }
     return nullptr;
 }

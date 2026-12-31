@@ -130,6 +130,43 @@ auto Multiplayer::hostReady() -> void
     net_.save = -1;
 }
 
+auto Multiplayer::openBots() -> void
+{
+    // (As openMultiplayer for BOTS, INFO's screen kept.)
+    const Launcher::Screen screen = app_.screen_;
+    openMultiplayer(true, true);
+    app_.screen_ = screen;
+}
+
+auto Multiplayer::drawBots(const Look& look) -> void
+{
+    botsTab_ = true;
+    drawMultiplayer(look, "", "");
+    botsTab_ = false;
+}
+
+auto Multiplayer::handleBots(const Input& in) -> const CatalogEntry*
+{
+    const std::vector<NetRow> rows = netRows();
+    netRow_ = std::clamp(netRow_ + in.upDown, 0, static_cast<int>(rows.size()) - 1);
+    const int turn = in.down(platform::PadButton::Right)  ? 1
+                     : in.down(platform::PadButton::Left) ? -1
+                                                          : 0;
+    if (turn) {
+        changeNet(rows[static_cast<std::size_t>(netRow_)], turn);
+        app_.sound("DSSTNMOV");
+    }
+    if (!in.down(platform::PadButton::Start) || app_.entry().needs)
+        return nullptr;
+    // A game with bots, offline (back to this tab when it ends).
+    const CatalogEntry& chosen = app_.entry();
+    app_.netArgs_ = netArguments(chosen);
+    M_EditSettings().online_return = 3;
+    M_SaveDefaults();
+    app_.showStarting(chosen);
+    return &chosen;
+}
+
 auto Multiplayer::openMultiplayer(bool host, bool offline) -> void
 {
     app_.screen_ = Launcher::Screen::Multiplayer;
@@ -307,6 +344,8 @@ auto Multiplayer::drawMultiplayer(const Look& look, const std::string& ok,
                                          {V_BackButton(), "BACK"}}});
             return;
         }
+    } else if (botsTab_) {
+        y = Launcher::titledTop(); // (INFO's tabs and title over it)
     } else {
         drawText(look, (V_UiWidth() - textWidth(look, game)) / 2, Launcher::tabsTop(), game,
                  look.white);
