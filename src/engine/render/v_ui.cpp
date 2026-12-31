@@ -58,6 +58,11 @@ const V_UiRoom& V_UiNow()
     return room();
 }
 
+bool V_UiActive()
+{
+    return g_uiOn > 0;
+}
+
 int V_UiScale()
 {
     return room().scale;

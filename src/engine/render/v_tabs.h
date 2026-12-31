@@ -38,16 +38,13 @@ int V_TopTabBodyY();
 void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_Font& font,
                 int y = V_TopTabRowY());
 
-// The line across the whole frame under tabs (V_DrawTopTabs' separator), at y.
-void V_DrawTabLine(int y, const byte* playpal);
-// The screen's frame: the band at the top down to V_TopTabLineY's line, and
-// the same at the bottom up to V_BottomLineY's (the classic picture's
-// bottom edge; the screen's bottom lines in the band under it).
+// The room's bottom part, under the classic picture's middle 200 rows (as
+// many rows as over them: V_TopTabLineY), where the launcher's note and
+// buttons are, in its middle (V_HintNoteY's while the UI is on).
 int V_BottomLineY();
-void V_DrawFrameBands(const byte* playpal);
-// The tabs at the top as a bar: a band of dark red fading down behind them,
-// the current one on a block of Doom's red, the line under them (what
-// V_DrawTopTabs draws with its separator).
+int V_UiHintNoteY();
+// The tabs at the top, over the screen's picture: the current one on a
+// block of Doom's red (what V_DrawTopTabs draws with its separator).
 void V_DrawTabBar(const std::vector<std::string>& titles, int current, const V_Font& font);
 
 // The tab `direction` (-1: L, +1: R) from the current one, round.

@@ -15,7 +15,7 @@ namespace {
 constexpr int kGap = 12; // between two titles
 // The current title on a block of Doom's red: from kBlockAbove over its top
 // to kBlockBelow under it, kBlockSide past each end.
-constexpr int kBlockAbove = 3, kBlockBelow = 11, kBlockSide = 5;
+constexpr int kBlockAbove = 3, kBlockBelow = 12, kBlockSide = 5;
 constexpr int kBlockHeight = kBlockAbove + kBlockBelow;
 
 // The palette's nearest to r, g, b (through what patches go through: the
@@ -23,25 +23,6 @@ constexpr int kBlockHeight = kBlockAbove + kBlockBelow;
 byte colour(const byte* playpal, int r, int g, int b)
 {
     return V_PatchRemap()[static_cast<byte>(V_NearestColour(playpal, r, g, b))];
-}
-
-// A band from `edge` (the room's top or bottom) to the line `rows` away:
-// charcoal (grey: the game's letters and picture keep the colour).
-void drawBand(int edge, int rows, int step, const byte* playpal)
-{
-    const byte charcoal = colour(playpal, 26, 26, 28);
-    for (int d = 0; d < rows; ++d)
-        V_UiFill(0, edge + d * step, V_UiWidth(), 1, charcoal);
-}
-
-// The frame's edge on the picture's top (`top`) or bottom edge at y: a grey
-// line, lit on its outer side, a dark row on the picture's.
-void drawEdge(int y, bool top, const byte* playpal)
-{
-    const int out = top ? -1 : 1;
-    V_UiFill(0, y + out, V_UiWidth(), 1, colour(playpal, 150, 150, 150));
-    V_UiFill(0, y, V_UiWidth(), 1, colour(playpal, 96, 96, 96));
-    V_UiFill(0, y - out, V_UiWidth(), 1, colour(playpal, 0, 0, 0));
 }
 
 } // namespace
@@ -91,11 +72,12 @@ int V_TopTabLineY()
     return std::max(kTopTabLeastLineY, (V_UiHeight() - ORIGHEIGHT) / 2);
 }
 
-// (The current one's block in the middle of the band over the line: as
-// many rows over it as under it.)
+// (The current one's block in the middle of the band over the edge, the
+// edge's lit row over its line not the band's: as many rows over the block
+// as under it, 4 rows over its letters and 4 under them.)
 static int bandGap()
 {
-    return (V_TopTabLineY() - kBlockHeight) / 2;
+    return (V_TopTabLineY() - 1 - kBlockHeight) / 2;
 }
 
 int V_TopTabRowY()
@@ -105,13 +87,9 @@ int V_TopTabRowY()
 
 int V_TopTabBodyY()
 {
-    // (As far under the line as the block is under the top.)
-    return V_TopTabLineY() + 1 + bandGap();
-}
-
-void V_DrawTabLine(int y, const byte* playpal)
-{
-    V_UiFill(0, y, V_UiWidth(), 1, colour(playpal, 120, 30, 30));
+    // (As far under the edge, its dark row under the line, as the block is
+    // under the top.)
+    return V_TopTabLineY() + 2 + bandGap();
 }
 
 int V_BottomLineY()
@@ -119,20 +97,21 @@ int V_BottomLineY()
     return V_UiHeight() - V_TopTabLineY();
 }
 
-void V_DrawFrameBands(const byte* playpal)
+int V_UiHintNoteY()
 {
-    const int top = V_TopTabLineY(), bottom = V_BottomLineY();
-    drawBand(0, top, 1, playpal);
-    drawEdge(top, true, playpal);
-    drawBand(V_UiHeight() - 1, V_UiHeight() - 1 - bottom, -1, playpal);
-    drawEdge(bottom, false, playpal);
+    // The note and the buttons' line in the middle of the band under the
+    // bottom edge (its lit row under the line), as the tabs are in the top
+    // one: the note from its top, the buttons' line (kHintLineY's 12 under
+    // it) 8 rows high with their pictures.
+    constexpr int kBlock = (kHintLineY - kHintNoteY) + 8;
+    const int band = V_UiHeight() - (V_BottomLineY() + 2);
+    return V_BottomLineY() + 2 + (band - kBlock) / 2;
 }
 
 void V_DrawTabBar(const std::vector<std::string>& titles, int current, const V_Font& font)
 {
-    drawBand(0, V_TopTabLineY(), 1, font.playpal);
+    // (No band or edge: the tabs over the screen's picture.)
     V_DrawTabs(titles, current, font, V_TopTabRowY());
-    drawEdge(V_TopTabLineY(), true, font.playpal);
 }
 
 int V_DrawTopTabs(const std::vector<std::string>& titles, int current, const V_Font& font,

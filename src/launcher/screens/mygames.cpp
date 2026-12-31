@@ -520,6 +520,30 @@ auto Launcher::shownLook() -> const Look&
     return look.ok ? look : lookOf(fallback_);
 }
 
+auto Launcher::widestArt(const Look& look) -> const std::vector<std::uint8_t>&
+{
+    const CatalogEntry& shown = entry();
+    if (&look != &lookOf(shown.iwad)) // (a background of its own: that)
+        return look.picture;
+    const std::vector<std::uint8_t>* best = &look.picture;
+    int widest = artWidth(look.picture);
+    for (const Row& row : allRows_) {
+        if (std::none_of(row.versions.begin(), row.versions.end(),
+                         [&shown](const CatalogEntry* e) { return e->key == shown.key; }))
+            continue;
+        for (const CatalogEntry* e : row.versions) {
+            const Look& other = lookOf(e->iwad);
+            // (Its colours the same: its indices drawn in this one's.)
+            if (other.ok && other.playpal == look.playpal && artWidth(other.picture) > widest) {
+                best = &other.picture;
+                widest = artWidth(other.picture);
+            }
+        }
+        break;
+    }
+    return *best;
+}
+
 auto Launcher::pickFor(int picked) -> void
 {
     const auto at = static_cast<std::size_t>(picked);

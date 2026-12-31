@@ -216,7 +216,6 @@ auto Launcher::drawSettings(const Look& look) -> void
     const std::uint8_t* dark = &look.colormap[20 * 256];
     for (int i = 0; i < SCREENPITCH * SCREENHEIGHT; ++i)
         screens[0][i] = dark[screens[0][i]];
-    V_DrawFrameBands(look.playpal.data()); // (its frame as the list's, not darker)
     const std::string ok = button(V_ConfirmButton());
     const std::string backKey = button(V_BackButton());
     const std::string change = button(PadGlyph::LeftRight);

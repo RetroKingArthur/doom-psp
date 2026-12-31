@@ -421,6 +421,10 @@ private:
     // buttons that switch them.
     void drawTabs(const Look& look);
     // SETTINGS: the tab shown's rows, and one changed.
+    // The picture behind a screen: the shown game's, or the widest of its
+    // versions' (the 2024 release's widescreen one for its classic version
+    // too) when the look is the game's own.
+    const std::vector<std::uint8_t>& widestArt(const Look& look);
     std::vector<SettingRow> settingsRows();
     void changeSetting(int index, int turn);
     // SETTINGS: LAUNCHER's rows, in the order shown (kLauncherRows). (Its

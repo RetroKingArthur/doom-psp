@@ -500,7 +500,7 @@ auto Launcher::draw() -> void
         I_SetPalette(look->playpal.data());
         shown_ = look;
     }
-    drawBackground(*look);
+    drawBackground(*look, &widestArt(*look));
     if (screen_ != Screen::List) {
         drawSettings(*look);
         return;

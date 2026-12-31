@@ -74,7 +74,11 @@ inline int footerTop()
 constexpr int kFooterEdge = kHintEdge;
 
 // The game's picture, dimmed so the text reads over it.
-void drawBackground(const Look& look);
+// `art`: the picture shown (null: the look's own; a wider one of the same
+// game's, its other versions': launcher's widestArt).
+void drawBackground(const Look& look, const std::vector<std::uint8_t>* art = nullptr);
+// A picture's width (a raw classic screen's 320, a patch's own; 0: neither).
+int artWidth(const std::vector<std::uint8_t>& picture);
 
 // A PNG made a picture for `look`'s background: `width` wide (its shape
 // kept, black round it) and the screen's height, in its palette (a patch);
