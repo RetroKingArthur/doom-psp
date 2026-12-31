@@ -23,18 +23,13 @@ auto Multiplayer::startBrowse(platform::PadButton cancel) -> void
                 fingerprintOf(*e);
     app_.variantFor(0); // (and the games' with mods)
 
-    // What SERVER says to ask (a server from the list moves up: the last
-    // used first); nothing to ask: why, on ONLINE.
-    std::string address;
-    if (joinTab() == Launcher::kTabList) {
-        const Server* server = chosenServer();
-        if (!server) {
-            joinNote_ = "NO SERVERS: " + button(PadGlyph::Square) + " ADDS ONE";
-            app_.status_.clear();
-            return;
-        }
-        app_.putFirst(*server);
-        address = app_.servers_.front().address;
+    // INTERNET's: the saved servers asked too (one not answering is not
+    // listed).
+    std::vector<std::string> saved;
+    if (net_.wifi) {
+        app_.servers_.load();
+        for (const Server& server : app_.servers_)
+            saved.push_back(server.address);
     }
     I_Printf("launcher: your games checked\n");
     M_SaveDefaults(); // (SERVER and the address, for next time)
@@ -57,7 +52,7 @@ auto Multiplayer::startBrowse(platform::PadButton cancel) -> void
     };
     std::string why;
     internet_ = joinTab() == Launcher::kTabInternet;
-    const bool up = I_BrowseStart(!net_.wifi, address, internet_, progress, why);
+    const bool up = I_BrowseStart(!net_.wifi, saved, progress, why);
     app_.status_.clear();
     if (!up) {
         joinNote_ = why;
@@ -66,7 +61,7 @@ auto Multiplayer::startBrowse(platform::PadButton cancel) -> void
     found_.clear();
     foundRow_ = 0;
     details_ = false;
-    detailsKey_.clear(); // (LIST's INFO: none opened yet)
+    detailsKey_.clear();
     searching_ = true;
     searchSince_ = Launcher::nowMs();
     app_.screen_ = Launcher::Screen::Found;
@@ -281,7 +276,7 @@ auto Multiplayer::drawFound(const Look& look, const std::string& ok, const std::
     // The header, the games below it; above the buttons, the search:
     // SEARCHING FOR GAMES..., then nothing (the games are there) or NO
     // GAMES FOUND.
-    drawColumns(look, panelTop, true);
+    drawColumns(look, panelTop);
     const std::string searchState = searching_          ? std::string("SEARCHING FOR GAMES...")
                                     : allFound_.empty() ? std::string("NO GAMES FOUND")
                                                         : std::string();
@@ -315,18 +310,16 @@ auto Multiplayer::drawFound(const Look& look, const std::string& ok, const std::
         const int y = gamesTop + r * Launcher::kOnlineRow;
         if (selected)
             drawText(look, 14, y, ">", look.white);
-        // NAME, ADDRESS, PING, PLAYERS.
+        // NAME, ADDRESS, TYPE, PING, PLAYERS.
         const std::uint8_t* plain = selected ? look.white : look.grey;
         const std::string players = std::to_string(g.joined) + "/" + std::to_string(g.players);
         drawText(look, colPlayersEnd() - textWidth(look, players), y, players, plain);
         const std::string ping = g.ping > 0 ? std::to_string(g.ping) + "MS" : "-";
-        drawText(look, Launcher::kColPingEnd - textWidth(look, ping), y, ping, plain);
-        const std::string address = g.address.empty() ? "AD-HOC" : shortAddress(g.address);
-        drawText(look, Launcher::kColAddress, y,
-                 fit(look, address,
-                     Launcher::kColPingEnd - textWidth(look, ping) - 6 - Launcher::kColAddress),
-                 plain);
-        const int rightX = Launcher::kColAddress;
+        drawText(look, colPingEnd() - textWidth(look, ping), y, ping, plain);
+        drawText(look, colType(), y, typeName(g.source), plain);
+        const std::string address = g.address.empty() ? "-" : shortAddress(g.address);
+        drawText(look, colAddress(), y, fit(look, address, colType() - 6 - colAddress()), plain);
+        const int rightX = colAddress();
         // (A Chocolate Doom server by its name; ours by the game, and
         // SAVE: first when it continues a saved game.)
         const std::string title =
@@ -394,28 +387,10 @@ auto Multiplayer::handleFound(const Input& in) -> const CatalogEntry*
     logFound();
     if (searching_ && (!allFound_.empty() || Launcher::nowMs() - searchSince_ > kSearchMs))
         searching_ = false;
-    // (LIST's INFO: the server's game, its DETAILS once it answers.)
-    if (infoFromList_ && !details_ && !found_.empty() && detailsKey_.empty()) {
-        details_ = true;
-        app_.savedNote_.clear();
-        detailsKey_ = keyOf(found_.front());
-    }
-    // Back from LIST's INFO: to LIST.
-    auto backToList = [this]() {
-        I_BrowseStop(net_.wifi); // (Wi-Fi stays up: ONLINE again)
-        infoFromList_ = false;
-        details_ = false;
-        detailsKey_.clear();
-        app_.savedNote_.clear();
-        app_.screen_ = Launcher::Screen::Multiplayer;
-        app_.sound("DSPSTOP");
-    };
     // Cross: a game's DETAILS; Start joins it (from either).
     const NetFound* toJoin = nullptr;
     if (details_) {
-        if (in.down(in.cancel) && infoFromList_) {
-            backToList();
-        } else if (in.down(in.cancel)) {
+        if (in.down(in.cancel)) {
             details_ = false;
             app_.savedNote_.clear();
         } else if (in.down(platform::PadButton::Start)) {
@@ -430,8 +405,6 @@ auto Multiplayer::handleFound(const Input& in) -> const CatalogEntry*
         } else if (in.down(platform::PadButton::West)) {
             // SAVE SERVER: its host, by the host's name.
             if (const NetFound* game = detailsGame(); game && !game->address.empty()) {
-                const Server* kept = chosenServer();
-                const std::string keptAddress = kept ? kept->address : "";
                 Server server;
                 server.address = game->address;
                 server.name =
@@ -445,11 +418,6 @@ auto Multiplayer::handleFound(const Input& in) -> const CatalogEntry*
                     app_.savedNote_ = "ALREADY SAVED AS " + known->name;
                 } else {
                     app_.putFirst(server);
-                    // (ONLINE keeps the server it was on)
-                    net_.address = 0;
-                    for (std::size_t i = 0; i < app_.servers_.size(); ++i)
-                        if (app_.servers_[i].address == keptAddress)
-                            net_.address = static_cast<int>(i);
                     app_.savedNote_ = "SAVED IN SERVERS AS " + server.name;
                     app_.sound("DSPISTOL");
                 }
@@ -486,9 +454,7 @@ auto Multiplayer::handleFound(const Input& in) -> const CatalogEntry*
         const int shoulder = in.down(platform::PadButton::RShoulder)   ? 1
                              : in.down(platform::PadButton::LShoulder) ? -1
                                                                        : 0;
-        if (in.down(in.cancel) && infoFromList_) {
-            backToList();
-        } else if (in.down(in.cancel)) {
+        if (in.down(in.cancel)) {
             // Back to the game list (the search was the tab's).
             I_BrowseStop(net_.wifi);
             I_WifiCancel(); // (no network game after all: Wi-Fi down)
@@ -497,7 +463,6 @@ auto Multiplayer::handleFound(const Input& in) -> const CatalogEntry*
         } else if (shoulder != 0) {
             // On to another tab.
             I_BrowseStop(net_.wifi); // (Wi-Fi stays up: ONLINE again)
-            infoFromList_ = false;
             app_.screen_ = Launcher::Screen::Multiplayer;
             setJoinTab((joinTab() + shoulder + Launcher::kJoinTabCount) % Launcher::kJoinTabCount);
             app_.sound("DSPSTOP");

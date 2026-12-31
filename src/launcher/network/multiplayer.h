@@ -3,8 +3,8 @@
 // MULTIPLAYER (src/launcher/network): a launcher of its own, beside the
 // games' one (src/launcher/games), the launcher coordinating both, with what else is the network's (the saved servers, Wi-Fi,
 // the player's name and quick chat, still the games' launcher's screens):
-// entered from the game list's ONLINE (joining: AD-HOC, NETWORK, LIST,
-// INTERNET, MANUAL; GAMES FOUND and a found game's DETAILS) and from a game's
+// entered from the game list's ONLINE (joining: AD-HOC, INTERNET; GAMES
+// FOUND and a found game's DETAILS) and from a game's
 // HOST and BOTS (a game set up and hosted). Its screens and what they keep
 // are its own; what it shares with the games' launcher (the look and its
 // font, the sounds, the keyboard, the frame, the saved servers, the bots,
@@ -40,11 +40,8 @@ private:
     static std::vector<std::string> joinTabTitles();
     static int joinTab();
     // Another tab: AD-HOC or Wi-Fi as it needs (Wi-Fi begun once it rests,
-    // kWifiSettleMs after), the row its first (LIST: the server last used).
+    // kWifiSettleMs after).
     void setJoinTab(int tab);
-    // LIST's ADD A SERVER: NAME and ADDRESS typed (the keyboard), or SAVE:
-    // first in the list, chosen.
-    void addServer();
     // ONLINE's SEARCH: every entry's fingerprint known first (a host
     // announces its game by it), then the network up and asking; GAMES
     // FOUND if it is, else why not, on ONLINE.
@@ -91,8 +88,6 @@ private:
     // DETAILS: ad-hoc or over Wi-Fi as ONLINE's tab last used), or its BOTS
     // (offline: no network, bots in the other places).
     void openMultiplayer(bool host, bool offline = false);
-    // LIST's server (net_.address: its index), on that tab, if there is one.
-    const launcher::Server* chosenServer() const;
     void changeNet(NetRow row, int turn);
     std::string netMapName(const CatalogEntry& e) const;
     // The game's arguments for the network game set up (sys/i_net).
@@ -106,20 +101,23 @@ private:
     static int panelRight();
     static void drawPanel(const Look& look, int top);
     static int colPlayersEnd();
+    static int colPingEnd();
+    static int colType();
+    static int colAddress();
+    // A found game's TYPE: AD-HOC, NETWORK, SAVED, INTERNET.
+    static const char* typeName(NetSource source);
     static std::string shortAddress(const std::string& address);
-    // A games list's header, or LIST's (servers: NAME, ADDRESS).
-    static void drawColumns(const Look& look, int y, bool games);
+    // A games list's header.
+    static void drawColumns(const Look& look, int y);
     // ONLINE's bottom line, the same on every tab and in the games found:
-    // ✕ INFO (greyed out with no game chosen), □ the tab's own (ADD,
-    // FILTER; "" none), △ SEARCH, ○ BACK, START PLAY (greyed out with
+    // ✕ INFO (greyed out with no game chosen), □ the screen's own
+    // (OPTIONS, FILTER; "" none), △ SEARCH, ○ BACK, START PLAY (greyed out with
     // nothing that can be joined chosen).
     static std::vector<V_Hint> onlineHints(bool chosen, bool canPlay,
                                            const std::string& square = "");
     // ONLINE (joining or, Square, hosting): a tab for each way to find
     // games (L and R); below, what the buttons do there.
     void drawJoin(const Look& look, const std::string& ok, const std::string& backKey);
-    // LIST's ADD A SERVER: a panel over the list.
-    void drawAddServer(const Look& look);
     static std::string foundMap(const NetGameInfo& info);
     // DETAILS: one found game, all there is to know; Start joins it.
     void drawDetails(const Look& look, const std::string& backKey);
@@ -139,11 +137,6 @@ private:
     static constexpr std::uint32_t kWifiSettleMs = 1000;
     // GAMES FOUND lists the internet's public servers.
     bool internet_ = false;
-    // ONLINE: LIST's ADD A SERVER panel (its row: NAME, ADDRESS, SAVE).
-    bool adding_ = false;
-    int addRow_ = 0;
-    launcher::Server addServer_;
-    std::string addNote_;
     // SET UP THE GAME: the empty dedicated server it is for ("" not).
     std::string setUpServer_;
     std::string setUpWarning_; // (its program plays its own rules) // GAMES FOUND
@@ -155,10 +148,9 @@ private:
     static constexpr std::uint64_t kSearchMs = 6000;
     bool searching_ = false; // (else: SEARCH FINISHED)
     std::uint64_t searchSince_ = 0;
-    bool details_ = false;      // a game's DETAILS shown
-    bool infoFromList_ = false; // (LIST's INFO: DETAILS as the server answers; back: LIST)
-    std::string detailsKey_;    // (keyOf)
-    std::string joinNote_;      // why the last SEARCH could not start
+    bool details_ = false;   // a game's DETAILS shown
+    std::string detailsKey_; // (keyOf)
+    std::string joinNote_;   // why the last SEARCH could not start
     // Each screen's buttons, once a frame (run): the entry chosen (the
     // launcher ends, playing it), else null.
     const CatalogEntry* handleMultiplayer(const Input& in);

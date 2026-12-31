@@ -20,8 +20,8 @@ struct V_Choices
     std::string title;
     std::string about; // under the title (none: no line)
     std::vector<std::string> names;
-    int current = -1; // what it is now (gold, NOW): -1, none of them
-    int at = 0;       // being chosen
+    int current = -1;          // what it is now (gold, NOW): -1, none of them
+    int at = 0;                // being chosen
     std::vector<V_Hint> hints; // (V_HintRank's order)
 };
 

@@ -797,3 +797,10 @@ Each section is a pull request; its lines are its commits.
 
 - Launcher: Triangle on the game list opens MY GAMES (back: the list); OPTIONS no longer has MY GAMES
 - Multiplayer: CUSTOMIZATION's bots are BOTS in ONLINE's OPTIONS (back: there); OPTIONS no longer has CUSTOMIZATION
+
+## OPTIONS as tabs; KEY BINDINGS from a list; no PREDICTION; ONLINE: AD-HOC and INTERNET
+
+- Launcher: Square opens OPTIONS' tabs at once (GRAPHICS, SOUND, CONTROLS, LAUNCHER, SYSTEM); SYSTEM opens CACHE, GALLERY, UPDATE, HELP beside DEBUG OPTIONS and LOGGING; LAYOUT only in the game
+- KEY BINDINGS: Cross opens a row's choices in a box in the middle (V_DrawChoices); no left/right
+- CONTROLS: PREDICTION gone; prediction always on in a network game
+- ONLINE: two tabs, AD-HOC and INTERNET; INTERNET searches this network, the saved servers (shown only if they answer) and the master server's list at once, with a TYPE column (NETWORK, SAVED, INTERNET); LIST's tab and ADD panel gone (SERVERS in ONLINE's OPTIONS)

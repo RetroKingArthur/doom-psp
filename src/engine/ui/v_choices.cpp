@@ -11,9 +11,9 @@ namespace engine {
 
 namespace {
 
-constexpr int kRow = 11;     // a choice's height
-constexpr int kPad = 10;     // the box's room inside its edge
-constexpr int kMarker = 10;  // the > before the one being chosen
+constexpr int kRow = 11;    // a choice's height
+constexpr int kPad = 10;    // the box's room inside its edge
+constexpr int kMarker = 10; // the > before the one being chosen
 constexpr int kMinWidth = 200, kSide = 24;
 constexpr char kNow[] = "NOW";
 
@@ -53,7 +53,8 @@ void V_DrawChoices(const V_Choices& choices, const V_Font& font)
     for (const std::string& name : choices.names)
         widest = std::max(widest, font.width(name));
     const int width = std::clamp(
-        std::max({widest + kMarker + font.width(kNow) + 16 + 2 * kPad, font.width(choices.title) + 2 * kPad, font.width(choices.about) + 2 * kPad,
+        std::max({widest + kMarker + font.width(kNow) + 16 + 2 * kPad,
+                  font.width(choices.title) + 2 * kPad, font.width(choices.about) + 2 * kPad,
                   font.width(hints) + 2 * kPad, kMinWidth}),
         0, screenW - 2 * kSide);
     // Title, about (none: no room for it), a line; the choices; a line, the

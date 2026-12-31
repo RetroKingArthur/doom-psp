@@ -137,8 +137,7 @@ private:
     enum NetRow
     {
         kNetConnection,
-        kNetSearch, // joining: AD-HOC, NETWORK, INTERNET search
-        kNetList,   // LIST: a saved server (a row each)
+        kNetSearch, // joining: a tab's search
         kNetPlayers,
         kNetMode,
         kNetSkill,
@@ -151,17 +150,16 @@ private:
         kNetStart,  // hosting over a network: a new game, or a saved one continued
     };
 
-    // ONLINE's tabs (L and R): where it looks for games.
+    // ONLINE's tabs (L and R): where it looks for games. INTERNET, over
+    // Wi-Fi, all at once: this network, the saved servers that answer,
+    // the master server's public ones (each game's TYPE says which).
     enum JoinTab
     {
-        kTabAdHoc,    // PSPs nearby, without a network
-        kTabNetwork,  // this Wi-Fi network (broadcast)
-        kTabList,     // a saved server
-        kTabInternet, // Chocolate Doom's master server's public servers
+        kTabAdHoc,    // consoles nearby, without a network
+        kTabInternet, // over Wi-Fi
         kJoinTabCount
     };
-    static constexpr const char* kJoinTabNames[kJoinTabCount] = {"AD-HOC", "NETWORK", "LIST",
-                                                                 "INTERNET"};
+    static constexpr const char* kJoinTabNames[kJoinTabCount] = {"AD-HOC", "INTERNET"};
 
 
     static std::uint64_t nowMs();
@@ -400,9 +398,9 @@ private:
     static constexpr int kOnlineRow = 12;
     static constexpr int kPanelLeft = 10;
 
-    // The games lists' columns: NAME, ADDRESS (the port only if not 2342),
-    // PING and PLAYERS, from these x (PING and PLAYERS end there).
-    static constexpr int kColName = 24, kColAddress = 120, kColPingEnd = 238;
+    // The games lists' columns: NAME from kColName; the others from the
+    // right (network/: TYPE, ADDRESS, PING, PLAYERS).
+    static constexpr int kColName = 24;
 
 
     // GAMES FOUND: the games waiting for players, those installed here
