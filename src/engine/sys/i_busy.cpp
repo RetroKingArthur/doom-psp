@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "render/v_art.h"
+#include "render/v_ui.h"
 #include "sys/i_busy.h"
 #include "core/per_game.h"
 
@@ -30,13 +31,16 @@ constexpr std::uint64_t kTickFrameUs = 66000;  // drawn by ticks instead: 15
 constexpr std::uint64_t kAgainUs = 1000000;    // a load within a second of another: at once
 constexpr double kTurnsPerSecond = 1.25;
 constexpr int kSpokes = 12;
-constexpr int kRing = 12;                // the ring's radius, in pixels
+// Its sizes in units: each the UI's whole-number scale of pixels (render/v_ui:
+// 2 on the Vita's 960x544, 1 on the PSP's frame), as sharp on any screen.
+constexpr int kRing = 12;                // the ring's radius
 constexpr int kShade = 30;               // the darkened round it reaches this far
 constexpr const char* kText = "LOADING"; // under the wheel (or I_BusySetText's)
 constexpr int kTextGap = 8;              // between the ring and the text
 constexpr int kMeltTicsPerSecond = 35;   // Doom's melt, at its own pace
 
 int g_depth = 0;              // Begin/End pairs open
+int g_scale = 1;              // a unit's pixels (the wheel's, the melt's), as the work begins
 std::uint64_t g_since = 0;    // when the wheel shows (the work began, or later)
 std::uint64_t g_endedAt = 0;  // the last work's end
 std::uint64_t g_drawnAt = 0;  // ticks: the wheel last drawn (0: not yet)
@@ -150,17 +154,17 @@ void keepFrame()
     }
     g_backdrop = g_under;
     if (!g_shades.empty()) {
-        const int cx = centreX(), cy = centreY();
-        for (int y = cy - kShade; y <= cy + kShade; ++y)
-            for (int x = cx - kShade; x <= cx + kShade; ++x) {
+        const int cx = centreX(), cy = centreY(), shade = kShade * g_scale;
+        for (int y = cy - shade; y <= cy + shade; ++y)
+            for (int x = cx - shade; x <= cx + shade; ++x) {
                 if (x < 0 || x >= SCREENWIDTH || y < 0 || y >= SCREENHEIGHT)
                     continue;
                 const double d =
                     std::sqrt(static_cast<double>((x - cx) * (x - cx) + (y - cy) * (y - cy)));
-                if (d >= kShade)
+                if (d >= shade)
                     continue;
                 // Colour map rows: 0 full light, 31 darkest; 22 at the middle.
-                const double fall = 1.0 - d / kShade;
+                const double fall = 1.0 - d / shade;
                 const int row = static_cast<int>(std::lround(22.0 * fall * fall * (3 - 2 * fall)));
                 byte& pixel = g_backdrop[static_cast<std::size_t>(y) * SCREENPITCH + x];
                 pixel = g_shades[static_cast<std::size_t>(row) * 256 + pixel];
@@ -183,10 +187,13 @@ const char* textShown(char (&copy)[41])
     return copy;
 }
 
+// A unit at (x, y) units from the wheel's middle: g_scale x g_scale pixels.
 void plot(byte* frame, int x, int y, byte colour)
 {
-    if (x >= 0 && x < SCREENWIDTH && y >= 0 && y < SCREENHEIGHT)
-        frame[y * SCREENPITCH + x] = colour;
+    const int left = centreX() + x * g_scale, top = centreY() + y * g_scale;
+    for (int py = std::max(0, top); py < std::min(SCREENHEIGHT, top + g_scale); ++py)
+        for (int px = std::max(0, left); px < std::min(SCREENWIDTH, left + g_scale); ++px)
+            frame[py * SCREENPITCH + px] = colour;
 }
 
 // A letter's picture in the sprite sheet (art/ui.png's font: the capitals,
@@ -208,16 +215,18 @@ const art::Sprite* glyph(char c)
     return c == '%' ? &font::percent : nullptr;
 }
 
-// The text's pixels, one colour, from (x, y), 6 pixels a letter.
+// The text's pixels, one colour, from (x, y) units from the wheel's
+// middle, 6 units a letter.
 void letters(byte* frame, const char* text, int x, int y, byte colour)
 {
     for (; *text; ++text, x += 6)
         if (const art::Sprite* g = glyph(*text))
-            art::drawTinted(frame, x, y, *g, colour, colour);
+            art::drawTinted(frame, centreX() + x * g_scale, centreY() + y * g_scale, *g, colour,
+                            colour, g_scale);
 }
 
-// The text under the wheel, its middle at x: outlined in black, a shadow,
-// then fire's yellow.
+// The text under the wheel, its middle at x (units from the wheel's
+// middle): outlined in black, a shadow, then fire's yellow.
 void drawText(byte* frame, int x, int y)
 {
     char copy[41];
@@ -231,7 +240,7 @@ void drawText(byte* frame, int x, int y)
     letters(frame, text, x, y, g_fire[1]);
 }
 
-// A round spot of that radius (in pixels).
+// A round spot of that radius, at (cx, cy) units from the wheel's middle.
 void disc(byte* frame, int cx, int cy, int radius, byte colour)
 {
     for (int y = cy - radius; y <= cy + radius; ++y)
@@ -245,17 +254,16 @@ void disc(byte* frame, int cx, int cy, int radius, byte colour)
 void drawWheel(byte* frame, double seconds)
 {
     constexpr double kTau = 6.283185307179586;
-    const int cx = centreX(), cy = centreY();
     const double turned = kTau * kTurnsPerSecond * seconds;
     for (int behind = kSpokes - 1; behind >= 0; --behind) {
         const double angle = turned - kTau * behind / kSpokes - kTau / 4;
-        const int x = cx + static_cast<int>(std::lround(std::cos(angle) * kRing));
-        const int y = cy + static_cast<int>(std::lround(std::sin(angle) * kRing));
+        const int x = static_cast<int>(std::lround(std::cos(angle) * kRing));
+        const int y = static_cast<int>(std::lround(std::sin(angle) * kRing));
         if (behind == 0)
             disc(frame, x, y, 3, g_glow);
         disc(frame, x, y, behind < 4 ? 2 : 1, g_fire[behind]);
     }
-    drawText(frame, cx, cy + kRing + kTextGap);
+    drawText(frame, 0, kRing + kTextGap);
 }
 
 std::uint32_t meltRandom()
@@ -378,6 +386,7 @@ void I_BusyBegin(BusyLook look)
     g_kept = false;
     g_animated = false;
     takeColours();
+    g_scale = V_UiFor(SCREENWIDTH, SCREENHEIGHT).scale;
     // (Nothing shown yet, as before the first frame with -iwad: no frame to
     // turn over, nor colours to turn in; ticks draw it once there are.)
     if (!I_GraphicsUp())
@@ -431,6 +440,7 @@ void I_BusyTick()
         return;
     if (!g_kept) {
         g_melting = false;
+        g_scale = V_UiFor(SCREENWIDTH, SCREENHEIGHT).scale; // (the frame there now)
         keepFrame();
         g_kept = true;
     }
@@ -482,8 +492,8 @@ void I_BusyEnd()
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(g_animated, g_backdrop, g_meltDone, g_meltSeed, g_meltTics, g_meltShown, g_fire, g_glow,
-         g_kept, g_black, g_depth, g_frame, g_meltY, g_since, g_under, g_wheel, g_hidden, g_shades,
-         g_drawnAt, g_endedAt, g_melting);
+PER_GAME(g_animated, g_scale, g_backdrop, g_meltDone, g_meltSeed, g_meltTics, g_meltShown, g_fire,
+         g_glow, g_kept, g_black, g_depth, g_frame, g_meltY, g_since, g_under, g_wheel, g_hidden,
+         g_shades, g_drawnAt, g_endedAt, g_melting);
 
 } // namespace engine
