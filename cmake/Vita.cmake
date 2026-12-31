@@ -19,6 +19,7 @@ add_executable(doom_vita
     src/platform/vita/Gxm.cpp
     src/platform/vita/VitaFileSystem.cpp
     src/platform/vita/VitaInput.cpp
+    src/platform/vita/VitaNetwork.cpp
     src/platform/vita/VitaRenderer3D.cpp
     src/platform/vita/VitaSaveStorage.cpp
     src/platform/vita/VitaSystem.cpp
@@ -34,6 +35,8 @@ target_link_libraries(doom_vita PRIVATE
     SceCtrl_stub
     SceDisplay_stub
     SceGxm_stub
+    SceNet_stub
+    SceNetCtl_stub
     ScePower_stub
     SceRtc_stub
     SceSysmodule_stub
