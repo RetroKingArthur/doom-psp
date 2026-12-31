@@ -57,6 +57,8 @@ endif()
 
 set(DOOM_VITA_TITLE "DOOM" CACHE STRING "The name under the LiveArea's bubble")
 set(DOOM_VITA_TITLEID "DMPS00001" CACHE STRING "The app's title ID (four letters, five digits)")
+# (The code knows it too: the system's network dialog is given it.)
+target_compile_definitions(doom_vita PRIVATE DOOM_VITA_TITLEID="${DOOM_VITA_TITLEID}")
 set(_sys ${CMAKE_SOURCE_DIR}/src/platform/vita/sce_sys)
 # (UNSAFE: the system's ad-hoc network modules load only so.)
 vita_create_self(eboot.bin doom_vita UNSAFE)
