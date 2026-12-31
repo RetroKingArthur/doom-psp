@@ -24,7 +24,9 @@ namespace {
 constexpr int kNetMemory = 1024 * 1024;
 alignas(64) unsigned char g_netMemory[kNetMemory];
 
-// How long a search or a game waits for the system's Wi-Fi connection.
+// How long a search or a game waits for the system's Wi-Fi connection: on
+// its own first, then after the system's network dialog.
+constexpr int kOnItsOwnMs = 3000;
 constexpr int kConnectTimeoutMs = 15000;
 // (sceNetInit or sceNetCtlInit called again: already up, and fine.)
 constexpr int kAlreadyInitialized = static_cast<int>(0x80410110u);
@@ -327,13 +329,39 @@ bool VitaNetwork::connectInternet(const Progress& progress, int)
 {
     if (!start())
         return false;
-    // The system connects by itself (Wi-Fi on, a network saved): waited for.
-    for (int waited = 0; !connected(); waited += 100) {
-        if (waited >= kConnectTimeoutMs || !progress()) {
+    // The system connects by itself (Wi-Fi on, a network saved): a moment
+    // for it; still not (it lost the network, or ad hoc had it), the
+    // system's network dialog connects it, as the PSP's does; then waited
+    // for.
+    auto waitFor = [&progress](int ms) {
+        for (int waited = 0; !connected(); waited += 100) {
+            if (waited >= ms || !progress())
+                return false;
+            sceKernelDelayThread(100 * 1000);
+        }
+        return true;
+    };
+    if (!waitFor(kOnItsOwnMs)) {
+        log("VitaNetwork: Wi-Fi not connected: the system's network dialog\n");
+        SceNetCheckDialogParam param;
+        sceNetCheckDialogParamInit(&param);
+        param.mode = SCE_NETCHECK_DIALOG_MODE_PSN;
+        if (check("sceNetCheckDialogInit (Wi-Fi)", sceNetCheckDialogInit(&param))) {
+            static_cast<VitaSystem&>(platform::system()).runDialog([] {
+                return sceNetCheckDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING;
+            });
+            SceNetCheckDialogResult result{};
+            sceNetCheckDialogGetResult(&result);
+            sceNetCheckDialogTerm();
+            char line[80];
+            std::snprintf(line, sizeof(line), "VitaNetwork: the network dialog: result %d\n",
+                          result.result);
+            log(line);
+        }
+        if (!waitFor(kConnectTimeoutMs)) {
             log("VitaNetwork: Wi-Fi not connected (is Wi-Fi on, with a network saved?)\n");
             return false;
         }
-        sceKernelDelayThread(100 * 1000);
     }
     SceNetCtlInfo info{};
     if (sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_IP_ADDRESS, &info) >= 0) {

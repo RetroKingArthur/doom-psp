@@ -821,3 +821,4 @@ Each section is a pull request; its lines are its commits.
 - PSP: WLAN power save off while ad hoc is up (on again after): ad hoc games ran at about 20 tics a second, commands late and in bursts
 - Network games: the log's prediction line says packets a second out and in and the round trips
 - Ad hoc (PSP and Vita): a send the radio cannot take yet (WOULD_BLOCK) is sent again, waiting 5 ms at most, not lost (in a PSP-Vita game: 8 packets a second out, 0 in, 720 ms); failed sends logged
+- Vita: a search or game with the Wi-Fi not connected (lost, or after ad hoc) brings up the system's network dialog after 3 s, as the PSP does

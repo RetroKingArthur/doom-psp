@@ -3,7 +3,8 @@
 // Network play on the PS Vita.
 //
 // Wi-Fi: the system keeps the Vita connected (Settings: Network); a search
-// or a game waits for that connection (sceNetCtl), then UDP sockets
+// or a game waits for that connection (sceNetCtl), the system's network
+// dialog brought up if it does not come by itself, then UDP sockets
 // (sceNet) reach the LAN and the internet, the network's broadcast address
 // every console on the LAN (PSPs included: the same protocol).
 //
