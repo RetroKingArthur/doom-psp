@@ -1862,6 +1862,35 @@ std::vector<std::string> I_NetStats()
     return lines;
 }
 
+std::string I_NetStatsLog()
+{
+    if (!G_Session().netgame || !g_playing || !g_socket)
+        return {};
+    // Packets a second since the last line, and the round trips.
+    static std::uint32_t since = 0, sentThen = 0, receivedThen = 0;
+    PER_GAME(since, sentThen, receivedThen);
+    const std::uint32_t now = nowMs();
+    const std::uint32_t span = std::max<std::uint32_t>(now - since, 1);
+    std::string line;
+    if (since != 0)
+        line = "packets out " + std::to_string((g_socket->sent - sentThen) * 1000ull / span) +
+               "/s, in " + std::to_string((g_socket->received - receivedThen) * 1000ull / span) +
+               "/s";
+    since = now;
+    sentThen = g_socket->sent;
+    receivedThen = g_socket->received;
+    if (g_client.protocol() != NetProtocol::PspDoom1)
+        line += ", lag " + std::to_string(g_client.averageLatency()) + " ms";
+    else if (!g_hosting)
+        line += ", host " + std::to_string(g_extras.ping()) + " ms";
+    else
+        for (int p = 0; p < MAXPLAYERS; ++p)
+            if (p != G_Session().consoleplayer && G_Session().playeringame[p])
+                line += ", player " + std::to_string(p + 1) + " " +
+                        std::to_string(g_extrasServer.pingOf(p)) + " ms";
+    return line;
+}
+
 const char* I_NetPlayerName(int player)
 {
     static std::string names[MAXPLAYERS];
