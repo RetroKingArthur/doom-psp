@@ -111,9 +111,9 @@ auto Multiplayer::hostPicks() const -> std::vector<Launcher::Pick>
 
 auto Multiplayer::drawHostPicks(const Look& look) -> void
 {
-    // GAME, MAPS, MODS: the game hosted, its level pack, its mods (the
+    // GAMES, MAPS, MODS: the game hosted, its level pack, its mods (the
     // game's own choices, as its INFO's MAPS and MODS set them).
-    Launcher::drawTabBar(look, {"GAME", "MAPS", "MODS"}, pickTab_);
+    Launcher::drawTabBar(look, {"GAMES", "MAPS", "MODS"}, pickTab_);
     const CatalogEntry& e = gameEntry();
     const CatalogEntry& plain = app_.plainOf(e.key);
     std::vector<Launcher::Pick> picks;
