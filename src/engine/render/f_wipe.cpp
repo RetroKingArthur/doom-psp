@@ -25,6 +25,7 @@
 #include "core/per_game.h"
 #include "sys/i_video.h"
 #include "render/v_video.h"
+#include "render/v_ui.h"
 #include "core/m_random.h"
 
 #include "core/doomdef.h"
@@ -122,6 +123,11 @@ static int wipe_exitColorXForm(int width, int height, int ticks)
 
 
 static int* y;
+// The melt's unit: the UI's whole-number scale of the frame (render/v_ui:
+// 2 on the Vita's 960x544, 1 on the PSP's and Doom's own). Its columns
+// are 2 units wide and fall 8 units a tic: the same melt, in the same time,
+// on a bigger frame.
+static int scale = 1;
 
 static int wipe_initMelt(int width, int height, int ticks)
 {
@@ -137,9 +143,13 @@ static int wipe_initMelt(int width, int height, int ticks)
 
     // setup initial column positions
     // (y<0 => not ready to scroll yet)
+    // (A unit's columns as one: each of `width / scale` made as Doom makes
+    // them, then given to the pixel columns it covers.)
+    scale = V_UiFor(width, height).scale;
+    const int made = width / scale;
     y = Z_NewArray<int>(width, PU_STATIC);
     y[0] = -(M_Random() % 16);
-    for (i = 1; i < width; i++) {
+    for (i = 1; i < made; i++) {
         r = (M_Random() % 3) - 1;
         y[i] = y[i - 1] + r;
         if (y[i] > 0)
@@ -147,6 +157,8 @@ static int wipe_initMelt(int width, int height, int ticks)
         else if (y[i] == -16)
             y[i] = -15;
     }
+    for (i = width - 1; i >= 0 && scale > 1; i--)
+        y[i] = y[i / scale];
 
     return 0;
 }
@@ -171,7 +183,7 @@ static int wipe_doMelt(int width, int height, int ticks)
                 y[i]++;
                 done = false;
             } else if (y[i] < height) {
-                dy = (y[i] < 16) ? y[i] + 1 : 8;
+                dy = (y[i] < 16 * scale) ? y[i] + scale : 8 * scale;
                 if (y[i] + dy >= height)
                     dy = height - y[i];
                 s = &pixelPairs(wipe_scr_end)[i * height + y[i]];
@@ -259,6 +271,6 @@ int wipe_ScreenWipe(int wipeno, int x, int y, int width, int height, int ticks)
 }
 
 // A game's, gone with it (core/per_game.h).
-PER_GAME(wipe_scr_end, wipe_scr_start, y, go, wipe_scr);
+PER_GAME(wipe_scr_end, wipe_scr_start, y, scale, go, wipe_scr);
 
 } // namespace engine
