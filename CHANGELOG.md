@@ -839,3 +839,7 @@ Each section is a pull request; its lines are its commits.
 
 - A game's INFO: BOTS (offline, with bots) is its last tab (GAME, PROGRESS, MAPS, MODS, DEMOS, BOTS): its rows under the title, left and right change them, START plays; no Cross BOTS on GAME; after the game, back on that tab
 - A game's INFO: GALLERY is a tab too (after BOTS): that game's screenshots (each new one kept with its game in SHOTS.TXT beside them; older ones only in OPTIONS: SYSTEM: GALLERY)
+
+## Vita: no network dialog for Wi-Fi
+
+- Vita: Wi-Fi not connected: waited for 10 s, then the search says NO NETWORK CONNECTION (connect in Settings: Network); the system's network dialog is not used (PSN mode crashed in its own thread three times, its communication id empty or the app's)
