@@ -129,7 +129,7 @@ void Installation::upgrade()
         I_Printf("install: moving an older version's files from %s\n", from.c_str());
         static const char* const kFiles[] = {"default.cfg", "servers.txt",   "quickchat.txt",
                                              "player.id",   "addresses.txt", "launch.txt",
-                                             "playing.txt", "scan.cache",    "bots.txt"};
+                                             "scan.cache",  "bots.txt"};
         for (const char* name : kFiles)
             if (files().exists(from + name) && move(from + name, save + name))
                 I_Printf("install: moved %s%s\n", from.c_str(), name);

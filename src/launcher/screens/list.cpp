@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The launcher: The list: its tabs, rows and versions, the game CURRENTLY PLAYING.
+// The launcher: The list: its tabs, rows and versions.
 //
 #include "launcher/launcher_class.h"
 #include "online/online.h"
@@ -26,9 +26,6 @@ auto Launcher::versionOf(const Row& row) -> int
 
 auto Launcher::entryOf(const Row& row) -> const CatalogEntry&
 {
-    for (const CatalogEntry* e : row.versions)
-        if (!playing_.empty() && e->key == playing_)
-            return *e; // CURRENTLY PLAYING: the version marked
     return *row.versions[static_cast<std::size_t>(versionOf(row))];
 }
 
@@ -44,55 +41,10 @@ auto Launcher::switchVersion(int direction) -> void
     version_[row.versions[0]->key] = (versionOf(row) + direction + count) % count;
 }
 
-auto Launcher::showPlaying() -> void
-{
-    std::vector<Row> rows;
-    playingRow_ = -1;
-    for (const Row& row : allRows_)
-        for (const CatalogEntry* e : row.versions)
-            if (!playing_.empty() && e->key == playing_ && playingRow_ < 0) {
-                rows.push_back({&playingHeading_, {}});
-                rows.push_back(row);
-                playingRow_ = 1;
-            }
-    rows.insert(rows.end(), allRows_.begin(), allRows_.end());
-    tabs_[0].rows = std::move(rows);
-}
-
 // A newer version known, nothing of it under way, LATER not answered.
 auto Launcher::updateOffered() const -> bool
 {
     return updater_.newer() && !updater_.ready() && !updater_.busy() && !updateLater_;
-}
-
-auto Launcher::isPlaying(const Row& row) const -> bool
-{
-    return std::any_of(row.versions.begin(), row.versions.end(),
-                       [&](const CatalogEntry* e) { return e->key == playing_; });
-}
-
-auto Launcher::togglePlaying() -> void
-{
-    const Row& row = currentRow();
-    const CatalogEntry& chosen = entryOf(row);
-    if (!row.isGame() || chosen.needs)
-        return;
-    const CatalogEntry* const game = row.versions[0];
-    playing_ = isPlaying(row) && playing_ == chosen.key ? std::string() : chosen.key;
-    if (playing_.empty())
-        platform::fileSystem().remove(playingPath());
-    else
-        M_WriteFile(playingPath().c_str(), playing_.data(), static_cast<int>(playing_.size()));
-    showPlaying();
-    // In ALL the rows moved: back on the game, in its group.
-    Tab& all = tabs_[0];
-    const int from = playingRow_ >= 0 ? playingRow_ + 1 : 0;
-    for (int i = from; i < static_cast<int>(all.rows.size()); ++i)
-        if (!all.rows[static_cast<std::size_t>(i)].versions.empty() &&
-            all.rows[static_cast<std::size_t>(i)].versions[0] == game) {
-            all.selected = i;
-            break;
-        }
 }
 
 auto Launcher::switchTab(int direction) -> void
@@ -168,20 +120,16 @@ auto Launcher::handleList(const Input& in) -> const CatalogEntry*
         switchTab(-1);
     if (in.down(platform::PadButton::RShoulder))
         switchTab(+1);
-    // (The game CURRENTLY PLAYING keeps its version: unmark it
-    // first.)
-    if (currentRow().versions.size() > 1 && !isPlaying(currentRow())) {
+    if (currentRow().versions.size() > 1) {
         if (in.down(platform::PadButton::Left))
             switchVersion(-1);
         if (in.down(platform::PadButton::Right))
             switchVersion(+1);
     }
-    if (in.down(platform::PadButton::North))
-        screen_ = Screen::Options;
-    // Square: CURRENTLY PLAYING; the back button (Circle; Cross
-    // where Circle confirms): ONLINE, to join a game or host one.
+    // Square: OPTIONS; the back button (Circle; Cross where Circle
+    // confirms): ONLINE, to join a game or host one.
     if (in.down(platform::PadButton::West))
-        togglePlaying();
+        screen_ = Screen::Options;
     if (in.down(in.cancel))
         online_->openMultiplayer(false);
 
