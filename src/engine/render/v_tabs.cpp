@@ -13,17 +13,10 @@ namespace engine {
 namespace {
 
 constexpr int kGap = 12; // between two titles
-// The current title on a block of Doom's red: from kBlockAbove over its top
-// to kBlockBelow under it, kBlockSide past each end.
-constexpr int kBlockAbove = 3, kBlockBelow = 12, kBlockSide = 5;
+// The room the tabs take, from kBlockAbove over their titles' top to
+// kBlockBelow under it (what is centred in the part over the picture).
+constexpr int kBlockAbove = 3, kBlockBelow = 12;
 constexpr int kBlockHeight = kBlockAbove + kBlockBelow;
-
-// The palette's nearest to r, g, b (through what patches go through: the
-// hardware's view behind keeps its index out).
-byte colour(const byte* playpal, int r, int g, int b)
-{
-    return V_PatchRemap()[static_cast<byte>(V_NearestColour(playpal, r, g, b))];
-}
 
 } // namespace
 
@@ -53,11 +46,13 @@ void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_Fon
     int x = (V_UiWidth() - used) / 2;
     for (int i = first; i <= last; ++i) {
         const int right = x + width(i);
-        if (i == current)
-            V_UiFill(x - kBlockSide, y - kBlockAbove, right - x + 2 * kBlockSide, kBlockHeight,
-                     colour(font.playpal, 150, 20, 20));
+        // The current one in the font's own colours (the launcher's FONT:
+        // Doom's red, another font's own), the others grey and dimmed: no
+        // more drawn round it.
         font.draw(x, y, titles[static_cast<std::size_t>(i)],
-                  i == current ? V_Tone::White : V_Tone::Grey);
+                  i == current ? V_Tone::Warn : V_Tone::Grey);
+        if (i != current && font.dark)
+            V_UiRemap(x, y, right - x, 9, font.dark);
         x = right + kGap;
     }
     if (count > 1) {
