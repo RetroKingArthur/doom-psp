@@ -3,11 +3,12 @@
 // Vita entry point: wires the Vita's backends into the platform registry
 // and hands control to the engine.
 //
-// Not yet here: sound (silent for now), the network.
+// Not yet here: sound (silent for now), ad hoc (the network: Wi-Fi only).
 //
 #include "Gxm.h"
 #include "VitaFileSystem.h"
 #include "VitaInput.h"
+#include "VitaNetwork.h"
 #include "VitaRenderer3D.h"
 #include "VitaSaveStorage.h"
 #include "VitaSystem.h"
@@ -49,6 +50,7 @@ int main(int argc, char** argv)
     static SilentAudio audio;
     static vita::VitaInput input;
     static vita::VitaSaveStorage saveStorage(fileSystem);
+    static vita::VitaNetwork network;
 
     system.boot();
     input.init();
@@ -66,6 +68,7 @@ int main(int argc, char** argv)
     services.input = &input;
     services.saveStorage = &saveStorage;
     services.renderer3d = &renderer3d;
+    services.network = &network;
     platform::install(services);
 
     program::run(argc, argv);

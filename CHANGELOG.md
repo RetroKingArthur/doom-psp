@@ -804,3 +804,7 @@ Each section is a pull request; its lines are its commits.
 - KEY BINDINGS: Cross opens a row's choices in a box in the middle (V_DrawChoices); no left/right
 - CONTROLS: PREDICTION gone; prediction always on in a network game
 - ONLINE: two tabs, AD-HOC and INTERNET; INTERNET searches this network, the saved servers (shown only if they answer) and the master server's list at once, with a TYPE column (NETWORK, SAVED, INTERNET); LIST's tab and ADD panel gone (SERVERS in ONLINE's OPTIONS)
+
+## Vita: Wi-Fi network play
+
+- Vita: a network (VitaNetwork): the system's Wi-Fi connection waited for, UDP sockets, the resolver, the broadcast; ONLINE's INTERNET, hosting and joining over Wi-Fi on the Vita (PSPs on the same network too); ad hoc not yet (no call to join a group in the SDK)
