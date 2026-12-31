@@ -774,3 +774,7 @@ Each section is a pull request; its lines are its commits.
 ## MULTIPLAYER: src/network
 
 - Multiplayer: ONLINE's launcher is MULTIPLAYER (class Multiplayer, engine::network), in src/network with the rest of the network's: the saved servers' list and screen, Wi-Fi, the player's screen, quick chat (still the games' launcher's screens, moved in bit by bit)
+
+## Tabs: the current one in the font's own colour
+
+- Tabs: the current one in the font's own colours (Doom's red, another font's own), the others dimmed; no red block
