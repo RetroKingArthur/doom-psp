@@ -718,3 +718,9 @@ Each section is a pull request; its lines are its commits.
 - Platform: System::startOnCore / finishOnCore, a job on another core the caller waits on (none: done in place)
 - Hardware view: where there is one, the walk only decides what is seen (and hides), the subsectors drawn there in its order
 - Vita: startOnCore's thread on the third core; the sampler's phase and the heap's counts by owner kept atomic
+
+## Launcher: the device's own screen, whatever SCREEN is
+
+- Platform: Video::displaySize, every backend's display (the PSP's 480x272, the Vita's 960x544)
+- Launcher: its frame the display's size at the largest whole-number scale (the Vita's 2x: sharp, not stretched); SCREEN only a game's
+- Launcher: the title picture in the middle of a taller frame

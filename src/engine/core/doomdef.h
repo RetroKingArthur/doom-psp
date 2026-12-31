@@ -120,8 +120,10 @@ constexpr int NATIVEWIDTH = 480;
 constexpr int NATIVEHEIGHT = 272;
 constexpr int MAXSCREENWIDTH = NATIVEWIDTH;
 // The frame's width now (ORIGWIDTH, WIDESCREENWIDTH or NATIVEWIDTH:
-// I_ApplyVideoOptions).
-inline int SCREENWIDTH = ORIGWIDTH;
+// I_ApplyVideoOptions). Before the first game, the launcher's (NATIVE's on a
+// display NATIVE's size or a whole multiple of it, the PSP's and the Vita's),
+// as it is again whenever a game is left.
+inline int SCREENWIDTH = NATIVEWIDTH;
 // Its rows in memory: SCREENPITCH bytes apart, SCREENWIDTH of each shown
 // (the rest unused). The software renderer draws a wall a column at a time,
 // a byte a row, and the next column writes the same cache lines: the PSP's
@@ -141,14 +143,14 @@ constexpr int ScreenPitchFor(int width)
 constexpr int MAXSCREENPITCH = ScreenPitchFor(MAXSCREENWIDTH);
 static_assert(ScreenPitchFor(ORIGWIDTH) == ORIGWIDTH && ScreenPitchFor(WIDESCREENWIDTH) == 448 &&
               MAXSCREENPITCH == 480);
-inline int SCREENPITCH = ORIGWIDTH;
+inline int SCREENPITCH = ScreenPitchFor(NATIVEWIDTH);
 // Where the classic screen's column 0 is in the frame.
-inline int WIDESCREENDELTA = 0;
+inline int WIDESCREENDELTA = (NATIVEWIDTH - ORIGWIDTH) / 2;
 // The classic screen's height, and the frame's now (ORIGHEIGHT, or
 // NATIVEHEIGHT).
 constexpr int ORIGHEIGHT = 200;
 constexpr int MAXSCREENHEIGHT = NATIVEHEIGHT;
-inline int SCREENHEIGHT = ORIGHEIGHT;
+inline int SCREENHEIGHT = NATIVEHEIGHT;
 // The software view drawn at a multiple of the frame's size, in a buffer of
 // its own shown under the frame (a backend's view layer: the Vita's NATIVE
 // view at its screen's 960x544 under the 480x272 frame, the 2D in the frame
@@ -163,11 +165,11 @@ constexpr int MAXVIEWHEIGHT = MAXSCREENHEIGHT * MAXVIEWSCALE;
 inline int VIEWSCALE = 1;
 // Where the classic screen's row 0 is in the frame (NATIVE: the 2D in the
 // middle, as WIDESCREENDELTA puts it across).
-inline int TALLSCREENDELTA = 0;
+inline int TALLSCREENDELTA = (NATIVEHEIGHT - ORIGHEIGHT) / 2;
 // The frame is shown a pixel to the display's (NATIVE): square. Doom's are
 // 1.2 times as tall (320x200 shown at 4:3), so the view's rows are scaled
 // by that (RenderView::yprojection).
-inline bool SQUAREPIXELS = false;
+inline bool SQUAREPIXELS = true;
 
 
 // The maximum number of players, multiplayer/networking.

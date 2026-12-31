@@ -256,6 +256,10 @@ public:
     virtual bool resize(int width, int height, int pitch) = 0;
     virtual void shutdown() = 0;
 
+    // The display's own size in pixels, as the backend's screen is (the
+    // launcher's frame is made for it: I_ApplyVideoOptions).
+    virtual void displaySize(int& width, int& height) const = 0;
+
     // 256 entries. Takes effect from the next present().
     virtual void setPalette(const Rgb* colors) = 0;
 

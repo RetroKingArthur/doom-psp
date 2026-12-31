@@ -12,6 +12,7 @@
 #pragma once
 
 #include "../Platform.h"
+#include "GuContext.h"
 
 #include <cstdint>
 
@@ -23,6 +24,11 @@ public:
     void configure(const platform::VideoOptions& options) override;
     bool init(int width, int height, int pitch) override;
     bool resize(int width, int height, int pitch) override;
+    void displaySize(int& width, int& height) const override
+    {
+        width = GuContext::kScreenWidth;
+        height = GuContext::kScreenHeight;
+    }
     void shutdown() override;
     void setPalette(const platform::Rgb* colors) override;
     void present(const std::uint8_t* pixels) override;
