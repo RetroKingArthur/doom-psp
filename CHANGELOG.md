@@ -843,3 +843,7 @@ Each section is a pull request; its lines are its commits.
 ## Vita: no network dialog for Wi-Fi
 
 - Vita: Wi-Fi not connected: waited for 10 s, then the search says NO NETWORK CONNECTION (connect in Settings: Network); the system's network dialog is not used (PSN mode crashed in its own thread three times, its communication id empty or the app's)
+
+## ONLINE: the filter at the bottom
+
+- The games found: the filter and how many it shows above the buttons (where SEARCHING FOR GAMES and NO GAMES FOUND are), Square FILTER among the buttons; the list from the top
