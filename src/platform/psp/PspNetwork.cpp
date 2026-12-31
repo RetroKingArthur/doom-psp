@@ -13,6 +13,7 @@
 #include <pspnet_adhocctl.h>
 #include <pspnet_apctl.h>
 #include <psputility_netparam.h>
+#include <psputility_sysparam.h>
 #include <pspnet_inet.h>
 #include <pspnet_resolver.h>
 #include <psputility.h>
@@ -273,6 +274,18 @@ bool PspNetwork::startLocal()
     if (!check("sceNetAdhocInit", sceNetAdhocInit()))
         return false;
     adhocInit_ = true;
+
+    // The channel: AUTOMATIC meets no PS Vita (its PSP ad hoc is on a
+    // channel of its own): channel 1 while ad hoc is up, AUTOMATIC again
+    // after (closeStack). A channel chosen in the settings stays.
+    int channel = PSP_SYSTEMPARAM_ADHOC_CHANNEL_AUTOMATIC;
+    if (sceUtilityGetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_ADHOC_CHANNEL, &channel) >= 0 &&
+        channel == PSP_SYSTEMPARAM_ADHOC_CHANNEL_AUTOMATIC &&
+        check("ad hoc channel 1", sceUtilitySetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_ADHOC_CHANNEL,
+                                                              PSP_SYSTEMPARAM_ADHOC_CHANNEL_1))) {
+        channelSet_ = true;
+        log("PspNetwork: ad hoc on channel 1 (AUTOMATIC in the settings)\n");
+    }
 
     productStruct product{};
     product.unknown = 0;
@@ -679,6 +692,11 @@ void PspNetwork::closeStack()
     if (adhocInit_) {
         sceNetAdhocTerm();
         adhocInit_ = false;
+    }
+    if (channelSet_) {
+        sceUtilitySetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_ADHOC_CHANNEL,
+                                    PSP_SYSTEMPARAM_ADHOC_CHANNEL_AUTOMATIC);
+        channelSet_ = false;
     }
     if (netInit_) {
         sceNetTerm();

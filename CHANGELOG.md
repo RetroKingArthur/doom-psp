@@ -808,3 +808,8 @@ Each section is a pull request; its lines are its commits.
 ## Vita: Wi-Fi network play
 
 - Vita: a network (VitaNetwork): the system's Wi-Fi connection waited for, UDP sockets, the resolver, the broadcast; ONLINE's INTERNET, hosting and joining over Wi-Fi on the Vita (PSPs on the same network too); ad hoc not yet (no call to join a group in the SDK)
+
+## Vita: ad hoc with PSPs
+
+- Vita: AD-HOC works: the system's PSP AD HOC dialog joins the group DOOMPSP; finds, hosts and joins games with PSPs (the app built UNSAFE)
+- PSP: ad hoc on channel 1 when the settings say AUTOMATIC (a Vita and a PSP on AUTOMATIC did not meet), AUTOMATIC put back after
