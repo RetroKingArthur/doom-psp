@@ -118,11 +118,13 @@ constexpr int WIDESCREENWIDTH = 432;
 // scaled): the 2D at its own size in the middle, the view at the screen's.
 constexpr int NATIVEWIDTH = 480;
 constexpr int NATIVEHEIGHT = 272;
+// A game's frame at the most (its renderer's tables, the status bar's
+// buffer); the launcher's is the display's, whatever this is.
 constexpr int MAXSCREENWIDTH = NATIVEWIDTH;
-// The frame's width now (ORIGWIDTH, WIDESCREENWIDTH or NATIVEWIDTH:
-// I_ApplyVideoOptions). Before the first game, the launcher's (NATIVE's on a
-// display NATIVE's size or a whole multiple of it, the PSP's and the Vita's),
-// as it is again whenever a game is left.
+// The frame's width now (a game's: ORIGWIDTH, WIDESCREENWIDTH or NATIVEWIDTH;
+// I_ApplyVideoOptions). Before the first game, the launcher's: the display's
+// own (the PSP's 480, the Vita's 960; past MAXSCREENWIDTH, which is a game's,
+// its renderer's), as it is again whenever a game is left.
 inline int SCREENWIDTH = NATIVEWIDTH;
 // Its rows in memory: SCREENPITCH bytes apart, SCREENWIDTH of each shown
 // (the rest unused). The software renderer draws a wall a column at a time,

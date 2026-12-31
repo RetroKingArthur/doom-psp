@@ -733,3 +733,7 @@ Each section is a pull request; its lines are its commits.
 
 - Launcher: no SCREEN of its own: always the display's own screen (SETTINGS: LAUNCHER keeps SMOOTHING)
 - Launcher: SETTINGS: LAUNCHER's and DEBUG's rows by enum (LauncherRow, DebugRow), each described and changed by a switch, not by its index
+
+## Launcher: the display's own pixels, a pixel each (the Vita's 960x544)
+
+- Launcher: its frame the display's exact size, bounded by nothing of the game's (MAXSCREEN is the game's renderer's): the Vita's 960x544 at 1x, the PSP's 480x272 as before; its art at its own size for now

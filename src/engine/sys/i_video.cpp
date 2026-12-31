@@ -93,21 +93,17 @@ void I_ApplyVideoOptions()
     // display shows them: paced by it.
     options.vsync = set.video_interpolate != 0;
     platform::video().configure(options);
-    // The launcher's frame is the display's own whatever SCREEN is (SCREEN
-    // is a game's): its size at the largest whole-number scale that leaves
-    // NATIVE's room at least, the backend showing it at that scale (its
-    // art that many pixels each: sharp on any display).
+    // The launcher's frame is the display's own, a pixel a screen pixel,
+    // whatever SCREEN is (SCREEN is a game's), and bounded by nothing of the
+    // game's (MAXSCREENWIDTH is its renderer's): the PSP's 480x272, the
+    // Vita's 960x544. (Its art at its own size for now: scaled later.)
     // (AUTO's SMALLER: NATIVE's software view at WIDE's frame while slow.)
     if (!g_gameFrame) {
-        int width = NATIVEWIDTH;
-        int height = NATIVEHEIGHT;
+        int width = 0;
+        int height = 0;
         platform::video().displaySize(width, height);
-        const int scale = std::max(1, std::min(width / NATIVEWIDTH, height / NATIVEHEIGHT));
-        // (The frame no bigger than MAXSCREENWIDTH x MAXSCREENHEIGHT, NATIVE's
-        // for now: a display with more room than a whole multiple of it, its
-        // middle.)
-        setFrameSize(std::clamp(width / scale, NATIVEWIDTH, MAXSCREENWIDTH),
-                     std::clamp(height / scale, NATIVEHEIGHT, MAXSCREENHEIGHT), true);
+        // (Room for the classic screen's 2D at the least.)
+        setFrameSize(std::max(width, ORIGWIDTH), std::max(height, ORIGHEIGHT), true);
     } else if (mode == kScreenNative && !R_Quality().smaller)
         setFrameSize(NATIVEWIDTH, NATIVEHEIGHT, true);
     else
