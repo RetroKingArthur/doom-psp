@@ -185,7 +185,6 @@ struct Settings
     int joy_turn_sensitivity = 100; // percent
     int joy_move_sensitivity = 100; // percent
     int joy_dead_zone = 22;         // DEAD ZONE: the stick's push ignored round its centre, percent
-    int net_prediction = 1; // PREDICTION: a network game's own moves shown at once (play/p_predict)
     int always_run = 1;
     int joy_stick_mode = 0; // STICK: 0 MOVE + TURN, 1 MOVE + STRAFE, 2 OFF (M_StickName)
 
