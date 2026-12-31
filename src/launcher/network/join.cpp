@@ -55,6 +55,11 @@ auto Multiplayer::joinTab() -> int
 auto Multiplayer::setJoinTab(int tab) -> void
 {
     M_EditSettings().join_tab = tab;
+    // OPTIONS: its own screen (Screen::Player), under the same tabs.
+    app_.screen_ =
+        tab == Launcher::kTabOptions ? Launcher::Screen::Player : Launcher::Screen::Multiplayer;
+    if (tab == Launcher::kTabOptions)
+        return;
     // HOST: over the connection of the tab it came from (AD-HOC's, or
     // Wi-Fi), its CONNECTION changing it there.
     const bool hosting = tab == Launcher::kTabHost;
@@ -301,6 +306,9 @@ auto Multiplayer::openMultiplayer(bool host, bool offline) -> void
     if (net_.wifi)
         I_WifiPrepare();
     pickingGame_ = false;
+    filtering_ = false;
+    if (!host && joinTab() == Launcher::kTabOptions)
+        app_.screen_ = Launcher::Screen::Player; // (OPTIONS: last used)
     const CatalogEntry& e = gameEntry();
     net_.episode = e.mode == commercial ? 1 : e.firstEpisode;
     net_.map = e.firstMap;
@@ -542,7 +550,7 @@ auto Multiplayer::drawMultiplayer(const Look& look, const std::string& ok,
     Launcher::drawFooter(look, {note,
                                 setUp && !setUpWarning_.empty() ? Tone::Warn : Tone::Grey,
                                 {{V_ConfirmButton(), onGame ? "CHOOSE" : ""},
-                                 {PadGlyph::Square, hostTab ? "OPTIONS" : ""},
+
                                  {V_BackButton(), "BACK"},
                                  {PadGlyph::Start, setUp          ? "JOIN"
                                                    : net_.offline ? "PLAY"
@@ -651,9 +659,10 @@ auto Multiplayer::drawJoin(const Look& look, const std::string& ok, const std::s
     Launcher::drawTabBar(look, joinTabTitles(), tab);
 
     // (Before a search, nothing chosen: INFO and PLAY greyed out, as
-    // in the games found; Square: its own OPTIONS. Empty until △
+    // in the games found; Square: INTERNET's FILTER. Empty until △
     // SEARCH: the games found fill it.)
-    const std::vector<Hint> hints = onlineHints(false, false, "OPTIONS");
+    const std::vector<Hint> hints =
+        onlineHints(false, false, tab == Launcher::kTabInternet ? "FILTER" : "");
     std::string note;
     drawPanel(look, Launcher::listTop());
     drawColumns(look, Launcher::listTop());
@@ -664,6 +673,10 @@ auto Multiplayer::drawJoin(const Look& look, const std::string& ok, const std::s
         note = app_.status_;
     else if (!joinNote_.empty())
         note = joinNote_;
+    if (filtering_) {
+        drawFilter(look);
+        return;
+    }
     drawWifiStatus(look, true);
     Launcher::drawFooter(look, {note, Tone::Grey, hints});
 }
@@ -700,10 +713,6 @@ auto Multiplayer::handleMultiplayer(const Input& in) -> const CatalogEntry*
             app_.sound("DSPSTOP");
             return nullptr;
         }
-        if (in.down(platform::PadButton::West)) {
-            app_.screen_ = Launcher::Screen::Player; // (back: here)
-            return nullptr;
-        }
         if (netRow_ < static_cast<int>(rows.size()) &&
             rows[static_cast<std::size_t>(netRow_)] == Launcher::kNetGame && in.down(in.confirm)) {
             const std::vector<Launcher::Pick> picks = hostPicks();
@@ -717,20 +726,23 @@ auto Multiplayer::handleMultiplayer(const Input& in) -> const CatalogEntry*
             return nullptr;
         }
     }
-    if (joining) {
-        // ONLINE: L and R the tab; Triangle searches; Square, its own
-        // OPTIONS (the player, servers, quick chat, bots, Wi-Fi); Cross
-        // and START wait for a game found.
+    if (joining && filtering_) {
+        handleFilter(in); // (INTERNET's, before a search too)
+    } else if (joining) {
+        // ONLINE: L and R the tab; Triangle searches; Square, INTERNET's
+        // FILTER; Cross and START wait for a game found.
         const int shoulder = in.down(platform::PadButton::RShoulder)   ? 1
                              : in.down(platform::PadButton::LShoulder) ? -1
                                                                        : 0;
         if (shoulder != 0) {
             setJoinTab((joinTab() + shoulder + Launcher::kJoinTabCount) % Launcher::kJoinTabCount);
             app_.sound("DSPSTOP");
-        } else if (in.down(platform::PadButton::West)) {
-            app_.screen_ = Launcher::Screen::Player; // (back: here)
-        } else if (in.down(in.cancel)) {             // (Triangle: SEARCH here, not back)
-            I_WifiCancel();                          // (no network game after all)
+        } else if (joinTab() == Launcher::kTabInternet && in.down(platform::PadButton::West)) {
+            filtering_ = true;
+            filterRow_ = 0;
+            app_.sound("DSPISTOL");
+        } else if (in.down(in.cancel)) { // (Triangle: SEARCH here, not back)
+            I_WifiCancel();              // (no network game after all)
             wifiChangedAt_ = 0;
             app_.screen_ = Launcher::Screen::List;
         } else if (in.down(platform::PadButton::North)) {
