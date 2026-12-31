@@ -109,6 +109,105 @@ auto Multiplayer::hostPicks() const -> std::vector<Launcher::Pick>
     return picks;
 }
 
+auto Multiplayer::drawHostPicks(const Look& look) -> void
+{
+    // GAMES, MAPS, MODS: the game hosted, its level pack, its mods (the
+    // game's own choices, as its INFO's MAPS and MODS set them).
+    Launcher::drawTabBar(look, {"GAMES", "MAPS", "MODS"}, pickTab_);
+    const CatalogEntry& e = gameEntry();
+    const CatalogEntry& plain = app_.plainOf(e.key);
+    std::vector<Launcher::Pick> picks;
+    int* at = &gamePick_;
+    const char* action = "CHOOSE";
+    const char* none = "NO GAME HERE PLAYS";
+    if (pickTab_ == kPickGame) {
+        picks = hostPicks();
+    } else if (pickTab_ == kPickMaps) {
+        picks = app_.mapPicks(plain, e.levelPack.key);
+        at = &mapPick_;
+        none = "";
+        if (picks.size() == 1) // (only the game's own)
+            none =
+                plain.takesMaps ? "NO LEVEL PACKS FOR THIS GAME" : "THIS GAME'S LEVELS ARE ITS OWN";
+    } else {
+        picks = app_.modPicks(plain, app_.modChoices_.of(e.key));
+        at = &modPick_;
+        action = "ON/OFF";
+        none = "NO GAMEPLAY MODS FOUND (SELECT ON THE LIST: MODS)";
+    }
+    std::string note;
+    bool can = false;
+    if (picks.empty() || (pickTab_ == kPickMaps && picks.size() == 1)) {
+        drawText(look, 28, Launcher::listTop(), none, look.grey);
+    } else {
+        app_.drawPicks(look, picks, *at);
+        const Launcher::Pick& p = picks[static_cast<std::size_t>(*at)];
+        note = p.note;
+        can = p.can;
+    }
+    Launcher::drawFooter(
+        look,
+        {note, Tone::Grey, {{V_ConfirmButton(), can ? action : ""}, {V_BackButton(), "BACK"}}});
+}
+
+auto Multiplayer::handleHostPicks(const Input& in) -> void
+{
+    // L and R the tab; Cross picks (MODS: on or off, left and right
+    // too); back closes the lists.
+    const int shoulder = in.down(platform::PadButton::RShoulder)   ? 1
+                         : in.down(platform::PadButton::LShoulder) ? -1
+                                                                   : 0;
+    if (shoulder != 0) {
+        pickTab_ = (pickTab_ + shoulder + kPickTabs) % kPickTabs;
+        app_.sound("DSPSTOP");
+        return;
+    }
+    if (in.back) {
+        pickingGame_ = false;
+        app_.sound("DSSWTCHN");
+        return;
+    }
+    const CatalogEntry& e = gameEntry();
+    const std::string key = e.key;
+    const CatalogEntry& plain = app_.plainOf(key);
+    if (pickTab_ == kPickGame) {
+        const int picked = app_.pickedFrom(in, hostPicks(), gamePick_);
+        if (picked < 0)
+            return;
+        int i = 0;
+        for (const Row& r : app_.allRows_)
+            for (const CatalogEntry* g : r.versions)
+                if (!g->needs && i++ == picked)
+                    setHostGame(*g);
+        mapPick_ = modPick_ = 0;
+        app_.sound("DSPISTOL");
+    } else if (pickTab_ == kPickMaps) {
+        const std::vector<const CatalogMaps*> rows = app_.mapRows(plain);
+        if (rows.size() == 1)
+            return;
+        const int picked = app_.pickedFrom(in, app_.mapPicks(plain, e.levelPack.key), mapPick_);
+        if (picked < 0)
+            return;
+        const CatalogMaps* m = rows[static_cast<std::size_t>(picked)];
+        app_.modChoices_.setMaps(key, m ? m->key : "");
+        app_.modChoices_.save();
+        app_.applyChoices(key);
+        setHostGame(gameEntry()); // (its first level, the pack's)
+        app_.sound("DSSTNMOV");
+    } else {
+        const int picked =
+            app_.pickedFrom(in, app_.modPicks(plain, app_.modChoices_.of(key)), modPick_, true);
+        if (picked < 0)
+            return;
+        const CatalogMod& mod = *app_.modRows(plain)[static_cast<std::size_t>(picked)];
+        const bool on = !app_.modChoices_.isOn(key, mod.key);
+        app_.modChoices_.set(key, mod.key, on);
+        app_.modChoices_.save();
+        app_.applyChoices(key);
+        app_.sound("DSSTNMOV");
+    }
+}
+
 auto Multiplayer::setHostGame(const CatalogEntry& e) -> void
 {
     Launcher::setText(M_EditSettings().host_game, e.key);
@@ -294,19 +393,11 @@ auto Multiplayer::drawMultiplayer(const Look& look, const std::string& ok,
     if (hostTab) {
         // ONLINE's HOST: under its tabs, its rows (GAME first; its list
         // over them while open).
-        Launcher::drawTabBar(look, joinTabTitles(), joinTab());
         if (pickingGame_) {
-            const std::vector<Launcher::Pick> picks = hostPicks();
-            app_.drawPicks(look, picks, gamePick_);
-            const std::string note = picks.empty()
-                                         ? std::string("NO GAME HERE PLAYS")
-                                         : picks[static_cast<std::size_t>(gamePick_)].note;
-            Launcher::drawFooter(look, {note,
-                                        Tone::Grey,
-                                        {{V_ConfirmButton(), picks.empty() ? "" : "CHOOSE"},
-                                         {V_BackButton(), "BACK"}}});
+            drawHostPicks(look);
             return;
         }
+        Launcher::drawTabBar(look, joinTabTitles(), joinTab());
     } else {
         drawText(look, (V_UiWidth() - textWidth(look, game)) / 2, Launcher::tabsTop(), game,
                  look.white);
@@ -404,11 +495,15 @@ auto Multiplayer::drawMultiplayer(const Look& look, const std::string& ok,
                               : "OR A SAVED GAME: LEFT AND RIGHT";
     }
     drawWifiStatus(look, true);
+    // (HOST's GAME: Cross opens its lists.)
+    const bool onGame = netRow_ < static_cast<int>(rows.size()) &&
+                        rows[static_cast<std::size_t>(netRow_)] == Launcher::kNetGame;
     // (Left and right change the rows: their < > say so; START hosts,
     // or joins the empty server as its host.)
     Launcher::drawFooter(look, {note,
                                 setUp && !setUpWarning_.empty() ? Tone::Warn : Tone::Grey,
-                                {{PadGlyph::Square, hostTab ? "OPTIONS" : ""},
+                                {{V_ConfirmButton(), onGame ? "CHOOSE" : ""},
+                                 {PadGlyph::Square, hostTab ? "OPTIONS" : ""},
                                  {V_BackButton(), "BACK"},
                                  {PadGlyph::Start, setUp          ? "JOIN"
                                                    : net_.offline ? "PLAY"
@@ -552,21 +647,7 @@ auto Multiplayer::handleMultiplayer(const Input& in) -> const CatalogEntry*
                                                           : 0;
     const bool joining = !net_.host && setUpServer_.empty();
     if (hostTabShown() && pickingGame_) {
-        // HOST's GAME list: Cross picks, back closes it.
-        const std::vector<Launcher::Pick> picks = hostPicks();
-        const int picked = app_.pickedFrom(in, picks, gamePick_);
-        if (picked >= 0) {
-            int i = 0;
-            for (const Row& r : app_.allRows_)
-                for (const CatalogEntry* e : r.versions)
-                    if (!e->needs && i++ == picked)
-                        setHostGame(*e);
-            pickingGame_ = false;
-            app_.sound("DSPISTOL");
-        } else if (in.back) {
-            pickingGame_ = false;
-            app_.sound("DSSWTCHN");
-        }
+        handleHostPicks(in);
         return nullptr;
     }
     if (hostTabShown()) {
@@ -590,6 +671,8 @@ auto Multiplayer::handleMultiplayer(const Input& in) -> const CatalogEntry*
             const auto on = std::find_if(picks.begin(), picks.end(),
                                          [](const Launcher::Pick& p) { return p.on; });
             gamePick_ = on == picks.end() ? 0 : static_cast<int>(on - picks.begin());
+            pickTab_ = kPickGame;
+            mapPick_ = modPick_ = 0;
             pickingGame_ = true;
             app_.sound("DSPISTOL");
             return nullptr;
