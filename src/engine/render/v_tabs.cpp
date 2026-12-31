@@ -6,6 +6,7 @@
 #include "render/v_video.h"
 
 #include <algorithm>
+#include <string>
 
 namespace engine {
 
@@ -25,18 +26,22 @@ byte colour(const byte* playpal, int r, int g, int b)
 }
 
 // A band from `edge` (the room's top or bottom) to the line `rows` away:
-// the palette's darkest red at the edge, fading to black towards the line
-// (dithered: Doom's palette has no darker reds).
+// charcoal (grey: the game's letters and picture keep the colour).
 void drawBand(int edge, int rows, int step, const byte* playpal)
 {
-    static constexpr int kBayer[4][4] = {
-        {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-    const byte red = colour(playpal, 67, 0, 0), black = colour(playpal, 0, 0, 0);
-    for (int d = 0; d < rows; ++d) {
-        const int y = edge + d * step;
-        for (int x = 0; x < V_UiWidth(); ++x)
-            V_UiPut(x, y, kBayer[y & 3][x & 3] * rows * 100 >= d * 16 * 115 ? red : black);
-    }
+    const byte charcoal = colour(playpal, 26, 26, 28);
+    for (int d = 0; d < rows; ++d)
+        V_UiFill(0, edge + d * step, V_UiWidth(), 1, charcoal);
+}
+
+// The frame's edge on the picture's top (`top`) or bottom edge at y: a grey
+// line, lit on its outer side, a dark row on the picture's.
+void drawEdge(int y, bool top, const byte* playpal)
+{
+    const int out = top ? -1 : 1;
+    V_UiFill(0, y + out, V_UiWidth(), 1, colour(playpal, 150, 150, 150));
+    V_UiFill(0, y, V_UiWidth(), 1, colour(playpal, 96, 96, 96));
+    V_UiFill(0, y - out, V_UiWidth(), 1, colour(playpal, 0, 0, 0));
 }
 
 } // namespace
@@ -118,16 +123,16 @@ void V_DrawFrameBands(const byte* playpal)
 {
     const int top = V_TopTabLineY(), bottom = V_BottomLineY();
     drawBand(0, top, 1, playpal);
-    V_DrawTabLine(top, playpal);
+    drawEdge(top, true, playpal);
     drawBand(V_UiHeight() - 1, V_UiHeight() - 1 - bottom, -1, playpal);
-    V_DrawTabLine(bottom, playpal);
+    drawEdge(bottom, false, playpal);
 }
 
 void V_DrawTabBar(const std::vector<std::string>& titles, int current, const V_Font& font)
 {
     drawBand(0, V_TopTabLineY(), 1, font.playpal);
     V_DrawTabs(titles, current, font, V_TopTabRowY());
-    V_DrawTabLine(V_TopTabLineY(), font.playpal);
+    drawEdge(V_TopTabLineY(), true, font.playpal);
 }
 
 int V_DrawTopTabs(const std::vector<std::string>& titles, int current, const V_Font& font,

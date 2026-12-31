@@ -246,23 +246,126 @@ void drawText(const Look& look, int x, int y, const std::string& text, const std
     }
 }
 
+namespace {
+
+// A picture's pixels (a raw classic screen, or a patch: what it leaves
+// clear in `clear`), `width` x `height`; false if it is neither.
+bool pictureIndices(const std::vector<std::uint8_t>& picture, std::uint8_t clear, int& width,
+                    int& height, std::vector<std::uint8_t>& out)
+{
+    if (picture.size() == ORIGWIDTH * ORIGHEIGHT) {
+        width = ORIGWIDTH;
+        height = ORIGHEIGHT;
+        out = picture;
+        return true;
+    }
+    if (picture.size() < 8)
+        return false;
+    width = s16(&picture[0]);
+    height = s16(&picture[2]);
+    if (width <= 0 || height <= 0 || width > 1024 || height > 1024 ||
+        picture.size() < 8 + static_cast<std::size_t>(width) * 4)
+        return false;
+    out.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), clear);
+    for (int col = 0; col < width; ++col) {
+        std::size_t at = picture[8 + col * 4] | picture[9 + col * 4] << 8 |
+                         picture[10 + col * 4] << 16 |
+                         static_cast<std::size_t>(picture[11 + col * 4]) << 24;
+        while (at + 2 < picture.size() && picture[at] != 0xff) {
+            const int top = picture[at], length = picture[at + 1];
+            if (at + 3 + static_cast<std::size_t>(length) > picture.size())
+                break;
+            for (int i = 0; i < length && top + i < height; ++i)
+                out[static_cast<std::size_t>((top + i) * width + col)] = picture[at + 3 + i];
+            at += 4 + static_cast<std::size_t>(length);
+        }
+    }
+    return true;
+}
+
+// The background's picture as drawn: filling the room's width between the
+// frame's lines in its own shape, what is past them (its top and bottom)
+// cut; scaled in the frame's own pixels (on the Vita, to its 960 across)
+// and smoothed, each pixel the palette's nearest to what it covers. Made
+// again only as the picture or the frame changes.
+struct Backdrop
+{
+    const std::vector<std::uint8_t>* picture = nullptr;
+    const std::uint8_t* palette = nullptr;
+    int left = 0, top = 0, width = 0, height = 0; // in the frame's pixels
+    std::vector<std::uint8_t> pixels;
+};
+Backdrop g_backdrop;
+
+const Backdrop& backdrop(const Look& look)
+{
+    const V_UiRoom& ui = V_UiNow();
+    const int s = ui.scale;
+    const int left = ui.left, top = ui.top + (V_TopTabLineY() + 1) * s;
+    const int width = ui.width * s, height = (V_BottomLineY() - V_TopTabLineY() - 1) * s;
+    Backdrop& b = g_backdrop;
+    if (b.picture == &look.picture && b.palette == look.playpal.data() && b.left == left &&
+        b.top == top && b.width == width && b.height == height)
+        return b;
+    b.picture = &look.picture;
+    b.palette = look.playpal.data();
+    b.left = left;
+    b.top = top;
+    b.width = width;
+    b.height = height;
+    b.pixels.clear();
+    int pw = 0, ph = 0;
+    std::vector<std::uint8_t> from;
+    const auto black = static_cast<std::uint8_t>(nearest(look.playpal, 0, 0, 0));
+    if (width <= 0 || height <= 0 || look.playpal.size() < 768 ||
+        !pictureIndices(look.picture, black, pw, ph, from))
+        return b;
+    // (As wide as the room, or as tall as the room's between the lines if
+    // it is wider than that: what is over, cut evenly.)
+    const double k = std::max(static_cast<double>(width) / pw, static_cast<double>(height) / ph);
+    const double offX = (pw * k - width) / 2, offY = (ph * k - height) / 2;
+    const std::uint8_t* pal = look.playpal.data();
+    std::vector<std::int16_t> matched(32768, -1);
+    b.pixels.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    for (int y = 0; y < height; ++y) {
+        const double v = std::clamp((y + 0.5 + offY) / k - 0.5, 0.0, ph - 1.0);
+        const int y0 = static_cast<int>(v), y1 = std::min(y0 + 1, ph - 1);
+        const double fy = v - y0;
+        for (int x = 0; x < width; ++x) {
+            const double u = std::clamp((x + 0.5 + offX) / k - 0.5, 0.0, pw - 1.0);
+            const int x0 = static_cast<int>(u), x1 = std::min(x0 + 1, pw - 1);
+            const double fx = u - x0;
+            const std::uint8_t* c00 = &pal[from[static_cast<std::size_t>(y0 * pw + x0)] * 3];
+            const std::uint8_t* c10 = &pal[from[static_cast<std::size_t>(y0 * pw + x1)] * 3];
+            const std::uint8_t* c01 = &pal[from[static_cast<std::size_t>(y1 * pw + x0)] * 3];
+            const std::uint8_t* c11 = &pal[from[static_cast<std::size_t>(y1 * pw + x1)] * 3];
+            int rgb[3];
+            for (int i = 0; i < 3; ++i)
+                rgb[i] = static_cast<int>(std::lround((c00[i] * (1 - fx) + c10[i] * fx) * (1 - fy) +
+                                                      (c01[i] * (1 - fx) + c11[i] * fx) * fy));
+            std::int16_t& c = matched[static_cast<std::size_t>((rgb[0] >> 3) << 10 |
+                                                               (rgb[1] >> 3) << 5 | (rgb[2] >> 3))];
+            if (c < 0)
+                c = static_cast<std::int16_t>(nearest(look.playpal, rgb[0], rgb[1], rgb[2]));
+            b.pixels[static_cast<std::size_t>(y * width + x)] = static_cast<std::uint8_t>(c);
+        }
+    }
+    return b;
+}
+
+} // namespace
+
 void drawBackground(const Look& look)
 {
     byte* const screen = screens[0];
     std::memset(screen, 0, SCREENPITCH * SCREENHEIGHT);
-    if (look.picture.size() == ORIGWIDTH * ORIGHEIGHT) {
-        // A raw classic screen, centred (black round it in a wider or
-        // taller room).
-        const int left = (V_UiWidth() - ORIGWIDTH) / 2, top = (V_UiHeight() - ORIGHEIGHT) / 2;
-        for (int y = 0; y < ORIGHEIGHT; ++y)
-            for (int x = 0; x < ORIGWIDTH; ++x)
-                V_UiPut(left + x, top + y, look.picture[y * ORIGWIDTH + x]);
-    } else if (look.picture.size() >= 8) {
-        // A patch, centred: of a widescreen one (2024 re-release), the
-        // middle; a PNG's (pngPicture), the room's height.
-        drawPatch(look.picture, (V_UiWidth() - s16(&look.picture[0])) / 2,
-                  (V_UiHeight() - s16(&look.picture[2])) / 2, nullptr);
-    }
+    // The game's picture between the frame's lines, as wide as the room.
+    const Backdrop& b = backdrop(look);
+    if (!b.pixels.empty())
+        for (int y = 0; y < b.height; ++y)
+            std::memcpy(screen + (b.top + y) * SCREENPITCH + b.left,
+                        &b.pixels[static_cast<std::size_t>(y * b.width)],
+                        static_cast<std::size_t>(b.width));
     // Dimmed evenly, so the text reads over it (colour map rows: 0 full
     // brightness, 31 darkest).
     const std::uint8_t* dim = &look.colormap[25 * 256];
