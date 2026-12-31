@@ -78,10 +78,26 @@ public:
         auto* bytes = const_cast<void*>(data);
         const auto length = static_cast<unsigned>(size);
         int sent = sceNetAdhocPdpSend(socket_, mac, to.port, bytes, length, 0, 1);
-        if (sent == kWouldBlock)
+        if (sent == kWouldBlock) {
+            const SceUInt64 start = sceKernelGetSystemTimeWide();
             sent = sceNetAdhocPdpSend(socket_, mac, to.port, bytes, length, kSendWaitUs, 0);
+            ++waited_;
+            waitedUs_ += sceKernelGetSystemTimeWide() - start;
+        }
         if (sent < 0)
             failed(sent);
+        // (Logged every kReportEvery sends: how many the radio took only
+        // after a wait, how long, how many it never took.)
+        if (++sends_ % kReportEvery == 0) {
+            char line[128];
+            std::snprintf(line, sizeof(line),
+                          "PspNetwork: ad hoc sends: %u, %u waited for (%u us each), %u failed\n",
+                          kReportEvery, waited_,
+                          waited_ ? static_cast<unsigned>(waitedUs_ / waited_) : 0u, failures_);
+            platform::system().log(line);
+            waited_ = 0;
+            waitedUs_ = 0;
+        }
     }
 
     int receive(void* data, std::size_t capacity, platform::NetAddress& from) override
@@ -100,6 +116,7 @@ public:
 private:
     static constexpr int kWouldBlock = static_cast<int>(0x80410709u);
     static constexpr unsigned kSendWaitUs = 5000;
+    static constexpr unsigned kReportEvery = 500;
 
     // (Logged: the first, then every hundredth.)
     void failed(int error)
@@ -115,6 +132,8 @@ private:
     PspNetwork& network_;
     int socket_;
     unsigned failures_ = 0;
+    unsigned sends_ = 0, waited_ = 0;
+    SceUInt64 waitedUs_ = 0;
 };
 
 class UdpSocket final : public platform::DatagramSocket

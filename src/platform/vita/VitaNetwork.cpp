@@ -4,6 +4,7 @@
 #include "VitaSystem.h"
 
 #include <psp2/common_dialog.h>
+#include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/net/net.h>
 #include <psp2/net/netctl.h>
@@ -89,8 +90,22 @@ public:
         std::memcpy(mac.data, to.bytes, 6);
         const int length = static_cast<int>(size);
         int sent = sceNetAdhocPdpSend(socket_, &mac, to.port, data, length, 0, 1);
-        if (sent == kWouldBlock)
+        if (sent == kWouldBlock) {
+            const SceUInt64 start = sceKernelGetProcessTimeWide();
             sent = sceNetAdhocPdpSend(socket_, &mac, to.port, data, length, kSendWaitUs, 0);
+            ++waited_;
+            waitedUs_ += sceKernelGetProcessTimeWide() - start;
+        }
+        if (++sends_ % kReportEvery == 0) {
+            char line[128];
+            std::snprintf(line, sizeof(line),
+                          "VitaNetwork: ad hoc sends: %u, %u waited for (%u us each), %u failed\n",
+                          kReportEvery, waited_,
+                          waited_ ? static_cast<unsigned>(waitedUs_ / waited_) : 0u, failures_);
+            log(line);
+            waited_ = 0;
+            waitedUs_ = 0;
+        }
         if (sent < 0 && failures_++ % 100 == 0) {
             char line[96];
             std::snprintf(line, sizeof(line),
@@ -116,8 +131,11 @@ public:
 private:
     static constexpr int kWouldBlock = static_cast<int>(0x80410709u);
     static constexpr unsigned kSendWaitUs = 5000;
+    static constexpr unsigned kReportEvery = 500;
     int socket_;
     unsigned failures_ = 0;
+    unsigned sends_ = 0, waited_ = 0;
+    SceUInt64 waitedUs_ = 0;
 };
 
 class UdpSocket final : public platform::DatagramSocket
