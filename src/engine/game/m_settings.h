@@ -140,6 +140,9 @@ struct Settings
     // dialog every time.
     int wifi_ask = 0;
     const char* wifi_name = "";
+    // ONLINE's HOST: the game it hosts (its key; "" the first that plays),
+    // its own, not the list's chosen one.
+    const char* host_game = "";
 
     // Keyboard, mouse and joystick (the original controls)
     int key_right = 0;

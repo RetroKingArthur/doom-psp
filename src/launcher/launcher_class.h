@@ -136,6 +136,7 @@ private:
     // GAME of the chosen entry.
     enum NetRow
     {
+        kNetGame, // ONLINE's HOST: the game (Cross: its list)
         kNetConnection,
         kNetSearch, // joining: a tab's search
         kNetPlayers,

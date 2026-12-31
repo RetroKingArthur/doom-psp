@@ -828,3 +828,4 @@ Each section is a pull request; its lines are its commits.
 - ONLINE: three tabs, HOST, AD-HOC, INTERNET: HOST sets up and hosts the game chosen in the list (over the connection of the tab it came from, CONNECTION changing it); START hosts, back to the list; after the game, back to ONLINE
 - A game's INFO: no Square HOST (BOTS stays)
 - Vita: Wi-Fi waited for 20 s (it reconnects by itself after sleeping); the system's network dialog not used (it crashed)
+- ONLINE's HOST: its own GAME (the first row; Cross opens the list of every game and edition that plays, as MAPS and MY GAMES' lists), not the list's chosen one; kept (host_game)

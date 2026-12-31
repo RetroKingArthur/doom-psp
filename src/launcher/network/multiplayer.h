@@ -46,6 +46,12 @@ private:
     bool hostTabShown() const { return net_.host && !net_.offline && setUpServer_.empty(); }
     // Hosting begun: the last place left for a person, the first row.
     void hostReady();
+    // The game set up: HOST's own (host_game; the first that plays if it
+    // is not here), else (BOTS, SET UP THE GAME) the one chosen in the list.
+    const CatalogEntry& gameEntry() const;
+    // HOST's GAME list: every game and edition here that plays.
+    std::vector<Launcher::Pick> hostPicks() const;
+    void setHostGame(const CatalogEntry& e);
     // ONLINE's SEARCH: every entry's fingerprint known first (a host
     // announces its game by it), then the network up and asking; GAMES
     // FOUND if it is, else why not, on ONLINE.
@@ -131,6 +137,9 @@ private:
     // its game as others come and go, or the filter changes.)
     void refilter();
     launcher::NetSetup net_;
+    // HOST's GAME list open, its row.
+    bool pickingGame_ = false;
+    int gamePick_ = 0;
     int netRow_ = 0;
     std::vector<NetFound> found_;
     std::string loggedFound_; // (logFound's last)

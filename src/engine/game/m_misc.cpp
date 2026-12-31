@@ -263,7 +263,8 @@ const StringSetting stringSettings[] = {
     {"player_icon", &M_EditSettings().player_icon, ""},
     {"player_name", &M_EditSettings().player_name, ""},
     {"join_address", &M_EditSettings().join_address, ""},
-    {"wifi_name", &M_EditSettings().wifi_name, ""}};
+    {"wifi_name", &M_EditSettings().wifi_name, ""},
+    {"host_game", &M_EditSettings().host_game, ""}};
 
 std::string defaultfile;
 // What M_LoadDefaults found: the file, and how many settings it lacked.
