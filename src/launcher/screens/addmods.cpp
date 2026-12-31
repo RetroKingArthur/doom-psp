@@ -114,8 +114,8 @@ auto Launcher::closeUpload() -> void
 auto Launcher::drawAddMods(const Look& look) -> void
 {
     const auto centred = [&look](int y, const std::string& text, const std::uint8_t* colour) {
-        const std::string shown = fit(look, text, SCREENWIDTH - 16);
-        drawText(look, (SCREENWIDTH - textWidth(look, shown)) / 2, y, shown, colour);
+        const std::string shown = fit(look, text, V_UiWidth() - 16);
+        drawText(look, (V_UiWidth() - textWidth(look, shown)) / 2, y, shown, colour);
     };
     if (!upload_) {
         int y = kListTop + 2;
@@ -156,14 +156,13 @@ auto Launcher::drawAddMods(const Look& look) -> void
                 look.gold);
         // How far, as a bar.
         constexpr int kWide = 200, kHigh = 4;
-        const int left = (SCREENWIDTH - kWide) / 2;
+        const int left = (V_UiWidth() - kWide) / 2;
         const int full = kWide * upload_->percent() / 100;
         const int lit = nearest(look.playpal, 240, 184, 64);
         const int unlit = nearest(look.playpal, 60, 50, 45);
         for (int row = y + kRowHeight; row < y + kRowHeight + kHigh; ++row)
             for (int x = 0; x < kWide; ++x)
-                screens[0][row * SCREENPITCH + left + x] =
-                    static_cast<std::uint8_t>(x < full ? lit : unlit);
+                V_UiPut(left + x, row, static_cast<std::uint8_t>(x < full ? lit : unlit));
     } else if (taken) {
         centred(y, std::to_string(taken) + (taken == 1 ? " FILE ADDED" : " FILES ADDED"),
                 look.gold);

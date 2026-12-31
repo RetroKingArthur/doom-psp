@@ -362,8 +362,7 @@ auto Launcher::run() -> const CatalogEntry&
             sound(news.compare(0, 10, "SCREENSHOT") == 0 ? "DSITEMUP" : "DSOOF");
         }
         if (nowMs() < shotUntil_ && shown_ && !platform::video().screenshotWanted()) {
-            for (int y = kFooterTop; y < kFooterTop + 11; ++y)
-                std::memset(screens[0] + y * SCREENPITCH, 0, static_cast<std::size_t>(SCREENWIDTH));
+            V_UiFill(0, kFooterTop, V_UiWidth(), 11, 0);
             drawText(*shown_, kFooterEdge, kFooterTop + 2, shotNote_, shown_->gold);
         }
         platform::video().present(screens[0]);
@@ -490,7 +489,7 @@ auto Launcher::drawPencil(const Look& look, int x, int y) -> int
     const engine::art::Sprite& pencil = engine::art::sprites::icons::pencil;
     if (look.playpal.size() < 768)
         return 0;
-    engine::art::draw(screens[0], x, y - 1, pencil, look.playpal.data());
+    engine::art::drawUi(x, y - 1, pencil, look.playpal.data());
     return pencil.width;
 }
 
@@ -520,7 +519,7 @@ auto Launcher::draw() -> void
     t.top = std::clamp(t.top, 0, std::max(0, rows - kGameRows));
     // (In line with the L and R above and the buttons below.)
     constexpr int kLeft = kHintEdge, kTitle = kLeft + 20;
-    const int kRight = SCREENWIDTH - kHintEdge;
+    const int kRight = V_UiWidth() - kHintEdge;
     for (int r = 0; r < kGameRows && t.top + r < rows; ++r) {
         const int index = t.top + r;
         const Row& row = t.rows[static_cast<std::size_t>(index)];
@@ -615,6 +614,8 @@ bool D_CatalogPlayable(const Catalog& catalog)
 CatalogEntry D_RunLauncher(const Catalog& catalog, std::vector<std::string>& netArgs)
 {
     L_Loader().tick();
+    // Its screens drawn as the UI is: in units, at the UI's scale (render/v_ui).
+    const V_UiOn ui;
     auto launcher = std::make_unique<Launcher>(catalog);
     CatalogEntry chosen = launcher->run();
     I_StopLauncherAudio(); // (the game's music takes over)

@@ -66,7 +66,7 @@ auto Launcher::closeGallery() -> void
 
 auto Launcher::galleryColumns() -> int
 {
-    return std::max(1, (SCREENWIDTH - 16 + kGap) / (kThumbWidth + kGap));
+    return std::max(1, (V_UiWidth() - 16 + kGap) / (kThumbWidth + kGap));
 }
 
 // One small one made (the first missing of those in view): one a frame,
@@ -136,13 +136,13 @@ auto Launcher::drawGallery(const Look& look) -> void
         const int bar = nearest(look.playpal, 0, 0, 0) == key ? nearest(look.playpal, 8, 8, 8)
                                                               : nearest(look.playpal, 0, 0, 0);
         std::memset(screens[0], key, static_cast<std::size_t>(SCREENPITCH) * SCREENHEIGHT);
-        std::memset(screens[0] + (kFooterTop - 2) * SCREENPITCH, bar,
-                    static_cast<std::size_t>(SCREENPITCH) * (SCREENHEIGHT - kFooterTop + 2));
+        V_UiFill(0, kFooterTop - 2, V_UiWidth(), V_UiHeight() - kFooterTop + 2,
+                 static_cast<byte>(bar));
         if (!g.shownOk || !platform::video().drawBehind(g.shown.data(), kShownWidth, kShownHeight,
                                                         kShownStride, key)) {
-            std::memset(screens[0], bar, static_cast<std::size_t>(SCREENPITCH) * (kFooterTop - 2));
+            V_UiFill(0, 0, V_UiWidth(), kFooterTop - 2, static_cast<byte>(bar));
             const std::string why = g.shownOk ? "NOT SHOWN HERE" : "IT CANNOT BE READ";
-            drawText(look, (SCREENWIDTH - textWidth(look, why)) / 2, 90, why, look.grey);
+            drawText(look, (V_UiWidth() - textWidth(look, why)) / 2, 90, why, look.grey);
         }
         footer.hints = {
             {PadGlyph::LeftRight, "NEXT"}, {PadGlyph::Square, "DELETE"}, {V_BackButton(), "BACK"}};
@@ -150,7 +150,7 @@ auto Launcher::drawGallery(const Look& look) -> void
         return;
     }
     const std::string heading = "GALLERY";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     if (!any) {
         drawText(look, 28, kListTop + kRowHeight * 2, "NO SCREENSHOTS YET", look.grey);
         drawText(look, 28, kListTop + kRowHeight * 4, "A SHORT PRESS OF THE SOUND BUTTON", nullptr);
@@ -159,7 +159,7 @@ auto Launcher::drawGallery(const Look& look) -> void
     makeThumb(look);
     const int columns = galleryColumns(), perPage = columns * 2;
     const int first = g.at / perPage * perPage;
-    const int left = (SCREENWIDTH - (columns * (kThumbWidth + kGap) - kGap)) / 2;
+    const int left = (V_UiWidth() - (columns * (kThumbWidth + kGap) - kGap)) / 2;
     const auto frame = static_cast<std::uint8_t>(nearest(look.playpal, 90, 75, 65));
     for (int i = first; i < first + perPage && i < static_cast<int>(g.files.size()); ++i) {
         const int x = left + (i - first) % columns * (kThumbWidth + kGap);
@@ -171,7 +171,7 @@ auto Launcher::drawGallery(const Look& look) -> void
                 const bool border = row < 0 || col < 0 || row >= kThumbHeight || col >= kThumbWidth;
                 if (border &&
                     (chosen || row == -1 || col == -1 || row == kThumbHeight || col == kThumbWidth))
-                    screens[0][(y + row) * SCREENPITCH + x + col] = edge;
+                    V_UiPut(x + col, y + row, edge);
             }
         const auto thumb = g.thumbs.find(g.files[static_cast<std::size_t>(i)]);
         if (thumb == g.thumbs.end() || thumb->second.empty()) {
@@ -181,14 +181,15 @@ auto Launcher::drawGallery(const Look& look) -> void
             continue;
         }
         for (int row = 0; row < kThumbHeight; ++row)
-            std::memcpy(screens[0] + (y + row) * SCREENPITCH + x,
-                        &thumb->second[static_cast<std::size_t>(row * kThumbWidth)], kThumbWidth);
+            for (int col = 0; col < kThumbWidth; ++col)
+                V_UiPut(x + col, y + row,
+                        thumb->second[static_cast<std::size_t>(row * kThumbWidth + col)]);
     }
     const int pages = (static_cast<int>(g.files.size()) + perPage - 1) / perPage;
     if (pages > 1) {
         const std::string page =
             "PAGE " + std::to_string(g.at / perPage + 1) + " OF " + std::to_string(pages);
-        drawText(look, SCREENWIDTH - 12 - textWidth(look, page), 6, page, look.grey);
+        drawText(look, V_UiWidth() - 12 - textWidth(look, page), 6, page, look.grey);
     }
     footer.hints = {{V_ConfirmButton(), any ? "VIEW" : ""},
                     {PadGlyph::Square, any ? "DELETE" : ""},

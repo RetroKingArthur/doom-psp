@@ -69,17 +69,16 @@ auto Launcher::editServer(Server& server) -> bool
 
 auto Launcher::drawAddServer(const Look& look) -> void
 {
-    const int kLeft = (SCREENWIDTH - 260) / 2, kRight = kLeft + 260;
+    const int kLeft = (V_UiWidth() - 260) / 2, kRight = kLeft + 260;
     constexpr int kTop = 56, kBottom = 140;
     const std::uint8_t* dark = &look.colormap[28 * 256];
-    for (int y = kTop; y < kBottom; ++y)
-        for (int x = kLeft; x < kRight; ++x) {
-            std::uint8_t& p = screens[0][y * SCREENPITCH + x];
-            p = y == kTop || y == kBottom - 1 || x == kLeft || x == kRight - 1 ? look.whiteIndex
-                                                                               : dark[p];
-        }
+    V_UiRemap(kLeft + 1, kTop + 1, kRight - kLeft - 2, kBottom - kTop - 2, dark);
+    V_UiFill(kLeft, kTop, kRight - kLeft, 1, look.whiteIndex);
+    V_UiFill(kLeft, kBottom - 1, kRight - kLeft, 1, look.whiteIndex);
+    V_UiFill(kLeft, kTop, 1, kBottom - kTop, look.whiteIndex);
+    V_UiFill(kRight - 1, kTop, 1, kBottom - kTop, look.whiteIndex);
     const std::string title = "ADD A SERVER";
-    drawText(look, (SCREENWIDTH - textWidth(look, title)) / 2, kTop + 6, title, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, kTop + 6, title, look.gold);
     const std::pair<const char*, std::string> rows[] = {
         {"NAME", addServer_.name},
         {"ADDRESS", addServer_.address},
@@ -105,7 +104,7 @@ auto Launcher::drawAddServer(const Look& look) -> void
     const std::string note = !addNote_.empty()         ? addNote_
                              : addServer_.name.empty() ? "NO NAME: NAMED BY ITS ADDRESS"
                                                        : "";
-    drawText(look, (SCREENWIDTH - textWidth(look, fit(look, note, 240))) / 2, kBottom - 14,
+    drawText(look, (V_UiWidth() - textWidth(look, fit(look, note, 240))) / 2, kBottom - 14,
              fit(look, note, 240), addNote_.empty() ? look.grey : look.gold);
     drawFooter(look,
                {"",
@@ -117,7 +116,7 @@ auto Launcher::drawServers(const Look& look, const std::string& ok, const std::s
     -> void
 {
     const std::string heading = "SERVERS";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     if (servers_.empty()) {
         drawText(look, 28, kListTop, "NO SERVERS YET", look.white);
         drawText(look, 28, kListTop + kRowHeight,
@@ -133,7 +132,7 @@ auto Launcher::drawServers(const Look& look, const std::string& ok, const std::s
         if (selected)
             drawText(look, 18, y, ">", look.white);
         const std::string address = fit(look, server.address, 130);
-        const int addressX = SCREENWIDTH - 12 - textWidth(look, address);
+        const int addressX = V_UiWidth() - 12 - textWidth(look, address);
         drawText(look, addressX, y, address, look.grey);
         drawText(look, 28, y, fit(look, server.name, addressX - 8 - 28),
                  selected ? look.white : nullptr);

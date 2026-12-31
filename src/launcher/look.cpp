@@ -4,6 +4,7 @@
 #include "core/doomdef.h"
 #include "launcher/gallery/png_read.h"
 #include "launcher/wad_reader.h"
+#include "render/v_ui.h"
 #include "render/v_video.h"
 
 #include <algorithm>
@@ -93,7 +94,10 @@ bool drawPatch(const std::vector<std::uint8_t>& patch, int x, int y, const std::
         return false;
     x -= s16(&patch[4]);
     y -= s16(&patch[6]);
-    byte* const screen = screens[0];
+    // In the UI's units (render/v_ui): each pixel a scale x scale square.
+    const V_UiRoom& ui = V_UiNow();
+    const int s = ui.scale;
+    byte* const screen = screens[0] + ui.top * SCREENPITCH + ui.left;
     for (int col = 0; col < width; ++col) {
         const int sx = x + col;
         std::uint32_t ofs = patch[8 + col * 4] | patch[9 + col * 4] << 8 |
@@ -105,11 +109,16 @@ bool drawPatch(const std::vector<std::uint8_t>& patch, int x, int y, const std::
             if (ofs + 3 + length > patch.size())
                 break;
             const std::uint8_t* src = &patch[ofs + 3];
-            if (sx >= 0 && sx < SCREENWIDTH) {
+            if (sx >= 0 && sx < ui.width) {
                 for (int i = 0; i < length; ++i) {
                     const int sy = y + top + i;
-                    if (sy >= 0 && sy < SCREENHEIGHT)
-                        screen[sy * SCREENPITCH + sx] = translate ? translate[src[i]] : src[i];
+                    if (sy < 0 || sy >= ui.height)
+                        continue;
+                    const byte c = translate ? translate[src[i]] : src[i];
+                    byte* at = screen + sy * s * SCREENPITCH + sx * s;
+                    for (int row = 0; row < s; ++row, at += SCREENPITCH)
+                        for (int k = 0; k < s; ++k)
+                            at[k] = c;
                 }
             }
             ofs += 4 + length;
@@ -242,15 +251,16 @@ void drawBackground(const Look& look)
     std::memset(screen, 0, SCREENPITCH * SCREENHEIGHT);
     if (look.picture.size() == ORIGWIDTH * ORIGHEIGHT) {
         // A raw classic screen, centred (black round it in a wider or
-        // taller frame).
+        // taller room).
+        const int left = (V_UiWidth() - ORIGWIDTH) / 2, top = (V_UiHeight() - ORIGHEIGHT) / 2;
         for (int y = 0; y < ORIGHEIGHT; ++y)
-            std::memcpy(screen + (y + TALLSCREENDELTA) * SCREENPITCH + WIDESCREENDELTA,
-                        &look.picture[y * ORIGWIDTH], ORIGWIDTH);
+            for (int x = 0; x < ORIGWIDTH; ++x)
+                V_UiPut(left + x, top + y, look.picture[y * ORIGWIDTH + x]);
     } else if (look.picture.size() >= 8) {
         // A patch, centred: of a widescreen one (2024 re-release), the
-        // middle; a PNG's (pngPicture), the frame's height.
-        drawPatch(look.picture, (SCREENWIDTH - s16(&look.picture[0])) / 2,
-                  (SCREENHEIGHT - s16(&look.picture[2])) / 2, nullptr);
+        // middle; a PNG's (pngPicture), the room's height.
+        drawPatch(look.picture, (V_UiWidth() - s16(&look.picture[0])) / 2,
+                  (V_UiHeight() - s16(&look.picture[2])) / 2, nullptr);
     }
     // Dimmed evenly, so the text reads over it (colour map rows: 0 full
     // brightness, 31 darkest).
@@ -261,7 +271,7 @@ void drawBackground(const Look& look)
 
 std::vector<std::uint8_t> pngPicture(const std::string& path, const Look& look, int width)
 {
-    const int height = SCREENHEIGHT;
+    const int height = V_UiHeight();
     if (look.playpal.size() < 768 || width <= 0 || width > 1024)
         return {};
     std::vector<std::uint32_t> rgba(static_cast<std::size_t>(width) * height, 0);

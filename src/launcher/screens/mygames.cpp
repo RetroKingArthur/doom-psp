@@ -266,14 +266,14 @@ auto Launcher::saveDraft() -> void
 auto Launcher::drawMyGames(const Look& look) -> void
 {
     const std::string heading = "MY GAMES";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const int count = static_cast<int>(myGames_.size());
     if (count == 0) {
         drawText(look, 28, kListTop, "NO GAMES OF YOUR OWN YET", look.white);
         drawText(look, 28, kListTop + kRowHeight,
                  button(PadGlyph::Triangle) + " MAKES ONE: A GAME, MAPS, MODS", look.grey);
     }
-    const int right = SCREENWIDTH - 12;
+    const int right = V_UiWidth() - 12;
     const int first = std::clamp(myRow_ - kVisibleRows + 2, 0, std::max(0, count - kVisibleRows));
     for (int r = 0; r < kVisibleRows && first + r < count; ++r) {
         const int i = first + r;
@@ -468,7 +468,7 @@ auto Launcher::lookFor(const std::string& iwad, const std::string& background) -
     const std::string id = background.substr(background.find(':') + 1);
     if (background.compare(0, 2, "g:") == 0)
         return plain_.count(id) ? lookOf(plainOf(id).iwad) : lookOf(iwad);
-    auto& slot = backgroundLooks_[iwad + "|" + background + "|" + std::to_string(SCREENWIDTH)];
+    auto& slot = backgroundLooks_[iwad + "|" + background + "|" + std::to_string(V_UiWidth())];
     if (slot)
         return *slot;
     const Look& base = lookOf(iwad);
@@ -492,7 +492,7 @@ auto Launcher::lookFor(const std::string& iwad, const std::string& background) -
                 }
         }
     } else {
-        picture = pngPicture(Installation::backgroundsFolder() + id, base, SCREENWIDTH);
+        picture = pngPicture(Installation::backgroundsFolder() + id, base, V_UiWidth());
     }
     if (!picture.empty())
         slot->picture = std::move(picture);
@@ -591,7 +591,7 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
                                                     "NAME", "LABEL",   "BACKGROUND", "SAVE"};
     if (screen_ == Screen::MyGamePick) {
         const std::string heading = kLabels[pickOf_];
-        drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+        drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
         const std::vector<Pick> picks = myPicks();
         drawPicks(look, picks, pickRow_);
         const Pick* chosen = picks.empty() ? nullptr : &picks[static_cast<std::size_t>(pickRow_)];
@@ -604,7 +604,7 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
         return;
     }
     const std::string heading = draft_.key.empty() ? "NEW GAME" : "EDIT GAME";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const CatalogEntry e = draftEntry();
     const bool here = plain_.count(draft_.game) != 0;
     const CatalogMaps* maps = findMaps(draft_.maps);
@@ -620,7 +620,7 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
                                             draft_.label,
                                             backgroundName(draft_.background),
                                             ""};
-    const int right = SCREENWIDTH - 12;
+    const int right = V_UiWidth() - 12;
     const std::vector<int> rows = draftRows();
     draftRow_ = std::clamp(draftRow_, 0, static_cast<int>(rows.size()) - 1);
     const int chosen = rows[static_cast<std::size_t>(draftRow_)];

@@ -250,11 +250,11 @@ auto Launcher::drawMultiplayer(const Look& look, const std::string& ok, const st
     const CatalogEntry& e = entry();
     const bool setUp = !setUpServer_.empty();
     const std::string heading = setUp ? "SET UP THE GAME" : net_.offline ? "BOTS" : "HOST A GAME";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const std::string game =
         fit(look, D_EntryTitle(e) + (e.version.empty() ? "" : " (" + e.version + ")"),
-            SCREENWIDTH - 24);
-    drawText(look, (SCREENWIDTH - textWidth(look, game)) / 2, kTabsTop, game, look.white);
+            V_UiWidth() - 24);
+    drawText(look, (V_UiWidth() - textWidth(look, game)) / 2, kTabsTop, game, look.white);
 
     const std::vector<NetRow> rows = netRows();
     int y = kListTop;
@@ -314,8 +314,8 @@ auto Launcher::drawMultiplayer(const Look& look, const std::string& ok, const st
             drawText(look, 18, y, ">", look.white);
         drawText(look, 28, y, label, selected ? look.white : nullptr);
         const std::string shown =
-            fit(look, "< " + value + " >", SCREENWIDTH - 12 - 28 - textWidth(look, label) - 12);
-        drawText(look, SCREENWIDTH - 12 - textWidth(look, shown), y, shown,
+            fit(look, "< " + value + " >", V_UiWidth() - 12 - 28 - textWidth(look, label) - 12);
+        drawText(look, V_UiWidth() - 12 - textWidth(look, shown), y, shown,
                  selected ? look.white : look.grey);
         y += kRowHeight;
     }
@@ -362,7 +362,7 @@ auto Launcher::drawWifiStatus(const Look& look, bool troubleOnly) const -> void
     const std::string wifi = I_WifiStatus();
     const bool trouble = wifi.find("DID NOT") != std::string::npos;
     if (!wifi.empty() && (trouble || !troubleOnly))
-        drawText(look, kFooterEdge, kFooterTop - 10, fit(look, wifi, SCREENWIDTH - 2 * kFooterEdge),
+        drawText(look, kFooterEdge, kFooterTop - 10, fit(look, wifi, V_UiWidth() - 2 * kFooterEdge),
                  wifi.find("DID NOT") != std::string::npos ? look.gold : look.grey);
 }
 
@@ -373,7 +373,7 @@ auto Launcher::panelRows(int top) -> int
 
 auto Launcher::panelRight() -> int
 {
-    return SCREENWIDTH - 10;
+    return V_UiWidth() - 10;
 }
 
 auto Launcher::drawPanel(const Look& look, int top) -> void
@@ -383,7 +383,7 @@ auto Launcher::drawPanel(const Look& look, int top) -> void
     const auto line = static_cast<std::uint8_t>(nearest(look.playpal, 64, 64, 64));
     for (int r = 1; r < rows; ++r)
         for (int x = kPanelLeft; x <= panelRight(); ++x)
-            screens[0][(y0 + r * kOnlineRow) * SCREENPITCH + x] = line;
+            V_UiPut(x, y0 + r * kOnlineRow, line);
 }
 
 auto Launcher::colPlayersEnd() -> int
@@ -426,7 +426,7 @@ auto Launcher::onlineHints(bool chosen, bool canPlay, const std::string& square)
 auto Launcher::drawJoin(const Look& look, const std::string& ok, const std::string& backKey) -> void
 {
     const std::string heading = "ONLINE";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const int tab = joinTab();
     drawTabBar(look, joinTabTitles(), tab);
 

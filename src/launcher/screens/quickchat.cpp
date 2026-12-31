@@ -22,7 +22,7 @@ auto Launcher::drawQuickChat(const Look& look, const std::string& ok, const std:
     -> void
 {
     const std::string heading = "QUICK CHAT";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     // The two lists as tabs, as the game list's.
     const std::vector<std::string> kLists = {"CO-OP", "DEATHMATCH"};
     drawTabBar(look, kLists, chatList_);
@@ -37,7 +37,7 @@ auto Launcher::drawQuickChat(const Look& look, const std::string& ok, const std:
         const bool selected = i == chatRow_;
         if (selected)
             drawText(look, 18, y, ">", look.white);
-        drawText(look, 28, y, fit(look, list[static_cast<std::size_t>(i)], SCREENWIDTH - 40),
+        drawText(look, 28, y, fit(look, list[static_cast<std::size_t>(i)], V_UiWidth() - 40),
                  selected ? look.white : nullptr);
     }
     std::string note = std::to_string(count) + " OF " + std::to_string(kQuickChatMessages) +

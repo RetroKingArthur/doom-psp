@@ -114,7 +114,7 @@ void V_DrawButton(int x, int y, char c, const byte* playpal, bool large)
     // (The shoulder buttons stand taller than the text: as far above it as
     // below.)
     const int rise = (g == PadGlyph::L || g == PadGlyph::R) ? (s.height - kButtonHeight) / 2 : 0;
-    art::draw(screens[0], x, y - rise, s, playpal, V_PatchRemap());
+    art::drawUi(x, y - rise, s, playpal, V_PatchRemap());
     V_MarkRect(std::max(0, x), std::max(0, y - 2), V_ButtonAdvance(c, large), kButtonHeight + 4);
 }
 

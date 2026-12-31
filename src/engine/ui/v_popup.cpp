@@ -14,28 +14,26 @@ void V_DrawPopup(const V_Popup& popup, const V_Font& font)
     constexpr int kSide = 36, kPad = 12, kRow = 10;
     const int rows = static_cast<int>(popup.rows.size());
     const int height = kPad + 12 + 12 + rows * kRow + 6 + 12 + kPad;
-    const int left = kSide, right = SCREENWIDTH - kSide;
-    const int top = (SCREENHEIGHT - height) / 2, bottom = top + height;
+    const int left = kSide, right = V_UiWidth() - kSide;
+    const int top = (V_UiHeight() - height) / 2, bottom = top + height;
 
     // The box: dark, a grey edge (through what patches go through: the
     // hardware's view behind keeps its index out).
     const byte* const remap = V_PatchRemap();
     const byte fill = remap[static_cast<byte>(V_NearestColour(font.playpal, 16, 16, 16))];
     const byte edge = remap[static_cast<byte>(V_NearestColour(font.playpal, 110, 110, 110))];
-    for (int y = top; y < bottom; ++y)
-        for (int x = left; x < right; ++x)
-            screens[0][y * SCREENPITCH + x] =
-                y == top || y == bottom - 1 || x == left || x == right - 1 ? edge : fill;
+    V_UiFill(left, top, right - left, bottom - top, edge);
+    V_UiFill(left + 1, top + 1, right - left - 2, bottom - top - 2, fill);
 
     int y = top + kPad;
-    font.draw((SCREENWIDTH - font.width(popup.title)) / 2, y, popup.title, V_Tone::Gold);
+    font.draw((V_UiWidth() - font.width(popup.title)) / 2, y, popup.title, V_Tone::Gold);
     y += 12;
     const std::string about =
         !popup.about.empty() || popup.rows.empty()
             ? popup.about
             : popup.rows[static_cast<std::size_t>(std::clamp(popup.chosen, 0, rows - 1))].note;
     const std::string aboutShown = V_FitText(font, about, right - left - 2 * kPad);
-    font.draw((SCREENWIDTH - font.width(aboutShown)) / 2, y, aboutShown, V_Tone::Grey);
+    font.draw((V_UiWidth() - font.width(aboutShown)) / 2, y, aboutShown, V_Tone::Grey);
     y += 12;
     for (int i = 0; i < rows; ++i, y += kRow) {
         const SettingRow& row = popup.rows[static_cast<std::size_t>(i)];
@@ -63,7 +61,7 @@ void V_DrawPopup(const V_Popup& popup, const V_Font& font)
             line += (line.empty() ? "" : "   ") + std::string(1, V_ButtonChar(h.button)) + " " +
                     h.action;
     y += 6;
-    font.draw((SCREENWIDTH - font.width(line)) / 2, y, line, V_Tone::Grey);
+    font.draw((V_UiWidth() - font.width(line)) / 2, y, line, V_Tone::Grey);
 }
 
 } // namespace engine

@@ -60,8 +60,8 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
     const CatalogEntry& e = entry();
     // Its pages, L/R.
     drawTabBar(look, {std::begin(kDetailsPages), std::end(kDetailsPages)}, detailsPage_, 6);
-    const std::string title = fit(look, e.title, SCREENWIDTH - 24);
-    drawText(look, (SCREENWIDTH - textWidth(look, title)) / 2, kTabsTop, title, look.white);
+    const std::string title = fit(look, e.title, V_UiWidth() - 24);
+    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, kTabsTop, title, look.white);
     if (detailsPage_ == kDetailsProgress) {
         drawLevelsFinished(look, e);
         return;
@@ -140,7 +140,7 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
         drawText(look, 28, y, label, nullptr);
         const int x = 28 + 80;
         const bool warn = e.needs && std::string(label) == "STATUS";
-        drawText(look, x, y, fit(look, value, SCREENWIDTH - 12 - x), warn ? look.gold : look.white);
+        drawText(look, x, y, fit(look, value, V_UiWidth() - 12 - x), warn ? look.gold : look.white);
         y += kRowHeight;
     }
     // Where PLAY starts it: chosen here, played from here only. (The
@@ -155,7 +155,7 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
                 drawText(look, 18, y, ">", look.white);
             static const char* const kStartNames[] = {"LEVEL", "SKILL", "HARDCORE"};
             drawText(look, 28, y, kStartNames[startRowKind(row)], selected ? look.white : nullptr);
-            drawText(look, x, y, fit(look, "< " + startValue(e, row) + " >", SCREENWIDTH - 12 - x),
+            drawText(look, x, y, fit(look, "< " + startValue(e, row) + " >", V_UiWidth() - 12 - x),
                      selected ? look.white : look.grey);
             y += kRowHeight;
         }
@@ -215,7 +215,7 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
     const bool episodes = !e.maps.empty() && e.maps.front()[0] == 'E';
     const int columns = episodes ? 9 : 8;
     const int labelWidth = textWidth(look, episodes ? "E9" : "MAP") + 10;
-    const int stride = (SCREENWIDTH - 2 * 28 - labelWidth) / columns;
+    const int stride = (V_UiWidth() - 2 * 28 - labelWidth) / columns;
     int column = columns;
     char episode = 0;
     for (const std::string& map : e.maps) {
@@ -238,7 +238,7 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
         drawText(look, 28, y, "NO LEVELS", look.grey);
     // Which (Triangle: the other), at the list's top right.
     const char* const kind = showHardcore_ ? "HARDCORE RUNS" : "NORMAL RUNS";
-    drawText(look, SCREENWIDTH - 12 - textWidth(look, kind), kListTop, kind,
+    drawText(look, V_UiWidth() - 12 - textWidth(look, kind), kListTop, kind,
              showHardcore_ ? look.gold : look.grey);
     drawFooter(look, {showHardcore_ ? "LEVELS FINISHED IN A HARDCORE RUN"
                                     : "LEVEL SELECT AND CHEATS DO NOT COUNT",
@@ -251,7 +251,7 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
 auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
 {
     const std::string heading = "GAME DETAILS";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const NetFound* g = detailsGame();
     if (!g) {
         drawText(look, 28, kListTop, "THIS GAME IS NO LONGER WAITING", look.gold);
@@ -260,8 +260,8 @@ auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
         return;
     }
     const CatalogEntry* mine = entryForFound(*g);
-    const std::string title = fit(look, g->info.title, SCREENWIDTH - 24);
-    drawText(look, (SCREENWIDTH - textWidth(look, title)) / 2, kTabsTop, title, look.white);
+    const std::string title = fit(look, g->info.title, V_UiWidth() - 24);
+    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, kTabsTop, title, look.white);
     // A Chocolate Doom server says only which game: its host sets the
     // rest as the game starts.
     const std::string setByHost = "SET BY ITS HOST";
@@ -286,7 +286,7 @@ auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
     for (const auto& [label, value] : rows) {
         drawText(look, 28, y, label, nullptr);
         const int x = 28 + 80;
-        drawText(look, x, y, fit(look, value, SCREENWIDTH - 12 - x),
+        drawText(look, x, y, fit(look, value, V_UiWidth() - 12 - x),
                  !mine && std::string(label) == "YOUR GAME" ? nullptr : look.white);
         y += kRowHeight;
     }

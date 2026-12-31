@@ -25,21 +25,19 @@ auto Launcher::drawKeyboard(const Look& look, const Keyboard& keys, const std::s
 {
     constexpr int top = kPanelTop;
     const auto fill = [](int x0, int y0, int x1, int y1, int colour) {
-        for (int y = std::max(y0, 0); y < std::min(y1, SCREENHEIGHT); ++y)
-            for (int x = std::max(x0, 0); x < std::min(x1, SCREENWIDTH); ++x)
-                screens[0][y * SCREENPITCH + x] = static_cast<std::uint8_t>(colour);
+        V_UiFill(x0, y0, x1 - x0, y1 - y0, static_cast<std::uint8_t>(colour));
     };
     const std::vector<std::uint8_t>& pal = look.playpal;
     // (In the colour of the launcher's letters: SETTINGS, FONT.)
     const FontHue& hue = keyboardHue_;
     const int back = hue.shade(look, 0.14, 0.07), edge = hue.shade(look, 0.4, 0.45);
     const int keyColour = hue.shade(look, 0.3, 0.15), chosenColour = hue.shade(look, 1, 0.3);
-    fill(0, top, SCREENWIDTH, SCREENHEIGHT, back);
-    fill(0, top, SCREENWIDTH, top + 1, edge);
+    fill(0, top, V_UiWidth(), V_UiHeight(), back);
+    fill(0, top, V_UiWidth(), top + 1, edge);
 
     // What is typed, its end in view (else the caret); the title while empty.
     constexpr int kLeft = 10;
-    const int right = SCREENWIDTH - kLeft;
+    const int right = V_UiWidth() - kLeft;
     fill(kLeft - 4, top + 5, right + 4, top + 19, nearest(pal, 0, 0, 0));
     std::size_t from = 0;
     while (from < keys.caret() &&
@@ -55,7 +53,7 @@ auto Launcher::drawKeyboard(const Look& look, const Keyboard& keys, const std::s
         fill(x, top + 7, x + 1, top + 17, hue.shade(look, 1, 0.64));
     }
 
-    const int keysLeft = (SCREENWIDTH - Keyboard::kColumns * kKeyWide) / 2;
+    const int keysLeft = (V_UiWidth() - Keyboard::kColumns * kKeyWide) / 2;
     for (int r = 0; r < Keyboard::kRows; ++r)
         for (int c = 0; c < Keyboard::kColumns; ++c) {
             const char key = keys.key(r, c);
@@ -74,13 +72,13 @@ auto Launcher::drawKeyboard(const Look& look, const Keyboard& keys, const std::s
                                      {V_BackButton(), "CANCEL"},
                                      {PadGlyph::Start, "DONE"}};
     for (const V_PlacedHint& p :
-         V_PlaceHints(hints, "", SCREENWIDTH,
+         V_PlaceHints(hints, "", V_UiWidth(),
                       [&look](const std::string& text) { return textWidth(look, text); }))
-        drawText(look, p.x, SCREENHEIGHT - 11, fit(look, p.text, p.room), look.grey);
+        drawText(look, p.x, V_UiHeight() - 11, fit(look, p.text, p.room), look.grey);
     const std::string more = "SELECT: " + std::string(keys.symbols() ? "LETTERS" : "SIGNS");
     drawText(look, keysLeft, top + kKeysTop + Keyboard::kRows * kKeyHigh + 2,
              button(PadGlyph::L) + button(PadGlyph::R) + " MOVE IN THE TEXT", look.grey);
-    drawText(look, SCREENWIDTH - keysLeft - textWidth(look, more),
+    drawText(look, V_UiWidth() - keysLeft - textWidth(look, more),
              top + kKeysTop + Keyboard::kRows * kKeyHigh + 2, more, look.grey);
 }
 
@@ -101,8 +99,11 @@ auto Launcher::typeText(const std::string& title, std::string& text, std::size_t
     // What is behind it, and the keys: each drawn only as it changes, and a
     // frame is the two put together (it slides up as one picture). Behind it
     // `changed` changes things a moment after a key: the letter shows first.
+    // (In the frame's pixel rows: the panel's top is the UI's kPanelTop.)
     const std::size_t wide = static_cast<std::size_t>(SCREENPITCH); // (a row, in memory)
-    const std::size_t panelAt = wide * kPanelTop, screen = wide * SCREENHEIGHT;
+    const int panelRow = V_UiNow().top + kPanelTop * V_UiScale();
+    const std::size_t panelAt = wide * static_cast<std::size_t>(panelRow),
+                      screen = wide * static_cast<std::size_t>(SCREENHEIGHT);
     std::vector<byte> behind, panel;
     bool panelDrawn = false, blinked = false;
     std::uint64_t opened = 0; // when it began to come up
@@ -187,7 +188,7 @@ auto Launcher::typeText(const std::string& title, std::string& text, std::size_t
                                     static_cast<double>(kComing));
         const std::size_t hidden =
             wide *
-            static_cast<std::size_t>(std::lround((SCREENHEIGHT - kPanelTop) * left * left * left));
+            static_cast<std::size_t>(std::lround((SCREENHEIGHT - panelRow) * left * left * left));
         std::copy(behind.begin(), behind.begin() + static_cast<std::ptrdiff_t>(panelAt + hidden),
                   screens[0]);
         std::copy(panel.begin(), panel.end() - static_cast<std::ptrdiff_t>(hidden),
