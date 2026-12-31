@@ -99,6 +99,12 @@ struct Settings
     // as the launcher starts (where the Wi-Fi connects by itself: WI-FI AUTO
     // and one remembered), said by the version (launcher/update).
     int launcher_update_check = 1;
+    // SETTINGS: LAUNCHER: the launcher's own SCREEN and SMOOTHING, apart
+    // from the game's (video_keep_aspect, video_smooth): its frame (the
+    // same choices: NATIVE, the display's own size at a whole-number scale)
+    // and its pixels as the frame is scaled up (I_ApplyVideoOptions).
+    int launcher_screen = 3; // kScreenNative
+    int launcher_smooth = 0;
     // Its font: "" the first game's, "*" each game's own, else a WAD's.
     const char* launcher_font_wad = "";
     // SETTINGS: MULTIPLAYER: this player's icon in network games (a PNG
@@ -248,10 +254,26 @@ constexpr int kMinimapSquare = 0, kMinimapCircle = 1;
 // starts at 5).
 constexpr int kMinimapZooms[] = {14, 22, 32};
 
-// SCREEN (video_keep_aspect): 0 FULL, 1 4:3, and the wider frame, WIDE;
-// NATIVE, the display's own pixels (a game's: the launcher's is WIDE).
+// SCREEN (video_keep_aspect, and the launcher's: launcher_screen): 0 FULL,
+// 1 4:3, and the wider frame, WIDE; NATIVE, the display's own pixels.
 constexpr int kScreenWide = 2;
 constexpr int kScreenNative = 3;
+// A SCREEN's name, and the next or the one before (`turn`): 4:3, WIDE,
+// NATIVE, FULL in turn, round.
+inline const char* M_ScreenName(int screen)
+{
+    static const char* const kNames[] = {"FULL", "4:3", "WIDE", "NATIVE"};
+    return kNames[screen < 0 || screen > kScreenNative ? 0 : screen];
+}
+inline int M_TurnScreen(int screen, int turn)
+{
+    static constexpr int kOrder[] = {1, kScreenWide, kScreenNative, 0};
+    constexpr int kCount = 4;
+    int at = 0;
+    while (at < kCount && kOrder[at] != screen)
+        ++at;
+    return kOrder[((at % kCount) + (turn > 0 ? 1 : kCount - 1)) % kCount];
+}
 
 // CROSSHAIR's SHAPE (video_crosshair_shape).
 constexpr int kCrosshairShapes = 7;

@@ -331,7 +331,14 @@ auto Launcher::settingsRows() -> std::vector<SettingRow>
     case kLayoutTab:
         return M_DescribeLayoutRows();
     case kLauncherTab:
-        return {{"MUSIC", onOff(M_Settings().launcher_music), "MUSIC IN THE LAUNCHER: ON OR OFF"},
+        // (Its own SCREEN and SMOOTHING: the game's are GRAPHICS'.)
+        return {{"SCREEN", M_ScreenName(M_Settings().launcher_screen),
+                 M_Settings().launcher_screen == kScreenNative
+                     ? "THE LAUNCHER AT THE SCREEN'S OWN PIXELS: SHARP"
+                     : "THE LAUNCHER'S; THE GAME'S IS IN GRAPHICS"},
+                {"SMOOTHING", onOff(M_Settings().launcher_smooth),
+                 "SOFTER PIXELS AS THE LAUNCHER IS SCALED UP"},
+                {"MUSIC", onOff(M_Settings().launcher_music), "MUSIC IN THE LAUNCHER: ON OR OFF"},
                 {"MUSIC FROM", musicName(), "A WAD YOU HAVE WITH SONGS (EACH SET ONCE)"},
                 {"SONG", songName(), "THAT WAD'S SONGS: CHANGING ONE PLAYS IT"},
                 {"SOUNDS", onOff(M_Settings().launcher_sounds),
@@ -374,15 +381,21 @@ auto Launcher::changeSetting(int index, int turn) -> void
         return;
     case kLauncherTab: // (settingsRows' order)
         if (index == 0) {
+            set.launcher_screen = M_TurnScreen(set.launcher_screen, turn);
+            M_SettingsChanged(SettingGroup::Video); // (its frame made again at once)
+        } else if (index == 1) {
+            set.launcher_smooth = !set.launcher_smooth;
+            M_SettingsChanged(SettingGroup::Video);
+        } else if (index == 2) {
             set.launcher_music = !set.launcher_music;
             playMusic();
-        } else if (index == 1)
+        } else if (index == 3)
             changeMusic(turn);
-        else if (index == 2)
-            changeSong(turn);
-        else if (index == 3)
-            set.launcher_sounds = !set.launcher_sounds;
         else if (index == 4)
+            changeSong(turn);
+        else if (index == 5)
+            set.launcher_sounds = !set.launcher_sounds;
+        else if (index == 6)
             changeFont(turn);
         else
             set.launcher_update_check = !set.launcher_update_check;
