@@ -9,7 +9,7 @@
 #include "launcher/model/bots.h"
 #include "launcher/model/mods.h"
 #include "launcher/model/my_games.h"
-#include "launcher/model/servers.h"
+#include "network/server_list.h"
 #include "launcher/model/wad_scan.h"
 #include "launcher/model/text.h"
 #include "launcher/launcher.h"
@@ -67,9 +67,9 @@
 #include <string>
 #include <strings.h>
 
-namespace engine::online {
-class Online;
-} // namespace engine::online
+namespace engine::network {
+class Multiplayer;
+} // namespace engine::network
 
 namespace engine::launcher {
 
@@ -1050,8 +1050,8 @@ private:
 private:
     // ONLINE (src/online): a launcher of its own, its screens' state its
     // own, reaching this one for what they share.
-    friend class online::Online;
-    std::unique_ptr<online::Online> online_;
+    friend class network::Multiplayer;
+    std::unique_ptr<network::Multiplayer> multiplayer_;
 
     WadScan wads_; // the WADs scanned (their songs, fonts, fingerprints)
 

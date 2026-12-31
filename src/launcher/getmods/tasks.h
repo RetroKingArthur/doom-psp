@@ -98,7 +98,7 @@ private:
     std::string kept_;
     std::vector<std::string> wads_;
     ArchiveMod mod_;
-    bool online_;
+    bool multiplayer_;
     std::vector<std::uint8_t> playpal_;
     std::size_t mirror_ = 0;
     std::unique_ptr<PictureStream> stream_;

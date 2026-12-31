@@ -9,7 +9,7 @@
 #include "core/doomdef.h"
 #include "game/d_catalog.h"
 #include "launcher/model/bots.h"
-#include "launcher/model/servers.h"
+#include "network/server_list.h"
 
 #include <string>
 #include <vector>

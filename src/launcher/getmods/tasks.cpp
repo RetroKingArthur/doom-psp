@@ -200,7 +200,7 @@ bool AskTask::step(std::uint32_t micros)
 PictureTask::PictureTask(std::string key_, std::string kept, std::vector<std::string> wads,
                          ArchiveMod mod, bool online, std::vector<std::uint8_t> playpal)
     : key(std::move(key_)), kept_(std::move(kept)), wads_(std::move(wads)), mod_(std::move(mod)),
-      online_(online), playpal_(std::move(playpal))
+      multiplayer_(online), playpal_(std::move(playpal))
 {}
 
 bool PictureTask::step(std::uint32_t micros)
@@ -219,7 +219,7 @@ bool PictureTask::step(std::uint32_t micros)
         const PicturePlace& place = mod_.picture;
         if (place.bytes == 0)
             return false;
-        if (!online_ || mirror_ >= std::size(kArchiveMirrors)) {
+        if (!multiplayer_ || mirror_ >= std::size(kArchiveMirrors)) {
             unreached = true;
             return false;
         }

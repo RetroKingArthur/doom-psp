@@ -3,7 +3,7 @@
 // The launcher: CUSTOMIZATION: the bots made (bots.txt), making and changing one.
 //
 #include "launcher/launcher_class.h"
-#include "online/online.h"
+#include "network/multiplayer.h"
 
 namespace engine::launcher {
 
@@ -31,7 +31,7 @@ auto Launcher::deleteBot(int index) -> void
 {
     bots_.erase(bots_.begin() + index);
     bots_.save();
-    for (int& bot : online_->net_.bots)
+    for (int& bot : multiplayer_->net_.bots)
         bot = bot == index + 1 ? 0 : bot > index + 1 ? bot - 1 : bot;
 }
 
@@ -205,7 +205,7 @@ auto Launcher::botOf(int bot) const -> const BotProfile&
 
 auto Launcher::botSkill(int bot) const -> int
 {
-    return launcher::botSkill(bots_, online_->net_.botSkill, bot);
+    return launcher::botSkill(bots_, multiplayer_->net_.botSkill, bot);
 }
 
 auto Launcher::botName(int bot) const -> std::string
@@ -215,7 +215,7 @@ auto Launcher::botName(int bot) const -> std::string
 
 auto Launcher::botArguments(int slot, int bot) const -> std::vector<std::string>
 {
-    return makeBotArguments(bots_, online_->net_.botSkill, slot, bot);
+    return makeBotArguments(bots_, multiplayer_->net_.botSkill, slot, bot);
 }
 
 } // namespace engine::launcher

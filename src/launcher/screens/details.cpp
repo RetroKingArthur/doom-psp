@@ -4,7 +4,7 @@
 // SKILL), the levels finished, its MAPS and MODS.
 //
 #include "launcher/launcher_class.h"
-#include "online/online.h"
+#include "network/multiplayer.h"
 
 namespace engine::launcher {
 
@@ -371,10 +371,10 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
         return &prepare(&entry());
     } else if (in.down(platform::PadButton::West) && !entry().needs &&
                detailsPage_ != kDetailsDemos) { // (there: DELETE)
-        online_->openMultiplayer(true);
+        multiplayer_->openMultiplayer(true);
         sound("DSPISTOL");
     } else if (in.down(in.confirm) && !entry().needs && detailsPage_ == kDetailsGame) {
-        online_->openMultiplayer(true, true); // BOTS: offline, with bots
+        multiplayer_->openMultiplayer(true, true); // BOTS: offline, with bots
         sound("DSPISTOL");
     }
     return nullptr;

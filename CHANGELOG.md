@@ -765,3 +765,7 @@ Each section is a pull request; its lines are its commits.
 ## ONLINE: a launcher of its own (src/online)
 
 - ONLINE: src/online, class Online: the join tabs, GAMES FOUND and a found game's DETAILS, HOST A GAME and BOTS, LIST's ADD A SERVER, with their state, out of the launcher; it reaches the launcher for what they share (the look, sounds, the keyboard, the frame, the saved servers, the bots) and reuses the UI's pieces; the same screens, pixel for pixel
+
+## MULTIPLAYER: src/network
+
+- Multiplayer: ONLINE's launcher is MULTIPLAYER (class Multiplayer, engine::network), in src/network with the rest of the network's: the saved servers' list and screen, Wi-Fi, the player's screen, quick chat (still the games' launcher's screens, moved in bit by bit)
