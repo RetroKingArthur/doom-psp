@@ -725,6 +725,6 @@ Each section is a pull request; its lines are its commits.
 - Launcher: its frame the display's size at the largest whole-number scale (the Vita's 2x: sharp, not stretched); SCREEN only a game's
 - Launcher: the title picture in the middle of a taller frame
 
-## Launcher: its own SCREEN and SMOOTHING, apart from the game's
+## Launcher: its own SMOOTHING, apart from the game's
 
-- Launcher: SETTINGS: LAUNCHER: SCREEN (NATIVE, the display's own size at a whole-number scale; 4:3, WIDE, FULL) and SMOOTHING (off by default), changed apart from GRAPHICS' (the game's)
+- Launcher: SETTINGS: LAUNCHER: SMOOTHING (off by default), changed apart from GRAPHICS' (the game's); the launcher always at the display's own screen

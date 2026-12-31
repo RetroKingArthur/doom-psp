@@ -219,7 +219,6 @@ const IntSetting intSettings[] = {
     {"launcher_sounds", &M_EditSettings().launcher_sounds, 1},
     {"launcher_music", &M_EditSettings().launcher_music, 1},
     {"launcher_update_check", &M_EditSettings().launcher_update_check, 1},
-    {"launcher_screen", &M_EditSettings().launcher_screen, 3},
     {"launcher_smooth", &M_EditSettings().launcher_smooth, 0},
 
     // Gamepad: key sent by each button while playing.

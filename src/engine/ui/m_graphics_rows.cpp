@@ -65,10 +65,11 @@ std::vector<GraphicsRow> rowsNow()
 
 SettingRow describe(GraphicsRow row)
 {
+    static const char* const kScreens[] = {"FULL", "4:3", "WIDE", "NATIVE"};
     const Settings& set = M_Settings();
     switch (row) {
     case GraphicsRow::Screen:
-        return {"SCREEN", M_ScreenName(set.video_keep_aspect),
+        return {"SCREEN", kScreens[std::clamp(set.video_keep_aspect, 0, 3)],
                 set.video_keep_aspect == kScreenNative
                     ? "THE PSP'S OWN PIXELS: SHARP, NOT SCALED"
                     : "WIDE FILLS IT, 4:3 AS MADE, FULL STRETCHED"};
@@ -138,9 +139,15 @@ void M_ChangeGraphicsRow(int row, int turn)
 {
     Settings& set = M_EditSettings();
     switch (rowsNow()[static_cast<std::size_t>(row)]) {
-    case GraphicsRow::Screen:
-        set.video_keep_aspect = M_TurnScreen(set.video_keep_aspect, turn);
+    case GraphicsRow::Screen: {
+        // 4:3, WIDE, NATIVE, FULL in turn (the setting's 1, 2, 3, 0).
+        static constexpr int kOrder[] = {1, 2, 3, 0};
+        constexpr int kCount = static_cast<int>(std::size(kOrder));
+        const auto at = std::find(std::begin(kOrder), std::end(kOrder), set.video_keep_aspect);
+        set.video_keep_aspect =
+            kOrder[(at - std::begin(kOrder) + (turn > 0 ? 1 : kCount - 1)) % kCount];
         break;
+    }
     case GraphicsRow::Smoothing:
         set.video_smooth = !set.video_smooth;
         break;
