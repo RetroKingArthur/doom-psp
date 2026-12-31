@@ -71,8 +71,17 @@ public:
 
     void send(const platform::NetAddress& to, const void* data, std::size_t size) override
     {
-        sceNetAdhocPdpSend(socket_, const_cast<unsigned char*>(to.bytes), to.port,
-                           const_cast<void*>(data), static_cast<unsigned>(size), 0, 1);
+        // Not waiting first; the radio still busy with the one before
+        // (WOULD_BLOCK: the packet would be lost, the game's commands late,
+        // half the tics a second), sent again waiting kSendWaitUs at most.
+        auto* mac = const_cast<unsigned char*>(to.bytes);
+        auto* bytes = const_cast<void*>(data);
+        const auto length = static_cast<unsigned>(size);
+        int sent = sceNetAdhocPdpSend(socket_, mac, to.port, bytes, length, 0, 1);
+        if (sent == kWouldBlock)
+            sent = sceNetAdhocPdpSend(socket_, mac, to.port, bytes, length, kSendWaitUs, 0);
+        if (sent < 0)
+            failed(sent);
     }
 
     int receive(void* data, std::size_t capacity, platform::NetAddress& from) override
@@ -89,8 +98,23 @@ public:
     }
 
 private:
+    static constexpr int kWouldBlock = static_cast<int>(0x80410709u);
+    static constexpr unsigned kSendWaitUs = 5000;
+
+    // (Logged: the first, then every hundredth.)
+    void failed(int error)
+    {
+        if (failures_++ % 100 != 0)
+            return;
+        char line[96];
+        std::snprintf(line, sizeof(line), "PspNetwork: ad hoc send failed (0x%08x), %u so far\n",
+                      static_cast<unsigned>(error), failures_);
+        platform::system().log(line);
+    }
+
     PspNetwork& network_;
     int socket_;
+    unsigned failures_ = 0;
 };
 
 class UdpSocket final : public platform::DatagramSocket
