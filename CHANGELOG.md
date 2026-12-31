@@ -778,3 +778,8 @@ Each section is a pull request; its lines are its commits.
 ## Tabs: the current one in the font's own colour
 
 - Tabs: the current one in the font's own colours (Doom's red, another font's own), the others dimmed; no red block
+
+## MULTIPLAYER: ONLINE's own OPTIONS
+
+- Multiplayer: ONLINE has its own OPTIONS on Square (YOUR NAME, YOUR ICON, SERVERS, QUICK CHAT, NET STATS, WI-FI; back: ONLINE); the launcher's OPTIONS no longer has MULTIPLAYER
+- Multiplayer: LIST adds a server on SELECT (it was Square)

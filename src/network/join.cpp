@@ -408,8 +408,11 @@ auto Multiplayer::drawJoin(const Look& look, const std::string& ok, const std::s
     // (Before a search, nothing chosen: INFO and PLAY greyed out, as
     // in the games found; LIST's servers have INFO.)
     // (LIST: INFO asks the server chosen.)
-    std::vector<Hint> hints = onlineHints(tab == Launcher::kTabList && !app_.servers_.empty(),
-                                          false, tab == Launcher::kTabList ? "ADD" : "");
+    // (Square: its own OPTIONS, every tab; LIST's ADD on SELECT.)
+    std::vector<Hint> hints =
+        onlineHints(tab == Launcher::kTabList && !app_.servers_.empty(), false, "OPTIONS");
+    if (tab == Launcher::kTabList)
+        hints.push_back({PadGlyph::Select, "ADD"});
     std::string note;
     if (tab == Launcher::kTabList) {
         drawPanel(look, Launcher::listTop());
@@ -482,9 +485,10 @@ auto Multiplayer::handleMultiplayer(const Input& in) -> const CatalogEntry*
         }
     } else if (joining) {
         // ONLINE: L and R the tab; Triangle searches (LIST:
-        // asks the server chosen; Square adds one; Cross, its
-        // game's DETAILS); Cross and START otherwise wait for
-        // a game found.
+        // asks the server chosen; SELECT adds one; Cross, its
+        // game's DETAILS); Square, its own OPTIONS (the player,
+        // servers, quick chat, Wi-Fi); Cross and START otherwise
+        // wait for a game found.
         if (row == Launcher::kNetList && !app_.servers_.empty())
             net_.address = netRow_;
         const int shoulder = in.down(platform::PadButton::RShoulder)   ? 1
@@ -493,7 +497,9 @@ auto Multiplayer::handleMultiplayer(const Input& in) -> const CatalogEntry*
         if (shoulder != 0) {
             setJoinTab((joinTab() + shoulder + Launcher::kJoinTabCount) % Launcher::kJoinTabCount);
             app_.sound("DSPSTOP");
-        } else if (joinTab() == Launcher::kTabList && in.down(platform::PadButton::West)) {
+        } else if (in.down(platform::PadButton::West)) {
+            app_.screen_ = Launcher::Screen::Player; // (back: here)
+        } else if (joinTab() == Launcher::kTabList && in.down(platform::PadButton::Select)) {
             adding_ = true;
             addRow_ = 0;
             addServer_ = Server{};

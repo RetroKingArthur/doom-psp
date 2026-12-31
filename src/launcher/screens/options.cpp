@@ -11,7 +11,6 @@ auto Launcher::optionRows() -> const std::vector<OptionRow>&
     // (KEY BINDINGS: in SETTINGS' CONTROLS, as in the game.)
     static const std::vector<OptionRow> kRows{
         {"SETTINGS", Screen::Settings, ""},
-        {"MULTIPLAYER", Screen::Player, ""},
         {"CUSTOMIZATION", Screen::Customize, ""},
         {"MY GAMES", Screen::MyGames, "YOUR OWN: A GAME, ITS MAPS AND MODS, A NAME, A TAB"},
         {"CACHE", Screen::Cache, ""},
