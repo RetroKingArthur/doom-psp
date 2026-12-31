@@ -830,3 +830,7 @@ Each section is a pull request; its lines are its commits.
 - Vita: Wi-Fi waited for 20 s (it reconnects by itself after sleeping); the system's network dialog not used (it crashed)
 - ONLINE's HOST: its own GAME (the first row; Cross opens the list of every game and edition that plays, as MAPS and MY GAMES' lists), not the list's chosen one; kept (host_game)
 - Vita: Wi-Fi not up after 3 s: the system's network dialog again, given the app's title as its communication id (empty, it had crashed), closed once connected
+
+## Vita: no network dialog for Wi-Fi
+
+- Vita: Wi-Fi not connected: waited for 10 s, then the search says NO NETWORK CONNECTION (connect in Settings: Network); the system's network dialog is not used (PSN mode crashed in its own thread three times, its communication id empty or the app's)
