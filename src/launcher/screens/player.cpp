@@ -85,8 +85,6 @@ auto Launcher::iconPreview(const Look& look, const std::string& chosen)
 auto Launcher::drawPlayer(const Look& look, const std::string& ok, const std::string& backKey,
                           const std::string& change) -> void
 {
-    const std::string heading = "MULTIPLAYER";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const int right = V_UiWidth() - 12 - kIconWidth - 6;
     static const char* const kLabels[kPlayerRows] = {"YOUR NAME",  "YOUR ICON", "SERVERS",
                                                      "QUICK CHAT", "NET STATS", "WI-FI"};

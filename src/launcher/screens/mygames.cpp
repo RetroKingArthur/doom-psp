@@ -265,8 +265,6 @@ auto Launcher::saveDraft() -> void
 
 auto Launcher::drawMyGames(const Look& look) -> void
 {
-    const std::string heading = "MY GAMES";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const int count = static_cast<int>(myGames_.size());
     if (count == 0) {
         drawText(look, 28, kListTop, "NO GAMES OF YOUR OWN YET", look.white);
@@ -590,8 +588,6 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
     static const char* const kLabels[kDraftRows] = {"GAME", "EDITION", "MAPS",       "MODS",
                                                     "NAME", "LABEL",   "BACKGROUND", "SAVE"};
     if (screen_ == Screen::MyGamePick) {
-        const std::string heading = kLabels[pickOf_];
-        drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
         const std::vector<Pick> picks = myPicks();
         drawPicks(look, picks, pickRow_);
         const Pick* chosen = picks.empty() ? nullptr : &picks[static_cast<std::size_t>(pickRow_)];
@@ -603,8 +599,6 @@ auto Launcher::drawMyGameEdit(const Look& look) -> void
                            {V_BackButton(), "BACK"}}});
         return;
     }
-    const std::string heading = draft_.key.empty() ? "NEW GAME" : "EDIT GAME";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const CatalogEntry e = draftEntry();
     const bool here = plain_.count(draft_.game) != 0;
     const CatalogMaps* maps = findMaps(draft_.maps);

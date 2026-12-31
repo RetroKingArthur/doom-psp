@@ -255,8 +255,6 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
     }
     // Under ONLINE's tabs (L and R go on to another); the internet's
     // filter above its games.
-    const std::string heading = "ONLINE";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     drawTabBar(look, joinTabTitles(), joinTab());
     const bool filtered = internet_ && !allFound_.empty();
     // (The list in its panel, under the internet's filter line.)

@@ -249,8 +249,6 @@ auto Launcher::drawMultiplayer(const Look& look, const std::string& ok, const st
     }
     const CatalogEntry& e = entry();
     const bool setUp = !setUpServer_.empty();
-    const std::string heading = setUp ? "SET UP THE GAME" : net_.offline ? "BOTS" : "HOST A GAME";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const std::string game =
         fit(look, D_EntryTitle(e) + (e.version.empty() ? "" : " (" + e.version + ")"),
             V_UiWidth() - 24);
@@ -362,7 +360,8 @@ auto Launcher::drawWifiStatus(const Look& look, bool troubleOnly) const -> void
     const std::string wifi = I_WifiStatus();
     const bool trouble = wifi.find("DID NOT") != std::string::npos;
     if (!wifi.empty() && (trouble || !troubleOnly))
-        drawText(look, kFooterEdge, footerTop() - 10, fit(look, wifi, V_UiWidth() - 2 * kFooterEdge),
+        drawText(look, kFooterEdge, footerTop() - 10,
+                 fit(look, wifi, V_UiWidth() - 2 * kFooterEdge),
                  wifi.find("DID NOT") != std::string::npos ? look.gold : look.grey);
 }
 
@@ -425,8 +424,6 @@ auto Launcher::onlineHints(bool chosen, bool canPlay, const std::string& square)
 
 auto Launcher::drawJoin(const Look& look, const std::string& ok, const std::string& backKey) -> void
 {
-    const std::string heading = "ONLINE";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const int tab = joinTab();
     drawTabBar(look, joinTabTitles(), tab);
 

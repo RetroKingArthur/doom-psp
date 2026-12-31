@@ -36,8 +36,6 @@ auto Launcher::deleteBot(int index) -> void
 
 auto Launcher::drawCustomize(const Look& look) -> void
 {
-    const std::string heading = "CUSTOMIZATION";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const int right = V_UiWidth() - 12 - kIconWidth - 6;
     drawText(look, 12, kListTop, "BOTS", look.gold);
     const std::string counted = std::to_string(bots_.size()) + " OF " + std::to_string(kMaxBots);
@@ -82,8 +80,6 @@ auto Launcher::drawCustomize(const Look& look) -> void
 
 auto Launcher::drawBotEdit(const Look& look) -> void
 {
-    const std::string heading = editingIndex_ < 0 ? "NEW BOT" : "EDIT BOT";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const int right = V_UiWidth() - 12 - kIconWidth - 6;
     static const char* const kLabels[kEditRows] = {"NAME", "ICON", "SKILL", "SAVE"};
     for (int i = 0; i < kEditRows; ++i) {

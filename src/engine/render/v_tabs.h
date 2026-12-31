@@ -27,12 +27,19 @@ constexpr int kTopTabLineY = kTopTabRowY + 15;
 constexpr int kTopTabBodyY = kTopTabLineY + 7;
 
 // The tabs alone, the titles' top at y: as many as fit round the current
-// one, which is underlined; L and R when there are several. Under a heading
-// at kTabRowY, what the tab shows from kTabBodyY.
-constexpr int kTabRowY = 21;
-constexpr int kTabBodyY = 36;
+// one, which is underlined; L and R when there are several. The launcher's
+// at the top (no heading), as V_DrawTopTabs' are: what the tab shows from
+// kTabBodyY.
+constexpr int kTabRowY = kTopTabRowY;
 void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_Font& font,
                 int y = kTabRowY);
+
+// The line across the whole frame under tabs (V_DrawTopTabs' separator), at y.
+void V_DrawTabLine(int y, const byte* playpal);
+// Under V_DrawTabs' titles at y, as under the top tabs: and what the tab
+// shows that far under it again (kTabBodyY, under kTabRowY's).
+constexpr int kTabLineBelow = kTopTabLineY - kTopTabRowY;
+constexpr int kTabBodyY = kTabRowY + kTabLineBelow + (kTopTabBodyY - kTopTabLineY);
 
 // The tab `direction` (-1: L, +1: R) from the current one, round.
 constexpr int V_TurnTab(int current, int direction, int count)

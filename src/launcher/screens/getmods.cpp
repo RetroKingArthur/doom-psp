@@ -821,13 +821,14 @@ auto Launcher::drawPicture(const Look& look, const std::string& key, bool possib
 }
 
 auto Launcher::drawNames(const Look& look, int count, int at,
-                         const std::function<NameRow(int)>& row) -> void
+                         const std::function<NameRow(int)>& row, int listTop) -> void
 {
     const int left = 12 + pictureWidth() + 8, right = V_UiWidth() - 12;
-    const int top = std::clamp(at - visibleRows() + 3, 0, std::max(0, count - visibleRows()));
-    for (int i = top; i < count && i < top + visibleRows(); ++i) {
+    const int rows = (footerTop() - listTop) / kRowHeight;
+    const int top = std::clamp(at - rows + 3, 0, std::max(0, count - rows));
+    for (int i = top; i < count && i < top + rows; ++i) {
         const NameRow r = row(i);
-        const int y = kListTop + (i - top) * kRowHeight;
+        const int y = listTop + (i - top) * kRowHeight;
         if (i == at)
             drawText(look, left, y, ">", look.white);
         const int valueX = right - textWidth(look, r.value);
@@ -865,11 +866,12 @@ auto Launcher::drawStars(const Look& look, int x, int y, double rating) -> int
 }
 
 auto Launcher::drawChosen(const Look& look, const std::string& key, bool possible,
-                          const std::string& title, const std::vector<Detail>& details) -> void
+                          const std::string& title, const std::vector<Detail>& details, int top)
+    -> void
 {
     constexpr int kLeft = 12;
     const int width = pictureWidth();
-    int y = kListTop + 1;
+    int y = top + 1;
     // (key "": none, as a label has; its details at the top.)
     if (!key.empty()) {
         drawPicture(look, key, possible, kLeft, y, width);
@@ -925,12 +927,14 @@ auto Launcher::wrapped(const Look& look, const std::string& text, int width, int
 
 auto Launcher::drawPageTabs(const Look& look, const std::string& title) -> void
 {
-    const std::string shown = fit(look, title, V_UiWidth() - 24);
-    drawText(look, (V_UiWidth() - textWidth(look, shown)) / 2, 6, shown, look.gold);
     if (getMods_.tab == kGetMine)
         drawTabBar(look, {"INFO", "README"}, getMods_.pageTab == kPageInfo ? 0 : 1);
     else
         drawTabBar(look, {"INFO", "REVIEWS", "README"}, getMods_.pageTab);
+    // Its title under the tabs' line, what the page shows under it (as a
+    // game's details).
+    const std::string shown = fit(look, title, V_UiWidth() - 24);
+    drawText(look, (V_UiWidth() - textWidth(look, shown)) / 2, kListTop, shown, look.white);
 }
 
 // MY MODS' page: what is known of it here.
@@ -943,9 +947,9 @@ auto Launcher::drawMyPage(const Look& look, const MyMod& m) -> void
     }
     constexpr int kLeft = 12, kValue = 50;
     const int picture = pictureWidth();
-    drawPicture(look, pictureKey(m), true, kLeft, kListTop + 1, picture);
+    drawPicture(look, pictureKey(m), true, kLeft, kTitledTop + 1, picture);
     const int beside = kLeft + picture + 8;
-    int y = kListTop;
+    int y = kTitledTop;
     const auto row = [&](const char* name, const std::string& value) {
         drawText(look, beside, y, name, look.grey);
         for (const std::string& line :
@@ -979,7 +983,7 @@ auto Launcher::drawGetPage(const Look& look, const ArchiveMod& m) -> void
         drawLines(look);
         return;
     }
-    int y = kListTop;
+    int y = kTitledTop;
     // Its picture at the left and its details beside it; a line under both,
     // then what it is, across the page. (The picture a little smaller than
     // in the list: room for the words.)
@@ -1117,22 +1121,22 @@ auto Launcher::drawLines(const Look& look) -> void
     makeLines(look);
     const GetMods& g = getMods_;
     const int count = static_cast<int>(g.lines.size());
-    for (int i = g.linesTop; i < count && i < g.linesTop + visibleRows(); ++i) {
+    for (int i = g.linesTop; i < count && i < g.linesTop + titledRows(); ++i) {
         const PageLine& line = g.lines[static_cast<std::size_t>(i)];
-        const int y = kListTop + (i - g.linesTop) * kRowHeight;
+        const int y = kTitledTop + (i - g.linesTop) * kRowHeight;
         const int after = line.stars ? drawStars(look, kLeft, y, line.stars) + 6 : 0;
         drawText(look, kLeft + after, y, line.text, line.heading ? look.gold : look.grey);
     }
     // How far down this is.
-    if (count <= visibleRows())
+    if (count <= titledRows())
         return;
-    const int height = visibleRows() * kRowHeight;
-    const int size = std::max(6, height * visibleRows() / count);
-    const int from = (height - size) * g.linesTop / (count - visibleRows());
+    const int height = titledRows() * kRowHeight;
+    const int size = std::max(6, height * titledRows() / count);
+    const int from = (height - size) * g.linesTop / (count - titledRows());
     const auto bar = static_cast<std::uint8_t>(nearest(look.playpal, 150, 150, 150));
     for (int y = from; y < from + size && y < height; ++y)
         for (int x = V_UiWidth() - 6; x < V_UiWidth() - 4; ++x)
-            V_UiPut(x, kListTop + y, bar);
+            V_UiPut(x, kTitledTop + y, bar);
 }
 
 auto Launcher::handleLines(const Input& in) -> void
@@ -1141,8 +1145,8 @@ auto Launcher::handleLines(const Input& in) -> void
                      : in.down(platform::PadButton::Left) ? -1
                                                           : 0;
     getMods_.linesTop =
-        std::clamp(getMods_.linesTop + in.upDown * 2 + turn * (visibleRows() - 1), 0,
-                   std::max(0, static_cast<int>(getMods_.lines.size()) - visibleRows()));
+        std::clamp(getMods_.linesTop + in.upDown * 2 + turn * (titledRows() - 1), 0,
+                   std::max(0, static_cast<int>(getMods_.lines.size()) - titledRows()));
 }
 
 auto Launcher::drawGetMods(const Look& look) -> void
@@ -1154,9 +1158,7 @@ auto Launcher::drawGetMods(const Look& look) -> void
     if (getMods_.page && chosen) {
         drawGetPage(look, *chosen);
     } else {
-        const std::string heading = "GET MODS";
         if (!getMods_.page) { // (MY MODS' page)
-            drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
             drawTabBar(look, {"BEST", "SEARCH", "MY MODS", "ADD MODS"}, getMods_.tab);
         }
         if (getMods_.tab == kGetAdd) {

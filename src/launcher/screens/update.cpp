@@ -70,8 +70,6 @@ auto Launcher::restartForUpdate() -> void
 auto Launcher::drawUpdate(const Look& look) -> void
 {
     const Updater& u = updater_;
-    const std::string heading = versionsOpen_ ? "OTHER VERSIONS" : "UPDATE";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const int right = V_UiWidth() - 12;
     // The questions: RESTART NOW? (one put in place), INSTALL X.Y.Z? (one
     // chosen among OTHER VERSIONS).
@@ -112,7 +110,8 @@ auto Launcher::drawUpdate(const Look& look) -> void
         // The releases: the newest first, the one running said.
         int y = kListTop;
         const int first = std::max(0, versionRow_ - (visibleRows() - 2));
-        for (int i = first; i < static_cast<int>(all.size()) && y + kRowHeight <= footerTop(); ++i) {
+        for (int i = first; i < static_cast<int>(all.size()) && y + kRowHeight <= footerTop();
+             ++i) {
             const Release& r = all[static_cast<std::size_t>(i)];
             const bool chosen = i == versionRow_;
             const bool running = r.tag == VersionText(Updater::current());

@@ -21,8 +21,6 @@ auto Launcher::editMessage(std::string& message) -> bool
 auto Launcher::drawQuickChat(const Look& look, const std::string& ok, const std::string& backKey)
     -> void
 {
-    const std::string heading = "QUICK CHAT";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     // The two lists as tabs, as the game list's.
     const std::vector<std::string> kLists = {"CO-OP", "DEATHMATCH"};
     drawTabBar(look, kLists, chatList_);

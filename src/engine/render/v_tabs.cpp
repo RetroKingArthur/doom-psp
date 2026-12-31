@@ -62,12 +62,17 @@ void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_Fon
     }
 }
 
+void V_DrawTabLine(int y, const byte* playpal)
+{
+    drawLine(0, V_UiWidth(), y, 85, playpal); // (the buttons' grey)
+}
+
 int V_DrawTopTabs(const std::vector<std::string>& titles, int current, const V_Font& font,
                   bool separator)
 {
     V_DrawTabs(titles, current, font, kTopTabRowY);
     if (separator)
-        drawLine(0, V_UiWidth(), kTopTabLineY, 85, font.playpal); // (the buttons' grey)
+        V_DrawTabLine(kTopTabLineY, font.playpal);
     return kTopTabBodyY;
 }
 

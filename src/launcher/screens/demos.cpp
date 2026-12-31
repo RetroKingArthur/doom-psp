@@ -48,12 +48,12 @@ auto Launcher::drawDemos(const Look& look, const CatalogEntry& e) -> void
     const std::vector<Pick> picks = demoPicks(e);
     std::string note;
     if (picks.empty()) {
-        drawText(look, 28, kListTop, "NO DEMOS YET", look.grey);
-        drawText(look, 28, kListTop + kRowHeight * 3 / 2, "RECORD ONE IN THE GAME: OPTIONS,",
+        drawText(look, 28, kTitledTop, "NO DEMOS YET", look.grey);
+        drawText(look, 28, kTitledTop + kRowHeight * 3 / 2, "RECORD ONE IN THE GAME: OPTIONS,",
                  nullptr);
-        drawText(look, 28, kListTop + kRowHeight * 5 / 2, "GAME, RECORD DEMO", nullptr);
+        drawText(look, 28, kTitledTop + kRowHeight * 5 / 2, "GAME, RECORD DEMO", nullptr);
     } else {
-        drawPicks(look, picks, demoRow_);
+        drawPicks(look, picks, demoRow_, kTitledTop);
         note = picks[static_cast<std::size_t>(demoRow_)].note;
     }
     const bool any = !picks.empty() && !e.needs;

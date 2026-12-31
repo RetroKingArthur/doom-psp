@@ -110,16 +110,16 @@ auto Launcher::drawMaps(const Look& look, const CatalogEntry& e) -> void
     std::string note;
     bool canChoose = false;
     if (picks.size() == 1) {
-        drawText(look, 28, kListTop,
+        drawText(look, 28, kTitledTop,
                  plain.takesMaps ? "NO LEVEL PACKS FOR THIS GAME"
                                  : "THIS GAME'S LEVELS ARE ITS OWN",
                  look.grey);
-        drawText(look, 28, kListTop + kRowHeight * 3 / 2, "A LEVEL PACK GOES ON THE GAMES THAT",
+        drawText(look, 28, kTitledTop + kRowHeight * 3 / 2, "A LEVEL PACK GOES ON THE GAMES THAT",
                  nullptr);
-        drawText(look, 28, kListTop + kRowHeight * 5 / 2, "HAVE ALL THE TEXTURES ITS MAPS USE",
+        drawText(look, 28, kTitledTop + kRowHeight * 5 / 2, "HAVE ALL THE TEXTURES ITS MAPS USE",
                  nullptr);
     } else {
-        drawPicks(look, picks, mapRow_);
+        drawPicks(look, picks, mapRow_, kTitledTop);
         note = picks[static_cast<std::size_t>(mapRow_)].note;
         canChoose = picks[static_cast<std::size_t>(mapRow_)].can;
     }
@@ -181,16 +181,16 @@ auto Launcher::drawMods(const Look& look, const CatalogEntry& e) -> void
     std::string note;
     bool canChange = false;
     if (picks.empty()) {
-        drawText(look, 28, kListTop, "NO GAMEPLAY MODS FOUND", look.grey);
-        drawText(look, 28, kListTop + kRowHeight * 3 / 2,
+        drawText(look, 28, kTitledTop, "NO GAMEPLAY MODS FOUND", look.grey);
+        drawText(look, 28, kTitledTop + kRowHeight * 3 / 2,
                  "A MOD CHANGES WEAPONS OR MONSTERS:", nullptr);
-        drawText(look, 28, kListTop + kRowHeight * 5 / 2, "IN A FOLDER IN WADS, IT IS LISTED HERE",
-                 nullptr);
-        drawText(look, 28, kListTop + kRowHeight * 4,
+        drawText(look, 28, kTitledTop + kRowHeight * 5 / 2,
+                 "IN A FOLDER IN WADS, IT IS LISTED HERE", nullptr);
+        drawText(look, 28, kTitledTop + kRowHeight * 4,
                  "NEW LEVELS ARE IN MAPS. FOR MORE OF BOTH:", nullptr);
-        drawText(look, 28, kListTop + kRowHeight * 5, "OPTIONS, GET MODS", nullptr);
+        drawText(look, 28, kTitledTop + kRowHeight * 5, "OPTIONS, GET MODS", nullptr);
     } else {
-        drawPicks(look, picks, modRow_);
+        drawPicks(look, picks, modRow_, kTitledTop);
         note = picks[static_cast<std::size_t>(modRow_)].note;
         canChange = picks[static_cast<std::size_t>(modRow_)].can;
     }

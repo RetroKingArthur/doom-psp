@@ -59,9 +59,12 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
 {
     const CatalogEntry& e = entry();
     // Its pages, L/R.
-    drawTabBar(look, {std::begin(kDetailsPages), std::end(kDetailsPages)}, detailsPage_, 6);
+    // (Its pages at the top as the game list's, the line under them; its
+    // title under the line, what the page shows under it.)
+    drawTabBar(look, {std::begin(kDetailsPages), std::end(kDetailsPages)}, detailsPage_,
+               kTopTabRowY);
     const std::string title = fit(look, e.title, V_UiWidth() - 24);
-    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, kTabsTop, title, look.white);
+    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, kListTop, title, look.white);
     if (detailsPage_ == kDetailsProgress) {
         drawLevelsFinished(look, e);
         return;
@@ -135,7 +138,7 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
         std::snprintf(cached + std::strlen(cached), sizeof cached - std::strlen(cached),
                       ", %d LEVEL%s", cacheLevels_, cacheLevels_ == 1 ? "" : "S");
     rows.emplace_back("CACHE", cached);
-    int y = kListTop;
+    int y = kTitledTop;
     for (const auto& [label, value] : rows) {
         drawText(look, 28, y, label, nullptr);
         const int x = 28 + 80;
@@ -191,7 +194,7 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
     int valueX = 28 + 80;
     for (const char* name : kSkillNames)
         valueX = std::max(valueX, 28 + textWidth(look, name) + 12);
-    int y = kListTop;
+    int y = kTitledTop;
     for (int skill = 0; skill < kRecordSkills; ++skill) {
         const bool selected = skill == finishedSkill_;
         if (selected)
@@ -238,7 +241,7 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
         drawText(look, 28, y, "NO LEVELS", look.grey);
     // Which (Triangle: the other), at the list's top right.
     const char* const kind = showHardcore_ ? "HARDCORE RUNS" : "NORMAL RUNS";
-    drawText(look, V_UiWidth() - 12 - textWidth(look, kind), kListTop, kind,
+    drawText(look, V_UiWidth() - 12 - textWidth(look, kind), kTitledTop, kind,
              showHardcore_ ? look.gold : look.grey);
     drawFooter(look, {showHardcore_ ? "LEVELS FINISHED IN A HARDCORE RUN"
                                     : "LEVEL SELECT AND CHEATS DO NOT COUNT",
@@ -250,8 +253,6 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
 
 auto Launcher::drawDetails(const Look& look, const std::string& backKey) -> void
 {
-    const std::string heading = "GAME DETAILS";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const NetFound* g = detailsGame();
     if (!g) {
         drawText(look, 28, kListTop, "THIS GAME IS NO LONGER WAITING", look.gold);

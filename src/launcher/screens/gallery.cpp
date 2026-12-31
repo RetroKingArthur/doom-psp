@@ -149,8 +149,6 @@ auto Launcher::drawGallery(const Look& look) -> void
         drawFooter(look, footer);
         return;
     }
-    const std::string heading = "GALLERY";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     if (!any) {
         drawText(look, 28, kListTop + kRowHeight * 2, "NO SCREENSHOTS YET", look.grey);
         drawText(look, 28, kListTop + kRowHeight * 4, "A SHORT PRESS OF THE SOUND BUTTON", nullptr);

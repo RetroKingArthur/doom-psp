@@ -17,8 +17,6 @@ auto Launcher::padButtonFor(int key) -> std::string
 auto Launcher::drawHelp(const Look& look) -> void
 {
     static const char* const kTopics[kHelpTopics] = {"QUICK CHAT", "CONTROLS", "SCREENSHOTS"};
-    const std::string heading = helpOpen_ ? kTopics[help_] : "HELP";
-    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     if (!helpOpen_) {
         static const char* const kAbout[kHelpTopics] = {"MESSAGES IN NETWORK GAMES: HOW, AND YOURS",
                                                         "WHAT EACH BUTTON DOES, AND THE PRESETS",

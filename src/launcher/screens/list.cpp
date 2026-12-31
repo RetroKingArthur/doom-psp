@@ -105,7 +105,7 @@ auto Launcher::drawTabs(const Look& look) -> void
     titles.reserve(tabs_.size());
     for (const Tab& t : tabs_)
         titles.push_back(t.title);
-    V_DrawTopTabs(titles, tab_, fontOn(look), false);
+    V_DrawTopTabs(titles, tab_, fontOn(look), true);
 }
 
 auto Launcher::fontOn(const Look& look) -> V_Font
@@ -125,6 +125,8 @@ auto Launcher::drawTabBar(const Look& look, const std::vector<std::string>& titl
                           int y) -> void
 {
     V_DrawTabs(titles, current, fontOn(look), y);
+    // (A line under them, as the game's settings page has.)
+    V_DrawTabLine(y + kTabLineBelow, look.playpal.data());
 }
 
 auto Launcher::findEntry(const std::string& key) const -> const CatalogEntry*
