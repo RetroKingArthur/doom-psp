@@ -47,11 +47,6 @@
 namespace engine {
 
 
-// ?
-constexpr auto MAXWIDTH = 1120;
-constexpr auto MAXHEIGHT = 832;
-
-
 //
 // All drawing to the view buffer is accomplished in this file.
 // The other refresh files only know about ccordinates,
@@ -62,8 +57,9 @@ constexpr auto MAXHEIGHT = 832;
 //
 
 
-static byte* ylookup[MAXHEIGHT];
-static int columnofs[MAXWIDTH];
+// (As big as the view can be: the platform's, core/doomdef.h.)
+static byte* ylookup[MAXVIEWHEIGHT];
+static int columnofs[MAXVIEWWIDTH];
 
 // Where the view is drawn (R_SetViewBuffer): the frame, or a view layer.
 static ViewBuffer g_viewBuffer;
