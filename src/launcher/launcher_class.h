@@ -667,8 +667,10 @@ private:
         std::string path;        // its folder ("mods/scythe/"), or file
         std::string on;          // the games it is chosen for
         bool pack = true;        // levels (else a gameplay mod): FILTER's TYPE
-        std::int64_t size = 0;
     };
+    // A MY MODS entry's size (its folder's files, or its file), worked out
+    // as it is first shown and kept.
+    std::int64_t mineSize(const MyMod& m);
     enum PageTab
     {
         kPageInfo,
@@ -689,6 +691,10 @@ private:
         bool filtering = false;                 // FILTER open
         int filterRow = 0;
         std::vector<MyMod> mineAll, mine;   // MY MODS': all, those the filter shows
+        // Their sizes, by path, as each is first shown (a folder's files
+        // added up: slow on a memory card, one at a time; made again with
+        // the list).
+        std::map<std::string, std::int64_t> mineSizes;
         std::vector<ArchiveMod> shownFound; // those of SEARCH's (found) the filter shows
         int tab = kGetBest;
         int row[kGetTabs] = {};

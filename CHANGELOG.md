@@ -756,3 +756,5 @@ Each section is a pull request; its lines are its commits.
 - Launcher: the game's picture as wide as the screen between the frame's edges, in its own shape (its top and bottom cut), scaled at the screen's own pixels and smoothed into the palette
 - Launcher: no bands or edges: the game's picture behind the whole screen, the tabs and the bottom lines over it (a game with a widescreen version: that version's picture, its classic one too); scaled by picking pixels (quick: each game's once, kept), no smoothing
 - Launcher: the tabs and the bottom lines each in the middle of their part of the screen, as much room over them as under
+- Launcher: MODS (what was OPTIONS' GET MODS) on the game list's SELECT, back to the list; its hint SELECT MODS beside START PLAY, the version kept above them; SELECT no longer UPDATE's question (OPTIONS: UPDATE)
+- Launcher: MODS opens at once: MY MODS' sizes worked out as each is shown, not every mod's folder added up as it opens (1.6 s on the Vita's card)

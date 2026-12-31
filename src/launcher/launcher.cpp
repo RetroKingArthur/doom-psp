@@ -434,6 +434,7 @@ auto Launcher::depth(Screen screen) -> int
     switch (screen) {
     case Screen::List:
         return 0;
+    case Screen::GetMods: // (SELECT on the list)
     case Screen::Options:
     case Screen::Multiplayer:
     case Screen::GameDetails:
@@ -563,9 +564,9 @@ auto Launcher::draw() -> void
         drawText(*look, kRight - 8, gamesTop() + (gameRows() - 1) * kRowHeight, "V", look->grey);
 
     // The buttons, Square's CURRENTLY PLAYING among them (a game that
-    // cannot play: what it needs, where PLAY would be); above them, at
-    // the right, Select: UPDATE, a newer version known. (What a game
-    // holds, its release: INFO's ABOUT, not here.)
+    // cannot play: what it needs, where PLAY would be), Select's MODS
+    // at the right with Start's; above them at the right, the version.
+    // (What a game holds, its release: INFO's ABOUT, not here.)
     const bool plays = !current.needs;
     drawFooter(*look, {news_,
                        Tone::Gold,
@@ -577,9 +578,10 @@ auto Launcher::draw() -> void
                          "CLEAR"},                   // (MARK or CLEAR: CLEAR's room either way)
                         {V_ConfirmButton(), "INFO"}, // (GAME DETAILS; short: all fit)
                         {V_BackButton(), "ONLINE"},
+                        {PadGlyph::Select, "MODS"},
                         {PadGlyph::Start, plays ? "PLAY" : ""}},
                        plays ? "" : D_DescribeNeeds(current.needs),
-                       {PadGlyph::Select, updateOffered() ? "UPDATE" : ""},
+                       {PadGlyph::Select, ""},
                        // (This build's version: the VERSION file's, as it was built;
                        // and a newer one heard of, in gold beside it.)
                        "V" DOOM_PSP_VERSION,
