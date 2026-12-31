@@ -44,7 +44,7 @@
 #include "render/r_renderer.h"
 #include "render/v_buttons.h"
 #include "render/v_footer.h"
-#include "ui/v_choices.h"
+#include "ui/v_popup.h"
 #include "ui/v_rows.h"
 #include "render/v_tabs.h"
 #include "render/v_video.h"

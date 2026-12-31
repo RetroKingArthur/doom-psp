@@ -843,3 +843,7 @@ Each section is a pull request; its lines are its commits.
 ## Vita: no network dialog for Wi-Fi
 
 - Vita: Wi-Fi not connected: waited for 10 s, then the search says NO NETWORK CONNECTION (connect in Settings: Network); the system's network dialog is not used (PSN mode crashed in its own thread three times, its communication id empty or the app's)
+
+## One popup, everywhere
+
+- Popups: one design and one piece of code (V_Popup, V_DrawPopup) for all of them, the launcher's and the game's: what is behind dimmed, a dark box with a grey edge, a gold title, rows (a name and its value) or a list to choose from (NOW), the buttons in it; each popup's own text, rows, buttons, dimming and width. KEY BINDINGS' list, the MODS and ONLINE FILTER, the update question, the game's CHEATS and new-game popups
