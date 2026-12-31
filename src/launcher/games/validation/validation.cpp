@@ -111,6 +111,7 @@ const std::vector<SettingRule>& settingRules()
         {"found_players", 0, 2},
         {"found_games", 0, 4},
         {"found_ping", 0, 4},
+        {"found_type", 0, 3},
         {"mods_game", 0, 2},
         {"mods_length", 0, 4},
         {"mods_years", 0, 3},

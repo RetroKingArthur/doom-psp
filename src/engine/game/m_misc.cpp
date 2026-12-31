@@ -208,6 +208,7 @@ const IntSetting intSettings[] = {
     {"found_players", &M_EditSettings().found_players, 0},
     {"found_games", &M_EditSettings().found_games, 1},
     {"found_ping", &M_EditSettings().found_ping, 0},
+    {"found_type", &M_EditSettings().found_type, 0},
     {"mods_game", &M_EditSettings().mods_game, 0},
     {"mods_length", &M_EditSettings().mods_length, 0},
     {"mods_years", &M_EditSettings().mods_years, 0},

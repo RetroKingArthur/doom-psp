@@ -190,10 +190,18 @@ auto Multiplayer::gamesOf(const NetFound& g) -> int
     return playsOriginalRules(g) ? 1 : 2;
 }
 
+auto Multiplayer::foundType() -> int
+{
+    return std::clamp(M_Settings().found_type, 0, 3);
+}
+
 auto Multiplayer::shown(const NetFound& g) -> bool
 {
     if (!internet_)
         return true;
+    // TYPE: 1 NETWORK, 2 SAVED, 3 INTERNET (NetSource's order, AD-HOC first).
+    if (foundType() > 0 && static_cast<int>(g.source) != foundType())
+        return false;
     if (foundPing() > 0 && g.ping > Launcher::kPingLimits[foundPing()])
         return false;
     if ((foundPlayers() == 1 && g.joined > 0) || (foundPlayers() == 2 && g.joined == 0))
@@ -273,6 +281,8 @@ auto Multiplayer::drawFound(const Look& look, const std::string& ok, const std::
             searchState += std::string(", ") + Launcher::kPlayersNames[foundPlayers()];
         if (foundPing() != 0)
             searchState += ", " + pingName(foundPing());
+        if (foundType() != 0)
+            searchState += std::string(", ") + Launcher::kTypeNames[foundType()];
         searchState +=
             " (" + std::to_string(found_.size()) + " OF " + std::to_string(allFound_.size()) + ")";
     }
@@ -350,7 +360,8 @@ auto Multiplayer::drawFilter(const Look& look) -> void
     Launcher::drawFilterPanel(look,
                               {{"PLAYERS", Launcher::kPlayersNames[foundPlayers()]},
                                {"GAMES", Launcher::kGamesNames[foundGames()]},
-                               {"MOST LAG", pingName(foundPing())}},
+                               {"MOST LAG", pingName(foundPing())},
+                               {"TYPE", Launcher::kTypeNames[foundType()]}},
                               filterRow_,
                               std::to_string(found_.size()) + " OF " +
                                   std::to_string(allFound_.size()) + " SHOWN");
@@ -423,7 +434,7 @@ auto Multiplayer::handleFound(const Input& in) -> const CatalogEntry*
     } else if (filtering_) {
         // FILTER (the internet's list): up and down choose, left
         // and right change; the list behind follows.
-        filterRow_ = std::clamp(filterRow_ + in.upDown, 0, 2);
+        filterRow_ = std::clamp(filterRow_ + in.upDown, 0, 3);
         const int change = in.down(platform::PadButton::Right)  ? 1
                            : in.down(platform::PadButton::Left) ? -1
                                                                 : 0;
@@ -435,9 +446,11 @@ auto Multiplayer::handleFound(const Input& in) -> const CatalogEntry*
                 M_EditSettings().found_players = wrap(foundPlayers(), 3);
             else if (filterRow_ == 1)
                 M_EditSettings().found_games = wrap(foundGames(), 5);
-            else
+            else if (filterRow_ == 2)
                 M_EditSettings().found_ping =
                     wrap(foundPing(), static_cast<int>(std::size(Launcher::kPingLimits)));
+            else
+                M_EditSettings().found_type = wrap(foundType(), 4);
             refilter();
             app_.sound("DSPSTOP");
         }

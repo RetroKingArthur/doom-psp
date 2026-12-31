@@ -86,6 +86,7 @@ private:
     static int foundPlayers();
     static int foundGames();
     static int foundPing();
+    static int foundType();
     static std::string pingName(int n);
     // Which of GAMES a found server is (1 PLAYABLE ... 4 LEGACY).
     int gamesOf(const NetFound& g);
