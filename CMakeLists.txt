@@ -74,7 +74,6 @@ if(DOOM_SMALL_COLD)
     file(GLOB DOOM_COLD_UI CONFIGURE_DEPENDS
         ${CMAKE_SOURCE_DIR}/src/engine/ui/m_*.cpp
         ${CMAKE_SOURCE_DIR}/src/engine/ui/v_popup.cpp
-        ${CMAKE_SOURCE_DIR}/src/engine/ui/v_choices.cpp
         ${CMAKE_SOURCE_DIR}/src/engine/ui/v_rows.cpp
         ${CMAKE_SOURCE_DIR}/src/engine/ui/f_finale.cpp
         ${CMAKE_SOURCE_DIR}/src/engine/ui/wi_*.cpp)

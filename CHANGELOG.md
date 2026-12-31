@@ -848,3 +848,7 @@ Each section is a pull request; its lines are its commits.
 
 - The games found: the filter and how many it shows above the buttons (where SEARCHING FOR GAMES and NO GAMES FOUND are), Square FILTER among the buttons; the list from the top
 - The games found's FILTER: TYPE too (ALL TYPES, NETWORK, SAVED, INTERNET: the master server's), kept (found_type)
+
+## One popup, everywhere
+
+- Popups: one design and one piece of code (V_Popup, V_DrawPopup) for all of them, the launcher's and the game's: what is behind dimmed, a dark box with a grey edge, a gold title, rows (a name and its value) or a list to choose from (NOW), the buttons in it; each popup's own text, rows, buttons, dimming and width. KEY BINDINGS' list, the MODS and ONLINE FILTER, the update question, the game's CHEATS and new-game popups
