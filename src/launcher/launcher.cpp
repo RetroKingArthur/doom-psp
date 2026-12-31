@@ -362,8 +362,8 @@ auto Launcher::run() -> const CatalogEntry&
             sound(news.compare(0, 10, "SCREENSHOT") == 0 ? "DSITEMUP" : "DSOOF");
         }
         if (nowMs() < shotUntil_ && shown_ && !platform::video().screenshotWanted()) {
-            V_UiFill(0, kFooterTop, V_UiWidth(), 11, 0);
-            drawText(*shown_, kFooterEdge, kFooterTop + 2, shotNote_, shown_->gold);
+            V_UiFill(0, footerTop(), V_UiWidth(), 11, 0);
+            drawText(*shown_, kFooterEdge, footerTop() + 2, shotNote_, shown_->gold);
         }
         platform::video().present(screens[0]);
         AT_Frame();
@@ -514,13 +514,13 @@ auto Launcher::draw() -> void
     const int rows = static_cast<int>(t.rows.size());
     if (t.selected - 1 < t.top)
         t.top = std::max(0, t.selected - 1);
-    if (t.selected + 1 >= t.top + kGameRows)
-        t.top = t.selected + 2 - kGameRows;
-    t.top = std::clamp(t.top, 0, std::max(0, rows - kGameRows));
+    if (t.selected + 1 >= t.top + gameRows())
+        t.top = t.selected + 2 - gameRows();
+    t.top = std::clamp(t.top, 0, std::max(0, rows - gameRows()));
     // (In line with the L and R above and the buttons below.)
     constexpr int kLeft = kHintEdge, kTitle = kLeft + 20;
     const int kRight = V_UiWidth() - kHintEdge;
-    for (int r = 0; r < kGameRows && t.top + r < rows; ++r) {
+    for (int r = 0; r < gameRows() && t.top + r < rows; ++r) {
         const int index = t.top + r;
         const Row& row = t.rows[static_cast<std::size_t>(index)];
         const int y = kGamesTop + r * kRowHeight;
@@ -559,8 +559,8 @@ auto Launcher::draw() -> void
     }
     if (t.top > 0)
         drawText(*look, kRight - 8, kGamesTop, "^", look->grey);
-    if (t.top + kGameRows < rows)
-        drawText(*look, kRight - 8, kGamesTop + (kGameRows - 1) * kRowHeight, "V", look->grey);
+    if (t.top + gameRows() < rows)
+        drawText(*look, kRight - 8, kGamesTop + (gameRows() - 1) * kRowHeight, "V", look->grey);
 
     // The buttons, Square's CURRENTLY PLAYING among them (a game that
     // cannot play: what it needs, where PLAY would be); above them, at

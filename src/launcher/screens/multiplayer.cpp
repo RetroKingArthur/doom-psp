@@ -362,13 +362,13 @@ auto Launcher::drawWifiStatus(const Look& look, bool troubleOnly) const -> void
     const std::string wifi = I_WifiStatus();
     const bool trouble = wifi.find("DID NOT") != std::string::npos;
     if (!wifi.empty() && (trouble || !troubleOnly))
-        drawText(look, kFooterEdge, kFooterTop - 10, fit(look, wifi, V_UiWidth() - 2 * kFooterEdge),
+        drawText(look, kFooterEdge, footerTop() - 10, fit(look, wifi, V_UiWidth() - 2 * kFooterEdge),
                  wifi.find("DID NOT") != std::string::npos ? look.gold : look.grey);
 }
 
 auto Launcher::panelRows(int top) -> int
 {
-    return (kFooterTop - 14 - (top - 3)) / kOnlineRow;
+    return (footerTop() - 14 - (top - 3)) / kOnlineRow;
 }
 
 auto Launcher::panelRight() -> int

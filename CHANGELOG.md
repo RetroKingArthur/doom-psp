@@ -746,3 +746,7 @@ Each section is a pull request; its lines are its commits.
 ## UI: drawn in units at a whole-number scale, on any screen
 
 - UI: render/v_ui: the launcher's screens and the shared helpers (buttons, tabs, footer, setting rows, popups) laid out in units, each a square of the frame's pixels: the scale the most whole times 480x272 units fits the screen (PSP 1x, Vita 2x, 1920x1080 3x), what is left over more room; the game's own graphics untouched
+
+## Launcher: lists down to the bottom lines, on any screen
+
+- Launcher: a screen's rows reach the bottom lines (footerTop: the UI's room), not row 172 of a 200-high screen: more rows on the PSP's 272 (GET MODS 20 not 13), more again on a bigger screen

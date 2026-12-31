@@ -224,7 +224,7 @@ auto Launcher::drawLevelsFinished(const Look& look, const CatalogEntry& e) -> vo
             if (episode)
                 y += kRowHeight;
             column = 0;
-            if (y > kFooterTop - kRowHeight)
+            if (y > footerTop() - kRowHeight)
                 break; // (more than fit)
             drawText(look, 28, y, episodes ? map.substr(0, 2) : "MAP", nullptr);
         }

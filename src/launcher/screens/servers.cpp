@@ -123,8 +123,8 @@ auto Launcher::drawServers(const Look& look, const std::string& ok, const std::s
                  button(PadGlyph::Triangle) + " ADDS ONE (A NAME, AN ADDRESS)", look.grey);
     }
     const int count = static_cast<int>(servers_.size());
-    const int top = std::clamp(serverRow_ - kVisibleRows + 2, 0, std::max(0, count - kVisibleRows));
-    for (int r = 0; r < kVisibleRows && top + r < count; ++r) {
+    const int top = std::clamp(serverRow_ - visibleRows() + 2, 0, std::max(0, count - visibleRows()));
+    for (int r = 0; r < visibleRows() && top + r < count; ++r) {
         const int i = top + r;
         const Server& server = servers_[static_cast<std::size_t>(i)];
         const int y = kListTop + r * kRowHeight;

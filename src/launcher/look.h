@@ -64,11 +64,14 @@ std::string button(PadGlyph g);
 void drawText(const Look& look, int x, int y, const std::string& text, const std::uint8_t* color);
 
 constexpr int kRowHeight = 10;
-constexpr int kFooterTop = 172;
+// The bottom lines' top: what a screen shows above them has the room down
+// to it (the UI's room: more rows on a taller one).
+inline int footerTop()
+{
+    return V_HintNoteY() - 2;
+}
 // The bottom lines' margins, left and right: the same on every screen.
 constexpr int kFooterEdge = kHintEdge;
-static_assert(kFooterTop + 2 == kHintNoteY && kFooterTop + 14 == kHintLineY,
-              "the launcher's bottom lines where every screen's are");
 
 // The game's picture, dimmed so the text reads over it.
 void drawBackground(const Look& look);

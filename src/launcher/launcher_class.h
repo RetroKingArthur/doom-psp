@@ -105,10 +105,11 @@ public:
 private:
     static constexpr int kTabsTop = kTabRowY;
     static constexpr int kListTop = kTabBodyY;
-    static constexpr int kVisibleRows = (kFooterTop - kListTop) / kRowHeight;
+    // The rows a list shows, down to the bottom lines (the UI's room).
+    static int visibleRows() { return (footerTop() - kListTop) / kRowHeight; }
     // The game list's: no heading, its tabs at the top, more rows.
     static constexpr int kGamesTop = kTopTabBodyY;
-    static constexpr int kGameRows = (kFooterTop - kGamesTop) / kRowHeight;
+    static int gameRows() { return (footerTop() - kGamesTop) / kRowHeight; }
 
     Tab& tab();
     const Row& currentRow();

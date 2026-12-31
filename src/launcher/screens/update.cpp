@@ -111,8 +111,8 @@ auto Launcher::drawUpdate(const Look& look) -> void
         }
         // The releases: the newest first, the one running said.
         int y = kListTop;
-        const int first = std::max(0, versionRow_ - (kVisibleRows - 2));
-        for (int i = first; i < static_cast<int>(all.size()) && y + kRowHeight <= kFooterTop; ++i) {
+        const int first = std::max(0, versionRow_ - (visibleRows() - 2));
+        for (int i = first; i < static_cast<int>(all.size()) && y + kRowHeight <= footerTop(); ++i) {
             const Release& r = all[static_cast<std::size_t>(i)];
             const bool chosen = i == versionRow_;
             const bool running = r.tag == VersionText(Updater::current());
@@ -178,7 +178,7 @@ auto Launcher::drawUpdate(const Look& look) -> void
         y += kRowHeight;
         const std::string& notes = u.latest().notes;
         std::size_t at = 0;
-        while (at < notes.size() && y + kRowHeight <= kFooterTop) {
+        while (at < notes.size() && y + kRowHeight <= footerTop()) {
             std::size_t end = notes.find('\n', at);
             if (end == std::string::npos)
                 end = notes.size();

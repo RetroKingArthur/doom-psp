@@ -49,7 +49,7 @@ auto Launcher::drawCustomize(const Look& look) -> void
                  button(PadGlyph::Triangle) + " MAKES ONE (A NAME, AN ICON, A SKILL)", look.grey);
     }
     const int count = static_cast<int>(bots_.size());
-    const int shown = kVisibleRows - 1;
+    const int shown = visibleRows() - 1;
     const int first = std::clamp(botRow_ - shown + 2, 0, std::max(0, count - shown));
     for (int r = 0; r < shown && first + r < count; ++r) {
         const int i = first + r;

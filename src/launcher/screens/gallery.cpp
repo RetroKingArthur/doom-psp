@@ -136,11 +136,11 @@ auto Launcher::drawGallery(const Look& look) -> void
         const int bar = nearest(look.playpal, 0, 0, 0) == key ? nearest(look.playpal, 8, 8, 8)
                                                               : nearest(look.playpal, 0, 0, 0);
         std::memset(screens[0], key, static_cast<std::size_t>(SCREENPITCH) * SCREENHEIGHT);
-        V_UiFill(0, kFooterTop - 2, V_UiWidth(), V_UiHeight() - kFooterTop + 2,
+        V_UiFill(0, footerTop() - 2, V_UiWidth(), V_UiHeight() - footerTop() + 2,
                  static_cast<byte>(bar));
         if (!g.shownOk || !platform::video().drawBehind(g.shown.data(), kShownWidth, kShownHeight,
                                                         kShownStride, key)) {
-            V_UiFill(0, 0, V_UiWidth(), kFooterTop - 2, static_cast<byte>(bar));
+            V_UiFill(0, 0, V_UiWidth(), footerTop() - 2, static_cast<byte>(bar));
             const std::string why = g.shownOk ? "NOT SHOWN HERE" : "IT CANNOT BE READ";
             drawText(look, (V_UiWidth() - textWidth(look, why)) / 2, 90, why, look.grey);
         }

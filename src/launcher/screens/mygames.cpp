@@ -274,8 +274,8 @@ auto Launcher::drawMyGames(const Look& look) -> void
                  button(PadGlyph::Triangle) + " MAKES ONE: A GAME, MAPS, MODS", look.grey);
     }
     const int right = V_UiWidth() - 12;
-    const int first = std::clamp(myRow_ - kVisibleRows + 2, 0, std::max(0, count - kVisibleRows));
-    for (int r = 0; r < kVisibleRows && first + r < count; ++r) {
+    const int first = std::clamp(myRow_ - visibleRows() + 2, 0, std::max(0, count - visibleRows()));
+    for (int r = 0; r < visibleRows() && first + r < count; ++r) {
         const int i = first + r;
         const MyGame& mine = myGames_[static_cast<std::size_t>(i)];
         const int y = kListTop + r * kRowHeight;

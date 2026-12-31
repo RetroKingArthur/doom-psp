@@ -824,8 +824,8 @@ auto Launcher::drawNames(const Look& look, int count, int at,
                          const std::function<NameRow(int)>& row) -> void
 {
     const int left = 12 + pictureWidth() + 8, right = V_UiWidth() - 12;
-    const int top = std::clamp(at - kVisibleRows + 3, 0, std::max(0, count - kVisibleRows));
-    for (int i = top; i < count && i < top + kVisibleRows; ++i) {
+    const int top = std::clamp(at - visibleRows() + 3, 0, std::max(0, count - visibleRows()));
+    for (int i = top; i < count && i < top + visibleRows(); ++i) {
         const NameRow r = row(i);
         const int y = kListTop + (i - top) * kRowHeight;
         if (i == at)
@@ -876,7 +876,7 @@ auto Launcher::drawChosen(const Look& look, const std::string& key, bool possibl
         y += width * ModPicture::kHeight / ModPicture::kWidth + 4;
     }
     const auto line = [&](const Detail& d) {
-        if (y + kRowHeight > kFooterTop - 3) // (a download's bar)
+        if (y + kRowHeight > footerTop() - 3) // (a download's bar)
             return;
         int x = kLeft;
         if (d.stars >= 0)
@@ -1024,7 +1024,7 @@ auto Launcher::drawGetPage(const Look& look, const ArchiveMod& m) -> void
         V_UiPut(x, y, rule);
     y += 5;
     // (What does not fit is on README: the author's whole text.)
-    const int bottom = kFooterTop - 3; // (a download's bar)
+    const int bottom = footerTop() - 3; // (a download's bar)
     std::vector<std::string> lines = wrapped(look, upperCase(m.about), V_UiWidth() - 2 * kLeft);
     const auto fits = static_cast<std::size_t>(std::max(0, (bottom - y) / kRowHeight));
     if (lines.size() > fits && fits > 0) {
@@ -1117,18 +1117,18 @@ auto Launcher::drawLines(const Look& look) -> void
     makeLines(look);
     const GetMods& g = getMods_;
     const int count = static_cast<int>(g.lines.size());
-    for (int i = g.linesTop; i < count && i < g.linesTop + kVisibleRows; ++i) {
+    for (int i = g.linesTop; i < count && i < g.linesTop + visibleRows(); ++i) {
         const PageLine& line = g.lines[static_cast<std::size_t>(i)];
         const int y = kListTop + (i - g.linesTop) * kRowHeight;
         const int after = line.stars ? drawStars(look, kLeft, y, line.stars) + 6 : 0;
         drawText(look, kLeft + after, y, line.text, line.heading ? look.gold : look.grey);
     }
     // How far down this is.
-    if (count <= kVisibleRows)
+    if (count <= visibleRows())
         return;
-    const int height = kVisibleRows * kRowHeight;
-    const int size = std::max(6, height * kVisibleRows / count);
-    const int from = (height - size) * g.linesTop / (count - kVisibleRows);
+    const int height = visibleRows() * kRowHeight;
+    const int size = std::max(6, height * visibleRows() / count);
+    const int from = (height - size) * g.linesTop / (count - visibleRows());
     const auto bar = static_cast<std::uint8_t>(nearest(look.playpal, 150, 150, 150));
     for (int y = from; y < from + size && y < height; ++y)
         for (int x = V_UiWidth() - 6; x < V_UiWidth() - 4; ++x)
@@ -1141,8 +1141,8 @@ auto Launcher::handleLines(const Input& in) -> void
                      : in.down(platform::PadButton::Left) ? -1
                                                           : 0;
     getMods_.linesTop =
-        std::clamp(getMods_.linesTop + in.upDown * 2 + turn * (kVisibleRows - 1), 0,
-                   std::max(0, static_cast<int>(getMods_.lines.size()) - kVisibleRows));
+        std::clamp(getMods_.linesTop + in.upDown * 2 + turn * (visibleRows() - 1), 0,
+                   std::max(0, static_cast<int>(getMods_.lines.size()) - visibleRows()));
 }
 
 auto Launcher::drawGetMods(const Look& look) -> void
@@ -1265,7 +1265,7 @@ auto Launcher::getModsNote(const Look& look, Footer& footer) -> void
         const int lit = nearest(look.playpal, 240, 184, 64);
         const int unlit = nearest(look.playpal, 60, 50, 45);
         const int full = (V_UiWidth() - 2 * kFooterEdge) * percent / 100;
-        for (int y = kFooterTop - 4; y < kFooterTop - 1; ++y)
+        for (int y = footerTop() - 4; y < footerTop() - 1; ++y)
             for (int x = 0; x < V_UiWidth() - 2 * kFooterEdge; ++x)
                 V_UiPut(kFooterEdge + x, y, static_cast<std::uint8_t>(x < full ? lit : unlit));
     }
@@ -1426,7 +1426,7 @@ auto Launcher::handleGetMods(const Input& in) -> const CatalogEntry*
     if (reading)
         handleLines(in);
     if ((in.upDown || turn) && count && !reading)
-        at = std::clamp(at + in.upDown + turn * (kVisibleRows - 1), 0, count - 1);
+        at = std::clamp(at + in.upDown + turn * (visibleRows() - 1), 0, count - 1);
     const int tabTurn = in.down(platform::PadButton::RShoulder)   ? 1
                         : in.down(platform::PadButton::LShoulder) ? kGetTabs - 1
                                                                   : 0;
