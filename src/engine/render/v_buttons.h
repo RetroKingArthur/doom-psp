@@ -10,6 +10,7 @@
 
 #include "core/doomdef.h"
 #include "core/doomtype.h"
+#include "render/v_ui.h"
 
 #include <functional>
 #include <string>
@@ -87,14 +88,15 @@ constexpr int kHintEdge = 10;
 // Its two lines' tops on a 200-high screen: the note, the buttons.
 constexpr int kHintNoteY = 174;
 constexpr int kHintLineY = 186;
-// Theirs in the frame now: at its bottom in a taller one (NATIVE's).
+// Theirs in the frame now: at its bottom in a taller one (NATIVE's; the
+// UI's room, in its units: render/v_ui).
 inline int V_HintNoteY()
 {
-    return kHintNoteY + SCREENHEIGHT - ORIGHEIGHT;
+    return kHintNoteY + V_UiHeight() - ORIGHEIGHT;
 }
 inline int V_HintLineY()
 {
-    return kHintLineY + SCREENHEIGHT - ORIGHEIGHT;
+    return kHintLineY + V_UiHeight() - ORIGHEIGHT;
 }
 // Where each goes, `width` wide (measure: a text's width in the screen's
 // font); room: how wide it may be drawn (the caller's font fits it).

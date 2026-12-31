@@ -37,7 +37,7 @@ auto Launcher::openWifi() -> void
 auto Launcher::drawWifi(const Look& look, const std::string& ok, const std::string& backKey) -> void
 {
     const std::string heading = "WI-FI";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     const std::vector<int> rows = wifiRows();
     if (rows.size() == 1)
         drawText(look, 28, kListTop - kRowHeight, "NO SAVED CONNECTIONS ON THIS PSP", look.gold);
@@ -55,7 +55,7 @@ auto Launcher::drawWifi(const Look& look, const std::string& ok, const std::stri
         if (selected)
             drawText(look, 18, y, ">", look.white);
         const std::string mark = inUse ? "IN USE" : "";
-        const int markX = SCREENWIDTH - 12 - textWidth(look, mark);
+        const int markX = V_UiWidth() - 12 - textWidth(look, mark);
         if (inUse)
             drawText(look, markX, y, mark, look.gold);
         drawText(look, 28, y, fit(look, name, markX - 8 - 28), selected ? look.white : nullptr);

@@ -86,8 +86,8 @@ auto Launcher::drawPlayer(const Look& look, const std::string& ok, const std::st
                           const std::string& change) -> void
 {
     const std::string heading = "MULTIPLAYER";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
-    const int right = SCREENWIDTH - 12 - kIconWidth - 6;
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    const int right = V_UiWidth() - 12 - kIconWidth - 6;
     static const char* const kLabels[kPlayerRows] = {"YOUR NAME",  "YOUR ICON", "SERVERS",
                                                      "QUICK CHAT", "NET STATS", "WI-FI"};
     for (int i = 0; i < kPlayerRows; ++i) {
@@ -137,7 +137,7 @@ auto Launcher::drawPlayer(const Look& look, const std::string& ok, const std::st
         }
     }
     if (const auto* preview = iconPreview(look, M_Settings().player_icon))
-        drawPatch(*preview, SCREENWIDTH - 12 - kIconWidth, kListTop - 2, nullptr);
+        drawPatch(*preview, V_UiWidth() - 12 - kIconWidth, kListTop - 2, nullptr);
     static const char* const kNotes[kPlayerRows] = {"",
                                                     "A PNG FROM ICONS/, SHOWN IN GAMES",
                                                     "SERVERS YOU JOIN, BY NAME",

@@ -256,7 +256,7 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
     // Under ONLINE's tabs (L and R go on to another); the internet's
     // filter above its games.
     const std::string heading = "ONLINE";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     drawTabBar(look, joinTabTitles(), joinTab());
     const bool filtered = internet_ && !allFound_.empty();
     // (The list in its panel, under the internet's filter line.)
@@ -273,7 +273,7 @@ auto Launcher::drawFound(const Look& look, const std::string& ok, const std::str
             filters += ", " + pingName(foundPing());
         filters +=
             " (" + std::to_string(found_.size()) + " OF " + std::to_string(allFound_.size()) + ")";
-        drawText(look, (SCREENWIDTH - textWidth(look, filters)) / 2, kListTop, filters, look.grey);
+        drawText(look, (V_UiWidth() - textWidth(look, filters)) / 2, kListTop, filters, look.grey);
     }
     // The header, the games below it; above the buttons, the search:
     // SEARCHING FOR GAMES..., then nothing (the games are there) or NO
@@ -363,18 +363,17 @@ auto Launcher::drawFilter(const Look& look) -> void
 auto Launcher::drawFilterPanel(const Look& look, const std::vector<FilterRow>& rows, int at,
                                const std::string& what) -> void
 {
-    const int kLeft = (SCREENWIDTH - 240) / 2, kRight = kLeft + 240;
+    const int kLeft = (V_UiWidth() - 240) / 2, kRight = kLeft + 240;
     constexpr int kTop = 56;
     const int kBottom = kTop + 54 + static_cast<int>(rows.size()) * kRowHeight;
     const std::uint8_t* dark = &look.colormap[28 * 256];
-    for (int y = kTop; y < kBottom; ++y)
-        for (int x = kLeft; x < kRight; ++x) {
-            std::uint8_t& p = screens[0][y * SCREENPITCH + x];
-            p = y == kTop || y == kBottom - 1 || x == kLeft || x == kRight - 1 ? look.whiteIndex
-                                                                               : dark[p];
-        }
+    V_UiRemap(kLeft + 1, kTop + 1, kRight - kLeft - 2, kBottom - kTop - 2, dark);
+    V_UiFill(kLeft, kTop, kRight - kLeft, 1, look.whiteIndex);
+    V_UiFill(kLeft, kBottom - 1, kRight - kLeft, 1, look.whiteIndex);
+    V_UiFill(kLeft, kTop, 1, kBottom - kTop, look.whiteIndex);
+    V_UiFill(kRight - 1, kTop, 1, kBottom - kTop, look.whiteIndex);
     const std::string title = "FILTER";
-    drawText(look, (SCREENWIDTH - textWidth(look, title)) / 2, kTop + 6, title, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, kTop + 6, title, look.gold);
     int y = kTop + 22;
     for (int i = 0; i < static_cast<int>(rows.size()); ++i, y += kRowHeight) {
         const FilterRow& row = rows[static_cast<std::size_t>(i)];
@@ -386,7 +385,7 @@ auto Launcher::drawFilterPanel(const Look& look, const std::vector<FilterRow>& r
         drawText(look, kRight - 10 - textWidth(look, value), y, value,
                  selected ? look.white : look.grey);
     }
-    drawText(look, (SCREENWIDTH - textWidth(look, what)) / 2, kBottom - 14, what, look.grey);
+    drawText(look, (V_UiWidth() - textWidth(look, what)) / 2, kBottom - 14, what, look.grey);
     drawFooter(look, {"",
                       Tone::Grey,
                       {{PadGlyph::UpDown, "CHOOSE"},

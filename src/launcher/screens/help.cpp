@@ -18,7 +18,7 @@ auto Launcher::drawHelp(const Look& look) -> void
 {
     static const char* const kTopics[kHelpTopics] = {"QUICK CHAT", "CONTROLS", "SCREENSHOTS"};
     const std::string heading = helpOpen_ ? kTopics[help_] : "HELP";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
     if (!helpOpen_) {
         static const char* const kAbout[kHelpTopics] = {"MESSAGES IN NETWORK GAMES: HOW, AND YOURS",
                                                         "WHAT EACH BUTTON DOES, AND THE PRESETS",
@@ -95,7 +95,7 @@ auto Launcher::drawHelp(const Look& look) -> void
     int y = kListTop;
     for (const auto& [text, colour] : lines) {
         if (!text.empty())
-            drawText(look, 28, y, fit(look, text, SCREENWIDTH - 40), colour);
+            drawText(look, 28, y, fit(look, text, V_UiWidth() - 40), colour);
         y += kRowHeight;
     }
     drawFooter(look, {help_ == kHelpQuickChat  ? "SET IN OPTIONS: MULTIPLAYER: QUICK CHAT"

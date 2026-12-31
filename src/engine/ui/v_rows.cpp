@@ -29,8 +29,8 @@ void drawScrollBar(int top, int first, int visible, int count, const byte* playp
     const int height = visible * kRowHeight;
     const int from = height * first / count, to = height * (first + visible) / count;
     for (int y = 0; y < height; ++y)
-        std::fill_n(screens[0] + (top + y) * SCREENPITCH + SCREENWIDTH - kHintEdge / 2 - 1, kWidth,
-                    y >= from && y < to ? shown : track);
+        V_UiFill(V_UiWidth() - kHintEdge / 2 - 1, top + y, kWidth, 1,
+                 y >= from && y < to ? shown : track);
 }
 
 } // namespace
@@ -55,7 +55,7 @@ void V_DrawSettingRows(const std::vector<SettingRow>& rows, int chosen, int top,
                               : V_Tone::Warn);
         if (!row.action.empty() && row.value.empty())
             continue;
-        const int right = SCREENWIDTH - kHintEdge;
+        const int right = V_UiWidth() - kHintEdge;
         const std::string value = V_FitText(font, row.fixed ? row.value : "< " + row.value + " >",
                                             right - x - font.width(row.name) - 12);
         font.draw(right - font.width(value), y, value,

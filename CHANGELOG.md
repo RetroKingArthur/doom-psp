@@ -742,3 +742,7 @@ Each section is a pull request; its lines are its commits.
 ## Renderer: its lookup tables as big as the platform's view
 
 - Renderer: the view's row and column tables sized by the platform's biggest view (MAXVIEWWIDTH/HEIGHT), not Doom's 1120x832 (a view past it, a display bigger than the biggest frame drawn in a layer, wrote past them)
+
+## UI: drawn in units at a whole-number scale, on any screen
+
+- UI: render/v_ui: the launcher's screens and the shared helpers (buttons, tabs, footer, setting rows, popups) laid out in units, each a square of the frame's pixels: the scale the most whole times 480x272 units fits the screen (PSP 1x, Vita 2x, 1920x1080 3x), what is left over more room; the game's own graphics untouched

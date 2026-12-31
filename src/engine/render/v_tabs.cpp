@@ -18,8 +18,7 @@ void drawLine(int x, int right, int y, int grey, const byte* playpal)
 {
     const byte colour =
         V_PatchRemap()[static_cast<byte>(V_NearestColour(playpal, grey, grey, grey))];
-    std::fill(screens[0] + y * SCREENPITCH + std::max(x, 0),
-              screens[0] + y * SCREENPITCH + std::min(right, SCREENWIDTH), colour);
+    V_UiFill(x, y, right - x, 1, colour);
 }
 
 } // namespace
@@ -32,7 +31,7 @@ void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_Fon
     auto width = [&](int i) { return font.width(titles[static_cast<std::size_t>(i)]); };
     const int shoulder = V_ButtonAdvance(V_ButtonChar(PadGlyph::L), true) - 1;
     const int buttonRoom = kHintEdge + shoulder + 6; // a button and a gap, each side
-    const int space = SCREENWIDTH - 2 * buttonRoom;
+    const int space = V_UiWidth() - 2 * buttonRoom;
     int first = current;
     int last = current;
     int used = width(current);
@@ -47,7 +46,7 @@ void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_Fon
             grew = true;
         }
     }
-    int x = (SCREENWIDTH - used) / 2;
+    int x = (V_UiWidth() - used) / 2;
     for (int i = first; i <= last; ++i) {
         const int right = x + width(i);
         font.draw(x, y, titles[static_cast<std::size_t>(i)],
@@ -58,7 +57,7 @@ void V_DrawTabs(const std::vector<std::string>& titles, int current, const V_Fon
     }
     if (count > 1) {
         V_DrawButton(kHintEdge, y, V_ButtonChar(PadGlyph::L), font.playpal, true);
-        V_DrawButton(SCREENWIDTH - kHintEdge - shoulder, y, V_ButtonChar(PadGlyph::R), font.playpal,
+        V_DrawButton(V_UiWidth() - kHintEdge - shoulder, y, V_ButtonChar(PadGlyph::R), font.playpal,
                      true);
     }
 }
@@ -68,7 +67,7 @@ int V_DrawTopTabs(const std::vector<std::string>& titles, int current, const V_F
 {
     V_DrawTabs(titles, current, font, kTopTabRowY);
     if (separator)
-        drawLine(0, SCREENWIDTH, kTopTabLineY, 85, font.playpal); // (the buttons' grey)
+        drawLine(0, V_UiWidth(), kTopTabLineY, 85, font.playpal); // (the buttons' grey)
     return kTopTabBodyY;
 }
 

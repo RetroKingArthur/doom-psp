@@ -840,7 +840,7 @@ private:
     // (title "": not said again under the picture; key "": no picture.)
     void drawChosen(const Look& look, const std::string& key, bool possible,
                     const std::string& title, const std::vector<Detail>& details);
-    static int pictureWidth() { return SCREENWIDTH >= 400 ? ModPicture::kWidth : 104; }
+    static int pictureWidth() { return V_UiWidth() >= 400 ? ModPicture::kWidth : 104; }
     // Text over lines no wider than `width` (the first `firstLines`:
     // `firstWidth`).
     static std::vector<std::string> wrapped(const Look& look, const std::string& text, int width,

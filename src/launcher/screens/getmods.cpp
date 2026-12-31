@@ -518,7 +518,7 @@ auto Launcher::modDone(const ModTask& task, bool stopped) -> void
                                                    : "IT IS IN MY MODS");
     // (A long title cut, not what comes after it.)
     const Look& look = lookOf(entry().iwad).ok ? lookOf(entry().iwad) : lookOf(fallback_);
-    const int room = SCREENWIDTH - 2 * kFooterEdge - textWidth(look, "YOU GOT !" + then);
+    const int room = V_UiWidth() - 2 * kFooterEdge - textWidth(look, "YOU GOT !" + then);
     sayGetMods("YOU GOT " + fit(look, title, room) + "!" + then, true);
 }
 
@@ -771,8 +771,8 @@ auto Launcher::drawPicture(const Look& look, const std::string& key, bool possib
     const auto frame = static_cast<std::uint8_t>(nearest(look.playpal, 90, 75, 65));
     for (int row = -1; row <= height; ++row)
         for (int col = -1; col <= width; ++col)
-            screens[0][(y + row) * SCREENPITCH + x + col] =
-                row < 0 || col < 0 || row == height || col == width ? frame : 0;
+            V_UiPut(x + col, y + row,
+                    row < 0 || col < 0 || row == height || col == width ? frame : 0);
     if (!known || found->second.picture.empty()) {
         const bool connecting = platform::network() && platform::network()->connecting() ==
                                                            platform::Network::Connecting::Yes;
@@ -816,15 +816,14 @@ auto Launcher::drawPicture(const Look& look, const std::string& key, bool possib
         g.drawnWidth = width;
     }
     for (int row = 0; row < height; ++row)
-        std::memcpy(screens[0] + (y + row) * SCREENPITCH + x,
-                    &g.drawn[static_cast<std::size_t>(row * width)],
-                    static_cast<std::size_t>(width));
+        for (int col = 0; col < width; ++col)
+            V_UiPut(x + col, y + row, g.drawn[static_cast<std::size_t>(row * width + col)]);
 }
 
 auto Launcher::drawNames(const Look& look, int count, int at,
                          const std::function<NameRow(int)>& row) -> void
 {
-    const int left = 12 + pictureWidth() + 8, right = SCREENWIDTH - 12;
+    const int left = 12 + pictureWidth() + 8, right = V_UiWidth() - 12;
     const int top = std::clamp(at - kVisibleRows + 3, 0, std::max(0, count - kVisibleRows));
     for (int i = top; i < count && i < top + kVisibleRows; ++i) {
         const NameRow r = row(i);
@@ -858,9 +857,9 @@ auto Launcher::drawStars(const Look& look, int x, int y, double rating) -> int
         // (Part of one: from its left.)
         const int upTo = static_cast<int>(std::lround((rating - star) * wide));
         const int sx = x + star * kStep;
-        engine::art::draw(screens[0], sx, y, stars::unlit, look.playpal.data());
+        engine::art::drawUi(sx, y, stars::unlit, look.playpal.data());
         if (upTo > 0)
-            engine::art::draw(screens[0], sx, y, stars::lit, look.playpal.data(), nullptr, upTo);
+            engine::art::drawUi(sx, y, stars::lit, look.playpal.data(), nullptr, upTo);
     }
     return 5 * kStep;
 }
@@ -926,8 +925,8 @@ auto Launcher::wrapped(const Look& look, const std::string& text, int width, int
 
 auto Launcher::drawPageTabs(const Look& look, const std::string& title) -> void
 {
-    const std::string shown = fit(look, title, SCREENWIDTH - 24);
-    drawText(look, (SCREENWIDTH - textWidth(look, shown)) / 2, 6, shown, look.gold);
+    const std::string shown = fit(look, title, V_UiWidth() - 24);
+    drawText(look, (V_UiWidth() - textWidth(look, shown)) / 2, 6, shown, look.gold);
     if (getMods_.tab == kGetMine)
         drawTabBar(look, {"INFO", "README"}, getMods_.pageTab == kPageInfo ? 0 : 1);
     else
@@ -950,7 +949,7 @@ auto Launcher::drawMyPage(const Look& look, const MyMod& m) -> void
     const auto row = [&](const char* name, const std::string& value) {
         drawText(look, beside, y, name, look.grey);
         for (const std::string& line :
-             wrapped(look, value, SCREENWIDTH - kLeft - beside - kValue)) {
+             wrapped(look, value, V_UiWidth() - kLeft - beside - kValue)) {
             drawText(look, beside + kValue, y, line, look.white);
             y += kRowHeight;
         }
@@ -990,7 +989,7 @@ auto Launcher::drawGetPage(const Look& look, const ArchiveMod& m) -> void
     const bool possible = m.picture.bytes > 0 || isHere(m);
     drawPicture(look, key, possible, kLeft, pictureTop, picture);
     const int beside = kLeft + picture + 8;
-    const int room = SCREENWIDTH - kLeft - beside;
+    const int room = V_UiWidth() - kLeft - beside;
     const auto row = [&](const char* name, const std::string& value, const std::uint8_t* colour) {
         drawText(look, beside, y, name, look.grey);
         drawText(look, beside + kValue, y, fit(look, value, room - kValue), colour);
@@ -1021,16 +1020,16 @@ auto Launcher::drawGetPage(const Look& look, const ArchiveMod& m) -> void
     const int pictureEnd = pictureTop + picture * ModPicture::kHeight / ModPicture::kWidth + 1;
     y = std::max(y, pictureEnd) + 4;
     const auto rule = static_cast<std::uint8_t>(nearest(look.playpal, 90, 75, 65));
-    for (int x = kLeft; x < SCREENWIDTH - kLeft; ++x)
-        screens[0][y * SCREENPITCH + x] = rule;
+    for (int x = kLeft; x < V_UiWidth() - kLeft; ++x)
+        V_UiPut(x, y, rule);
     y += 5;
     // (What does not fit is on README: the author's whole text.)
     const int bottom = kFooterTop - 3; // (a download's bar)
-    std::vector<std::string> lines = wrapped(look, upperCase(m.about), SCREENWIDTH - 2 * kLeft);
+    std::vector<std::string> lines = wrapped(look, upperCase(m.about), V_UiWidth() - 2 * kLeft);
     const auto fits = static_cast<std::size_t>(std::max(0, (bottom - y) / kRowHeight));
     if (lines.size() > fits && fits > 0) {
         lines.resize(fits);
-        lines.back() = fit(look, lines.back() + " ...", SCREENWIDTH - 2 * kLeft);
+        lines.back() = fit(look, lines.back() + " ...", V_UiWidth() - 2 * kLeft);
     }
     for (const std::string& line : lines) {
         drawText(look, kLeft, y, line, look.grey);
@@ -1080,7 +1079,7 @@ auto Launcher::makeLines(const Look& look) -> void
     g.linesOf = of;
     g.linesTop = 0;
     g.lines.clear();
-    const int width = SCREENWIDTH - 2 * 12 - 4;
+    const int width = V_UiWidth() - 2 * 12 - 4;
     const auto add = [&](const std::string& text) {
         for (std::string& line : wrapped(look, upperCase(text), width))
             g.lines.push_back({std::move(line), 0, false});
@@ -1132,8 +1131,8 @@ auto Launcher::drawLines(const Look& look) -> void
     const int from = (height - size) * g.linesTop / (count - kVisibleRows);
     const auto bar = static_cast<std::uint8_t>(nearest(look.playpal, 150, 150, 150));
     for (int y = from; y < from + size && y < height; ++y)
-        for (int x = SCREENWIDTH - 6; x < SCREENWIDTH - 4; ++x)
-            screens[0][(kListTop + y) * SCREENPITCH + x] = bar;
+        for (int x = V_UiWidth() - 6; x < V_UiWidth() - 4; ++x)
+            V_UiPut(x, kListTop + y, bar);
 }
 
 auto Launcher::handleLines(const Input& in) -> void
@@ -1157,7 +1156,7 @@ auto Launcher::drawGetMods(const Look& look) -> void
     } else {
         const std::string heading = "GET MODS";
         if (!getMods_.page) { // (MY MODS' page)
-            drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
+            drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
             drawTabBar(look, {"BEST", "SEARCH", "MY MODS", "ADD MODS"}, getMods_.tab);
         }
         if (getMods_.tab == kGetAdd) {
@@ -1265,11 +1264,10 @@ auto Launcher::getModsNote(const Look& look, Footer& footer) -> void
         const int percent = g.fetching->percent;
         const int lit = nearest(look.playpal, 240, 184, 64);
         const int unlit = nearest(look.playpal, 60, 50, 45);
-        const int full = (SCREENWIDTH - 2 * kFooterEdge) * percent / 100;
+        const int full = (V_UiWidth() - 2 * kFooterEdge) * percent / 100;
         for (int y = kFooterTop - 4; y < kFooterTop - 1; ++y)
-            for (int x = 0; x < SCREENWIDTH - 2 * kFooterEdge; ++x)
-                screens[0][y * SCREENPITCH + kFooterEdge + x] =
-                    static_cast<std::uint8_t>(x < full ? lit : unlit);
+            for (int x = 0; x < V_UiWidth() - 2 * kFooterEdge; ++x)
+                V_UiPut(kFooterEdge + x, y, static_cast<std::uint8_t>(x < full ? lit : unlit));
     }
     if (!status_.empty()) {
         footer.note = status_;
@@ -1291,7 +1289,7 @@ auto Launcher::getModsNote(const Look& look, Footer& footer) -> void
     } else if (g.fetching) {
         const ModTask& t = *g.fetching;
         const int stage = t.stage;
-        const std::string title = fit(look, upperCase(t.mod.title), SCREENWIDTH / 3);
+        const std::string title = fit(look, upperCase(t.mod.title), V_UiWidth() / 3);
         footer.note =
             title + ": " +
             (stage == ModTask::Connecting  ? "CONNECTING..."

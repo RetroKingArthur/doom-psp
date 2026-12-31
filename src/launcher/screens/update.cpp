@@ -71,15 +71,15 @@ auto Launcher::drawUpdate(const Look& look) -> void
 {
     const Updater& u = updater_;
     const std::string heading = versionsOpen_ ? "OTHER VERSIONS" : "UPDATE";
-    drawText(look, (SCREENWIDTH - textWidth(look, heading)) / 2, 6, heading, look.gold);
-    const int right = SCREENWIDTH - 12;
+    drawText(look, (V_UiWidth() - textWidth(look, heading)) / 2, 6, heading, look.gold);
+    const int right = V_UiWidth() - 12;
     // The questions: RESTART NOW? (one put in place), INSTALL X.Y.Z? (one
     // chosen among OTHER VERSIONS).
     const auto ask = [&](const std::string& first, const std::string& second,
                          const std::string& note, const char* yes, const char* no) {
         const int y = kListTop + 3 * kRowHeight;
-        drawText(look, (SCREENWIDTH - textWidth(look, first)) / 2, y, first, look.gold);
-        drawText(look, (SCREENWIDTH - textWidth(look, second)) / 2, y + 2 * kRowHeight, second,
+        drawText(look, (V_UiWidth() - textWidth(look, first)) / 2, y, first, look.gold);
+        drawText(look, (V_UiWidth() - textWidth(look, second)) / 2, y + 2 * kRowHeight, second,
                  look.white);
         drawFooter(look, {note, Tone::Grey, {{V_ConfirmButton(), yes}, {V_BackButton(), no}}});
     };
