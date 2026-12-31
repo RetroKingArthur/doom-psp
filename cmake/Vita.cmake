@@ -35,11 +35,9 @@ target_link_libraries(doom_vita PRIVATE
     SceCtrl_stub
     SceDisplay_stub
     SceGxm_stub
-    SceHttp_stub
     SceNet_stub
     SceNetCtl_stub
     ScePspnetAdhoc_stub
-    SceSsl_stub
     ScePower_stub
     SceRtc_stub
     SceSysmodule_stub
