@@ -830,3 +830,7 @@ Each section is a pull request; its lines are its commits.
 - Vita: Wi-Fi waited for 20 s (it reconnects by itself after sleeping); the system's network dialog not used (it crashed)
 - ONLINE's HOST: its own GAME (the first row; Cross opens the list of every game and edition that plays, as MAPS and MY GAMES' lists), not the list's chosen one; kept (host_game)
 - Vita: Wi-Fi not up after 3 s: the system's network dialog again, given the app's title as its communication id (empty, it had crashed), closed once connected
+
+## HOST: GAME, MAPS and MODS
+
+- ONLINE's HOST: Cross on GAME (its hint, CHOOSE) opens three tabs, GAME, MAPS, MODS: the game hosted, its level pack, its mods (the game's own choices, as its INFO's MAPS and MODS set them); L and R the tab, back closes them

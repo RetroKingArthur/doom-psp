@@ -52,6 +52,9 @@ private:
     // HOST's GAME list: every game and edition here that plays.
     std::vector<Launcher::Pick> hostPicks() const;
     void setHostGame(const CatalogEntry& e);
+    // HOST's lists (GAME, MAPS, MODS): drawn, their buttons.
+    void drawHostPicks(const Look& look);
+    void handleHostPicks(const Input& in);
     // ONLINE's SEARCH: every entry's fingerprint known first (a host
     // announces its game by it), then the network up and asking; GAMES
     // FOUND if it is, else why not, on ONLINE.
@@ -137,9 +140,18 @@ private:
     // its game as others come and go, or the filter changes.)
     void refilter();
     launcher::NetSetup net_;
-    // HOST's GAME list open, its row.
+    // HOST's GAME lists open (Cross on GAME): its tab (GAME, MAPS, MODS),
+    // each tab's row.
+    enum PickTab : int
+    {
+        kPickGame,
+        kPickMaps,
+        kPickMods,
+        kPickTabs
+    };
     bool pickingGame_ = false;
-    int gamePick_ = 0;
+    int pickTab_ = kPickGame;
+    int gamePick_ = 0, mapPick_ = 0, modPick_ = 0;
     int netRow_ = 0;
     std::vector<NetFound> found_;
     std::string loggedFound_; // (logFound's last)
