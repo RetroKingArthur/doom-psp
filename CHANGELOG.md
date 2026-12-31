@@ -813,3 +813,8 @@ Each section is a pull request; its lines are its commits.
 
 - Loading wheel: drawn at the UI's whole-number scale (2x on the Vita, as before on the PSP)
 - Melt (the game's and the loading screen's): its columns 2 units wide, falling 8 units a tic: the same time on the Vita's 960x544 as on the PSP's 480x272 (about 1.0-1.5 s, was 2.0-2.4 s)
+
+## Vita: ad hoc with PSPs
+
+- Vita: AD-HOC works: the system's PSP AD HOC dialog joins the group DOOMPSP; finds, hosts and joins games with PSPs (the app built UNSAFE)
+- PSP: ad hoc on channel 1 when the settings say AUTOMATIC (a Vita and a PSP on AUTOMATIC did not meet), AUTOMATIC put back after
