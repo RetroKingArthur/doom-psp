@@ -173,7 +173,6 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
                       // (No CHANGE: the footer has no room, and the
                       // values' < > say it.)
                       {{V_ConfirmButton(), e.needs ? "" : "BOTS"},
-                       {PadGlyph::Square, e.needs ? "" : "HOST"},
                        {PadGlyph::Triangle, e.needs ? "" : "CACHE"},
                        {V_BackButton(), "BACK"},
                        {PadGlyph::Start, e.needs ? "" : "PLAY"}}});
@@ -367,10 +366,6 @@ auto Launcher::handleGameDetails(const Input& in) -> const CatalogEntry*
     } else if (in.down(platform::PadButton::North) && !entry().needs &&
                detailsPage_ == kDetailsGame) {
         return &prepare(&entry());
-    } else if (in.down(platform::PadButton::West) && !entry().needs &&
-               detailsPage_ != kDetailsDemos) { // (there: DELETE)
-        multiplayer_->openMultiplayer(true);
-        sound("DSPISTOL");
     } else if (in.down(in.confirm) && !entry().needs && detailsPage_ == kDetailsGame) {
         multiplayer_->openMultiplayer(true, true); // BOTS: offline, with bots
         sound("DSPISTOL");

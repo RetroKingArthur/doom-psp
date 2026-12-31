@@ -224,9 +224,9 @@ auto Launcher::run() -> const CatalogEntry&
     // once a day) in the background.
     updater_.load();
     updater_.startQuiet();
-    // A network game has ended: hosted, back to the game's DETAILS;
-    // started from ONLINE, back there (on its tab; a game joined,
-    // searched for again).
+    // A network game has ended: BOTS (offline), back to the game's
+    // DETAILS; started from ONLINE (HOST's too), back there (on its tab; a
+    // game joined, searched for again).
     if (const int back = M_Settings().online_return) {
         M_EditSettings().online_return = 0;
         M_SaveDefaults();
