@@ -728,3 +728,8 @@ Each section is a pull request; its lines are its commits.
 ## Launcher: its own SCREEN and SMOOTHING, apart from the game's
 
 - Launcher: SETTINGS: LAUNCHER: SCREEN (NATIVE, the display's own size at a whole-number scale; 4:3, WIDE, FULL) and SMOOTHING (off by default), changed apart from GRAPHICS' (the game's)
+
+## Launcher: always the display's own screen; SETTINGS rows by enum
+
+- Launcher: no SCREEN of its own: always the display's own screen (SETTINGS: LAUNCHER keeps SMOOTHING)
+- Launcher: SETTINGS: LAUNCHER's and DEBUG's rows by enum (LauncherRow, DebugRow), each described and changed by a switch, not by its index

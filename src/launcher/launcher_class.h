@@ -416,6 +416,34 @@ private:
     // SETTINGS: the tab shown's rows, and one changed.
     std::vector<SettingRow> settingsRows();
     void changeSetting(int index, int turn);
+    // SETTINGS: LAUNCHER's rows, in the order shown (kLauncherRows). (Its
+    // own SMOOTHING: the game's is GRAPHICS'. Its screen is always the
+    // display's own.)
+    enum class LauncherRow
+    {
+        Smoothing, // its pixels as its frame is scaled up
+        Music,     // ON or OFF
+        MusicFrom, // a WAD with songs
+        Song,      // that WAD's songs
+        Sounds,    // Doom's menu sounds
+        Font,      // the launcher's letters
+        AutoCheck, // a new version looked for once a day
+    };
+    static constexpr LauncherRow kLauncherRows[] = {
+        LauncherRow::Smoothing, LauncherRow::Music, LauncherRow::MusicFrom, LauncherRow::Song,
+        LauncherRow::Sounds,    LauncherRow::Font,  LauncherRow::AutoCheck,
+    };
+    SettingRow launcherRow(LauncherRow row);
+    void changeLauncherRow(LauncherRow row, int turn);
+    // SETTINGS: DEBUG's rows, in the order shown (kDebugRows).
+    enum class DebugRow
+    {
+        Options, // more figures with SHOW FPS, and HW TEST
+        Logging, // doom.log
+    };
+    static constexpr DebugRow kDebugRows[] = {DebugRow::Options, DebugRow::Logging};
+    SettingRow debugRow(DebugRow row);
+    void changeDebugRow(DebugRow row);
 
     // How the parts every screen shares (render/v_tabs, v_footer) are
     // written: the launcher's font, on this look.

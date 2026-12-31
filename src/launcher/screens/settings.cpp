@@ -8,6 +8,15 @@
 
 namespace engine::launcher {
 
+namespace {
+
+const char* onOff(int value)
+{
+    return value ? "ON" : "OFF";
+}
+
+} // namespace
+
 auto Launcher::musicWads() -> const std::vector<MusicWad>&
 {
     scanWads();
@@ -320,7 +329,6 @@ auto Launcher::drawSettings(const Look& look) -> void
 // LAYOUT too, and GAME, its own.)
 auto Launcher::settingsRows() -> std::vector<SettingRow>
 {
-    const auto onOff = [](int value) { return value ? "ON" : "OFF"; };
     switch (settingsTab_) {
     case kGraphicsTab:
         return M_DescribeGraphicsRows();
@@ -330,33 +338,23 @@ auto Launcher::settingsRows() -> std::vector<SettingRow>
         return M_DescribeControlRows();
     case kLayoutTab:
         return M_DescribeLayoutRows();
-    case kLauncherTab:
-        // (Its own SCREEN and SMOOTHING: the game's are GRAPHICS'.)
-        return {{"SCREEN", M_ScreenName(M_Settings().launcher_screen),
-                 M_Settings().launcher_screen == kScreenNative
-                     ? "THE LAUNCHER AT THE SCREEN'S OWN PIXELS: SHARP"
-                     : "THE LAUNCHER'S; THE GAME'S IS IN GRAPHICS"},
-                {"SMOOTHING", onOff(M_Settings().launcher_smooth),
-                 "SOFTER PIXELS AS THE LAUNCHER IS SCALED UP"},
-                {"MUSIC", onOff(M_Settings().launcher_music), "MUSIC IN THE LAUNCHER: ON OR OFF"},
-                {"MUSIC FROM", musicName(), "A WAD YOU HAVE WITH SONGS (EACH SET ONCE)"},
-                {"SONG", songName(), "THAT WAD'S SONGS: CHANGING ONE PLAYS IT"},
-                {"SOUNDS", onOff(M_Settings().launcher_sounds),
-                 "DOOM'S MENU SOUNDS, HERE IN THE LAUNCHER"},
-                {"FONT", fontName(), "THE LAUNCHER'S LETTERS (EACH FONT ONCE)"},
-                {"AUTO CHECK", onOff(M_Settings().launcher_update_check),
-                 "A NEW VERSION LOOKED FOR ONCE A DAY (WI-FI AUTO)"}};
-    default:
-        return {
-            {"DEBUG OPTIONS", onOff(M_Settings().debug_options),
-             "MORE FIGURES WITH SHOW FPS, AND HW TEST"},
-            {"LOGGING", onOff(M_Settings().debug_logging), "LOGS IN PSPDOOM/DEBUG, TO SEND US"}};
+    case kLauncherTab: {
+        std::vector<SettingRow> rows;
+        for (const LauncherRow row : kLauncherRows)
+            rows.push_back(launcherRow(row));
+        return rows;
+    }
+    default: {
+        std::vector<SettingRow> rows;
+        for (const DebugRow row : kDebugRows)
+            rows.push_back(debugRow(row));
+        return rows;
+    }
     }
 }
 
 auto Launcher::changeSetting(int index, int turn) -> void
 {
-    Settings& set = M_EditSettings();
     switch (settingsTab_) {
     case kGraphicsTab:
         M_ChangeGraphicsRow(index, turn); // (applied at once: M_SettingsChanged)
@@ -379,35 +377,94 @@ auto Launcher::changeSetting(int index, int turn) -> void
     case kLayoutTab:
         M_ChangeLayoutRow(index, turn);
         return;
-    case kLauncherTab: // (settingsRows' order)
-        if (index == 0) {
-            set.launcher_screen = M_TurnScreen(set.launcher_screen, turn);
-            M_SettingsChanged(SettingGroup::Video); // (its frame made again at once)
-        } else if (index == 1) {
-            set.launcher_smooth = !set.launcher_smooth;
-            M_SettingsChanged(SettingGroup::Video);
-        } else if (index == 2) {
-            set.launcher_music = !set.launcher_music;
-            playMusic();
-        } else if (index == 3)
-            changeMusic(turn);
-        else if (index == 4)
-            changeSong(turn);
-        else if (index == 5)
-            set.launcher_sounds = !set.launcher_sounds;
-        else if (index == 6)
-            changeFont(turn);
-        else
-            set.launcher_update_check = !set.launcher_update_check;
+    case kLauncherTab:
+        changeLauncherRow(kLauncherRows[static_cast<std::size_t>(index)], turn);
         return;
     default:
-        if (index == 0) {
-            set.debug_options = !set.debug_options;
-        } else {
-            set.debug_logging = !set.debug_logging;
-            platform::system().setLogging(set.debug_logging != 0);
-            D_DiagStart(); // (on: the machine and the settings, first)
-        }
+        changeDebugRow(kDebugRows[static_cast<std::size_t>(index)]);
+        return;
+    }
+}
+
+auto Launcher::launcherRow(LauncherRow row) -> SettingRow
+{
+    const Settings& set = M_Settings();
+    switch (row) {
+    case LauncherRow::Smoothing:
+        return {"SMOOTHING", onOff(set.launcher_smooth),
+                "SOFTER PIXELS AS THE LAUNCHER IS SCALED UP"};
+    case LauncherRow::Music:
+        return {"MUSIC", onOff(set.launcher_music), "MUSIC IN THE LAUNCHER: ON OR OFF"};
+    case LauncherRow::MusicFrom:
+        return {"MUSIC FROM", musicName(), "A WAD YOU HAVE WITH SONGS (EACH SET ONCE)"};
+    case LauncherRow::Song:
+        return {"SONG", songName(), "THAT WAD'S SONGS: CHANGING ONE PLAYS IT"};
+    case LauncherRow::Sounds:
+        return {"SOUNDS", onOff(set.launcher_sounds), "DOOM'S MENU SOUNDS, HERE IN THE LAUNCHER"};
+    case LauncherRow::Font:
+        return {"FONT", fontName(), "THE LAUNCHER'S LETTERS (EACH FONT ONCE)"};
+    case LauncherRow::AutoCheck:
+        return {"AUTO CHECK", onOff(set.launcher_update_check),
+                "A NEW VERSION LOOKED FOR ONCE A DAY (WI-FI AUTO)"};
+    }
+    return {};
+}
+
+auto Launcher::changeLauncherRow(LauncherRow row, int turn) -> void
+{
+    Settings& set = M_EditSettings();
+    switch (row) {
+    case LauncherRow::Smoothing:
+        set.launcher_smooth = !set.launcher_smooth;
+        M_SettingsChanged(SettingGroup::Video); // (applied at once)
+        break;
+    case LauncherRow::Music:
+        set.launcher_music = !set.launcher_music;
+        playMusic();
+        break;
+    case LauncherRow::MusicFrom:
+        changeMusic(turn);
+        break;
+    case LauncherRow::Song:
+        changeSong(turn);
+        break;
+    case LauncherRow::Sounds:
+        set.launcher_sounds = !set.launcher_sounds;
+        break;
+    case LauncherRow::Font:
+        changeFont(turn);
+        break;
+    case LauncherRow::AutoCheck:
+        set.launcher_update_check = !set.launcher_update_check;
+        break;
+    }
+}
+
+auto Launcher::debugRow(DebugRow row) -> SettingRow
+{
+    const Settings& set = M_Settings();
+    switch (row) {
+    case DebugRow::Options:
+        return {"DEBUG OPTIONS", onOff(set.debug_options),
+                "MORE FIGURES WITH SHOW FPS, AND HW TEST"};
+    case DebugRow::Logging:
+        return {"LOGGING", onOff(set.debug_logging), "LOGS IN PSPDOOM/DEBUG, TO SEND US"};
+    }
+    return {};
+}
+
+auto Launcher::changeDebugRow(DebugRow row) -> void
+{
+    Settings& set = M_EditSettings();
+    switch (row) {
+    case DebugRow::Options:
+        set.debug_options = !set.debug_options;
+        break;
+    case DebugRow::Logging:
+        set.debug_logging = !set.debug_logging;
+        platform::system().setLogging(set.debug_logging != 0);
+        D_DiagStart(); // (on: the machine and the settings, first)
+        break;
     }
 }
 
