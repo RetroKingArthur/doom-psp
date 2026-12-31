@@ -19,6 +19,7 @@ enum class V_Tone
     Warn, // (the font's own red)
     Gold,
     White,
+    Dim, // (grey, darker: what is not chosen, beside what is)
 };
 
 struct V_Font

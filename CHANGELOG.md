@@ -778,3 +778,8 @@ Each section is a pull request; its lines are its commits.
 ## Tabs: the current one in the font's own colour
 
 - Tabs: the current one in the font's own colours (Doom's red, another font's own), the others dimmed; no red block
+
+## Tabs: the current one in gold, the others dim; the list nearer them
+
+- Tabs: the current one in Doom's gold, the others in a dim grey (V_Tone::Dim: their letters only, nothing dark behind them)
+- Launcher: what a screen shows starts nearer its tabs (half the room under them)
