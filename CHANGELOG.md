@@ -861,3 +861,7 @@ Each section is a pull request; its lines are its commits.
 ## The game's OPTIONS at the launcher's scale
 
 - The game's OPTIONS (in a game): drawn at the launcher's UI scale, its tabs, rows, footer and popups the launcher's own pieces at the same size (2x on the Vita); its letters through the UI layer (V_UiPatch)
+
+## The game's pictures fill the screen
+
+- The game's whole pictures (the title, CREDIT, HELP, the end pictures: VICTORY2, ENDPIC, a UMAPINFO end picture) cover the screen, their middle kept, as the launcher's backgrounds (V_DrawPageFilled); the intermission's maps and the cast keep Doom's places (what is drawn over them)

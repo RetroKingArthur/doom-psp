@@ -633,9 +633,9 @@ static void D_PageDrawer()
     // (The title: G_TitleLump's, the BFG Edition's DOOM II having none.)
     const int lump =
         std::strcmp(pagename, "TITLEPIC") == 0 ? G_TitleLump() : W_CheckNumForName(pagename);
-    const V_TallPage page;
+    // (The whole screen: covered, as the launcher's backgrounds.)
     if (lump >= 0)
-        V_DrawPatch(0, 0, 0, W_CacheLumpNumAs<patch_t>(lump, PU_CACHE));
+        V_DrawPageFilled(W_CacheLumpNumAs<patch_t>(lump, PU_CACHE));
 }
 
 
