@@ -761,3 +761,7 @@ Each section is a pull request; its lines are its commits.
 
 - Launcher: MODS (what was OPTIONS' GET MODS) on the game list's SELECT, back to the list; its hint SELECT MODS beside START PLAY, the version kept above them; SELECT no longer UPDATE's question (OPTIONS: UPDATE)
 - Launcher: MODS opens at once: MY MODS' sizes worked out as each is shown, not every mod's folder added up as it opens (1.6 s on the Vita's card)
+
+## ONLINE: a launcher of its own (src/online)
+
+- ONLINE: src/online, class Online: the join tabs, GAMES FOUND and a found game's DETAILS, HOST A GAME and BOTS, LIST's ADD A SERVER, with their state, out of the launcher; it reaches the launcher for what they share (the look, sounds, the keyboard, the frame, the saved servers, the bots) and reuses the UI's pieces; the same screens, pixel for pixel

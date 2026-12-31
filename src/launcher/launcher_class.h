@@ -67,6 +67,10 @@
 #include <string>
 #include <strings.h>
 
+namespace engine::online {
+class Online;
+} // namespace engine::online
+
 namespace engine::launcher {
 
 class Launcher
@@ -99,6 +103,7 @@ class Launcher
 
 public:
     explicit Launcher(const Catalog& catalog);
+    ~Launcher();
 
     const CatalogEntry& run();
 
@@ -157,8 +162,6 @@ private:
         kNetPublic, // hosting over Wi-Fi: LIST ON THE INTERNET (the master server)
         kNetStart,  // hosting over a network: a new game, or a saved one continued
     };
-    // The rows shown: hosting sets the game up, joining takes the host's.
-    std::vector<NetRow> netRows() const;
 
     // ONLINE's tabs (L and R): where it looks for games.
     enum JoinTab
@@ -171,54 +174,12 @@ private:
     };
     static constexpr const char* kJoinTabNames[kJoinTabCount] = {"AD-HOC", "NETWORK", "LIST",
                                                                  "INTERNET"};
-    static std::vector<std::string> joinTabTitles();
-    static int joinTab();
-    // Another tab: AD-HOC or Wi-Fi as it needs (Wi-Fi begun once it rests,
-    // kWifiSettleMs after), the row its first (LIST: the server last used).
-    void setJoinTab(int tab);
-    // LIST's ADD A SERVER: NAME and ADDRESS typed (the keyboard), or SAVE:
-    // first in the list, chosen.
-    void addServer();
 
-    // ONLINE's SEARCH: every entry's fingerprint known first (a host
-    // announces its game by it), then the network up and asking; GAMES
-    // FOUND if it is, else why not, on ONLINE.
-    void startBrowse(platform::PadButton cancel);
-
-    // The games found, in the log as the list changes: each with the game
-    // of yours it plays (a start that does not join says why).
-    void logFound();
-
-    // A found game, told apart from the others (DETAILS follows it while
-    // the list changes).
-    static std::string keyOf(const NetFound& g);
-
-    // The game DETAILS shows, if it is still waiting.
-    const NetFound* detailsGame() const;
 
     static std::uint64_t nowMs();
 
     void showFrame();
 
-    std::uint32_t fingerprintOf(const CatalogEntry& e);
-
-    // The entry installed here that plays the game a host announced (the
-    // one chosen in the list, if it does), or null.
-    // The game of yours a found one plays: ours by its fingerprint; a
-    // Chocolate Doom server's (no fingerprint, only which game) by the game
-    // alone, no mods: id's IWAD before Freedoom's, its original release
-    // before the BFG Edition's and the 2024 re-release's (Chocolate Doom
-    // players play v1.9; another release is warned of in the waiting room).
-    const CatalogEntry* entryForFound(const NetFound& found);
-
-    // The program a found server runs, from its version ("CHOCOLATE DOOM",
-    // "WOOF").
-    static std::string portOf(const NetFound& found);
-
-    // Whether a found server's program plays the original games' rules, as
-    // ours do with Chocolate Doom (else, Boom's and MBF's descendants, Woof
-    // and the like, may play their own: the game would go out of sync).
-    static bool playsOriginalRules(const NetFound& found);
 
     // GAMES FOUND on the internet: its FILTER (Square). PLAYERS; GAMES, by
     // what joining them would be (as the rows' colours: PLAYABLE gold,
@@ -227,23 +188,7 @@ private:
     static constexpr const char* kGamesNames[] = {"ALL", "PLAYABLE", "OTHER RULES", "MISSING MODS",
                                                   "LEGACY"};
     static constexpr int kPingLimits[] = {0, 50, 100, 150, 250};
-    static int foundPlayers();
-    static int foundGames();
-    static int foundPing();
-    static std::string pingName(int n);
-    // Which of GAMES a found server is (1 PLAYABLE ... 4 LEGACY).
-    int gamesOf(const NetFound& g);
-    // Whether GAMES FOUND shows a server (the internet's: as filtered).
-    bool shown(const NetFound& g);
 
-    // A Chocolate Doom dedicated server nobody is on yet.
-    static bool emptyServer(const NetFound& found);
-
-    // GAMES FOUND -> SET UP THE GAME for an empty dedicated server: this
-    // player will be its controller, so it chooses as HOST A GAME does.
-    void openServerSetup(const NetFound& found);
-
-    const CatalogEntry* entryFor(std::uint32_t fingerprint);
 
     // --- The launcher's music and sounds (SETTINGS) ------------------------
 
@@ -346,10 +291,6 @@ private:
     // the one chosen).
     void openDetails();
 
-    // ONLINE (joining), or HOST A GAME of the chosen game (from its
-    // DETAILS: ad-hoc or over Wi-Fi as ONLINE's tab last used), or its BOTS
-    // (offline: no network, bots in the other places).
-    void openMultiplayer(bool host, bool offline = false);
 
     // --- SERVERS: saved servers, by name -------------------------------------
 
@@ -363,8 +304,6 @@ private:
     // Bot `index` gone: HOST A GAME's places keep the others.
     void deleteBot(int index);
 
-    // LIST's server (net_.address: its index), on that tab, if there is one.
-    const Server* chosenServer() const;
 
     // A server first (new, or moved up: the last used first), chosen.
     void putFirst(Server server); // (a copy: it may be one of servers_)
@@ -378,7 +317,6 @@ private:
     // fifth).
     int lastEpisode(const CatalogEntry& e) const;
 
-    void changeNet(NetRow row, int turn);
 
     // The saves of the entry HOST A GAME is for (its slots, read once: the
     // PSP's system reads each a moment).
@@ -391,7 +329,6 @@ private:
 
     std::string savedGameName(const CatalogEntry& e, int slot) const;
 
-    std::string netMapName(const CatalogEntry& e) const;
 
     // Bot n's (1 the first made): its skill, BOT SKILL's for all, else its
     // own (0 EASY .. 4 NIGHTMARE); its name; its icon.
@@ -404,8 +341,6 @@ private:
     // -bot's arguments for bot n in place `slot` (0-3).
     std::vector<std::string> botArguments(int slot, int bot) const;
 
-    // The game's arguments for the network game set up (sys/i_net).
-    std::vector<std::string> netArguments(const CatalogEntry& e) const;
 
 public:
     const std::vector<std::string>& netArgs() const;
@@ -463,43 +398,17 @@ private:
     static void drawTabBar(const Look& look, const std::vector<std::string>& titles, int current,
                            int y = V_TopTabRowY());
 
-    // HOST A GAME or SET UP THE GAME: the chosen game, the settings.
-    void drawMultiplayer(const Look& look, const std::string& ok, const std::string& backKey);
-
-    // (Wi-Fi AUTO: the remembered network, connecting meanwhile; only if it
-    // failed, `troubleOnly`: ONLINE's tabs say nothing they need not.)
-    void drawWifiStatus(const Look& look, bool troubleOnly = false) const;
 
     // ONLINE's lists (its tabs' and the games found): rows kOnlineRow apart,
     // a line between each (no frame), drawn even with nothing in them; room
     // kept under them for the Wi-Fi line.
     static constexpr int kOnlineRow = 12;
     static constexpr int kPanelLeft = 10;
-    static int panelRows(int top);
-    static int panelRight();
-    static void drawPanel(const Look& look, int top);
 
     // The games lists' columns: NAME, ADDRESS (the port only if not 2342),
     // PING and PLAYERS, from these x (PING and PLAYERS end there).
     static constexpr int kColName = 24, kColAddress = 120, kColPingEnd = 238;
-    static int colPlayersEnd();
-    static std::string shortAddress(const std::string& address);
-    // A games list's header, or LIST's (servers: NAME, ADDRESS).
-    static void drawColumns(const Look& look, int y, bool games);
 
-    // ONLINE's bottom line, the same on every tab and in the games found:
-    // ✕ INFO (greyed out with no game chosen), □ the tab's own (ADD,
-    // FILTER; "" none), △ SEARCH, ○ BACK, START PLAY (greyed out with
-    // nothing that can be joined chosen).
-    static std::vector<V_Hint> onlineHints(bool chosen, bool canPlay,
-                                           const std::string& square = "");
-
-    // ONLINE (joining or, Square, hosting): a tab for each way to find
-    // games (L and R); below, what the buttons do there.
-    void drawJoin(const Look& look, const std::string& ok, const std::string& backKey);
-
-    // LIST's ADD A SERVER: a panel over the list.
-    void drawAddServer(const Look& look);
 
     // GAMES FOUND: the games waiting for players, those installed here
     // joinable.
@@ -690,7 +599,7 @@ private:
         std::vector<ArchiveMod> best;           // those of BEST the filter shows
         bool filtering = false;                 // FILTER open
         int filterRow = 0;
-        std::vector<MyMod> mineAll, mine;   // MY MODS': all, those the filter shows
+        std::vector<MyMod> mineAll, mine; // MY MODS': all, those the filter shows
         // Their sizes, by path, as each is first shown (a folder's files
         // added up: slow on a memory card, one at a time; made again with
         // the list).
@@ -885,15 +794,7 @@ private:
     bool filesChanged_ = false;            // files came or went
     std::string news_;                     // what is new (the list's bottom line)
 
-    static std::string foundMap(const NetGameInfo& info);
 
-    // DETAILS: one found game, all there is to know; Start joins it.
-    void drawDetails(const Look& look, const std::string& backKey);
-
-    void drawFound(const Look& look, const std::string& ok, const std::string& backKey);
-
-    // FILTER: a panel over the internet's list.
-    void drawFilter(const Look& look);
     // The panel: each thing's name and its choice; `what`: how many it shows.
     using FilterRow = std::pair<const char*, std::string>;
     // FILTER's rows on the tab shown (TYPE first; BEST's all of them).
@@ -903,9 +804,6 @@ private:
     static void drawFilterPanel(const Look& look, const std::vector<FilterRow>& rows, int at,
                                 const std::string& what);
 
-    // found_: those of allFound_ the filter shows. (The row chosen stays on
-    // its game as others come and go, or the filter changes.)
-    void refilter();
 
     // OPTIONS, or its SETTINGS or their KEY BINDINGS.
     void drawSettings(const Look& look);
@@ -913,8 +811,6 @@ private:
     // The list.
     void draw();
 
-    NetSetup net_;
-    int netRow_ = 0;
     std::array<SavedSlot, SAVESLOTS> saves_{}; // HOST A GAME's START: the entry's
     std::string savesOf_;                      // (its save ID)
     bool savesScanned_ = false;
@@ -996,35 +892,7 @@ private:
     // A screen open that uses the Wi-Fi (not taken down under it).
     bool wifiWanted() const;
     std::vector<std::string> netArgs_; // set when MULTIPLAYER starts a game
-    std::vector<NetFound> found_;
-    std::string loggedFound_; // (logFound's last)
-    // CONNECTION last changed (0: settled); kWifiSettleMs after, WI-FI is
-    // brought up.
-    std::uint32_t wifiChangedAt_ = 0;
-    static constexpr std::uint32_t kWifiSettleMs = 1000;
-    // GAMES FOUND lists the internet's public servers.
-    bool internet_ = false;
-    // ONLINE: LIST's ADD A SERVER panel (its row: NAME, ADDRESS, SAVE).
-    bool adding_ = false;
-    int addRow_ = 0;
-    Server addServer_;
-    std::string addNote_;
-    // SET UP THE GAME: the empty dedicated server it is for ("" not).
-    std::string setUpServer_;
-    std::string setUpWarning_; // (its program plays its own rules) // GAMES FOUND
-    int foundRow_ = 0;
-    std::vector<NetFound> allFound_; // (found_: those the filter shows)
-    bool filtering_ = false;         // FILTER open
-    int filterRow_ = 0;
-    // GAMES FOUND: how long a search lasts with nothing found.
-    static constexpr std::uint64_t kSearchMs = 6000;
-    bool searching_ = false; // (else: SEARCH FINISHED)
-    std::uint64_t searchSince_ = 0;
-    bool details_ = false;      // a game's DETAILS shown
-    bool infoFromList_ = false; // (LIST's INFO: DETAILS as the server answers; back: LIST)
-    std::string detailsKey_;    // (keyOf)
-    std::string joinNote_;      // why the last SEARCH could not start
-    std::string status_;        // what SEARCH is doing (drawn while it waits)
+    std::string status_;               // what SEARCH is doing (drawn while it waits)
     std::map<std::string, std::uint32_t> fingerprints_; // the entries', by key
     // OPTIONS' rows, from the top: each one's name, the screen it opens, and
     // what it is when its name does not say it all.
@@ -1180,6 +1048,11 @@ private:
     const Look* shown_ = nullptr;
 
 private:
+    // ONLINE (src/online): a launcher of its own, its screens' state its
+    // own, reaching this one for what they share.
+    friend class online::Online;
+    std::unique_ptr<online::Online> online_;
+
     WadScan wads_; // the WADs scanned (their songs, fonts, fingerprints)
 
     // A frame's buttons, as run() reads them for the screens' handlers.
@@ -1195,16 +1068,12 @@ private:
             return (pressed & static_cast<std::uint32_t>(b)) != 0;
         }
     };
-    // Each screen's buttons, once a frame (run): the entry chosen (the
-    // launcher ends, playing it), else null.
-    const CatalogEntry* handleMultiplayer(const Input& in);
     // (GAME DETAILS' MODS page: up/down the mod, a mod on or off; MAPS:
     // up/down, a pack chosen.)
     void handleMods(const Input& in);
     void handleMaps(const Input& in);
     // DEMOS: a demo chosen to play: the game started with it (null: none).
     const CatalogEntry* handleDemos(const Input& in);
-    const CatalogEntry* handleFound(const Input& in);
     const CatalogEntry* handleOptions(const Input& in);
     const CatalogEntry* handleHelp(const Input& in);
     const CatalogEntry* handleCache(const Input& in);

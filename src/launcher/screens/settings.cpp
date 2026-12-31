@@ -3,6 +3,7 @@
 // The launcher: SETTINGS: the launcher's music, sounds and font.
 //
 #include "launcher/launcher_class.h"
+#include "online/online.h"
 
 #include "game/d_diag.h"
 
@@ -220,11 +221,11 @@ auto Launcher::drawSettings(const Look& look) -> void
     const std::string backKey = button(V_BackButton());
     const std::string change = button(PadGlyph::LeftRight);
     if (screen_ == Screen::Multiplayer) {
-        drawMultiplayer(look, ok, backKey);
+        online_->drawMultiplayer(look, ok, backKey);
         return;
     }
     if (screen_ == Screen::Found) {
-        drawFound(look, ok, backKey);
+        online_->drawFound(look, ok, backKey);
         return;
     }
     if (screen_ == Screen::GameDetails) {

@@ -25,6 +25,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 file(GLOB_RECURSE DOOM_ENGINE_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_SOURCE_DIR}/src/engine/*.cpp
     ${CMAKE_SOURCE_DIR}/src/launcher/*.cpp
+    ${CMAKE_SOURCE_DIR}/src/online/*.cpp
     ${CMAKE_SOURCE_DIR}/src/program/*.cpp
 )
 add_library(doom_engine STATIC
@@ -70,6 +71,7 @@ option(DOOM_SMALL_COLD "The code not run as a game is played made small (-Os)" O
 if(DOOM_SMALL_COLD)
     file(GLOB_RECURSE DOOM_COLD_SOURCES CONFIGURE_DEPENDS
         ${CMAKE_SOURCE_DIR}/src/launcher/*.cpp
+        ${CMAKE_SOURCE_DIR}/src/online/*.cpp
         ${CMAKE_SOURCE_DIR}/src/engine/net/*.cpp)
     file(GLOB DOOM_COLD_UI CONFIGURE_DEPENDS
         ${CMAKE_SOURCE_DIR}/src/engine/ui/m_*.cpp

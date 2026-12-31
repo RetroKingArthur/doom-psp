@@ -3,51 +3,14 @@
 // The launcher: SERVERS: the saved servers (servers.txt), adding and editing one.
 //
 #include "launcher/launcher_class.h"
+#include "online/online.h"
 
 namespace engine::launcher {
-
-auto Launcher::addServer() -> void
-{
-    if (addRow_ == 0) {
-        std::string name = addServer_.name;
-        if (typeText("SERVER'S NAME", name, kMaxServerName))
-            addServer_.name = D_CleanName(name, kMaxServerName);
-        addNote_.clear();
-        return;
-    }
-    if (addRow_ == 1) {
-        std::string address = addServer_.address;
-        if (typeText("ITS ADDRESS (AND :PORT IF NOT 2342)", address, 64,
-                     platform::Input::TextKind::Address))
-            addServer_.address = trimmed(address);
-        addNote_.clear();
-        return;
-    }
-    if (addServer_.address.empty()) {
-        addNote_ = "TYPE ITS ADDRESS FIRST";
-        return;
-    }
-    Server server = addServer_;
-    if (server.name.empty())
-        server.name = D_CleanName(server.address, kMaxServerName);
-    putFirst(server);
-    netRow_ = 0;
-    adding_ = false;
-    sound("DSPISTOL");
-}
-
-auto Launcher::chosenServer() const -> const Server*
-{
-    return joinTab() == kTabList && net_.address >= 0 &&
-                   net_.address < static_cast<int>(servers_.size())
-               ? &servers_[static_cast<std::size_t>(net_.address)]
-               : nullptr;
-}
 
 auto Launcher::putFirst(Server server) -> void
 {
     servers_.putFirst(std::move(server));
-    net_.address = 0;
+    online_->net_.address = 0;
 }
 
 auto Launcher::editServer(Server& server) -> bool
@@ -65,51 +28,6 @@ auto Launcher::editServer(Server& server) -> bool
     server.name = name.empty() ? D_CleanName(address, kMaxServerName) : name;
     server.address = address;
     return true;
-}
-
-auto Launcher::drawAddServer(const Look& look) -> void
-{
-    const int kLeft = (V_UiWidth() - 260) / 2, kRight = kLeft + 260;
-    constexpr int kTop = 56, kBottom = 140;
-    const std::uint8_t* dark = &look.colormap[28 * 256];
-    V_UiRemap(kLeft + 1, kTop + 1, kRight - kLeft - 2, kBottom - kTop - 2, dark);
-    V_UiFill(kLeft, kTop, kRight - kLeft, 1, look.whiteIndex);
-    V_UiFill(kLeft, kBottom - 1, kRight - kLeft, 1, look.whiteIndex);
-    V_UiFill(kLeft, kTop, 1, kBottom - kTop, look.whiteIndex);
-    V_UiFill(kRight - 1, kTop, 1, kBottom - kTop, look.whiteIndex);
-    const std::string title = "ADD A SERVER";
-    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, kTop + 6, title, look.gold);
-    const std::pair<const char*, std::string> rows[] = {
-        {"NAME", addServer_.name},
-        {"ADDRESS", addServer_.address},
-    };
-    int y = kTop + 22;
-    for (int i = 0; i < 2; ++i, y += kRowHeight) {
-        const bool selected = i == addRow_;
-        if (selected)
-            drawText(look, kLeft + 6, y, ">", look.white);
-        drawText(look, kLeft + 16, y, rows[i].first, selected ? look.white : nullptr);
-        // (typed: a pencil)
-        const int right = kRight - 10 - 12;
-        const std::string value = fit(look, rows[i].second.empty() ? "-" : rows[i].second,
-                                      right - (kLeft + 16) - textWidth(look, rows[i].first) - 10);
-        drawText(look, right - textWidth(look, value), y, value, selected ? look.white : look.grey);
-        drawPencil(look, kRight - 10 - 9, y);
-    }
-    y += kRowHeight / 2;
-    const bool selected = addRow_ == 2;
-    if (selected)
-        drawText(look, kLeft + 6, y, ">", look.white);
-    drawText(look, kLeft + 16, y, "SAVE", selected ? look.gold : nullptr);
-    const std::string note = !addNote_.empty()         ? addNote_
-                             : addServer_.name.empty() ? "NO NAME: NAMED BY ITS ADDRESS"
-                                                       : "";
-    drawText(look, (V_UiWidth() - textWidth(look, fit(look, note, 240))) / 2, kBottom - 14,
-             fit(look, note, 240), addNote_.empty() ? look.grey : look.gold);
-    drawFooter(look,
-               {"",
-                Tone::Grey,
-                {{V_ConfirmButton(), addRow_ == 2 ? "SAVE" : "TYPE"}, {V_BackButton(), "CANCEL"}}});
 }
 
 auto Launcher::drawServers(const Look& look, const std::string& ok, const std::string& backKey)
