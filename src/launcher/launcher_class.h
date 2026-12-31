@@ -842,10 +842,10 @@ private:
     // levels finished at each skill, read as it opens), MAPS, MODS, DEMOS
     // (game/d_demos: those recorded in it).
     static constexpr int kDetailsGame = 0, kDetailsProgress = 1, kDetailsMaps = 2, kDetailsMods = 3,
-                         kDetailsDemos = 4;
-    static constexpr int kDetailsPageCount = 5;
+                         kDetailsDemos = 4, kDetailsBots = 5;
+    static constexpr int kDetailsPageCount = 6;
     static constexpr const char* kDetailsPages[kDetailsPageCount] = {"GAME", "PROGRESS", "MAPS",
-                                                                     "MODS", "DEMOS"};
+                                                                     "MODS", "DEMOS",    "BOTS"};
     // DEMOS: the game's, the row chosen, Square pressed once on it (again
     // deletes).
     std::vector<DemoFile> demos_;
