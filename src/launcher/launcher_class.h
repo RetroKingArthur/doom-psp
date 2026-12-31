@@ -160,9 +160,11 @@ private:
         kTabHost,     // HOST A GAME, over the connection chosen there
         kTabAdHoc,    // consoles nearby, without a network
         kTabInternet, // over Wi-Fi
+        kTabOptions,  // ONLINE's OPTIONS (Screen::Player: the player, servers...)
         kJoinTabCount
     };
-    static constexpr const char* kJoinTabNames[kJoinTabCount] = {"HOST", "AD-HOC", "INTERNET"};
+    static constexpr const char* kJoinTabNames[kJoinTabCount] = {"HOST", "AD-HOC", "INTERNET",
+                                                                 "OPTIONS"};
 
 
     static std::uint64_t nowMs();

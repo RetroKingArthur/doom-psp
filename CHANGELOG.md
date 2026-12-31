@@ -852,3 +852,8 @@ Each section is a pull request; its lines are its commits.
 ## One popup, everywhere
 
 - Popups: one design and one piece of code (V_Popup, V_DrawPopup) for all of them, the launcher's and the game's: what is behind dimmed, a dark box with a grey edge, a gold title, rows (a name and its value) or a list to choose from (NOW), the buttons in it; each popup's own text, rows, buttons, dimming and width. KEY BINDINGS' list, the MODS and ONLINE FILTER, the update question, the game's CHEATS and new-game popups
+
+## ONLINE: OPTIONS is a tab; INTERNET's Square, FILTER
+
+- ONLINE: four tabs, HOST, AD-HOC, INTERNET, OPTIONS (the player, servers, quick chat, bots, net stats, Wi-Fi: was Square); back from any to the list
+- ONLINE: Square on INTERNET opens the FILTER, before a search too; no Square OPTIONS on HOST or AD-HOC

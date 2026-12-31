@@ -3,6 +3,7 @@
 // The launcher: MULTIPLAYER: the player's name and icon.
 //
 #include "launcher/launcher_class.h"
+#include "launcher/network/multiplayer.h"
 
 namespace engine::launcher {
 
@@ -85,6 +86,8 @@ auto Launcher::iconPreview(const Look& look, const std::string& chosen)
 auto Launcher::drawPlayer(const Look& look, const std::string& ok, const std::string& backKey,
                           const std::string& change) -> void
 {
+    // (ONLINE's OPTIONS tab: under ONLINE's tabs.)
+    drawTabBar(look, network::Multiplayer::joinTabTitles(), kTabOptions);
     const int right = V_UiWidth() - 12 - kIconWidth - 6;
     static const char* const kLabels[kPlayerRows] = {
         "YOUR NAME", "YOUR ICON", "SERVERS", "QUICK CHAT", "BOTS", "NET STATS", "WI-FI"};
@@ -171,8 +174,19 @@ auto Launcher::drawPlayer(const Look& look, const std::string& ok, const std::st
 // Screen::Player's buttons.
 auto Launcher::handlePlayer(const Input& in) -> const CatalogEntry*
 {
-    // ONLINE's OPTIONS: YOUR NAME (Cross: the keyboard), YOUR ICON
-    // (left/right); SERVERS, QUICK CHAT and BOTS open their screens.
+    // ONLINE's OPTIONS (its tab): YOUR NAME (Cross: the keyboard), YOUR
+    // ICON (left/right); SERVERS, QUICK CHAT and BOTS open their screens;
+    // L and R ONLINE's tabs.
+    const int shoulder = in.down(platform::PadButton::RShoulder)   ? 1
+                         : in.down(platform::PadButton::LShoulder) ? -1
+                                                                   : 0;
+    if (shoulder != 0) {
+        M_SaveDefaults();
+        multiplayer_->setJoinTab((network::Multiplayer::joinTab() + shoulder + kJoinTabCount) %
+                                 kJoinTabCount);
+        sound("DSPSTOP");
+        return nullptr;
+    }
     player_ = std::clamp(player_ + in.upDown, 0, kPlayerRows - 1);
     const int turn = in.down(platform::PadButton::Right)  ? 1
                      : in.down(platform::PadButton::Left) ? -1
@@ -209,7 +223,8 @@ auto Launcher::handlePlayer(const Input& in) -> const CatalogEntry*
     }
     if (in.back) {
         M_SaveDefaults();
-        screen_ = Screen::Multiplayer; // (ONLINE's OPTIONS: back to ONLINE)
+        I_WifiCancel();         // (no network game after all)
+        screen_ = Screen::List; // (ONLINE's tab: back to the list, as the others)
     }
     return nullptr;
 }
