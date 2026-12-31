@@ -3,14 +3,14 @@
 // The launcher: SERVERS: the saved servers (servers.txt), adding and editing one.
 //
 #include "launcher/launcher_class.h"
-#include "online/online.h"
+#include "network/multiplayer.h"
 
 namespace engine::launcher {
 
 auto Launcher::putFirst(Server server) -> void
 {
     servers_.putFirst(std::move(server));
-    online_->net_.address = 0;
+    multiplayer_->net_.address = 0;
 }
 
 auto Launcher::editServer(Server& server) -> bool

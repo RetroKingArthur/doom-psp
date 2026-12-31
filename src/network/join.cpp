@@ -3,13 +3,13 @@
 // The launcher: MULTIPLAYER (ONLINE, HOST A GAME): its settings, the network game's
 // arguments, the bots in it, the join tabs.
 //
-#include "online/online.h"
+#include "network/multiplayer.h"
 
-namespace engine::online {
+namespace engine::network {
 
 using namespace launcher;
 
-auto Online::netRows() const -> std::vector<NetRow>
+auto Multiplayer::netRows() const -> std::vector<NetRow>
 {
     if (!setUpServer_.empty())
         return {Launcher::kNetPlayers, Launcher::kNetMode, Launcher::kNetSkill, Launcher::kNetMap};
@@ -44,17 +44,17 @@ auto Online::netRows() const -> std::vector<NetRow>
     return {Launcher::kNetSearch};
 }
 
-auto Online::joinTabTitles() -> std::vector<std::string>
+auto Multiplayer::joinTabTitles() -> std::vector<std::string>
 {
     return {std::begin(Launcher::kJoinTabNames), std::end(Launcher::kJoinTabNames)};
 }
 
-auto Online::joinTab() -> int
+auto Multiplayer::joinTab() -> int
 {
     return std::clamp(M_Settings().join_tab, 0, Launcher::kJoinTabCount - 1);
 }
 
-auto Online::setJoinTab(int tab) -> void
+auto Multiplayer::setJoinTab(int tab) -> void
 {
     M_EditSettings().join_tab = tab;
     const bool wifi = tab != Launcher::kTabAdHoc;
@@ -66,7 +66,7 @@ auto Online::setJoinTab(int tab) -> void
     netRow_ = tab == Launcher::kTabList ? net_.address : 0;
 }
 
-auto Online::openMultiplayer(bool host, bool offline) -> void
+auto Multiplayer::openMultiplayer(bool host, bool offline) -> void
 {
     app_.screen_ = Launcher::Screen::Multiplayer;
     net_.host = host;
@@ -109,7 +109,7 @@ auto Online::openMultiplayer(bool host, bool offline) -> void
     net_.save = -1;
 }
 
-auto Online::changeNet(NetRow row, int turn) -> void
+auto Multiplayer::changeNet(NetRow row, int turn) -> void
 {
     const CatalogEntry& e = app_.entry();
     auto cycle = [turn](int value, int low, int high) {
@@ -200,12 +200,12 @@ auto Online::changeNet(NetRow row, int turn) -> void
     }
 }
 
-auto Online::netArguments(const CatalogEntry& e) const -> std::vector<std::string>
+auto Multiplayer::netArguments(const CatalogEntry& e) const -> std::vector<std::string>
 {
     return makeNetArguments(net_, e, setUpServer_, chosenServer(), app_.bots_);
 }
 
-auto Online::netMapName(const CatalogEntry& e) const -> std::string
+auto Multiplayer::netMapName(const CatalogEntry& e) const -> std::string
 {
     char name[16];
     if (e.mode == commercial)
@@ -215,8 +215,8 @@ auto Online::netMapName(const CatalogEntry& e) const -> std::string
     return name;
 }
 
-auto Online::drawMultiplayer(const Look& look, const std::string& ok, const std::string& backKey)
-    -> void
+auto Multiplayer::drawMultiplayer(const Look& look, const std::string& ok,
+                                  const std::string& backKey) -> void
 {
     if (!net_.host && setUpServer_.empty()) {
         drawJoin(look, ok, backKey);
@@ -330,7 +330,7 @@ auto Online::drawMultiplayer(const Look& look, const std::string& ok, const std:
                                                                   : "HOST"}}});
 }
 
-auto Online::drawWifiStatus(const Look& look, bool troubleOnly) const -> void
+auto Multiplayer::drawWifiStatus(const Look& look, bool troubleOnly) const -> void
 {
     if (!net_.wifi)
         return;
@@ -342,17 +342,17 @@ auto Online::drawWifiStatus(const Look& look, bool troubleOnly) const -> void
                  wifi.find("DID NOT") != std::string::npos ? look.gold : look.grey);
 }
 
-auto Online::panelRows(int top) -> int
+auto Multiplayer::panelRows(int top) -> int
 {
     return (footerTop() - 14 - (top - 3)) / Launcher::kOnlineRow;
 }
 
-auto Online::panelRight() -> int
+auto Multiplayer::panelRight() -> int
 {
     return V_UiWidth() - 10;
 }
 
-auto Online::drawPanel(const Look& look, int top) -> void
+auto Multiplayer::drawPanel(const Look& look, int top) -> void
 {
     const int rows = panelRows(top);
     const int y0 = top - 3;
@@ -362,12 +362,12 @@ auto Online::drawPanel(const Look& look, int top) -> void
             V_UiPut(x, y0 + r * Launcher::kOnlineRow, line);
 }
 
-auto Online::colPlayersEnd() -> int
+auto Multiplayer::colPlayersEnd() -> int
 {
     return panelRight() - 4;
 }
 
-auto Online::shortAddress(const std::string& address) -> std::string
+auto Multiplayer::shortAddress(const std::string& address) -> std::string
 {
     const std::string port = ":2342";
     if (address.size() > port.size() &&
@@ -376,7 +376,7 @@ auto Online::shortAddress(const std::string& address) -> std::string
     return address;
 }
 
-auto Online::drawColumns(const Look& look, int y, bool games) -> void
+auto Multiplayer::drawColumns(const Look& look, int y, bool games) -> void
 {
     drawText(look, Launcher::kColName, y, "NAME", look.gold);
     if (!games) {
@@ -389,7 +389,7 @@ auto Online::drawColumns(const Look& look, int y, bool games) -> void
     drawText(look, colPlayersEnd() - textWidth(look, "PLAYERS"), y, "PLAYERS", look.gold);
 }
 
-auto Online::onlineHints(bool chosen, bool canPlay, const std::string& square)
+auto Multiplayer::onlineHints(bool chosen, bool canPlay, const std::string& square)
     -> std::vector<V_Hint>
 {
     return {{V_ConfirmButton(), "INFO", {}, !chosen},
@@ -399,7 +399,8 @@ auto Online::onlineHints(bool chosen, bool canPlay, const std::string& square)
             {PadGlyph::Start, "PLAY", {}, !canPlay}};
 }
 
-auto Online::drawJoin(const Look& look, const std::string& ok, const std::string& backKey) -> void
+auto Multiplayer::drawJoin(const Look& look, const std::string& ok, const std::string& backKey)
+    -> void
 {
     const int tab = joinTab();
     Launcher::drawTabBar(look, joinTabTitles(), tab);
@@ -454,7 +455,7 @@ auto Online::drawJoin(const Look& look, const std::string& ok, const std::string
 }
 
 // Screen::Multiplayer's buttons.
-auto Online::handleMultiplayer(const Input& in) -> const CatalogEntry*
+auto Multiplayer::handleMultiplayer(const Input& in) -> const CatalogEntry*
 {
     // CONNECTION settled on WI-FI: the remembered network begun.
     if (wifiChangedAt_ != 0 && Launcher::nowMs() - wifiChangedAt_ >= kWifiSettleMs) {
@@ -539,7 +540,7 @@ auto Online::handleMultiplayer(const Input& in) -> const CatalogEntry*
     return nullptr;
 }
 
-auto Online::addServer() -> void
+auto Multiplayer::addServer() -> void
 {
     if (addRow_ == 0) {
         std::string name = addServer_.name;
@@ -569,7 +570,7 @@ auto Online::addServer() -> void
     app_.sound("DSPISTOL");
 }
 
-auto Online::chosenServer() const -> const Server*
+auto Multiplayer::chosenServer() const -> const Server*
 {
     return joinTab() == Launcher::kTabList && net_.address >= 0 &&
                    net_.address < static_cast<int>(app_.servers_.size())
@@ -577,7 +578,7 @@ auto Online::chosenServer() const -> const Server*
                : nullptr;
 }
 
-auto Online::drawAddServer(const Look& look) -> void
+auto Multiplayer::drawAddServer(const Look& look) -> void
 {
     const int kLeft = (V_UiWidth() - 260) / 2, kRight = kLeft + 260;
     constexpr int kTop = 56, kBottom = 140;
@@ -622,4 +623,4 @@ auto Online::drawAddServer(const Look& look) -> void
                {{V_ConfirmButton(), addRow_ == 2 ? "SAVE" : "TYPE"}, {V_BackButton(), "CANCEL"}}});
 }
 
-} // namespace engine::online
+} // namespace engine::network

@@ -13,7 +13,7 @@
 #include "ui/m_bindings.h"
 #include "launcher/choice.h"
 #include "launcher/launcher_class.h"
-#include "online/online.h"
+#include "network/multiplayer.h"
 #include "ui/v_popup.h"
 #include "launcher/loader.h"
 #include "launcher/look.h"
@@ -71,7 +71,7 @@ namespace launcher {
 
 Launcher::Launcher(const Catalog& catalog) : catalog_(catalog)
 {
-    online_ = std::make_unique<online::Online>(*this);
+    multiplayer_ = std::make_unique<network::Multiplayer>(*this);
     takeCatalog();
 }
 
@@ -233,9 +233,9 @@ auto Launcher::run() -> const CatalogEntry&
         if (back == 3) {
             openDetails();
         } else {
-            online_->openMultiplayer(false);
+            multiplayer_->openMultiplayer(false);
             if (back == 1)
-                online_->startBrowse(cancel);
+                multiplayer_->startBrowse(cancel);
         }
     }
     for (;;) {
@@ -269,10 +269,10 @@ auto Launcher::run() -> const CatalogEntry&
         const CatalogEntry* chosen = nullptr;
         switch (screen_) {
         case Screen::Multiplayer:
-            chosen = online_->handleMultiplayer(in);
+            chosen = multiplayer_->handleMultiplayer(in);
             break;
         case Screen::Found:
-            chosen = online_->handleFound(in);
+            chosen = multiplayer_->handleFound(in);
             break;
         case Screen::Options:
             chosen = handleOptions(in);
