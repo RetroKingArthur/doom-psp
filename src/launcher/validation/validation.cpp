@@ -122,6 +122,8 @@ const std::vector<SettingRule>& settingRules()
         {"launcher_sounds", 0, 1},
         {"launcher_music", 0, 1},
         {"launcher_update_check", 0, 1},
+        {"launcher_screen", 0, 3},
+        {"launcher_smooth", 0, 1},
         {"pad_up", 0, 255},
         {"pad_down", 0, 255},
         {"pad_left", 0, 255},

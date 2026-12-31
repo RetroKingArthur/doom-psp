@@ -80,23 +80,26 @@ void I_ApplyVideoOptions()
         g_pending = true;
         return;
     }
-    const int mode = M_Settings().video_keep_aspect;
+    // The game's SCREEN and SMOOTHING, or the launcher's own (SETTINGS:
+    // LAUNCHER): each its own, the one changed not the other.
+    const Settings& set = M_Settings();
+    const int mode = g_gameFrame ? set.video_keep_aspect : set.launcher_screen;
     platform::VideoOptions options;
     // 4:3 is shown pillarboxed; FULL stretches the classic frame and WIDE
     // fills the display with a wider one.
-    options.keepAspect = mode == 1 && g_gameFrame;
-    options.smooth = M_Settings().video_smooth != 0;
+    options.keepAspect = mode == 1;
+    options.smooth = (g_gameFrame ? set.video_smooth : set.launcher_smooth) != 0;
     // Frames come with the tics, 35 a second: not paced by the display.
     // FRAME RATE 60 draws them between the tics too, as often as the
     // display shows them: paced by it.
-    options.vsync = M_Settings().video_interpolate != 0;
+    options.vsync = set.video_interpolate != 0;
     platform::video().configure(options);
-    // The launcher's frame is the display's own whatever SCREEN is (SCREEN
-    // is a game's): its size at the largest whole-number scale that leaves
-    // NATIVE's room at least, the backend showing it at that scale (its
-    // art that many pixels each: sharp on any display).
+    // The launcher's NATIVE is the display's own frame: its size at the
+    // largest whole-number scale that leaves NATIVE's room at least, the
+    // backend showing it at that scale (its art that many pixels each:
+    // sharp on any display). Its other SCREENs are the game's frames.
     // (AUTO's SMALLER: NATIVE's software view at WIDE's frame while slow.)
-    if (!g_gameFrame) {
+    if (!g_gameFrame && mode == kScreenNative) {
         int width = NATIVEWIDTH;
         int height = NATIVEHEIGHT;
         platform::video().displaySize(width, height);
