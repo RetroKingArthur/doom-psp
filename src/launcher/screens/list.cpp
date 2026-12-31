@@ -69,6 +69,7 @@ auto Launcher::fontOn(const Look& look) -> V_Font
                          tone == V_Tone::White  ? look.white
                          : tone == V_Tone::Gold ? look.gold
                          : tone == V_Tone::Grey ? look.grey
+                         : tone == V_Tone::Dim  ? look.dim
                                                 : nullptr);
             },
             &look.colormap[22 * 256]};

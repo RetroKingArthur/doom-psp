@@ -414,6 +414,7 @@ void drawText(int x, int y, const std::string& text, V_Tone tone)
     const byte* const tint = tone == V_Tone::White  ? g_tints.white
                              : tone == V_Tone::Gold ? g_tints.gold
                              : tone == V_Tone::Grey ? g_tints.grey
+                             : tone == V_Tone::Dim  ? g_tints.dim
                                                     : nullptr;
     // The letters through the tint, then what patches are drawn through
     // anyway (the hardware's view behind: its index kept out of them).

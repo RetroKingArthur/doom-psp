@@ -783,3 +783,8 @@ Each section is a pull request; its lines are its commits.
 
 - Multiplayer: ONLINE has its own OPTIONS on Square (YOUR NAME, YOUR ICON, SERVERS, QUICK CHAT, NET STATS, WI-FI; back: ONLINE); the launcher's OPTIONS no longer has MULTIPLAYER
 - Multiplayer: LIST adds a server on SELECT (it was Square)
+
+## Tabs: the current one in gold, the others dim; the list nearer them
+
+- Tabs: the current one in Doom's gold, the others in a dim grey (V_Tone::Dim: their letters only, nothing dark behind them)
+- Launcher: what a screen shows starts nearer its tabs (half the room under them)

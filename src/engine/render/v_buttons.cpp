@@ -245,6 +245,7 @@ void V_MakeTints(const byte* playpal, V_Tints& tints)
     V_TintTable(playpal, tints.white, 255, 255, 255);
     V_TintTable(playpal, tints.gold, 255, 200, 60);
     V_TintTable(playpal, tints.grey, 150, 150, 150);
+    V_TintTable(playpal, tints.dim, 80, 80, 80);
 }
 
 } // namespace engine
