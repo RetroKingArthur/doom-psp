@@ -843,3 +843,8 @@ Each section is a pull request; its lines are its commits.
 ## Vita: no network dialog for Wi-Fi
 
 - Vita: Wi-Fi not connected: waited for 10 s, then the search says NO NETWORK CONNECTION (connect in Settings: Network); the system's network dialog is not used (PSN mode crashed in its own thread three times, its communication id empty or the app's)
+
+## ONLINE: OPTIONS is a tab; INTERNET's Square, FILTER
+
+- ONLINE: four tabs, HOST, AD-HOC, INTERNET, OPTIONS (the player, servers, quick chat, bots, net stats, Wi-Fi: was Square); back from any to the list
+- ONLINE: Square on INTERNET opens the FILTER, before a search too; no Square OPTIONS on HOST or AD-HOC

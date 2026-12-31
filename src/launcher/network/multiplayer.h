@@ -142,6 +142,7 @@ private:
     void drawFound(const Look& look, const std::string& ok, const std::string& backKey);
     // FILTER: a panel over the internet's list.
     void drawFilter(const Look& look);
+    void handleFilter(const Input& in);
     // found_: those of allFound_ the filter shows. (The row chosen stays on
     // its game as others come and go, or the filter changes.)
     void refilter();

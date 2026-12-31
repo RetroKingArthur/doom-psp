@@ -348,6 +348,35 @@ auto Multiplayer::drawFound(const Look& look, const std::string& ok, const std::
     Launcher::drawFooter(look, {searchState, Tone::Grey, onlineHints(true, canStart)});
 }
 
+// FILTER's buttons (the games found's, and INTERNET's before a search).
+auto Multiplayer::handleFilter(const Input& in) -> void
+{
+    // FILTER (the internet's list): up and down choose, left
+    // and right change; the list behind follows.
+    filterRow_ = std::clamp(filterRow_ + in.upDown, 0, 2);
+    const int change = in.down(platform::PadButton::Right)  ? 1
+                       : in.down(platform::PadButton::Left) ? -1
+                                                            : 0;
+    if (change != 0) {
+        auto wrap = [change](int value, int count) {
+            return ((value + change) % count + count) % count;
+        };
+        if (filterRow_ == 0)
+            M_EditSettings().found_players = wrap(foundPlayers(), 3);
+        else if (filterRow_ == 1)
+            M_EditSettings().found_games = wrap(foundGames(), 5);
+        else
+            M_EditSettings().found_ping =
+                wrap(foundPing(), static_cast<int>(std::size(Launcher::kPingLimits)));
+        refilter();
+        app_.sound("DSPSTOP");
+    }
+    if (in.down(in.confirm) || in.down(in.cancel) || in.down(platform::PadButton::West)) {
+        filtering_ = false;
+        app_.sound("DSPISTOL");
+    }
+}
+
 auto Multiplayer::drawFilter(const Look& look) -> void
 {
     Launcher::drawFilterPanel(look,
@@ -424,30 +453,7 @@ auto Multiplayer::handleFound(const Input& in) -> const CatalogEntry*
             }
         }
     } else if (filtering_) {
-        // FILTER (the internet's list): up and down choose, left
-        // and right change; the list behind follows.
-        filterRow_ = std::clamp(filterRow_ + in.upDown, 0, 2);
-        const int change = in.down(platform::PadButton::Right)  ? 1
-                           : in.down(platform::PadButton::Left) ? -1
-                                                                : 0;
-        if (change != 0) {
-            auto wrap = [change](int value, int count) {
-                return ((value + change) % count + count) % count;
-            };
-            if (filterRow_ == 0)
-                M_EditSettings().found_players = wrap(foundPlayers(), 3);
-            else if (filterRow_ == 1)
-                M_EditSettings().found_games = wrap(foundGames(), 5);
-            else
-                M_EditSettings().found_ping =
-                    wrap(foundPing(), static_cast<int>(std::size(Launcher::kPingLimits)));
-            refilter();
-            app_.sound("DSPSTOP");
-        }
-        if (in.down(in.confirm) || in.down(in.cancel) || in.down(platform::PadButton::West)) {
-            filtering_ = false;
-            app_.sound("DSPISTOL");
-        }
+        handleFilter(in);
     } else {
         foundRow_ =
             std::clamp(foundRow_ + in.upDown, 0, std::max(0, static_cast<int>(found_.size()) - 1));
