@@ -788,3 +788,7 @@ Each section is a pull request; its lines are its commits.
 
 - Tabs: the current one in Doom's gold, the others in a dim grey (V_Tone::Dim: their letters only, nothing dark behind them)
 - Launcher: what a screen shows starts nearer its tabs (half the room under them)
+
+## Launcher: the coordinator, with games/ and network/
+
+- Launcher: src/launcher coordinates two sides, games/ (the game list and all it opens: its model, screens, mods, install, Freedoom, gallery, upload, validation) and network/ (MULTIPLAYER, from src/network); the shared pieces (look, keyboard, start-up, loading) and the updater stay at its root

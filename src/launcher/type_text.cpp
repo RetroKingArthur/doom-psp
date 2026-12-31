@@ -7,7 +7,7 @@
 //
 #include "launcher/launcher_class.h"
 
-#include "launcher/model/keyboard.h"
+#include "launcher/games/model/keyboard.h"
 
 namespace engine::launcher {
 

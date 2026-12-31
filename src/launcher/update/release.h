@@ -5,7 +5,7 @@
 //
 #pragma once
 
-#include "launcher/getmods/http.h"
+#include "launcher/games/getmods/http.h"
 
 #include <cstdint>
 #include <memory>

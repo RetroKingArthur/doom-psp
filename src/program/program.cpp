@@ -4,7 +4,7 @@
 
 #include "core/m_argv.h"
 #include "game/d_session.h"
-#include "launcher/install/installation.h"
+#include "launcher/games/install/installation.h"
 #include "launcher/startup.h"
 #include "platform/Platform.h"
 #include "sys/i_busy.h"
