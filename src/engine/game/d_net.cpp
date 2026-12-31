@@ -192,10 +192,10 @@ bool D_LowresTurn()
 
 void D_PredictView(const player_t* viewer)
 {
-    // PREDICTION: in a network game, this player's commands made and not
-    // run yet (oldest first), its own view only.
+    // Prediction (always, in a network game): this player's commands made
+    // and not run yet (oldest first), its own view only.
     constexpr int kMost = 16;
-    if (!g_connected || D_Net().ticdup != 1 || !M_Settings().net_prediction || G_DemoPlayback() ||
+    if (!g_connected || D_Net().ticdup != 1 || G_DemoPlayback() ||
         viewer != &players[g_localplayer])
         return;
     ticcmd_t cmds[kMost];

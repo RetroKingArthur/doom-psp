@@ -275,7 +275,7 @@ auto Launcher::handleUpdate(const Input& in) -> const CatalogEntry*
         }
     } else if (in.back) {
         updater_.clearNote();
-        screen_ = Screen::Options;
+        screen_ = Screen::Settings; // (OPTIONS: SYSTEM)
     }
     return nullptr;
 }
