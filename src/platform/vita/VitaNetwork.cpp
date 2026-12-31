@@ -83,13 +83,20 @@ public:
 
     void send(const platform::NetAddress& to, const void* data, std::size_t size) override
     {
+        // Not waiting first; the radio still busy (WOULD_BLOCK: the packet
+        // would be lost), sent again waiting kSendWaitUs at most.
         SceNetEtherAddr mac{};
         std::memcpy(mac.data, to.bytes, 6);
-        const int sent =
-            sceNetAdhocPdpSend(socket_, &mac, to.port, data, static_cast<int>(size), 0, 1);
-        if (sent < 0 && !reported_) {
-            reported_ = true;
-            check("sceNetAdhocPdpSend", sent);
+        const int length = static_cast<int>(size);
+        int sent = sceNetAdhocPdpSend(socket_, &mac, to.port, data, length, 0, 1);
+        if (sent == kWouldBlock)
+            sent = sceNetAdhocPdpSend(socket_, &mac, to.port, data, length, kSendWaitUs, 0);
+        if (sent < 0 && failures_++ % 100 == 0) {
+            char line[96];
+            std::snprintf(line, sizeof(line),
+                          "VitaNetwork: ad hoc send failed (0x%08x), %u so far\n",
+                          static_cast<unsigned>(sent), failures_);
+            log(line);
         }
     }
 
@@ -107,8 +114,10 @@ public:
     }
 
 private:
+    static constexpr int kWouldBlock = static_cast<int>(0x80410709u);
+    static constexpr unsigned kSendWaitUs = 5000;
     int socket_;
-    bool reported_ = false;
+    unsigned failures_ = 0;
 };
 
 class UdpSocket final : public platform::DatagramSocket
