@@ -275,24 +275,27 @@ std::uint32_t meltRandom()
 }
 
 // The columns' start, as Doom's wipe_initMelt: each a little behind or
-// ahead of the one before. (Its own random numbers: the game's are its
-// demos' and the network's.)
+// ahead of the one before; each 2 units wide (g_scale of the 2-pixel
+// columns alike). (Its own random numbers: the game's are its demos' and
+// the network's.)
 void startMelt()
 {
     const int columns = SCREENWIDTH / 2;
     g_meltY.assign(static_cast<std::size_t>(columns), 0);
-    g_meltY[0] = -static_cast<int>(meltRandom() % 16);
-    for (int i = 1; i < columns; ++i) {
-        const int r = static_cast<int>(meltRandom() % 3) - 1;
-        g_meltY[static_cast<std::size_t>(i)] =
-            std::clamp(g_meltY[static_cast<std::size_t>(i) - 1] + r, -15, 0);
+    int at = -static_cast<int>(meltRandom() % 16);
+    for (int i = 0; i < columns; ++i) {
+        if (i > 0 && i % g_scale == 0)
+            at = std::clamp(at + static_cast<int>(meltRandom() % 3) - 1, -15, 0);
+        g_meltY[static_cast<std::size_t>(i)] = at;
     }
     g_meltTics = 0;
     g_meltDone = false;
 }
 
-// One step of Doom's wipe_doMelt: a column not started yet starts; one
-// started falls faster, then 8 pixels a step. Whether any is still on screen.
+// One step of Doom's wipe_doMelt, in units: a column not started yet
+// starts; one started falls faster, then 8 units a step (as on a frame
+// g_scale times smaller: the same time on any screen). Whether any is
+// still on screen.
 bool meltStep()
 {
     bool going = false;
@@ -301,7 +304,7 @@ bool meltStep()
             ++y;
             going = true;
         } else if (y < SCREENHEIGHT) {
-            y += std::min(y < 16 ? y + 1 : 8, SCREENHEIGHT - y);
+            y += std::min(y < 16 * g_scale ? y + g_scale : 8 * g_scale, SCREENHEIGHT - y);
             going = true;
         }
     }

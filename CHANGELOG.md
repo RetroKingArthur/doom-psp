@@ -808,3 +808,8 @@ Each section is a pull request; its lines are its commits.
 ## Vita: Wi-Fi network play
 
 - Vita: a network (VitaNetwork): the system's Wi-Fi connection waited for, UDP sockets, the resolver, the broadcast; ONLINE's INTERNET, hosting and joining over Wi-Fi on the Vita (PSPs on the same network too); ad hoc not yet (no call to join a group in the SDK)
+
+## Vita: the loading wheel and the melt at the UI's scale
+
+- Loading wheel: drawn at the UI's whole-number scale (2x on the Vita, as before on the PSP)
+- Melt (the game's and the loading screen's): its columns 2 units wide, falling 8 units a tic: the same time on the Vita's 960x544 as on the PSP's 480x272 (about 1.0-1.5 s, was 2.0-2.4 s)
