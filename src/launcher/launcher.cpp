@@ -80,7 +80,6 @@ auto Launcher::takeCatalog() -> void
     tabs_.clear();
     allRows_.clear();
     plain_.clear();
-    playingRow_ = -1;
     fingerprints_.clear();
     variants_.clear();
     variantsKnown_ = false;
@@ -115,17 +114,17 @@ auto Launcher::takeCatalog() -> void
     modChoices_.load();
     // (A key from when packs and mods were games: the game they are on
     // now, kept so.)
-    const std::string marked = keyIn(playingPath());
-    playing_ = movedKey(marked);
-    if (playing_ != marked)
-        M_WriteFile(playingPath().c_str(), playing_.data(), static_cast<int>(playing_.size()));
+    // (CURRENTLY PLAYING, Square's mark, is no more: its file, an older
+    // version's, gone.)
+    if (platform::fileSystem().exists(platform::fileSystem().saveDirectory() + "playing.txt"))
+        platform::fileSystem().remove(platform::fileSystem().saveDirectory() + "playing.txt");
     const std::string chosen = rememberedKey();
     const std::string remembered = movedKey(chosen);
     if (remembered != chosen)
         M_WriteFile(choicePath().c_str(), remembered.data(), static_cast<int>(remembered.size()));
     for (const auto& game : plain_)
         applyChoices(game.first);
-    showPlaying();
+    tabs_[0].rows = allRows_;
     // The fallback look: the first game that has one.
     for (const Row& r : tabs_[0].rows)
         for (const CatalogEntry* e : r.versions)
@@ -133,11 +132,9 @@ auto Launcher::takeCatalog() -> void
                 fallback_ = e->iwad;
     // The font for every game's look (SETTINGS: FONT).
     applyFont();
-    // Each tab starts at the game marked CURRENTLY PLAYING, or else the
-    // one chosen last time, or else its first playable game (else its
-    // first); the launcher opens on ALL, where the marked game is the
-    // first.
-    const std::string key = playingRow_ >= 0 ? playing_ : remembered;
+    // Each tab starts at the game chosen last time, or else its first
+    // playable game (else its first); the launcher opens on ALL.
+    const std::string key = remembered;
     for (Tab& tab : tabs_) {
         int first = -1;
         int playable = -1;
@@ -158,8 +155,6 @@ auto Launcher::takeCatalog() -> void
         }
         tab.selected = remembered >= 0 ? remembered : playable >= 0 ? playable : first;
     }
-    if (playingRow_ >= 0)
-        tabs_[0].selected = playingRow_;
     tab_ = 0;
 }
 
@@ -534,13 +529,10 @@ auto Launcher::draw() -> void
         const std::uint8_t* color = e.needs ? look->grey : isSelected ? look->white : nullptr;
         if (isSelected)
             drawText(*look, kLeft + 10, y, ">", look->white);
-        if (isPlaying(row))
-            drawText(*look, kLeft, y, "*", look->gold); // CURRENTLY PLAYING
         int titleWidth = kRight - kTitle;
         if (row.versions.size() > 1) {
-            // The version, at the right, between arrows (none on the
-            // game CURRENTLY PLAYING: its version is fixed).
-            const std::string version = isPlaying(row) ? e.version : "< " + e.version + " >";
+            // The version, at the right, between arrows.
+            const std::string version = "< " + e.version + " >";
             const int x = kRight - textWidth(*look, version);
             drawText(*look, x, y, version, isSelected ? look->white : look->grey);
             titleWidth = x - 8 - kTitle;
@@ -563,19 +555,14 @@ auto Launcher::draw() -> void
     if (t.top + gameRows() < rows)
         drawText(*look, kRight - 8, gamesTop() + (gameRows() - 1) * kRowHeight, "V", look->grey);
 
-    // The buttons, Square's CURRENTLY PLAYING among them (a game that
-    // cannot play: what it needs, where PLAY would be), Select's MODS
+    // The buttons, Square's OPTIONS among them (a game that cannot play:
+    // what it needs, where PLAY would be), Select's MODS
     // at the right with Start's; above them at the right, the version.
     // (What a game holds, its release: INFO's ABOUT, not here.)
     const bool plays = !current.needs;
     drawFooter(*look, {news_,
                        Tone::Gold,
-                       {{PadGlyph::Triangle, "OPTIONS"},
-                        {PadGlyph::Square,
-                         !plays                    ? ""
-                         : current.key == playing_ ? "CLEAR"
-                                                   : "MARK",
-                         "CLEAR"},                   // (MARK or CLEAR: CLEAR's room either way)
+                       {{PadGlyph::Square, "OPTIONS"},
                         {V_ConfirmButton(), "INFO"}, // (GAME DETAILS; short: all fit)
                         {V_BackButton(), "ONLINE"},
                         {PadGlyph::Select, "MODS"},

@@ -11,20 +11,12 @@ namespace engine::launcher {
 namespace {
 
 constexpr char kChoiceFile[] = "launch.txt";
-// The game marked CURRENTLY PLAYING (Square in the list): the launcher
-// opens on it.
-constexpr char kPlayingFile[] = "playing.txt";
 
 } // namespace
 
 std::string choicePath()
 {
     return platform::fileSystem().saveDirectory() + kChoiceFile;
-}
-
-std::string playingPath()
-{
-    return platform::fileSystem().saveDirectory() + kPlayingFile;
 }
 
 // The key in a file of the save directory (empty: none).

@@ -761,3 +761,8 @@ Each section is a pull request; its lines are its commits.
 
 - Launcher: MODS (what was OPTIONS' GET MODS) on the game list's SELECT, back to the list; its hint SELECT MODS beside START PLAY, the version kept above them; SELECT no longer UPDATE's question (OPTIONS: UPDATE)
 - Launcher: MODS opens at once: MY MODS' sizes worked out as each is shown, not every mod's folder added up as it opens (1.6 s on the Vita's card)
+
+## Launcher: no CURRENTLY PLAYING mark; OPTIONS on Square
+
+- Launcher: CURRENTLY PLAYING (Square's MARK and CLEAR, its heading in ALL, the * by the game, its fixed version, playing.txt) is gone; the launcher opens on the game chosen last
+- Launcher: Square opens OPTIONS from the game list (it was Triangle)
