@@ -127,9 +127,7 @@ auto Launcher::drawGameDetails(const Look& look, const std::string& backKey) -> 
             mods += (mods.empty() ? "" : ", ") + m.title;
         rows.emplace_back("MODS", mods);
     }
-    rows.emplace_back("STATUS", e.needs             ? D_DescribeNeeds(e.needs)
-                                : e.key == playing_ ? "CURRENTLY PLAYING"
-                                                    : "READY TO PLAY");
+    rows.emplace_back("STATUS", e.needs ? D_DescribeNeeds(e.needs) : "READY TO PLAY");
     // (What starting it and its levels kept, to load faster: D_Cache.)
     char cached[40] = "NOTHING";
     if (cacheBytes_ > 0)

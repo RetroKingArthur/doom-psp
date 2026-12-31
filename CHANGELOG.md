@@ -765,3 +765,8 @@ Each section is a pull request; its lines are its commits.
 ## ONLINE: a launcher of its own (src/online)
 
 - ONLINE: src/online, class Online: the join tabs, GAMES FOUND and a found game's DETAILS, HOST A GAME and BOTS, LIST's ADD A SERVER, with their state, out of the launcher; it reaches the launcher for what they share (the look, sounds, the keyboard, the frame, the saved servers, the bots) and reuses the UI's pieces; the same screens, pixel for pixel
+
+## Launcher: no CURRENTLY PLAYING mark; OPTIONS on Square
+
+- Launcher: CURRENTLY PLAYING (Square's MARK and CLEAR, its heading in ALL, the * by the game, its fixed version, playing.txt) is gone; the launcher opens on the game chosen last
+- Launcher: Square opens OPTIONS from the game list (it was Triangle)

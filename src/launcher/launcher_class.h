@@ -132,18 +132,6 @@ private:
     // The previous / next version of the chosen game, around the ends.
     void switchVersion(int direction);
 
-    // ALL's rows: the game marked CURRENTLY PLAYING first, under its own
-    // heading, then every group. Sets playingRow_ (-1: none shown).
-    void showPlaying();
-
-    // The game marked CURRENTLY PLAYING (its version), if any.
-
-    bool isPlaying(const Row& row) const;
-
-    // Square: marks the chosen game (its version) CURRENTLY PLAYING, or
-    // clears the mark; kept in playing.txt.
-    void togglePlaying();
-
     // ONLINE (Circle on the list): joining a game, or (Square there) HOST A
     // GAME of the chosen entry.
     enum NetRow
@@ -1039,10 +1027,7 @@ private:
     std::map<std::uint32_t, Variant> variants_;
     bool variantsKnown_ = false;
     std::map<std::uint32_t, CatalogEntry> joinable_;
-    std::vector<Row> allRows_; // ALL's rows, without CURRENTLY PLAYING
-    std::string playing_;      // the marked game's key (empty: none)
-    int playingRow_ = -1;      // its row in ALL (-1: not shown)
-    const CatalogGroup playingHeading_{"CURRENTLY PLAYING", {}};
+    std::vector<Row> allRows_;           // ALL's rows
     std::map<std::string, int> version_; // a game's chosen version, by its first version's key
     std::string fallback_;
     const Look* shown_ = nullptr;
