@@ -89,15 +89,15 @@ class Launcher
         Servers,     // OPTIONS: MULTIPLAYER: SERVERS
         QuickChat,   // OPTIONS: MULTIPLAYER: QUICK CHAT
         Wifi,        // OPTIONS: MULTIPLAYER: WI-FI (the saved connections)
-        Customize,   // OPTIONS: CUSTOMIZATION (the bots made)
-        BotEdit,     // OPTIONS: CUSTOMIZATION: a bot made or changed
+        Customize,   // ONLINE's OPTIONS: BOTS (the bots made)
+        BotEdit,     // ONLINE's OPTIONS: BOTS: a bot made or changed
         Help,        // OPTIONS: HELP (its topics, or one of them)
         GetMods,     // OPTIONS: GET MODS (from the idgames archive)
         Cache,       // OPTIONS: CACHE (its size, its limit, every game's)
         Gallery,     // OPTIONS: GALLERY (the screenshots)
-        MyGames,     // OPTIONS: MY GAMES (the player's own: a game, its pack and mods)
-        MyGameEdit,  // OPTIONS: MY GAMES: one made or changed
-        MyGamePick,  // OPTIONS: MY GAMES: a list its row is chosen from
+        MyGames,     // MY GAMES, Triangle on the list (the player's own: a game, its pack and mods)
+        MyGameEdit,  // MY GAMES: one made or changed
+        MyGamePick,  // MY GAMES: a list its row is chosen from
         Update,      // OPTIONS: UPDATE (a newer version: looked for, said)
     };
 
@@ -416,7 +416,7 @@ private:
     // in this look's colours; returns its width.
     static int drawPencil(const Look& look, int x, int y);
 
-    // OPTIONS: CUSTOMIZATION: BOTS, the bots made (each one's skill at the
+    // ONLINE's OPTIONS: BOTS, the bots made (each one's skill at the
     // right, the chosen one's icon above).
     void drawCustomize(const Look& look);
 
@@ -897,11 +897,20 @@ private:
     int help_ = 0;
     bool helpOpen_ = false;
     bool fromHelp_ = false;
-    // MULTIPLAYER's rows: YOUR NAME, YOUR ICON, SERVERS, QUICK CHAT, NET STATS,
-    // WI-FI.
-    static constexpr int kPlayerRows = 6;
-    int player_ = 0;
-    // CUSTOMIZATION: the bots made, the one chosen; a bot made or changed
+    // ONLINE's OPTIONS (Screen::Player), its rows.
+    enum PlayerRow : int
+    {
+        kPlayerName,
+        kPlayerIcon,
+        kPlayerServers,
+        kPlayerQuickChat,
+        kPlayerBots,
+        kPlayerNetStats,
+        kPlayerWifi,
+        kPlayerRows
+    };
+    int player_ = kPlayerName;
+    // ONLINE's OPTIONS: BOTS: the bots made, the one chosen; a bot made or changed
     // (editingIndex_ -1: a new one), its row, what stopped its SAVE.
     BotList bots_ = BotList::read();
     int botRow_ = 0;
@@ -942,7 +951,7 @@ private:
     std::map<std::string, CatalogEntry> plain_; // each game without mods, by key
     ModChoices modChoices_;                     // mods.txt
     int modRow_ = 0;                            // MODS' row
-    // --- OPTIONS: MY GAMES (screens/mygames) ---------------------------------
+    // --- MY GAMES, Triangle on the list (screens/mygames) -------------------
     MyGames myGames_; // mygames.txt
     // The player's games in the catalog's groups (a label no group has: a
     // group of its own, after the others), each its game made as it is.

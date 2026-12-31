@@ -86,8 +86,8 @@ auto Launcher::drawPlayer(const Look& look, const std::string& ok, const std::st
                           const std::string& change) -> void
 {
     const int right = V_UiWidth() - 12 - kIconWidth - 6;
-    static const char* const kLabels[kPlayerRows] = {"YOUR NAME",  "YOUR ICON", "SERVERS",
-                                                     "QUICK CHAT", "NET STATS", "WI-FI"};
+    static const char* const kLabels[kPlayerRows] = {
+        "YOUR NAME", "YOUR ICON", "SERVERS", "QUICK CHAT", "BOTS", "NET STATS", "WI-FI"};
     for (int i = 0; i < kPlayerRows; ++i) {
         const int y = listTop() + i * kRowHeight;
         const bool selected = i == player_;
@@ -96,27 +96,32 @@ auto Launcher::drawPlayer(const Look& look, const std::string& ok, const std::st
             drawText(look, 18, y, ">", look.white);
         drawText(look, 28, y, label, selected ? look.white : nullptr);
         const int room = right - 28 - textWidth(look, label) - 12;
-        if (i == 0) {
+        if (i == kPlayerName) {
             const std::string name = fit(look, nameShown(), room - 14);
             const int x = right - 10 - textWidth(look, name);
             drawText(look, x, y, name, selected ? look.white : look.grey);
             drawPencil(look, right - 9, y);
-        } else if (i == 1) {
+        } else if (i == kPlayerIcon) {
             const std::string value =
                 fit(look, "< " + iconName(look, M_Settings().player_icon) + " >", room);
             drawText(look, right - textWidth(look, value), y, value,
                      selected ? look.white : look.grey);
-        } else if (i == 2) {
+        } else if (i == kPlayerServers) {
             const std::size_t count = ServerList::read().size();
             const std::string value = count ? std::to_string(count) + " SAVED" : "NONE YET";
             drawText(look, right - textWidth(look, value), y, value,
                      selected ? look.white : look.grey);
-        } else if (i == 3) {
+        } else if (i == kPlayerQuickChat) {
             const std::string value = std::to_string(M_QuickChat(false).size()) + " CO-OP, " +
                                       std::to_string(M_QuickChat(true).size()) + " DM";
             drawText(look, right - textWidth(look, value), y, value,
                      selected ? look.white : look.grey);
-        } else if (i == 4) {
+        } else if (i == kPlayerBots) {
+            const std::string value =
+                bots_.empty() ? "NONE YET" : std::to_string(bots_.size()) + " MADE";
+            drawText(look, right - textWidth(look, value), y, value,
+                     selected ? look.white : look.grey);
+        } else if (i == kPlayerNetStats) {
             const std::string value =
                 std::string("< ") + (M_Settings().net_stats ? "ON" : "OFF") + " >";
             drawText(look, right - textWidth(look, value), y, value,
@@ -140,57 +145,65 @@ auto Launcher::drawPlayer(const Look& look, const std::string& ok, const std::st
                                                     "A PNG FROM ICONS/, SHOWN IN GAMES",
                                                     "SERVERS YOU JOIN, BY NAME",
                                                     "YOUR MESSAGES, FOR CO-OP AND DEATHMATCH",
+                                                    "THE BOTS YOU PLAY WITH: NAME, ICON, SKILL",
                                                     "PING AND PACKETS, TOP RIGHT, ONLINE",
                                                     ""};
     const std::string remembered = upperCase(M_Settings().wifi_name);
     const std::string note =
-        player_ == 0 ? "OTHERS SEE IT. ID " + D_PlayerIdText()
-        : player_ == 5
+        player_ == kPlayerName ? "OTHERS SEE IT. ID " + D_PlayerIdText()
+        : player_ == kPlayerWifi
             ? (M_Settings().wifi_ask ? std::string("THE SYSTEM'S DIALOG EVERY TIME")
                : remembered.empty()  ? std::string("THE NETWORK YOU USE NEXT, THEN NO DIALOG")
                                      : "CONNECTS TO " + remembered + ", NO DIALOG")
             : kNotes[player_];
-    const bool changes = player_ == 1 || player_ == 4 || player_ == 5;
+    const bool changes =
+        player_ == kPlayerIcon || player_ == kPlayerNetStats || player_ == kPlayerWifi;
     drawFooter(look, {note,
                       Tone::Grey,
                       {{PadGlyph::LeftRight, changes ? "CHANGE" : ""},
-                       {V_ConfirmButton(), player_ == 0   ? "EDIT"
-                                           : player_ == 5 ? "CHOOSE"
-                                           : changes      ? ""
-                                                          : "OPEN"},
+                       {V_ConfirmButton(), player_ == kPlayerName   ? "EDIT"
+                                           : player_ == kPlayerWifi ? "CHOOSE"
+                                           : changes                ? ""
+                                                                    : "OPEN"},
                        {V_BackButton(), "BACK"}}});
 }
 
 // Screen::Player's buttons.
 auto Launcher::handlePlayer(const Input& in) -> const CatalogEntry*
 {
-    // MULTIPLAYER: YOUR NAME (Cross: the keyboard), YOUR ICON
-    // (left/right).
+    // ONLINE's OPTIONS: YOUR NAME (Cross: the keyboard), YOUR ICON
+    // (left/right); SERVERS, QUICK CHAT and BOTS open their screens.
     player_ = std::clamp(player_ + in.upDown, 0, kPlayerRows - 1);
     const int turn = in.down(platform::PadButton::Right)  ? 1
                      : in.down(platform::PadButton::Left) ? -1
                      : in.down(in.confirm)                ? 1
                                                           : 0;
-    if (player_ == 0 && in.down(in.confirm)) {
+    const bool open = in.down(in.confirm) || in.down(platform::PadButton::Start);
+    if (player_ == kPlayerName && in.down(in.confirm)) {
         typeName();
-    } else if (player_ == 2 && (in.down(in.confirm) || in.down(platform::PadButton::Start))) {
+    } else if (player_ == kPlayerServers && open) {
         servers_.load();
         serverRow_ = 0;
         deleteArmed_ = -1;
         screen_ = Screen::Servers;
-    } else if (player_ == 3 && (in.down(in.confirm) || in.down(platform::PadButton::Start))) {
+    } else if (player_ == kPlayerQuickChat && open) {
         chatRow_ = 0;
         deleteArmed_ = -1;
         screen_ = Screen::QuickChat;
-    } else if (player_ == 4 && turn) {
+    } else if (player_ == kPlayerBots && open) {
+        bots_.load();
+        botRow_ = 0;
+        deleteArmed_ = -1;
+        screen_ = Screen::Customize;
+    } else if (player_ == kPlayerNetStats && turn) {
         M_EditSettings().net_stats = !M_Settings().net_stats;
         sound("DSSTNMOV");
-    } else if (player_ == 5 && in.down(in.confirm)) {
+    } else if (player_ == kPlayerWifi && in.down(in.confirm)) {
         openWifi();
-    } else if (player_ == 5 && turn) {
+    } else if (player_ == kPlayerWifi && turn) {
         M_EditSettings().wifi_ask = !M_Settings().wifi_ask;
         sound("DSSTNMOV");
-    } else if (player_ == 1 && turn) {
+    } else if (player_ == kPlayerIcon && turn) {
         changeIcon(turn);
         sound("DSSTNMOV");
     }

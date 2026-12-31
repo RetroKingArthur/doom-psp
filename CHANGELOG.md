@@ -792,3 +792,8 @@ Each section is a pull request; its lines are its commits.
 ## Launcher: the coordinator, with games/ and network/
 
 - Launcher: src/launcher coordinates two sides, games/ (the game list and all it opens: its model, screens, mods, install, Freedoom, gallery, upload, validation) and network/ (MULTIPLAYER, from src/network); the shared pieces (look, keyboard, start-up, loading) and the updater stay at its root
+
+## MY GAMES on Triangle; BOTS in ONLINE's OPTIONS
+
+- Launcher: Triangle on the game list opens MY GAMES (back: the list); OPTIONS no longer has MY GAMES
+- Multiplayer: CUSTOMIZATION's bots are BOTS in ONLINE's OPTIONS (back: there); OPTIONS no longer has CUSTOMIZATION

@@ -559,7 +559,7 @@ auto Launcher::draw() -> void
     if (t.top + gameRows() < rows)
         drawText(*look, kRight - 8, gamesTop() + (gameRows() - 1) * kRowHeight, "V", look->grey);
 
-    // The buttons, Square's OPTIONS among them (a game that cannot play:
+    // The buttons, Square's OPTIONS and Triangle's MY GAMES among them (a game that cannot play:
     // what it needs, where PLAY would be), Select's MODS
     // at the right with Start's; above them at the right, the version.
     // (What a game holds, its release: INFO's ABOUT, not here.)
@@ -567,6 +567,7 @@ auto Launcher::draw() -> void
     drawFooter(*look, {news_,
                        Tone::Gold,
                        {{PadGlyph::Square, "OPTIONS"},
+                        {PadGlyph::Triangle, "MY GAMES"},
                         {V_ConfirmButton(), "INFO"}, // (GAME DETAILS; short: all fit)
                         {V_BackButton(), "ONLINE"},
                         {PadGlyph::Select, "MODS"},

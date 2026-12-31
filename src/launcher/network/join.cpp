@@ -134,7 +134,7 @@ auto Multiplayer::changeNet(NetRow row, int turn) -> void
     case Launcher::kNetBot2:
     case Launcher::kNetBot3:
     case Launcher::kNetBot4: {
-        // NONE or a bot made (CUSTOMIZATION) not in another place.
+        // NONE or a bot made (ONLINE's OPTIONS: BOTS) not in another place.
         const int slot = 1 + (row - Launcher::kNetBot2);
         const int made = static_cast<int>(app_.bots_.size());
         int value = std::clamp(net_.bots[slot], 0, made);
@@ -304,8 +304,7 @@ auto Multiplayer::drawMultiplayer(const Look& look, const std::string& ok,
         note = app_.status_;
     else if (netRow_ < static_cast<int>(rows.size()) &&
              rows[static_cast<std::size_t>(netRow_)] == Launcher::kNetBotSkill)
-        note =
-            net_.botSkill < 0 ? "SET IN OPTIONS: CUSTOMIZATION" : "EVERY BOT PLAYS AT THIS SKILL";
+        note = net_.botSkill < 0 ? "SET IN OPTIONS: BOTS" : "EVERY BOT PLAYS AT THIS SKILL";
     else if (netRow_ < static_cast<int>(rows.size()) &&
              rows[static_cast<std::size_t>(netRow_)] == Launcher::kNetPublic)
         note = net_.listed ? "ANYONE ONLINE FINDS IT, AND YOUR ADDRESS"

@@ -11,8 +11,6 @@ auto Launcher::optionRows() -> const std::vector<OptionRow>&
     // (KEY BINDINGS: in SETTINGS' CONTROLS, as in the game.)
     static const std::vector<OptionRow> kRows{
         {"SETTINGS", Screen::Settings, ""},
-        {"CUSTOMIZATION", Screen::Customize, ""},
-        {"MY GAMES", Screen::MyGames, "YOUR OWN: A GAME, ITS MAPS AND MODS, A NAME, A TAB"},
         {"CACHE", Screen::Cache, ""},
         {"GALLERY", Screen::Gallery, "YOUR SCREENSHOTS (THE SOUND BUTTON)"},
         {"UPDATE", Screen::Update, "A NEWER VERSION OF THE GAME, FROM GITHUB"},
@@ -29,15 +27,6 @@ auto Launcher::handleOptions(const Input& in) -> const CatalogEntry*
         fromHelp_ = false;
         helpOpen_ = false;
         screen_ = optionRows()[static_cast<std::size_t>(option_)].screen;
-        if (screen_ == Screen::Customize) {
-            bots_.load();
-            botRow_ = 0;
-            deleteArmed_ = -1;
-        }
-        if (screen_ == Screen::MyGames) {
-            myRow_ = 0;
-            deleteArmed_ = -1;
-        }
         if (screen_ == Screen::Gallery)
             openGallery();
         if (screen_ == Screen::Cache) {
