@@ -286,6 +286,18 @@ bool PspNetwork::startLocal()
         channelSet_ = true;
         log("PspNetwork: ad hoc on channel 1 (AUTOMATIC in the settings)\n");
     }
+    // WLAN power save: the radio asleep between beacons holds what comes
+    // and gives it all at once (a game's commands late, in bursts: half
+    // the tics a second): off while ad hoc is up, on again after.
+    int powerSave = PSP_SYSTEMPARAM_WLAN_POWERSAVE_OFF;
+    if (sceUtilityGetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_WLAN_POWERSAVE, &powerSave) >= 0 &&
+        powerSave == PSP_SYSTEMPARAM_WLAN_POWERSAVE_ON &&
+        check("WLAN power save off",
+              sceUtilitySetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_WLAN_POWERSAVE,
+                                          PSP_SYSTEMPARAM_WLAN_POWERSAVE_OFF))) {
+        powerSaveSet_ = true;
+        log("PspNetwork: WLAN power save off while ad hoc is up\n");
+    }
 
     productStruct product{};
     product.unknown = 0;
@@ -697,6 +709,11 @@ void PspNetwork::closeStack()
         sceUtilitySetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_ADHOC_CHANNEL,
                                     PSP_SYSTEMPARAM_ADHOC_CHANNEL_AUTOMATIC);
         channelSet_ = false;
+    }
+    if (powerSaveSet_) {
+        sceUtilitySetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_WLAN_POWERSAVE,
+                                    PSP_SYSTEMPARAM_WLAN_POWERSAVE_ON);
+        powerSaveSet_ = false;
     }
     if (netInit_) {
         sceNetTerm();

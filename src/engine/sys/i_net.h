@@ -108,6 +108,10 @@ std::string I_NetTrouble();
 // and out; one line each; none otherwise.
 std::vector<std::string> I_NetStats();
 
+// The same for the log, whatever NET STATS says: packets a second out and
+// in since it was last asked, the round trips; "" with no network game.
+std::string I_NetStatsLog();
+
 // Player `player`'s name (theirs, SETTINGS: YOUR NAME) once known, else
 // null (or no network game).
 const char* I_NetPlayerName(int player);
