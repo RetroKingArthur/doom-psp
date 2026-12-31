@@ -53,6 +53,9 @@ SceUID g_thread = -1, g_go = -1;
 // What came of it: the program's (request), the thread's (saved, written
 // before `g_saved` is set, read once it is).
 std::string g_news;
+// The game shots are of now, and the one being saved's (taken as it was
+// asked for).
+std::string g_tag, g_shotTag;
 char g_savedNews[48];
 volatile bool g_saved = false;
 int g_next = -1; // the next file's number
@@ -171,7 +174,19 @@ int saver(SceSize /*args*/, void* /*argp*/)
         const bool ok = writePng(where + name + ".PNG", g_pixels);
         if (ok)
             ++g_next;
-        else
+        if (ok && !g_shotTag.empty()) {
+            // Its game, in the index beside them (read, the line added).
+            std::string index;
+            if (auto in = files.open(where + platform::kShotsIndex, platform::File::Mode::Read);
+                in && in->size() > 0 && in->size() < (1 << 20)) {
+                index.resize(static_cast<std::size_t>(in->size()));
+                if (!in->readExact(index.data(), index.size()))
+                    index.clear();
+            }
+            index += std::string(name) + ".PNG\t" + g_shotTag + "\n";
+            if (auto out = files.open(where + platform::kShotsIndex, platform::File::Mode::Write))
+                out->write(index.data(), index.size());
+        } else
             files.remove(where + name + ".PNG");
         char line[96];
         std::snprintf(line, sizeof(line), "screenshot: %s%s.PNG %s in %u ms\n", where.c_str(), name,
@@ -262,8 +277,14 @@ bool request()
         return false;
     }
     g_wait = 1;
+    g_shotTag = g_tag;
     g_stage = Stage::Wanted;
     return true;
+}
+
+void setTag(const std::string& tag)
+{
+    g_tag = tag;
 }
 
 bool wanted()

@@ -41,6 +41,7 @@ public:
     bool screenshotButton() const override;
     bool screenshotWanted() const override;
     std::string screenshotFolder() const override;
+    void setScreenshotTag(const std::string& tag) override;
     bool drawBehind(const std::uint32_t* pixels, int width, int height, int stride,
                     int key) override;
     PresentStats lastPresentStats() const override { return presentStats_; }

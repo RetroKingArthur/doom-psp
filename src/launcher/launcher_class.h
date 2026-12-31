@@ -539,10 +539,14 @@ private:
     struct Gallery;
     std::shared_ptr<Gallery> gallery_; // (while it is open)
     void openGallery();
+    // A game's own (INFO's GALLERY: those of `key`, kShotsIndex's), or all
+    // ("": OPTIONS: SYSTEM's).
+    void openGalleryOf(const std::string& key);
     void closeGallery();
     static int galleryColumns();
     void makeThumb(const Look& look);
-    void drawGallery(const Look& look);
+    // (top: where the pictures begin; INFO's tab under its title.)
+    void drawGallery(const Look& look, int top = listTop() + 8);
     static int galleryKey(const Look& look);
     void galleryNews();
     std::uint64_t shotUntil_ = 0;
@@ -842,10 +846,10 @@ private:
     // levels finished at each skill, read as it opens), MAPS, MODS, DEMOS
     // (game/d_demos: those recorded in it).
     static constexpr int kDetailsGame = 0, kDetailsProgress = 1, kDetailsMaps = 2, kDetailsMods = 3,
-                         kDetailsDemos = 4, kDetailsBots = 5;
-    static constexpr int kDetailsPageCount = 6;
-    static constexpr const char* kDetailsPages[kDetailsPageCount] = {"GAME", "PROGRESS", "MAPS",
-                                                                     "MODS", "DEMOS",    "BOTS"};
+                         kDetailsDemos = 4, kDetailsBots = 5, kDetailsGallery = 6;
+    static constexpr int kDetailsPageCount = 7;
+    static constexpr const char* kDetailsPages[kDetailsPageCount] = {
+        "GAME", "PROGRESS", "MAPS", "MODS", "DEMOS", "BOTS", "GALLERY"};
     // DEMOS: the game's, the row chosen, Square pressed once on it (again
     // deletes).
     std::vector<DemoFile> demos_;
@@ -1076,7 +1080,8 @@ private:
     const CatalogEntry* handleUpdate(const Input& in);
     const CatalogEntry* handleGetMods(const Input& in);
     void handleLines(const Input& in);
-    const CatalogEntry* handleGallery(const Input& in);
+    // (inTab: INFO's GALLERY: back to the list, L and R INFO's.)
+    const CatalogEntry* handleGallery(const Input& in, bool inTab = false);
     void handleModFilter(const Input& in);
     const CatalogEntry* handleMyMods(const Input& in);
     // ADD MODS' buttons, and the server's turn; false: not its own (another
