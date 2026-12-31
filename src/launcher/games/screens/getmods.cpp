@@ -1515,34 +1515,17 @@ auto Launcher::handleGetMods(const Input& in) -> const CatalogEntry*
 auto Launcher::drawFilterPanel(const Look& look, const std::vector<FilterRow>& rows, int at,
                                const std::string& what) -> void
 {
-    const int kLeft = (V_UiWidth() - 240) / 2, kRight = kLeft + 240;
-    constexpr int kTop = 56;
-    const int kBottom = kTop + 54 + static_cast<int>(rows.size()) * kRowHeight;
-    const std::uint8_t* dark = &look.colormap[28 * 256];
-    V_UiRemap(kLeft + 1, kTop + 1, kRight - kLeft - 2, kBottom - kTop - 2, dark);
-    V_UiFill(kLeft, kTop, kRight - kLeft, 1, look.whiteIndex);
-    V_UiFill(kLeft, kBottom - 1, kRight - kLeft, 1, look.whiteIndex);
-    V_UiFill(kLeft, kTop, 1, kBottom - kTop, look.whiteIndex);
-    V_UiFill(kRight - 1, kTop, 1, kBottom - kTop, look.whiteIndex);
-    const std::string title = "FILTER";
-    drawText(look, (V_UiWidth() - textWidth(look, title)) / 2, kTop + 6, title, look.gold);
-    int y = kTop + 22;
-    for (int i = 0; i < static_cast<int>(rows.size()); ++i, y += kRowHeight) {
-        const FilterRow& row = rows[static_cast<std::size_t>(i)];
-        const bool selected = i == at;
-        if (selected)
-            drawText(look, kLeft + 6, y, ">", look.white);
-        drawText(look, kLeft + 16, y, row.first, selected ? look.white : nullptr);
-        const std::string value = "< " + row.second + " >";
-        drawText(look, kRight - 10 - textWidth(look, value), y, value,
-                 selected ? look.white : look.grey);
-    }
-    drawText(look, (V_UiWidth() - textWidth(look, what)) / 2, kBottom - 14, what, look.grey);
-    drawFooter(look, {"",
-                      Tone::Grey,
-                      {{PadGlyph::UpDown, "CHOOSE"},
-                       {PadGlyph::LeftRight, "CHANGE"},
-                       {PadGlyph::Cross, "DONE"}}});
+    // FILTER: the popup every screen has, its rows the filter's, how many
+    // it shows under its title.
+    V_Popup popup;
+    popup.title = "FILTER";
+    popup.about = what;
+    for (const FilterRow& row : rows)
+        popup.rows.push_back({row.first, row.second, ""});
+    popup.chosen = at;
+    popup.hints = {
+        {PadGlyph::UpDown, "CHOOSE"}, {PadGlyph::LeftRight, "CHANGE"}, {PadGlyph::Cross, "DONE"}};
+    V_DrawPopup(popup, fontOn(look));
 }
 
 } // namespace engine::launcher

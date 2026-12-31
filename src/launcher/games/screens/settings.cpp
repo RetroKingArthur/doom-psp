@@ -306,13 +306,13 @@ auto Launcher::drawSettings(const Look& look) -> void
     if (bindingList_) {
         // (Over it all: the screen behind dimmed.)
         const BindingChoices choices = M_BindingChoices(binding_);
-        V_DrawChoices({chosen.name,
-                       "",
-                       choices.names,
-                       choices.current,
-                       bindingAt_,
-                       {{V_ConfirmButton(), "CHOOSE"}, {V_BackButton(), "BACK"}}},
-                      fontOn(look));
+        V_Popup popup;
+        popup.title = chosen.name;
+        popup.choices = choices.names;
+        popup.current = choices.current;
+        popup.chosen = bindingAt_;
+        popup.hints = {{V_ConfirmButton(), "CHOOSE"}, {V_BackButton(), "BACK"}};
+        V_DrawPopup(popup, fontOn(look));
     }
 }
 
