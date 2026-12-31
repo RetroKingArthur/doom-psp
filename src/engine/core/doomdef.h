@@ -111,28 +111,30 @@ constexpr auto INV_ASPECT_RATIO = 0.625; // 0.75, ideally
 // intermissions, HUD) are placed in its coordinates; in widescreen they
 // keep that frame, centred (WIDESCREENDELTA).
 constexpr int ORIGWIDTH = 320;
-// Widescreen: the PSP's 480x272 at Doom's pixel shape (320x200 shown at
-// 4:3) is 424 columns; 432 is the nearest a texture row allows (16s).
+// Widescreen: a 30:17 screen (the PSP's, the Vita's) at Doom's pixel shape
+// (320x200 shown at 4:3) is 424 columns; 432 is the nearest a texture row
+// allows (16s).
 constexpr int WIDESCREENWIDTH = 432;
-// NATIVE: the PSP's own 480x272, a frame's pixel a screen's (nothing
-// scaled): the 2D at its own size in the middle, the view at the screen's.
-constexpr int NATIVEWIDTH = 480;
-constexpr int NATIVEHEIGHT = 272;
-// A game's frame at the most (its renderer's tables, the status bar's
-// buffer); the launcher's is the display's, whatever this is.
-constexpr int MAXSCREENWIDTH = NATIVEWIDTH;
-// The frame's width now (a game's: ORIGWIDTH, WIDESCREENWIDTH or NATIVEWIDTH;
-// I_ApplyVideoOptions). Before the first game, the launcher's: the display's
-// own (the PSP's 480, the Vita's 960; past MAXSCREENWIDTH, which is a game's,
-// its renderer's), as it is again whenever a game is left.
-inline int SCREENWIDTH = NATIVEWIDTH;
+// NATIVE (SCREEN), and the launcher always: the display's own pixels, a
+// frame's pixel a screen's (Video::displaySize, asked as the frame is made:
+// I_ApplyVideoOptions), the 2D at its own size in the middle.
+// A game's frame at the most: the platform's build's (its display's size;
+// the renderer's tables and the status bar's buffer are that big).
+#if !defined(DOOM_MAX_SCREEN_WIDTH) || !defined(DOOM_MAX_SCREEN_HEIGHT)
+#error "The platform's build sets DOOM_MAX_SCREEN_WIDTH and DOOM_MAX_SCREEN_HEIGHT (its display)"
+#endif
+constexpr int MAXSCREENWIDTH = DOOM_MAX_SCREEN_WIDTH;
+// The frame's width now (I_ApplyVideoOptions: a game's ORIGWIDTH,
+// WIDESCREENWIDTH or the display's; the launcher's the display's). The
+// classic screen's until the first frame is made.
+inline int SCREENWIDTH = ORIGWIDTH;
 // Its rows in memory: SCREENPITCH bytes apart, SCREENWIDTH of each shown
 // (the rest unused). The software renderer draws a wall a column at a time,
 // a byte a row, and the next column writes the same cache lines: the PSP's
 // data cache (16 KiB, 64-byte lines, 128 sets of two) keeps a column's
 // rows only when a row is a whole odd number of lines. 320 is five; WIDE's
 // 432 put them on half the sets, four to a set of two, and its view drew in
-// 2.5 times 4:3's time. So 432 is 448 apart (seven lines). NATIVE's 480 is
+// 2.5 times 4:3's time. So 432 is 448 apart (seven lines). The PSP's 480 is
 // seven and a half: a row's line two rows on is fifteen lines on, so 256
 // rows go round the sets twice, two to a set (as many as it keeps).
 constexpr int ScreenPitchFor(int width)
@@ -144,19 +146,20 @@ constexpr int ScreenPitchFor(int width)
 }
 constexpr int MAXSCREENPITCH = ScreenPitchFor(MAXSCREENWIDTH);
 static_assert(ScreenPitchFor(ORIGWIDTH) == ORIGWIDTH && ScreenPitchFor(WIDESCREENWIDTH) == 448 &&
-              MAXSCREENPITCH == 480);
-inline int SCREENPITCH = ScreenPitchFor(NATIVEWIDTH);
+              ScreenPitchFor(480) == 480 && MAXSCREENPITCH >= MAXSCREENWIDTH);
+inline int SCREENPITCH = ScreenPitchFor(ORIGWIDTH);
 // Where the classic screen's column 0 is in the frame.
-inline int WIDESCREENDELTA = (NATIVEWIDTH - ORIGWIDTH) / 2;
-// The classic screen's height, and the frame's now (ORIGHEIGHT, or
-// NATIVEHEIGHT).
+inline int WIDESCREENDELTA = 0;
+// The classic screen's height, and the frame's now (ORIGHEIGHT, or the
+// display's).
 constexpr int ORIGHEIGHT = 200;
-constexpr int MAXSCREENHEIGHT = NATIVEHEIGHT;
-inline int SCREENHEIGHT = NATIVEHEIGHT;
+constexpr int MAXSCREENHEIGHT = DOOM_MAX_SCREEN_HEIGHT;
+static_assert(MAXSCREENWIDTH >= WIDESCREENWIDTH && MAXSCREENHEIGHT >= ORIGHEIGHT);
+inline int SCREENHEIGHT = ORIGHEIGHT;
 // The software view drawn at a multiple of the frame's size, in a buffer of
-// its own shown under the frame (a backend's view layer: the Vita's NATIVE
-// view at its screen's 960x544 under the 480x272 frame, the 2D in the frame
-// as on the PSP). 1: the view in the frame itself. The most a platform's
+// its own shown under the frame (a backend's view layer: a square frame a
+// whole fraction of the display's size, the 2D in the frame). 1: the view in
+// the frame itself. The most a platform's
 // build allows: DOOM_MAX_VIEW_SCALE (the renderer's tables are that big).
 #ifndef DOOM_MAX_VIEW_SCALE
 #define DOOM_MAX_VIEW_SCALE 1
@@ -167,11 +170,11 @@ constexpr int MAXVIEWHEIGHT = MAXSCREENHEIGHT * MAXVIEWSCALE;
 inline int VIEWSCALE = 1;
 // Where the classic screen's row 0 is in the frame (NATIVE: the 2D in the
 // middle, as WIDESCREENDELTA puts it across).
-inline int TALLSCREENDELTA = (NATIVEHEIGHT - ORIGHEIGHT) / 2;
+inline int TALLSCREENDELTA = 0;
 // The frame is shown a pixel to the display's (NATIVE): square. Doom's are
 // 1.2 times as tall (320x200 shown at 4:3), so the view's rows are scaled
 // by that (RenderView::yprojection).
-inline bool SQUAREPIXELS = true;
+inline bool SQUAREPIXELS = false;
 
 
 // The maximum number of players, multiplayer/networking.

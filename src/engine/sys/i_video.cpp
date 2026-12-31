@@ -55,6 +55,15 @@ void setFrameSize(int width, int height, bool square)
     R_ApplyViewSettings();
 }
 
+// The display's own size (Video::displaySize), room for the classic
+// screen's 2D at the least.
+void displayFrame(int& width, int& height)
+{
+    platform::video().displaySize(width, height);
+    width = std::max(width, ORIGWIDTH);
+    height = std::max(height, ORIGHEIGHT);
+}
+
 } // namespace
 
 namespace {
@@ -94,18 +103,17 @@ void I_ApplyVideoOptions()
     options.vsync = set.video_interpolate != 0;
     platform::video().configure(options);
     // The launcher's frame is the display's own, a pixel a screen pixel,
-    // whatever SCREEN is (SCREEN is a game's), and bounded by nothing of the
-    // game's (MAXSCREENWIDTH is its renderer's): the PSP's 480x272, the
-    // Vita's 960x544. (Its art at its own size for now: scaled later.)
+    // whatever SCREEN is (SCREEN is a game's), bounded by nothing of the
+    // game's. (Its art at its own size for now: scaled later.) A game's
+    // NATIVE is the display's too, as big as its renderer's tables allow.
     // (AUTO's SMALLER: NATIVE's software view at WIDE's frame while slow.)
-    if (!g_gameFrame) {
-        int width = 0;
-        int height = 0;
-        platform::video().displaySize(width, height);
-        // (Room for the classic screen's 2D at the least.)
-        setFrameSize(std::max(width, ORIGWIDTH), std::max(height, ORIGHEIGHT), true);
-    } else if (mode == kScreenNative && !R_Quality().smaller)
-        setFrameSize(NATIVEWIDTH, NATIVEHEIGHT, true);
+    int width = 0;
+    int height = 0;
+    displayFrame(width, height);
+    if (!g_gameFrame)
+        setFrameSize(width, height, true);
+    else if (mode == kScreenNative && !R_Quality().smaller)
+        setFrameSize(std::min(width, MAXSCREENWIDTH), std::min(height, MAXSCREENHEIGHT), true);
     else
         setFrameSize(mode == kScreenWide || mode == kScreenNative ? WIDESCREENWIDTH : ORIGWIDTH,
                      ORIGHEIGHT, false);
@@ -145,8 +153,12 @@ void I_ShowClassicPart(bool classic)
 
 void I_FitGameFrame()
 {
-    if (M_Settings().video_keep_aspect == kScreenNative)
-        V_FitScreensFor(NATIVEWIDTH, NATIVEHEIGHT);
+    if (M_Settings().video_keep_aspect == kScreenNative) {
+        int width = 0;
+        int height = 0;
+        displayFrame(width, height);
+        V_FitScreensFor(std::min(width, MAXSCREENWIDTH), std::min(height, MAXSCREENHEIGHT));
+    }
 }
 
 void I_SetGameFrame(bool game)
