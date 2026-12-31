@@ -35,8 +35,11 @@ target_link_libraries(doom_vita PRIVATE
     SceCtrl_stub
     SceDisplay_stub
     SceGxm_stub
+    SceHttp_stub
     SceNet_stub
     SceNetCtl_stub
+    ScePspnetAdhoc_stub
+    SceSsl_stub
     ScePower_stub
     SceRtc_stub
     SceSysmodule_stub
@@ -57,7 +60,8 @@ endif()
 set(DOOM_VITA_TITLE "DOOM" CACHE STRING "The name under the LiveArea's bubble")
 set(DOOM_VITA_TITLEID "DMPS00001" CACHE STRING "The app's title ID (four letters, five digits)")
 set(_sys ${CMAKE_SOURCE_DIR}/src/platform/vita/sce_sys)
-vita_create_self(eboot.bin doom_vita)
+# (UNSAFE: the system's ad-hoc network modules load only so.)
+vita_create_self(eboot.bin doom_vita UNSAFE)
 vita_create_vpk(DOOM.vpk ${DOOM_VITA_TITLEID} eboot.bin
     VERSION "${_major}.${_minor}"
     NAME "${DOOM_VITA_TITLE}"

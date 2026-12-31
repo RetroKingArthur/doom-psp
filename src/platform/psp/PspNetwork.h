@@ -56,6 +56,8 @@ private:
     bool adhocInit_ = false;
     bool ctlInit_ = false;
     bool adhocConnected_ = false;
+    bool channelSet_ = false;   // (ad hoc's channel 1 for AUTOMATIC: put back)
+    bool powerSaveSet_ = false; // (WLAN power save off for ad hoc: put back)
     bool inetInit_ = false;
     bool apctlInit_ = false;
     bool apctlConnected_ = false;

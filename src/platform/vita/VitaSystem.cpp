@@ -97,6 +97,18 @@ std::vector<std::string> VitaSystem::systemFacts()
                                   " MHz"};
 }
 
+void VitaSystem::runDialog(const std::function<bool()>& open)
+{
+    // (As messageBox: the wheel and the dialog both draw with the GPU.)
+    void (*const animation)() = animationThread_ >= 0 ? animationFrame_ : nullptr;
+    const int periodMs = animationPeriodUs_ / 1000;
+    stopAnimation();
+    Gxm::instance().init();
+    Gxm::instance().runDialog(open);
+    if (animation)
+        startAnimation(animation, periodMs);
+}
+
 bool VitaSystem::messageBox(const char* text, bool yesNo)
 {
     // The dialog's frames and the loading wheel's both use the GPU: the

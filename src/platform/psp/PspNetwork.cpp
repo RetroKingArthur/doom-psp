@@ -13,6 +13,7 @@
 #include <pspnet_adhocctl.h>
 #include <pspnet_apctl.h>
 #include <psputility_netparam.h>
+#include <psputility_sysparam.h>
 #include <pspnet_inet.h>
 #include <pspnet_resolver.h>
 #include <psputility.h>
@@ -70,8 +71,33 @@ public:
 
     void send(const platform::NetAddress& to, const void* data, std::size_t size) override
     {
-        sceNetAdhocPdpSend(socket_, const_cast<unsigned char*>(to.bytes), to.port,
-                           const_cast<void*>(data), static_cast<unsigned>(size), 0, 1);
+        // Not waiting first; the radio still busy with the one before
+        // (WOULD_BLOCK: the packet would be lost, the game's commands late,
+        // half the tics a second), sent again waiting kSendWaitUs at most.
+        auto* mac = const_cast<unsigned char*>(to.bytes);
+        auto* bytes = const_cast<void*>(data);
+        const auto length = static_cast<unsigned>(size);
+        int sent = sceNetAdhocPdpSend(socket_, mac, to.port, bytes, length, 0, 1);
+        if (sent == kWouldBlock) {
+            const SceUInt64 start = sceKernelGetSystemTimeWide();
+            sent = sceNetAdhocPdpSend(socket_, mac, to.port, bytes, length, kSendWaitUs, 0);
+            ++waited_;
+            waitedUs_ += sceKernelGetSystemTimeWide() - start;
+        }
+        if (sent < 0)
+            failed(sent);
+        // (Logged every kReportEvery sends: how many the radio took only
+        // after a wait, how long, how many it never took.)
+        if (++sends_ % kReportEvery == 0) {
+            char line[128];
+            std::snprintf(line, sizeof(line),
+                          "PspNetwork: ad hoc sends: %u, %u waited for (%u us each), %u failed\n",
+                          kReportEvery, waited_,
+                          waited_ ? static_cast<unsigned>(waitedUs_ / waited_) : 0u, failures_);
+            platform::system().log(line);
+            waited_ = 0;
+            waitedUs_ = 0;
+        }
     }
 
     int receive(void* data, std::size_t capacity, platform::NetAddress& from) override
@@ -88,8 +114,26 @@ public:
     }
 
 private:
+    static constexpr int kWouldBlock = static_cast<int>(0x80410709u);
+    static constexpr unsigned kSendWaitUs = 5000;
+    static constexpr unsigned kReportEvery = 500;
+
+    // (Logged: the first, then every hundredth.)
+    void failed(int error)
+    {
+        if (failures_++ % 100 != 0)
+            return;
+        char line[96];
+        std::snprintf(line, sizeof(line), "PspNetwork: ad hoc send failed (0x%08x), %u so far\n",
+                      static_cast<unsigned>(error), failures_);
+        platform::system().log(line);
+    }
+
     PspNetwork& network_;
     int socket_;
+    unsigned failures_ = 0;
+    unsigned sends_ = 0, waited_ = 0;
+    SceUInt64 waitedUs_ = 0;
 };
 
 class UdpSocket final : public platform::DatagramSocket
@@ -273,6 +317,30 @@ bool PspNetwork::startLocal()
     if (!check("sceNetAdhocInit", sceNetAdhocInit()))
         return false;
     adhocInit_ = true;
+
+    // The channel: AUTOMATIC meets no PS Vita (its PSP ad hoc is on a
+    // channel of its own): channel 1 while ad hoc is up, AUTOMATIC again
+    // after (closeStack). A channel chosen in the settings stays.
+    int channel = PSP_SYSTEMPARAM_ADHOC_CHANNEL_AUTOMATIC;
+    if (sceUtilityGetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_ADHOC_CHANNEL, &channel) >= 0 &&
+        channel == PSP_SYSTEMPARAM_ADHOC_CHANNEL_AUTOMATIC &&
+        check("ad hoc channel 1", sceUtilitySetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_ADHOC_CHANNEL,
+                                                              PSP_SYSTEMPARAM_ADHOC_CHANNEL_1))) {
+        channelSet_ = true;
+        log("PspNetwork: ad hoc on channel 1 (AUTOMATIC in the settings)\n");
+    }
+    // WLAN power save: the radio asleep between beacons holds what comes
+    // and gives it all at once (a game's commands late, in bursts: half
+    // the tics a second): off while ad hoc is up, on again after.
+    int powerSave = PSP_SYSTEMPARAM_WLAN_POWERSAVE_OFF;
+    if (sceUtilityGetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_WLAN_POWERSAVE, &powerSave) >= 0 &&
+        powerSave == PSP_SYSTEMPARAM_WLAN_POWERSAVE_ON &&
+        check("WLAN power save off",
+              sceUtilitySetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_WLAN_POWERSAVE,
+                                          PSP_SYSTEMPARAM_WLAN_POWERSAVE_OFF))) {
+        powerSaveSet_ = true;
+        log("PspNetwork: WLAN power save off while ad hoc is up\n");
+    }
 
     productStruct product{};
     product.unknown = 0;
@@ -679,6 +747,16 @@ void PspNetwork::closeStack()
     if (adhocInit_) {
         sceNetAdhocTerm();
         adhocInit_ = false;
+    }
+    if (channelSet_) {
+        sceUtilitySetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_ADHOC_CHANNEL,
+                                    PSP_SYSTEMPARAM_ADHOC_CHANNEL_AUTOMATIC);
+        channelSet_ = false;
+    }
+    if (powerSaveSet_) {
+        sceUtilitySetSystemParamInt(PSP_SYSTEMPARAM_ID_INT_WLAN_POWERSAVE,
+                                    PSP_SYSTEMPARAM_WLAN_POWERSAVE_ON);
+        powerSaveSet_ = false;
     }
     if (netInit_) {
         sceNetTerm();

@@ -210,8 +210,8 @@ void D_PredictView(const player_t* viewer)
     // (Logged now and then: how far ahead it has been.)
     g_predictMost = std::max(g_predictMost, count);
     if (++g_predictFrames % 350 == 0) {
-        I_Printf("prediction: %d frames predicted, up to %d commands ahead\n", g_predictFrames,
-                 g_predictMost);
+        I_Printf("prediction: %d frames predicted, up to %d commands ahead; %s\n", g_predictFrames,
+                 g_predictMost, I_NetStatsLog().c_str());
         g_predictMost = 0;
     }
 }
